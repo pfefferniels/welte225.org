@@ -846,6 +846,19 @@ passage's length in the score, in three sizes (a bar and more, half a bar and mo
 closest zoom has some five seconds across a wide window. From afar the bars thin out as well:
 every second, fifth or tenth has its number, and the lines of the others go.
 
+**The notes are the map's finest level** (`nearness`, `notes.ts`). At the zoom the page opens at,
+and further out, nothing of them is seen at rest. Closer, they come with the zoom as the remarks
+do, continuously and by its ratio: from just past the opening zoom (×1.15) to two steps of the
+buttons before the closest (0.148 pixels a millisecond), which in a window 1360 wide is a trace
+at one step closer, half at two and nearly all at three. What they come to is faint, 0.22 of a note's ink: as much as is left of the other
+notes while a remark is lit with all notes shown, and well under the 0.38 of what is played around
+a lit remark, so that the words still lead and a remark pointed at stands out by its notes
+becoming solid. The zoom brings the notes as the MPM renders them and what the MPM has of the
+pedals, not the shadows and not the presses as they were recorded: those come with a remark that
+is lit, round the line while the piece plays, or with _All notes_. A note is as solid as the
+strongest of these reasons makes it, never fainter for being wanted for another; and since this
+follows the zoom and is no change in time, reduced motion leaves it as it is.
+
 **The roll** (`sheet.ts`, `staves.ts`, `notes.ts`, `staff.ts`, `glyphs.ts`) is on the recording's
 clock: `roll.ts` is the view, what is shown and how far it is zoomed and scrolled, one frame after
 another; the staves, the notes and the remarks are drawn on its sheet by a module each, and
@@ -948,7 +961,8 @@ loud notes as a setting, and the shadows as a switch. `test/described.test.ts`,
 `test/staff.test.ts`, `test/geometry.test.ts`, `test/motion.test.ts` and `test/context.test.ts`
 hold the material, the laying on the clock (under 25 ms in the median, over the published files),
 the remarks' file against today's work file and the score, the carrying over, the rules, how much
-a remark is there at a width, where words are placed, and the easing.
+a remark is there at a width, where words are placed, the easing, how far the zoom has brought the
+notes in and how much of a note is then in sight.
 
 ## The piano
 
