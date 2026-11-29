@@ -29,6 +29,9 @@
         --left: #a3232f;
         --grace: #6b3fa0;
         --ghost: #74808e;
+        /* at a level of elaboration: the piano under the voice, and the humming, as the front page inks them */
+        --piano: #344860;
+        --hum: #b81c2c;
         --sans: Helvetica, Arial, sans-serif;
         --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
       }
@@ -62,6 +65,7 @@
         outline-offset: 1px;
       }
       header,
+      .fader,
       .focus,
       .bar,
       footer {
@@ -157,14 +161,75 @@
         opacity: 0.65;
       }
 
-      /* under the roll: the remark in focus, then what plays it */
+      /* under the roll: the fader, the remark in focus, then what plays it */
+      .fader {
+        padding-top: 0.3rem;
+        border-top: 1px solid var(--rule);
+      }
+      .fader svg {
+        display: block;
+        width: 100%;
+        height: 58px;
+        overflow: visible;
+        cursor: pointer;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        outline: none;
+        font-size: 12px;
+      }
+      .fader .group {
+        fill: var(--faint);
+        font-size: 11px;
+        letter-spacing: 0.02em;
+      }
+      .fader .bracket {
+        fill: none;
+        stroke: var(--rule);
+      }
+      .fader .rail,
+      .fader .fill {
+        stroke: var(--rule);
+        stroke-width: 4;
+        stroke-linecap: round;
+      }
+      .fader .fill {
+        stroke: var(--ink);
+      }
+      .fader .tick {
+        fill: var(--ground);
+        stroke: var(--faint);
+        stroke-width: 1.5;
+      }
+      .fader .tick.passed {
+        fill: var(--ink);
+        stroke: var(--ink);
+      }
+      .fader .stop {
+        fill: var(--muted);
+      }
+      .fader .stop:hover {
+        fill: var(--ink);
+      }
+      .fader .stop.on {
+        fill: var(--ink);
+        font-weight: 600;
+      }
+      .fader .thumb {
+        fill: var(--ground);
+        stroke: var(--ink);
+        stroke-width: 2;
+      }
+      .fader svg:focus-visible .thumb {
+        stroke: var(--accent);
+        stroke-width: 3;
+      }
       .focus {
         display: flex;
         align-items: baseline;
         gap: 0 0.9rem;
         height: 2.1rem;
-        padding-top: 0.35rem;
-        border-top: 1px solid var(--rule);
+        padding-top: 0.2rem;
         white-space: nowrap;
         overflow: hidden;
       }
@@ -331,9 +396,9 @@
       <h1>Träumerei, described</h1>
       <p>
         Alfred Grünfeld plays Schumann on Welte-Mignon roll 225 (1905): what was
-        said of the playing, where it was said of; and for each remark its notes
-        as the reconstruction renders them, behind each its shadow as it was
-        played.
+        said of the playing, where it was said of, and for each remark its
+        notes; and along the fader, from these ideas, how the reconstructed
+        performance is built up to the piece.
       </p>
     </header>
 
@@ -343,13 +408,20 @@
           id="roll"
           tabindex="0"
           role="img"
-          aria-label="The recording as a roll over a grand staff, with what was said of the playing where the notes are it was said of; a remark's notes come into sight when it is pointed at or chosen: what the reconstruction's MPM renders, each with a gray shadow where it was played otherwise. The arrow keys go from one remark to the next and play its passage; Space plays and pauses."
+          aria-label="The recording as a roll over a grand staff, with what was said of the playing where the notes are it was said of; a remark's notes come into sight when it is pointed at or chosen: what the reconstruction's MPM renders, each with a gray shadow where it was played otherwise. With the fader under it at a level of elaboration, it shows what the piano plays there and the line the voice hums. The arrow keys go from one remark to the next and play its passage; Space plays and pauses."
         ></canvas>
         <div class="spacer" id="spacer"></div>
       </div>
       <div class="tip" id="tip" hidden></div>
       <p class="loading" id="loading" role="status">Loading the roll …</p>
     </main>
+
+    <div class="fader">
+      <svg
+        id="fader"
+        aria-label="What the roll shows and plays: the ideas, then the levels of elaboration up to the piece. Left and right move it; Page Up and Page Down go to the next stop and the one before."
+      ></svg>
+    </div>
 
     <section class="focus" aria-live="polite" aria-label="The remark in focus">
       <span class="said" id="said"></span>
@@ -370,13 +442,8 @@
         </svg>
       </button>
       <label
-        title="What is played of the remark in focus, and of the piece when none is: the seven steps of the front page's fader, from the harmonies in half notes to the piece itself, the inner voice humming along."
-        >played as
-        <select id="level"></select
-      ></label>
-      <label
         id="bring-label"
-        title="How strongly the instructions a remark wrote are exaggerated when its passage is played; everything else is held back. The notes are drawn where that rendering has them."
+        title="How strongly the instructions a remark wrote are exaggerated when its passage is played, at every place of the fader; everything else is held back. The notes are drawn where that rendering has them."
         >bring out
         <input
           id="bring"
@@ -397,14 +464,6 @@
         title="The notes on the two staves, by their spelling, or key by key"
       >
         Grand staff
-      </button>
-      <button
-        id="notes"
-        type="button"
-        aria-pressed="false"
-        title="All notes in sight all the time, not only those of the remark pointed at or chosen"
-      >
-        All notes
       </button>
       <span class="zoom">
         <button id="zoom-out" type="button" aria-label="Zoom out">−</button>

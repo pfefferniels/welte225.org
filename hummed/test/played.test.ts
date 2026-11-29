@@ -238,23 +238,24 @@ describe('the picture’s tempo clock', () => {
     }
   });
 
-  it('follows the tempo’s transitions: straight between two points it is within a few ms of it', () => {
+  it('follows the tempo’s transitions: straight between two points it is within 2 ms of it, nearly everywhere', () => {
     for (const elaboration of [0.9, 0.3]) {
       const clock = pictureOf(texts, elaboration).clock;
       const at = tempoAt(pianoMpm(mpm, shapeOf({ elaboration })));
-      const off: number[] = [];
-      for (let date = 0; date <= END; date += 7) off.push(Math.abs(msAt(clock, date) - at(date)));
-      off.sort((a, b) => a - b);
-      // within 2 ms, but where espressivo's reckoning leaps from one sixteenth to the next
+      const tempo = Array.from({ length: END + 1 }, (_, date) => at(date));
+      const off = tempo.map((ms, date) => Math.abs(msAt(clock, date) - ms)).sort((a, b) => a - b);
       assert.ok(
         off[Math.floor(off.length * 0.99)] <= 2,
-        `99th percentile ${off[Math.floor(off.length * 0.99)]}`,
+        `99 of 100 within ${off[Math.floor(off.length * 0.99)]}`,
       );
-      assert.ok((off.at(-1) ?? Infinity) < 12, `at the most ${off.at(-1)}`);
+      // further only where espressivo's own reckoning leaps from one tick to the next (it reckons
+      // a transition in steps of a sixteenth), and no further than it leaps
+      const leap = Math.max(...tempo.slice(2).map((ms, k) => Math.abs(ms - 2 * tempo[k + 1] + tempo[k])));
+      assert.ok(leap > 5 && leap < 30, `espressivo leaps by ${leap} ms`);
+      assert.ok((off.at(-1) ?? Infinity) <= leap + 2, `at the most ${off.at(-1)}, a leap is ${leap}`);
     }
-    // sixty points alone, one for each tempo, would stray by a quarter of a second
-    const coarse = tempoClock(pianoMpm(mpm, shapeOf({ elaboration: 0.9 })), 0, END, []);
-    assert.ok(coarse.length > 1500);
+    // a point for each tempo alone would be too few: the clock has them every 60 ticks, and closer
+    assert.ok(tempoClock(pianoMpm(mpm, shapeOf({ elaboration: 0.9 })), 0, END, []).length > 1500);
   });
 
   it('is not a line through the notes: what a note departs from it by is its rubato, its roll, its touch', () => {
@@ -264,8 +265,10 @@ describe('the picture’s tempo clock', () => {
     assert.ok(off.filter((ms) => ms < 0.01).length > 100);
     assert.ok(off.filter((ms) => ms > 10).length > picture.piano.length / 2);
     assert.ok(Math.max(...off) > 300);
-    // the playhead's clock goes through the onsets, and so is another
-    const apart = picture.playhead.map(([date, ms]) => Math.abs(ms - msAt(picture.clock, date)));
-    assert.ok(apart.filter((ms) => ms > 10).length > picture.playhead.length / 3);
+    // the playhead's clock goes through onsets, and so is another: over the half notes, which take
+    // no pedal, through the first note of every rolled chord
+    const bare = pictureOf(texts, 0);
+    const apart = bare.playhead.map(([date, ms]) => Math.abs(ms - msAt(bare.clock, date)));
+    assert.ok(apart.filter((ms) => ms > 10).length > bare.playhead.length / 2);
   });
 });

@@ -3,7 +3,8 @@
 // are there or not, and workers that say what the test has them say. What a playing tells whoever
 // listens, from the asking to the end: that it prepares, plays and stops, once each; that one asked
 // for while another is prepared or plays takes its place, and the other stops; that it waits where
-// its sound runs out and goes on; and that the piece is performed for the latest asker first.
+// its sound runs out and goes on; and that the piece is performed, and what is played at a setting
+// pictured, for the latest asker first, by a worker of its own.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +17,8 @@ import {
   type PassagePlayer,
   type PassageRequest,
 } from '../src/described/passage.ts';
-import type { NotesRequest, Plan, PlanBody, ToWorker } from '../src/shared/protocol.ts';
+import type { Picture } from '../src/shared/played.ts';
+import type { NotesRequest, Plan, PlanBody, PlayedRequest, ToWorker } from '../src/shared/protocol.ts';
 import { SAMPLE_RATE, STATE_STEP } from '../src/shared/units.ts';
 import { planOf, type Level } from '../src/worker/prepare.ts';
 import { ROOT } from '../tools/node-support.ts';
@@ -25,20 +27,23 @@ const noop = (): void => undefined;
 const body = JSON.parse(readFileSync(join(ROOT, 'voice/e100.json'), 'utf8')) as PlanBody;
 const mei = readFileSync(join(ROOT, 'reduction/reduction.mei'), 'utf8');
 
+/** What a worker is sent: by the pool, or by the player itself for whoever shows what is played. */
+type Sent = ToWorker | NotesRequest | PlayedRequest;
+
 /** A worker's stand-in: it keeps what it is sent, and says what the test has it say. */
 class StandIn {
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onerror: unknown = null;
   /** Whether it is one of those that render the voice (else the one that performs the piece). */
   readonly voice: boolean;
-  readonly got: (ToWorker | NotesRequest)[] = [];
+  readonly got: Sent[] = [];
 
   constructor(_url: string, options?: { name?: string }) {
     this.voice = options?.name === 'voice';
     workers.push(this);
   }
 
-  postMessage(message: ToWorker | NotesRequest): void {
+  postMessage(message: Sent): void {
     if (message.type === 'link') for (const port of message.ports) port.close();
     this.got.push(message);
   }
@@ -56,10 +61,10 @@ class StandIn {
   }
 
   /** The last message of a type it was sent. */
-  last<T extends (ToWorker | NotesRequest)['type']>(type: T): Extract<ToWorker | NotesRequest, { type: T }> {
+  last<T extends Sent['type']>(type: T): Extract<Sent, { type: T }> {
     const message = this.got.findLast((m) => m.type === type);
     assert.ok(message, `no ${type} was sent`);
-    return message as Extract<ToWorker | NotesRequest, { type: T }>;
+    return message as Extract<Sent, { type: T }>;
   }
 }
 
@@ -490,5 +495,90 @@ describe('the passage player', () => {
     void player.notes(strength(1.2)).catch(noop);
     await settle();
     assert.equal(requests().length, 5);
+  });
+
+  it('has what is played at a setting pictured for the latest asker first, and keeps the pictures', async () => {
+    const player = createPassagePlayer();
+    const strength = (factor: number): Emphasis => ({ ...EMPHASIS, factor });
+    /** A picture as a worker might answer: known by its setting and one note. */
+    const made = (elaboration: number, pitch: number): Picture => ({
+      elaboration,
+      piano: [{ id: 'n1', pitch, date: 0, on: 0, off: 500, velocity: 40, part: 'piece' }],
+      voice: [{ pitch: pitch - 24, date: 0, end: 720, on: 0, off: 900 }],
+      clock: [
+        [0, 0],
+        [720, 1000],
+      ],
+      playhead: [
+        [0, 0],
+        [720, 990],
+      ],
+    });
+    const piece = player.picture(0.86);
+    const eighths = player.picture(0.57);
+    const brought = player.picture(0.86, strength(1.5));
+    await settle();
+    // no gesture, no sound, no voice worker: the one that performs for whoever shows the roll
+    assert.equal(voices().length, 0);
+    const performer = workers.find((worker) => !worker.voice);
+    assert.ok(performer);
+    const requests = (): PlayedRequest[] => performer.got.filter((m) => m.type === 'played');
+    const answer = (request: PlayedRequest, picture: Picture): void => {
+      performer.says({ type: 'played', id: request.id, picture });
+    };
+    // one at a time; asked for the setting play() plays at the elaboration, with what is hummed
+    assert.equal(requests().length, 1);
+    assert.equal(requests()[0].elaboration, 0.9);
+    assert.equal(requests()[0].emphasis, undefined);
+    assert.ok(requests()[0].reduction.events.filter((event) => event.kind === 'note').length > 100);
+    const first = made(0.9, 60);
+    answer(requests()[0], first);
+    assert.equal(await piece, first);
+    // then the one asked for last, then the one before
+    await settle();
+    assert.deepEqual(requests()[1].emphasis, strength(1.5));
+    assert.equal(requests()[1].elaboration, 0.9);
+    answer(requests()[1], made(0.9, 62));
+    assert.equal((await brought).piano[0].pitch, 62);
+    await settle();
+    assert.equal(requests()[2].elaboration, 0.6);
+    answer(requests()[2], made(0.6, 64));
+    assert.equal((await eighths).elaboration, 0.6);
+    // kept: every elaboration that comes to a setting has its picture, and nothing is asked again
+    assert.equal(await player.picture(0.9), first);
+    assert.equal(await player.picture(0.88), first);
+    assert.equal((await player.picture(0.86, strength(1.5))).piano[0].pitch, 62);
+    assert.equal(requests().length, 3);
+    // of those with something brought out, the eight asked for last; the plain ones all stay
+    for (let k = 0; k < 8; k++) {
+      const next = player.picture(0.86, strength(1.1 + k / 100));
+      await settle();
+      answer(requests()[3 + k], made(0.9, 70 + k));
+      await next;
+    }
+    assert.equal(requests().length, 11);
+    void player.picture(0.86, strength(1.5));
+    await settle();
+    assert.equal(requests().length, 12);
+    answer(requests()[11], made(0.9, 62));
+    assert.equal(await player.picture(0.86), first);
+    assert.equal((await player.picture(0.57)).elaboration, 0.6);
+    assert.equal(requests().length, 12);
+    // one that could not be made is refused with the reason, and made anew when asked for again
+    const failing = player.picture(0.29);
+    await settle();
+    performer.says({ type: 'played-failed', id: requests()[12].id, message: 'no score' });
+    await assert.rejects(failing, /no score/);
+    void player.picture(0.3).catch(noop);
+    await settle();
+    assert.equal(requests().length, 14);
+    await assert.rejects(player.picture(NaN), RangeError);
+    // the notes are asked of the same worker, in the same line
+    void player.notes().catch(noop);
+    await settle();
+    assert.equal(performer.got.filter((m) => m.type === 'notes').length, 0);
+    answer(requests()[13], made(0.3, 50));
+    await settle();
+    assert.equal(performer.got.filter((m) => m.type === 'notes').length, 1);
   });
 });

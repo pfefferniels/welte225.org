@@ -10,47 +10,12 @@
 // kept, in proportion. A picture with an idea brought out goes by another clock again; it is put
 // on the clock of the level as it is, where the idea's passage begins, so that what the bringing
 // out moves is seen to move against the bars.
+import type { Picture, PictureClock } from '../shared/played.ts';
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
 import { along } from './geometry.ts';
 import type { Sounded } from './rendering.ts';
 import { spell, stepOf, type Signature, type Spelled, type StaffName } from './staff.ts';
 import type { Marked, RollNote } from './types.ts';
-
-/** A note the piano plays at a setting, as the player pictures it. */
-export interface PictureNote {
-  /** The score note it is, where the piano plays the piece's own notes; absent in a reduction. */
-  readonly id?: string;
-  readonly pitch: number;
-  /** Where it is written, in ticks of the piece's score. */
-  readonly date: number;
-  /** As performed at this setting, in ms on that performance's own clock. */
-  readonly on: number;
-  readonly off: number;
-  readonly velocity: number;
-  /** Which of the piano's two parts plays it: the piece, or the harmonies under the voice. */
-  readonly part: 'piece' | 'harmonies';
-}
-
-/** A note the voice hums at a setting. */
-export interface PictureVoice {
-  readonly pitch: number;
-  /** In ticks of the piece's score. */
-  readonly date: number;
-  readonly end: number;
-  /** As sung at this setting, in ms on that performance's own clock. */
-  readonly on: number;
-  readonly off: number;
-}
-
-/** The whole piece at a setting. */
-export interface Picture {
-  /** The setting it was made at, after snapping to the settings there are. */
-  readonly elaboration: number;
-  readonly piano: readonly PictureNote[];
-  readonly voice: readonly PictureVoice[];
-  /** Score date to ms on this performance's clock, ascending: for laying it against the roll. */
-  readonly clock: readonly (readonly [date: number, ms: number])[];
-}
 
 /** A note of a level as the roll draws it: spelled, on its staff, where the roll's clock has it. */
 export interface LevelNote extends Spelled {
@@ -83,8 +48,8 @@ export interface Level {
   readonly notes: readonly LevelNote[];
   /** The voice's line, in the order it is sung. */
   readonly voice: readonly LevelVoice[];
-  /** Where a place in the score is on the roll, as this level is laid. */
-  readonly msAt: (date: Ticks) => Ms;
+  /** Where the line is on the roll while this level plays and the player says it is at a tick. */
+  readonly headAt: (tick: Ticks) => Ms;
 }
 
 /** What of the roll a level is laid on: its clock, its notes as they are written, its key. */
@@ -95,7 +60,7 @@ export interface Ground {
 }
 
 /** A clock's two columns, as far as time goes on from one point to the next. */
-function columns(clock: Picture['clock']): { readonly dates: Ticks[]; readonly ms: Ms[] } {
+function columns(clock: PictureClock): { readonly dates: Ticks[]; readonly ms: Ms[] } {
   const dates: Ticks[] = [];
   const ms: Ms[] = [];
   for (const [date, at] of clock) {
@@ -117,7 +82,7 @@ const staffAt = (pitch: Midi): StaffName => (pitch >= 60 ? 'treble' : 'bass');
 export function layLevel(
   picture: Picture,
   ground: Ground,
-  through: Picture['clock'] = picture.clock,
+  through: PictureClock = picture.clock,
   from: Ticks = 0,
 ): Level {
   const own = columns(picture.clock);
@@ -125,13 +90,7 @@ export function layLevel(
   const lead =
     through === picture.clock ? 0 : along(own.dates, own.ms, from) - along(read.dates, read.ms, from);
   const laid = (ms: Ms): Ms => ground.msAt(along(read.ms, read.dates, ms - lead));
-
-  const byId = new Map(ground.notes.map((note) => [note.id, note]));
-  const byPitch = new Map<Midi, RollNote[]>();
-  for (const note of ground.notes) byPitch.set(note.pitch, [...(byPitch.get(note.pitch) ?? []), note]);
-  /** The note of the score a note struck again is of: the one of its pitch that sounds there. */
-  const struckAgain = ({ pitch, date }: PictureNote): RollNote | undefined =>
-    byPitch.get(pitch)?.findLast((note) => note.date <= date && date < note.date + note.duration);
+  const written = new Map(ground.notes.map((note) => [note.id, note]));
 
   const seen = new Map<string, number>();
   /** The same key a second time is another note: a unison, a key struck twice on one date. */
@@ -143,19 +102,18 @@ export function layLevel(
 
   const notes = picture.piano.map((note): LevelNote => {
     const sounded = { ms: laid(note.on), msEnd: laid(note.off), velocity: note.velocity };
-    const written =
-      (note.id === undefined ? undefined : byId.get(note.id)) ??
-      (note.part === 'piece' ? struckAgain(note) : undefined);
     const common = { id: note.id ?? null, date: note.date, sounded };
-    if (written) {
-      const { letter, alter, pitch, staff, step } = written;
-      const key = keyed(note.id ?? `piece:${note.date}:${pitch}`);
-      return { ...common, key, letter, alter, pitch, staff, step, hand: written.part === 1 ? 1 : 2 };
+    // a note of the score, or one of its strikes again: written as that note is
+    const its = note.id === undefined ? undefined : written.get(note.id);
+    if (its && note.id !== undefined) {
+      const { letter, alter, pitch, staff, step } = its;
+      const key = keyed(note.again === undefined ? note.id : `${note.id}+${note.again}`);
+      return { ...common, key, letter, alter, pitch, staff, step, hand: its.part === 1 ? 1 : 2 };
     }
     const spelled = spell(note.pitch, ground.signature);
     const staff = staffAt(note.pitch);
     const hand = note.part === 'harmonies' ? 0 : staff === 'treble' ? 1 : 2;
-    const key = keyed(note.id ?? `${note.part}:${note.date}:${note.pitch}`);
+    const key = keyed(`${note.part}:${note.date}:${note.pitch}`);
     return { ...common, key, ...spelled, staff, step: stepOf(spelled), hand };
   });
   notes.sort((a, b) => b.sounded.velocity - a.sounded.velocity);
@@ -167,7 +125,9 @@ export function layLevel(
     return { key, date, end, pitch, staff: staffAt(pitch), step, ms: laid(note.on), msEnd: laid(note.off) };
   });
 
-  return { notes, voice, msAt: (date) => laid(along(own.dates, own.ms, date)) };
+  // the player reckons the line by a clock of its own: a tick it says is a time of the performance
+  const head = columns(picture.playhead);
+  return { notes, voice, headAt: (tick) => laid(along(head.dates, head.ms, tick)) };
 }
 
 /**
@@ -188,7 +148,7 @@ export function broughtOut(
     voice: [...plain.voice.filter((note) => !within(note)), ...brought.voice.filter(within)].sort(
       (a, b) => a.ms - b.ms,
     ),
-    msAt: (date) => (within({ date }) ? brought.msAt(date) : plain.msAt(date)),
+    headAt: (tick) => (within({ date: tick }) ? brought.headAt(tick) : plain.headAt(tick)),
   };
 }
 

@@ -146,18 +146,19 @@ export function tempoClock(mpm: string, first: Ticks, last: Ticks, dates: Iterab
   return clock;
 }
 
-/** The ids of a score's notes, and the last date any of them sounds on. */
-function written(msm: string): { readonly ids: ReadonlySet<string>; readonly end: Ticks } {
-  const ids = new Set<string>();
+/** Where each note of a score is written, by its id, and the last date any of them sounds on. */
+function written(msm: string): { readonly dates: ReadonlyMap<string, Ticks>; readonly end: Ticks } {
+  const dates = new Map<string, Ticks>();
   let end = 0;
   for (const [tag] of msm.matchAll(/<note\b[^>]*>/g)) {
     const id = /\sxml:id="([^"]*)"/.exec(tag)?.[1];
-    if (id) ids.add(id);
     const date = Number(/\sdate="([^"]*)"/.exec(tag)?.[1]);
     const duration = Number(/\sduration="([^"]*)"/.exec(tag)?.[1]);
-    if (Number.isFinite(date + duration)) end = Math.max(end, date + duration);
+    if (!Number.isFinite(date + duration)) continue;
+    if (id) dates.set(id, date);
+    end = Math.max(end, date + duration);
   }
-  return { ids, end };
+  return { dates, end };
 }
 
 /**
@@ -175,28 +176,31 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
   const score = written(piece.msm);
   const heard = mix(at);
 
-  // the piano: the part that sounds, each key with the note it is
-  const performed = performedParts(made.pianoScore(at).score, shape);
+  // the piano: the part that sounds, each key with the note it is and where that is written. (Where
+  // an ornament of the MPM plays a figure of grace notes in a note's place, espressivo performs
+  // the note under another date, struck early; it is written where the score has it.)
+  const played = made.pianoScore(at).score;
+  const performed = performedParts(played, shape);
   const again = /^(.*)-r(\d+)$/;
-  const piano = (['piece', 'harmonies'] as const).flatMap((part): PictureNote[] =>
-    heard[part] > 0
-      ? performed[part]().notes.map((n): PictureNote => {
-          const struck = again.exec(n.id);
-          const id = score.ids.has(n.id) ? n.id : struck && score.ids.has(struck[1]) ? struck[1] : undefined;
-          return {
-            ...(part === 'piece' && id !== undefined && { id }),
-            ...(part === 'piece' && id !== n.id && struck && { again: Number(struck[2]) }),
-            pitch: n.pitch,
-            date: n.date,
-            on: n.onMs,
-            off: n.endMs,
-            // a key is struck at 1 at the least (piano.ts)
-            velocity: Math.max(1, n.velocity),
-            part,
-          };
-        })
-      : [],
-  );
+  const piano = (['piece', 'harmonies'] as const).flatMap((part): PictureNote[] => {
+    if (!(heard[part] > 0)) return [];
+    const where = written(part === 'piece' ? played.msm : played.harmonies).dates;
+    return performed[part]().notes.map((n): PictureNote => {
+      const struck = again.exec(n.id);
+      const id = score.dates.has(n.id) ? n.id : struck && score.dates.has(struck[1]) ? struck[1] : undefined;
+      return {
+        ...(part === 'piece' && id !== undefined && { id }),
+        ...(part === 'piece' && id !== undefined && id !== n.id && struck && { again: Number(struck[2]) }),
+        pitch: n.pitch,
+        date: where.get(n.id) ?? n.date,
+        on: n.onMs,
+        off: n.endMs,
+        // a key is struck at 1 at the least (piano.ts)
+        velocity: Math.max(1, n.velocity),
+        part,
+      };
+    });
+  });
   piano.sort((a, b) => a.on - b.on);
 
   // the voice: what it follows performed as for the humming, and the line the hummer sings of it
@@ -217,14 +221,15 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
       turns: turningPoints(texts.mpm),
       threshold: threshold(shape),
     });
-    // the line has a note for each the reduction writes, in its order
+    // the line has a note for each the reduction writes, in its order: taken up where the melody
+    // has it, held as the voice holds it
     voice = sung.events
       .filter((event) => event.kind === 'note')
       .map((event, k) => ({
-        pitch: line.voice[k].pitch,
+        pitch: line.melody[k].pitch,
         date: event.start,
         end: event.end,
-        on: line.voice[k].on * 1000,
+        on: line.melody[k].onsetMs,
         off: line.voice[k].off * 1000,
       }));
   }

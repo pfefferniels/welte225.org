@@ -452,6 +452,7 @@ export class Remarks {
    * The remarks: an arrow quiet at rest, its words and every other remark's on their pale ground.
    * What is lit is drawn last and whole, its brace or hull with it, its words out of the way of its
    * notes, over what marks it; beside it the others are pale. `any` is how lit the most lit is.
+   * `unlit` is how much is left of what is not lit: all of it at the ideas, nothing at a level.
    * Returns what the pointer finds: the words and arrows, and where it stays with a lit remark.
    */
   paint(
@@ -460,6 +461,7 @@ export class Remarks {
     any: number,
     pointed: Marked | null,
     chosen: Marked | null,
+    unlit: number,
   ): { marks: (Rect & { readonly marked: Marked })[]; holds: (Rect & { readonly marked: Marked })[] } {
     const { c, palette, gutter, width, view } = sheet;
     const ceiling = sheet.top + 3;
@@ -472,10 +474,10 @@ export class Remarks {
       c.lineWidth = lerp(1, 1.5, lit);
       if (spot.kind === 'arrow') {
         if (!sheet.seen(spot.from.x, spot.to.x)) continue;
-        const quiet = ARROW * forward * lerp(1, BESIDE.arrow, Math.max(0, any - lit));
+        const quiet = ARROW * forward * lerp(1, BESIDE.arrow, Math.max(0, any - lit)) * unlit;
         c.globalAlpha = there * lerp(quiet, 1, lit);
         arrow(c, spot.from, spot.to, spot.apex);
-        if (there >= FOUND)
+        if (there * lerp(unlit, 1, lit) >= FOUND)
           marks.push({ marked, x: spot.from.x, y: spot.apex - 6, w: spot.to.x - spot.from.x, h: 14 });
       } else if (lit > 0 && sheet.seen(spot.xa, spot.xb)) {
         // a brace or a hull comes with the notes
@@ -531,7 +533,7 @@ export class Remarks {
       const beside = Math.max(0, any - lit);
       // with little of their place in sight, they go out
       const enough = Math.max(1, Math.min(words.right - words.left, LEAST));
-      const whole = there * smoothstep(enough / 2, enough, to - from);
+      const whole = there * unlit * smoothstep(enough / 2, enough, to - from);
       const look = {
         strength: Math.max(lit, whole * forward * lerp(1, BESIDE.words, beside)),
         ground: Math.max(0.96 * lit, 0.8 * whole * lerp(1, BESIDE.ground, beside)),
@@ -565,13 +567,19 @@ export class Remarks {
   }
 
   /** The remarks about the whole piece, each in its place above the ruler. */
-  paintWhole(sheet: Sheet, lanes: Lanes, any: number, now: number): (Rect & { readonly marked: Marked })[] {
+  paintWhole(
+    sheet: Sheet,
+    lanes: Lanes,
+    any: number,
+    now: number,
+    unlit: number,
+  ): (Rect & { readonly marked: Marked })[] {
     const marks: (Rect & { readonly marked: Marked })[] = [];
     this.#whole.forEach((marked, i) => {
       const { x, row, text, font } = lanes.places[i];
-      if (row >= sheet.lanes || text === null) return;
       const lit = this.#moving.get(marked)?.lit.at(now) ?? 0;
-      const strength = lerp(1, BESIDE.words, Math.max(0, any - lit));
+      const strength = Math.max(lit, unlit * lerp(1, BESIDE.words, Math.max(0, any - lit)));
+      if (row >= sheet.lanes || text === null || strength < 0.02) return;
       const cx = x + this.#widthOf(sheet, text, font) / 2;
       marks.push({
         marked,

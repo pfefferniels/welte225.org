@@ -1,21 +1,32 @@
-// The described page (../described/): the roll with the remarks on it, to be read and heard.
-// A remark that is clicked is chosen and its passage played, with what it takes around it to hear
-// what is said of it (context.ts), at the level of elaboration chosen for it, the instructions the
-// remark wrote brought out; the notes are drawn where that rendering has them for as long. What
-// plays is passage.ts: the front page's piano and its inner voice.
+// The described page (../described/): the roll with the remarks on it, to be read and heard, and
+// under it a fader from the ideas, what was said of the playing, through the levels of elaboration
+// to the piece (fader.ts). A remark that is clicked is chosen and its passage played, with what it
+// takes around it to hear what is said of it (context.ts), the instructions the remark wrote
+// brought out; the notes are drawn where that rendering has them for as long. At the ideas it is
+// played as the piece; further along the fader, as the level there, and the roll shows what is
+// played at that level (levels.ts). What plays is passage.ts: the front page's piano and its
+// inner voice.
 import { element, recall, remember } from '../page/dom.ts';
 import { instructionIri, readInstructions, type Instruction } from '../shared/instructions.ts';
 import { mpmElements } from '../shared/mpm.ts';
-import { ELABORATION, pianoPlays } from '../shared/shape.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
+import { LEVELS, PIECE, placesOf, stageAt, STOPS } from './fader.ts';
 import { along, clamp } from './geometry.ts';
+import { broughtOut, layLevel, nextAt, remarksAt, standingTo, type Ground, type Level } from './levels.ts';
 import { stretch, where } from './piece.ts';
 import type { Sounded } from './rendering.ts';
 import { RollView } from './roll.ts';
-import { createPassagePlayer, type Emphasis, type PassageListeners, type PassagePlayer } from './passage.ts';
+import {
+  createPassagePlayer,
+  type Emphasis,
+  type PassageListeners,
+  type PassagePlayer,
+  type Picture,
+} from './passage.ts';
 import { silentPlayer } from './sound.ts';
 import { nameOf } from './staff.ts';
+import { Track } from './track.ts';
 import type { Marked, RollNote } from './types.ts';
 
 /** How much the instructions a remark did not write are damped while its own are brought out. */
@@ -32,17 +43,8 @@ const STILL = 4;
 /** How long the notes of a rendering are waited for before its passage is played without them. */
 const NOTES_WAIT: Ms = 6000;
 
-/**
- * The seven levels of elaboration, as the front page's fader has them (shared/shape.ts), each named
- * by what the piano plays there; the quarters come twice, the second time at Grünfeld's tempo.
- */
-const LEVELS = ELABORATION.points.map((elaboration, i) => {
-  const plays = pianoPlays(elaboration);
-  const again = i > 0 && pianoPlays(ELABORATION.points[i - 1]) === plays;
-  return { elaboration, name: again ? `${plays}, at Grünfeld’s tempo` : plays };
-});
-/** The piece itself: what a passage is played as until another level is chosen for it. */
-const PIECE = LEVELS.length - 1;
+/** How many levels with an idea brought out are kept: a slider's worth at a few stops. */
+const BROUGHT_KEPT = 24;
 
 const ui = {
   roll: element('roll', HTMLCanvasElement),
@@ -55,13 +57,12 @@ const ui = {
   calls: element('calls', HTMLElement),
   play: element('play', HTMLButtonElement),
   playIcon: element('play-icon', SVGPathElement),
-  level: element('level', HTMLSelectElement),
+  fader: element('fader', SVGSVGElement),
   bring: element('bring', HTMLInputElement),
   bringValue: element('bring-value', HTMLOutputElement),
   bringLabel: element('bring-label', HTMLElement),
   hint: element('hint', HTMLElement),
   staff: element('staff', HTMLButtonElement),
-  notes: element('notes', HTMLButtonElement),
   zoomIn: element('zoom-in', HTMLButtonElement),
   zoomOut: element('zoom-out', HTMLButtonElement),
   fit: element('fit', HTMLButtonElement),
@@ -83,9 +84,10 @@ const player: PassagePlayer = new URLSearchParams(location.search).has('silent')
 
 /** What the calls of the work file say, by their ids, for naming what a remark wrote. */
 let instructions = new Map<string, Instruction>();
-/** The level each remark was last played at, and the piece's own, for this visit. */
-const levels = new Map<string, number>();
-let pieceLevel = PIECE;
+/** The stop of the fader that is nearest: what is played is played as it is there. */
+let stop = 0;
+/** The level that is played: the stop's, and at the ideas the piece. */
+const levelNow = (): number => STOPS[stop].level ?? PIECE;
 let factor = clamp(Number(recall('described.bring') ?? '1.5') || 1.5, 1, 1.9);
 
 /* ---------- what is in focus ---------- */
@@ -121,15 +123,16 @@ function whereOf(marked: Marked): string {
 
 function showFocus(): void {
   const marked = inFocus();
-  const level = marked ? (levels.get(marked.remark.id) ?? PIECE) : pieceLevel;
-  ui.level.value = String(level);
   ui.bring.disabled = !(view.chosen ?? view.brought);
   if (!marked || !described) {
     const count = described?.marked.length ?? 0;
+    const level = STOPS[stop].level;
     ui.said.textContent = '';
-    ui.where.textContent = described
-      ? `${count} ${count === 1 ? 'remark' : 'remarks'} on the playing, those on the longer passages from afar, the others as you zoom in. Point at one for its notes; rest on it, or click, to hear it.`
-      : '';
+    ui.where.textContent = !described
+      ? ''
+      : level === null
+        ? `${count} ${count === 1 ? 'remark' : 'remarks'} on the playing, those on the longer passages from afar, the others as you zoom in. Point at one for its notes; rest on it, or click, to hear it.`
+        : `The ${LEVELS[level].name}: what the piano plays there, and the line the voice hums. Click on the roll for what was said of that place, and again for the larger passage round it.`;
     ui.calls.replaceChildren();
     return;
   }
@@ -189,16 +192,16 @@ function showState(): void {
   else if (bringing && state === 'preparing')
     ui.hint.textContent = `Preparing “${shown(bringing.remark.text)}” …`;
   else if (bringing && emphasised)
-    ui.hint.textContent = `Bringing out “${shown(bringing.remark.text)}”: what it wrote ${strength}, the rest held back, as ${LEVELS[levelOf(bringing)].name}.`;
+    ui.hint.textContent = `Bringing out “${shown(bringing.remark.text)}”: what it wrote ${strength}, the rest held back, as ${LEVELS[levelNow()].name}.`;
   else if (bringing)
-    ui.hint.textContent = `Playing “${shown(bringing.remark.text)}” as ${LEVELS[levelOf(bringing)].name}.`;
-  else if (on) ui.hint.textContent = `Playing from the line, as ${LEVELS[pieceLevel].name}.`;
+    ui.hint.textContent = `Playing “${shown(bringing.remark.text)}” as ${LEVELS[levelNow()].name}.`;
+  else if (on) ui.hint.textContent = `Playing from the line, as ${LEVELS[levelNow()].name}.`;
   else if (view.brought)
     ui.hint.textContent = `The notes show “${shown(view.brought.remark.text)}” brought out ${strength}.`;
-  else ui.hint.textContent = 'Notes: what the MPM renders. Shadows: what was played. Space plays.';
+  else if (STOPS[stop].level === null)
+    ui.hint.textContent = 'Notes: what the MPM renders. Shadows: what was played. Space plays.';
+  else ui.hint.textContent = 'Boxes: what the piano plays. The line: what the voice hums. Space plays.';
 }
-
-const levelOf = (marked: Marked): number => levels.get(marked.remark.id) ?? PIECE;
 
 function emphasisOf(marked: Marked): Emphasis | undefined {
   const ids = described?.written.get(marked.remark.id)?.ids ?? [];
@@ -291,9 +294,120 @@ function show(rendering: Rendering): void {
   view.bring({ marked: rendering.marked, shown: rendering.shown }, true);
 }
 
-/** Where a score position is on the roll, as the notes are drawn now. */
-const msNow = (tick: Ticks): Ms =>
-  clock && bringing ? along(clock.dates, clock.ms, tick) : (described?.laid.msAt(tick) ?? 0);
+/** Where the player's place in the score is on the roll, as the notes are drawn now. */
+function msNow(tick: Ticks): Ms {
+  const level = STOPS[stop].level;
+  const drawn = level === null ? null : view.levelAt(level);
+  if (drawn) return drawn.headAt(tick);
+  return clock && bringing ? along(clock.dates, clock.ms, tick) : (described?.laid.msAt(tick) ?? 0);
+}
+
+/* ---------- the levels ---------- */
+
+/** The pictures of the levels as they are, once they have come, and each laid on the roll. */
+const pictures: (Picture | null)[] = LEVELS.map(() => null);
+const plain: (Level | null)[] = LEVELS.map(() => null);
+/** The levels with an idea brought out, by level, idea and strength; and those that are asked for. */
+const brought = new Map<string, Level>();
+const asked = new Set<string>();
+
+/** What of the roll a level is laid on. */
+const groundOf = (d: Described): Ground => ({
+  msAt: d.laid.msAt,
+  notes: d.roll.notes,
+  signature: d.roll.signature,
+});
+
+/** Ask for a level's picture, once; when it has come it is laid on the roll and shown. */
+async function want(index: number): Promise<void> {
+  const d = described;
+  if (!d || asked.has(String(index))) return;
+  asked.add(String(index));
+  try {
+    const picture = await player.picture(LEVELS[index].elaboration);
+    pictures[index] = picture;
+    plain[index] = layLevel(picture, groundOf(d));
+    showLevel(index, false);
+  } catch (error) {
+    console.warn(`The level “${LEVELS[index].name}” could not be drawn.`, error);
+  }
+}
+
+/**
+ * A level as it is to be drawn now: with the chosen idea brought out in it where that picture has
+ * come (asked for here where it has not), else as it is.
+ */
+function levelToShow(index: number): Level | null {
+  const d = described;
+  const level = plain[index];
+  const picture = pictures[index];
+  const marked = view.chosen;
+  const emphasis = marked ? emphasisOf(marked) : undefined;
+  if (!d || !level || !picture || !marked?.heard || !emphasis) return level;
+  const { heard } = marked;
+  const key = `${index} ${marked.remark.id} ${factor}`;
+  const made = brought.get(key);
+  if (made) return made;
+  if (!asked.has(key)) {
+    asked.add(key);
+    player
+      .picture(LEVELS[index].elaboration, emphasis)
+      .then((out) => {
+        // through the clock of the level as it is, set together where the passage begins
+        brought.set(key, broughtOut(level, layLevel(out, groundOf(d), picture.clock, heard.from), heard));
+        const oldest = brought.keys().next();
+        if (brought.size > BROUGHT_KEPT && !oldest.done) {
+          brought.delete(oldest.value);
+          asked.delete(oldest.value);
+        }
+        showLevel(index, true);
+      })
+      .catch((error: unknown) => {
+        console.warn('The idea could not be brought out in the picture.', error);
+      });
+  }
+  return level;
+}
+
+function showLevel(index: number, glide: boolean): void {
+  view.level(index, levelToShow(index), glide);
+}
+
+/** The levels the fader lies between, as they are to be drawn now. */
+function showLevels(glide: boolean): void {
+  for (const side of [view.stage.left, view.stage.right]) if (side) showLevel(side.level, glide);
+}
+
+/** The fader is at a place: the roll shows what it has there. */
+function moved(place: number): void {
+  const stage = stageAt(place);
+  view.stage = stage;
+  for (const side of [stage.left, stage.right]) {
+    if (!side) continue;
+    void want(side.level);
+    showLevel(side.level, false);
+  }
+  // the words are going: nothing of them is pointed at any more
+  if (stage.words < 0.5 && view.pointed) {
+    settle(null);
+    point(null);
+  }
+}
+
+/** The fader has come to rest: what plays is played as it is there. */
+function settled(next: number): void {
+  if (next === stop) return;
+  stop = next;
+  history.replaceState(null, '', next === 0 ? location.pathname + location.search : `#${STOPS[next].key}`);
+  const marked = view.chosen;
+  if (marked && unlocked) void bring(marked);
+  else if (state !== 'stopped' && !bringing) void playOn(view.playheadMs);
+  else if (state !== 'stopped') rest();
+  showFocus();
+  showState();
+}
+
+const track = new Track(ui.fader, STOPS, placesOf(STOPS), { onMove: moved, onSettle: settled });
 
 /** What a playing tells the page, as long as it is the latest: where it is, and when it is over. */
 function listeners(mine: number, over: () => void): PassageListeners {
@@ -346,7 +460,7 @@ async function bring(marked: Marked, stillWanted: () => boolean = () => true): P
   const { from, to, emphasis } = rendering;
   await start(
     mine,
-    { from, to, elaboration: LEVELS[levelOf(marked)].elaboration, ...(emphasis && { emphasis }) },
+    { from, to, elaboration: LEVELS[levelNow()].elaboration, ...(emphasis && { emphasis }) },
     listeners(mine, () => {
       // the passage is over: the line goes back to where it rests
       bringing = null;
@@ -406,7 +520,7 @@ async function playOn(from: Ms = at): Promise<void> {
   showState();
   await start(
     mine,
-    { from: Math.max(0, first), to: d.piece.end, elaboration: LEVELS[pieceLevel].elaboration },
+    { from: Math.max(0, first), to: d.piece.end, elaboration: LEVELS[levelNow()].elaboration },
     listeners(mine, () => {
       // at its end the line goes back to the beginning
       at = 0;
@@ -450,6 +564,9 @@ function hover(marked: Marked | null): void {
 function choose(marked: Marked | null): void {
   const before = view.chosen;
   view.choose(marked);
+  // at a level its notes stand out from the rest, and are drawn where it moves them
+  view.stand(marked ? standingTo(marked) : null);
+  showLevels(true);
   showFocus();
   if (marked) {
     view.reveal(marked);
@@ -475,6 +592,7 @@ async function strengthen(): Promise<void> {
     // what plays is of the slider's last place: it stops, and plays again once the slider is let go
     halt();
     const mine = turn;
+    showLevels(true);
     const rendering = await render(marked);
     if (rendering && mine === turn && seen === moves) show(rendering);
   }
@@ -543,18 +661,33 @@ ui.roll.addEventListener('pointerup', (event) => {
   // a touch that moved was scrolling the roll
   if (Math.hypot(x - down.x, y - down.y) >= 8) return;
   const hit = view.hit(x, y);
-  const marked = hit.direct ?? hit.held;
   settle(null);
+  /** The line is left where the click was, and what plays from it goes on from there. */
+  const leaveLine = (): void => {
+    at = clamp(view.msOf(x), 0, described?.roll.total ?? 0);
+    if (state !== 'stopped' && !bringing) void playOn(at);
+    else view.playhead(at, false);
+  };
+  if (x < view.gutter) return;
+  if (!wordsShown()) {
+    // at a level the words are not there to click: a click on the roll chooses the most local
+    // remark whose passage holds that place, a further one the next larger; one on the ruler
+    // leaves the line
+    const there = hit.above
+      ? null
+      : nextAt(described.marked, described.laid.dateAt(view.msOf(x)), view.chosen);
+    if (there) choose(there);
+    else if (hit.above || !view.chosen) leaveLine();
+    else choose(null);
+    return;
+  }
+  const marked = hit.direct ?? hit.held;
   // a click takes the pointer along, also to words it had only crossed
   if (marked && event.pointerType !== 'touch') point(marked);
   if (marked) choose(marked);
+  else if (hit.above) leaveLine();
   else if (view.chosen) choose(null);
-  else if (x >= view.gutter && !hit.above) {
-    // a click on nothing leaves the line there, and what plays goes on from it
-    at = clamp(view.msOf(x), 0, described.roll.total);
-    if (state !== 'stopped' && !bringing) void playOn(at);
-    else view.playhead(at, false);
-  }
+  else leaveLine();
 });
 ui.roll.addEventListener('pointercancel', () => {
   pressed = null;
@@ -590,10 +723,20 @@ function settle(on: Marked | null, x = 0, y = 0): void {
   };
 }
 
+/** Whether the words of the remarks are there to be pointed at: at the ideas, and a little way from them. */
+const wordsShown = (): boolean => view.stage.words >= 0.5;
+
 ui.roll.addEventListener('pointermove', (event) => {
   if (event.pointerType === 'touch') return;
   const { x, y } = local(event);
-  const { direct, held, note } = view.hit(x, y);
+  const { direct, held, note, above } = view.hit(x, y);
+  if (!wordsShown()) {
+    const d = described;
+    const there = d && !above && x >= view.gutter ? remarksAt(d.marked, d.laid.dateAt(view.msOf(x))) : [];
+    ui.roll.style.cursor = there.length > 0 ? 'pointer' : 'default';
+    ui.tip.hidden = true;
+    return;
+  }
   // the pointer stays with a lit remark over its passage: another's words there are only crossed
   const crossed = direct && held && direct !== held && direct !== view.pointed ? direct : null;
   const marked = crossed ? held : (direct ?? held);
@@ -626,21 +769,6 @@ ui.roll.addEventListener(
 
 /* ---------- the controls ---------- */
 
-for (const [index, level] of LEVELS.entries()) ui.level.append(new Option(level.name, String(index)));
-ui.level.addEventListener('change', () => {
-  const index = clamp(Number(ui.level.value), 0, LEVELS.length - 1);
-  const marked = view.chosen;
-  if (marked) {
-    levels.set(marked.remark.id, index);
-    // its passage again, as it is now to be played
-    if (unlocked) void bring(marked);
-  } else {
-    pieceLevel = index;
-    if (state !== 'stopped' && !bringing) void playOn(view.playheadMs);
-  }
-  showState();
-});
-
 const showStrength = (): void => {
   ui.bring.value = String(factor);
   ui.bringValue.value = `× ${factor.toFixed(1)}`;
@@ -671,11 +799,6 @@ ui.staff.addEventListener('click', () => {
   view.staff = !view.staff;
   ui.staff.setAttribute('aria-pressed', String(view.staff));
   remember('described.staff', view.staff ? 'on' : 'off');
-});
-ui.notes.addEventListener('click', () => {
-  view.allNotes = !view.allNotes;
-  ui.notes.setAttribute('aria-pressed', String(view.allNotes));
-  remember('described.notes', view.allNotes ? 'on' : 'off');
 });
 ui.zoomIn.addEventListener('click', () => {
   view.zoom(1.3);
@@ -711,7 +834,8 @@ const inOrder = (): Marked[] =>
 
 document.addEventListener('keydown', (event) => {
   const target = event.target;
-  const typing = target instanceof HTMLInputElement || target instanceof HTMLSelectElement;
+  // the bring-out slider and the fader have the arrow keys for themselves
+  const typing = target instanceof HTMLInputElement || target === ui.fader;
   if (!described || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key === 'Escape') {
     if (view.chosen) choose(null);
@@ -769,15 +893,27 @@ async function load(): Promise<void> {
   ui.interim.hidden = !described.interim;
   view.staff = recall('described.staff') !== 'off';
   ui.staff.setAttribute('aria-pressed', String(view.staff));
-  view.allNotes = recall('described.notes') === 'on';
-  ui.notes.setAttribute('aria-pressed', String(view.allNotes));
   view.set(described.roll, described.marked);
   ui.loading.hidden = true;
   ui.play.disabled = false;
   showStrength();
+  // the stop the address names, and the levels' pictures: those nearest the fader first
+  goToHash(false);
   showFocus();
   showState();
+  const level = levelNow();
+  for (const index of LEVELS.map((_, i) => i).sort((a, b) => Math.abs(a - level) - Math.abs(b - level)))
+    await want(index);
 }
+
+/** Go to the stop the page's address names, if it names one. */
+function goToHash(glide: boolean): void {
+  const named = STOPS.findIndex(({ key }) => key === decodeURIComponent(location.hash.slice(1)));
+  if (named >= 0 && named !== stop) track.go(named, glide);
+}
+window.addEventListener('hashchange', () => {
+  goToHash(true);
+});
 
 showStrength();
 load().catch((error: unknown) => {

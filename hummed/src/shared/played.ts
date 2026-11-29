@@ -19,7 +19,11 @@ export interface PictureNote {
    */
   readonly again?: number;
   readonly pitch: number;
-  /** Where it is written, in ticks of the piece's score (a strike again: where it strikes). */
+  /**
+   * Where it is written, in ticks of the piece's score: in the score the piano plays from there (a
+   * strike again: where it strikes; a reduction's chord: where the reduction has it). A grace note
+   * the MPM makes is written nowhere: it has the date espressivo plays it under.
+   */
   readonly date: Ticks;
   /** As performed at this setting, in ms on that performance's own clock: the key down, and up. */
   readonly on: Ms;
@@ -67,10 +71,12 @@ export interface Picture {
    *
    * Its points: the piece's first date and its last; every date a `<tempo>` begins on; every date a
    * note of `piano` is written on, and every `date` and `end` of `voice`; and between them a point
-   * every 60 ticks, more where a transition bends (so that a straight line between two points is
-   * within 2 ms of the tempo). A point that would not go on from the one before, in date and in ms,
-   * is left out (espressivo reckons a transition in steps of a sixteenth, and where one is steep
-   * its reckoning can step back by a few ms from one step to the next).
+   * every 60 ticks, more where a transition bends: some 1600 in all. A straight line between two
+   * points is within 2 ms of the tempo at 99 dates of 100. espressivo reckons a transition in steps
+   * of a sixteenth, and where one is steep its reckoning leaps by some ms from one step to the next
+   * (5 to 25 ms at the settings as they are; where much is brought out, in one place by half a
+   * second), now and then backwards: the clock keeps only points that go on from the one before,
+   * in date and in ms, so a handful of the dates named have none.
    */
   readonly clock: PictureClock;
   /**
