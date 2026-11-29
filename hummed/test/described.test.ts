@@ -17,6 +17,7 @@ import {
 import { governing, lay, perform, placeTempos, temposOf } from '../src/described/rendering.ts';
 import { stretch, where } from '../src/described/piece.ts';
 import { carryOver, CarryError } from '../src/described/segments.ts';
+import { stepOf } from '../src/described/staff.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
@@ -30,13 +31,15 @@ const median = (values: number[]): number => [...values].sort((a, b) => a - b)[v
 
 describe('the piece as the roll shows it', () => {
   const { piece } = described;
-  it('is the notes of the score that the roll plays, each on its staff', () => {
+  it('is the notes of the score that the roll plays, each at its staff position', () => {
     assert.equal(piece.notes.length, 450);
     assert.equal(new Set(piece.notes.map((note) => note.id)).size, 450);
-    // the right hand is written on the upper staff, the left on the lower
-    for (const note of piece.notes) assert.equal(note.staff, note.part === 1 ? 'treble' : 'bass', note.id);
+    // a position to a letter, through all the octaves: the piece takes 29 of them, B flat 1 to B flat 5
+    for (const note of piece.notes) assert.equal(note.step, stepOf(note), note.id);
+    const steps = piece.notes.map((note) => note.step);
+    assert.deepEqual([Math.min(...steps), Math.max(...steps)], [13, 41]);
     assert.ok(piece.notes.some((note) => note.part === 1) && piece.notes.some((note) => note.part === 2));
-    // the first note: the upbeat's C4, under the treble staff
+    // the first note: the upbeat's middle C
     const first = piece.notes[0];
     assert.deepEqual([first.date, first.letter, first.pitch, first.step], [0, 'c', 60, 28]);
     assert.equal(first.played.ms, 0);
@@ -51,8 +54,8 @@ describe('the piece as the roll shows it', () => {
     // the bass's B flat before the third bar's F, and the same in the repeat
     const flats = piece.graces.filter((grace) => grace.pitch === 46);
     assert.deepEqual(
-      flats.map((grace) => [grace.letter, grace.alter, grace.staff]),
-      flats.map(() => ['b', -1, 'bass']),
+      flats.map((grace) => [grace.letter, grace.alter, grace.step]),
+      flats.map(() => ['b', -1, 20]),
     );
     assert.ok(flats.length >= 2);
     for (const grace of piece.graces) assert.ok(grace.ms > 0 && grace.ms < described.roll.total, grace.id);

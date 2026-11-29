@@ -1,11 +1,11 @@
 // The piece as the roll shows it: the notes of the score that the roll plays, each as it is
-// written (its staff and spelling, from ../mpm/score.msm) and as it was recorded
+// written (its spelling, from ../mpm/score.msm) and as it was recorded
 // (../mpm/transcription.mei, read by the site's own reader with the work file's corrections); the
 // grace notes, which only the recording has; the pedals as they were pressed; the bars.
 import { readRoll, withCorrections, type Correction, type Roll } from '../take/roll.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
-import { isLetter, signatureOf, stepOf, type Signature, type Spelled, type StaffName } from './staff.ts';
+import { isLetter, signatureOf, stepOf, type Signature, type Spelled } from './staff.ts';
 
 /** A note of the score that the roll plays. Times are in ms from the roll's first note. */
 export interface PieceNote extends Spelled {
@@ -14,8 +14,7 @@ export interface PieceNote extends Spelled {
   readonly duration: Ticks;
   /** The hand: the part of the score it is in, 1 the right. */
   readonly part: number;
-  /** The staff it is written on, and where on it (staff.ts). */
-  readonly staff: StaffName;
+  /** Its staff position (staff.ts). */
   readonly step: number;
   /** As it was recorded, its velocity as the reconstruction corrects it. */
   readonly played: Sounded;
@@ -24,7 +23,6 @@ export interface PieceNote extends Spelled {
 /** A grace note: the score gives it no date, the recording a time. */
 export interface Grace extends Spelled {
   readonly id: string;
-  readonly staff: StaffName;
   readonly step: number;
   readonly ms: Ms;
   readonly velocity: number;
@@ -70,8 +68,6 @@ export interface WorkFile {
 const attribute = (tag: string, name: string): string | null =>
   new RegExp(`(?:^|\\s)${name.replace('.', '\\.')}="([^"]*)"`).exec(tag)?.[1] ?? null;
 
-const staffOf = (part: number): StaffName => (part === 1 ? 'treble' : 'bass');
-
 /** How each note of the score is written: its letter and accidentals, and the part it is in. */
 function writtenIn(msm: string): Map<string, { letter: string; alter: number; part: number }> {
   const written = new Map<string, { letter: string; alter: number; part: number }>();
@@ -106,14 +102,12 @@ const ALTERS: Readonly<Record<string, number>> = { s: 1, f: -1, n: 0, ss: 2, x: 
 const NATURALS: Readonly<Record<string, number>> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 
 /**
- * The grace notes as the transcription writes them, by id: the staff, the letter, the accidental
- * (written, or only sounding as the key has it) and the key.
+ * The grace notes as the transcription writes them, by id: the letter, the accidental (written, or
+ * only sounding as the key has it) and the key.
  */
-function gracesIn(mei: string): Map<string, Spelled & { staff: StaffName }> {
-  const graces = new Map<string, Spelled & { staff: StaffName }>();
+function gracesIn(mei: string): Map<string, Spelled> {
+  const graces = new Map<string, Spelled>();
   for (const group of mei.matchAll(/<graceGrp\b[^>]*>([\s\S]*?)<\/graceGrp>/g)) {
-    // the staff the group stands in: the last one opened before it
-    const staff = [...mei.slice(0, group.index).matchAll(/<staff\b[^>]*\sn="(\d+)"/g)].at(-1)?.[1];
     for (const note of group[1].matchAll(/<note\b([^>]*?)(?:\/>|>([\s\S]*?)<\/note>)/g)) {
       // a note written in one tag has no body
       const [tag, body] = [note[1], note.at(2) ?? ''];
@@ -129,7 +123,7 @@ function gracesIn(mei: string): Map<string, Spelled & { staff: StaffName }> {
         attribute(accidental, 'accid.ges');
       const alter = ALTERS[sign ?? 'n'] ?? 0;
       const pitch = (octave + 1) * 12 + NATURALS[letter] + alter;
-      graces.set(id, { letter, alter, pitch, staff: staffOf(Number(staff ?? 1)) });
+      graces.set(id, { letter, alter, pitch });
     }
   }
   return graces;
@@ -175,7 +169,6 @@ export function readPiece(msm: string, mei: string, work: WorkFile): Piece {
           date: note.date,
           duration: note.duration,
           part: spelled.part,
-          staff: staffOf(spelled.part),
           ...spelling,
           step: stepOf(spelling),
           played: { ms: note.onset * 1000, msEnd: note.end * 1000, velocity: note.velocity },

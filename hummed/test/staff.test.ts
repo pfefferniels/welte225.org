@@ -1,17 +1,7 @@
-// Where a pitch sits on the grand staff, the key read off the notes, and how the roll's height is
-// shared between the two staves.
+// Where a pitch sits among the staff positions, and the key read off the notes.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import {
-  BASS,
-  ledgersOf,
-  nameOf,
-  signatureOf,
-  spell,
-  stepOf,
-  TREBLE,
-  type Spelled,
-} from '../src/described/staff.ts';
+import { nameOf, signatureOf, spell, stepOf, type Spelled } from '../src/described/staff.ts';
 
 const note = (letter: Spelled['letter'], pitch: number, alter = 0): Spelled => ({ letter, alter, pitch });
 
@@ -21,13 +11,21 @@ describe('a staff position', () => {
     // the treble staff's lines: E4 G4 B4 D5 F5
     assert.deepEqual(
       [note('e', 64), note('g', 67), note('b', 71), note('d', 74), note('f', 77)].map(stepOf),
-      TREBLE,
+      [30, 32, 34, 36, 38],
     );
     // the bass staff's: G2 B2 D3 F3 A3
     assert.deepEqual(
       [note('g', 43), note('b', 47), note('d', 50), note('f', 53), note('a', 57)].map(stepOf),
-      BASS,
+      [18, 20, 22, 24, 26],
     );
+  });
+  it('goes on through the octaves without a break: seven positions to each', () => {
+    for (let pitch = 24; pitch <= 96; pitch += 12) {
+      assert.equal(stepOf(note('c', pitch + 12)) - stepOf(note('c', pitch)), 7);
+      assert.equal(stepOf(note('c', pitch + 12)) - stepOf(note('b', pitch + 11)), 1);
+    }
+    // the B under middle C and the D over it are its neighbours, as any two letters are
+    assert.deepEqual([note('b', 59), note('c', 60), note('d', 62)].map(stepOf), [27, 28, 29]);
   });
   it('goes by the letter, not the key: an altered note stays on its letter’s place', () => {
     assert.equal(stepOf(note('b', 70, -1)), stepOf(note('b', 71)));
@@ -36,20 +34,6 @@ describe('a staff position', () => {
     assert.equal(stepOf(note('c', 59, -1)), 28);
     assert.equal(stepOf(note('b', 60, 1)), 27);
     assert.equal(stepOf(note('f', 66, 1)) - stepOf(note('g', 66, -1)), -1);
-  });
-});
-
-describe('ledger lines', () => {
-  it('are none within the staff and a step beyond it', () => {
-    for (let step = TREBLE[0] - 1; step <= TREBLE[4] + 1; step++)
-      assert.deepEqual(ledgersOf(step, TREBLE), []);
-  });
-  it('are every line from the staff out to the note', () => {
-    assert.deepEqual(ledgersOf(28, TREBLE), [28]); // middle C under the treble staff
-    assert.deepEqual(ledgersOf(28, BASS), [28]); // and over the bass staff
-    assert.deepEqual(ledgersOf(25, TREBLE), [28, 26]); // G3: two lines, the note under the second
-    assert.deepEqual(ledgersOf(45, TREBLE), [40, 42, 44]); // D6: three lines, the note over the third
-    assert.deepEqual(ledgersOf(14, BASS), [16, 14]);
   });
 });
 

@@ -1,5 +1,5 @@
-// The roll's geometry: loudness as height, the two staves in the height there is, the outline round
-// a set of notes, and where words find room.
+// The roll's geometry: loudness as height, the staff positions in the height there is, the outline
+// round a set of notes, and where words find room.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
@@ -14,6 +14,8 @@ import {
   loudnessScale,
   MARGIN,
   placeWords,
+  positionRows,
+  positionsOf,
   presence,
   rowsOf,
   shows,
@@ -21,15 +23,12 @@ import {
   smoothstep,
   solidity,
   STAFF_STEP,
-  staffReach,
-  staffRows,
   standing,
   tallness,
   zoomAbout,
   type Placed,
   type Words,
 } from '../src/described/geometry.ts';
-import { BASS, TREBLE } from '../src/described/staff.ts';
 
 describe('along', () => {
   it('goes straight between the points, and on past both ends', () => {
@@ -68,63 +67,30 @@ describe('loudness', () => {
   });
 });
 
-describe('the two staves', () => {
-  const reach = staffReach([
-    { staff: 'treble', step: 25, sounds: { ms: 0, msEnd: 500 } }, // G3, under the treble staff
-    { staff: 'treble', step: 42, sounds: { ms: 4000, msEnd: 4500 } },
-    { staff: 'bass', step: 31, sounds: { ms: 4000, msEnd: 4600 } }, // F4, over the bass staff
-    { staff: 'bass', step: 12, sounds: { ms: 100, msEnd: 700 } },
-    { staff: 'bass', step: 27, sounds: { ms: 600, msEnd: 900 } }, // B3, soon after the G3 above
-  ]);
-  it('reach as far as what is written on them, and their own lines at the least', () => {
-    assert.deepEqual(
-      [reach.treble, reach.bass],
-      [
-        { lo: 25, hi: 42 },
-        { lo: 12, hi: 31 },
-      ],
-    );
-    const empty = staffReach([]);
-    assert.deepEqual(empty.treble, { lo: TREBLE[0] - 1, hi: TREBLE[4] + 1 });
-    assert.deepEqual(empty.bass, { lo: BASS[0] - 1, hi: BASS[4] + 1 });
+describe('the staff positions', () => {
+  const written = [{ step: 25 }, { step: 42 }, { step: 31 }, { step: 12 }, { step: 27 }];
+  it('reach from the lowest that is written on to the highest, whichever hand writes there', () => {
+    assert.deepEqual(positionsOf(written), { lo: 12, hi: 42 });
+    assert.deepEqual(positionsOf([{ step: 30 }]), { lo: 30, hi: 30 });
+    // with nothing written, a row for middle C
+    assert.deepEqual(positionsOf([]), { lo: 28, hi: 28 });
   });
-  it('know how far the hands cross while they sound together', () => {
-    // the B3 of the bass staff within a breath of the G3 of the treble staff: two positions above it
-    assert.equal(reach.crossing, 2);
-    // the F4 sounds with no note of the treble staff that is under it
-    assert.equal(staffReach([]).crossing, -Infinity);
-    // notes that are not said to sound at any time are taken to sound together
-    assert.equal(
-      staffReach([
-        { staff: 'treble', step: 25 },
-        { staff: 'bass', step: 31 },
-      ]).crossing,
-      6,
-    );
-  });
-  it('are as close as what is written between them allows', () => {
-    for (const room of [120, 300, 600]) {
-      const rows = staffRows(room, reach);
-      // here the two notes that sound together are what keeps them apart
-      assert.equal(rows.shift, reach.crossing + 3);
-      assert.ok(TREBLE[0] + rows.shift - reach.bass.hi >= 2);
-      assert.ok(reach.treble.lo + rows.shift - BASS[4] >= 2);
-      assert.ok(rows.shift - reach.crossing >= 3);
+  it('are one system: a row to each, none left out and none between, as tall as the room allows', () => {
+    const positions = positionsOf(written);
+    for (const room of [60, 120, 300, 600]) {
+      const rows = positionRows(room, positions);
+      assert.deepEqual([rows.lo, rows.hi], [12, 42]);
       assert.ok(rows.rowH <= STAFF_STEP && rows.rowH >= 3);
+      assert.ok(Math.abs(rows.unit - rows.rowH * 1.15) < 1e-9);
       // everything fits in the room, the rest shared above and below
       const used = rows.rowH * (rows.hi - rows.lo + 1) + 2 * rows.pad;
       assert.ok(Math.abs(used - room) < 1e-6 || rows.rowH === 3, `room ${room}: ${used}`);
     }
-    // where the hands never cross, an ordinary grand staff: its two staves two spaces apart
-    assert.equal(staffRows(400, staffReach([])).shift, 0);
-    // else the bass staff's highest note, which stays a space under the treble's bottom line
-    const crossed = staffReach([
-      { staff: 'treble', step: 29, sounds: { ms: 0, msEnd: 400 } },
-      { staff: 'bass', step: 27, sounds: { ms: 0, msEnd: 400 } },
-      { staff: 'bass', step: 31, sounds: { ms: 9000, msEnd: 9400 } },
-    ]);
-    assert.equal(crossed.crossing, -2);
-    assert.equal(staffRows(400, crossed).shift, 3);
+    // 31 rows in 124 pixels are four pixels each; in a tall window no taller than a position may be
+    assert.equal(positionRows(124, positions).rowH, 4);
+    const tall = positionRows(600, positions);
+    assert.equal(tall.rowH, STAFF_STEP);
+    assert.equal(tall.pad, (600 - 31 * STAFF_STEP) / 2);
   });
 });
 

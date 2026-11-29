@@ -9,7 +9,7 @@ import { accidental } from './glyphs.ts';
 import type { Grace } from './piece.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { PEDAL, type NoteRect, type Sheet } from './sheet.ts';
-import { ledgersOf, linesOf, type Signature, type Spelled, type StaffName } from './staff.ts';
+import type { Signature, Spelled } from './staff.ts';
 import type { RollData, RollNote } from './types.ts';
 
 /** How solid the notes played around a remark's own are beside them, and the rest of a level beside both. */
@@ -117,18 +117,8 @@ export function lightOf(
   };
 }
 
-/** A note as it is written, for drawing it on its staff. */
-type Written = Spelled & { readonly staff: StaffName; readonly step: number };
-
-/** A note's ledger lines, where it is drawn on the staves. */
-export function paintLedgers(sheet: Sheet, note: Written, r: NoteRect, alpha: number): void {
-  const { c, palette } = sheet;
-  c.strokeStyle = palette.muted;
-  c.lineWidth = 1;
-  c.globalAlpha = 0.75 * alpha;
-  for (const line of ledgersOf(note.step, linesOf(note.staff)))
-    sheet.staffLine(line + sheet.lift(note.staff), r.x - 5, r.x + r.w + 5);
-}
+/** A note as it is written, for drawing it at its position. */
+type Written = Spelled & { readonly step: number };
 
 /** A note's box in a colour, its beginning marked, with an accidental where it departs from the key. */
 export function paintBox(
@@ -157,9 +147,8 @@ export function paintBox(
 export type Drawn = NoteRect & { readonly note: RollNote };
 
 /**
- * The notes that are in sight: their ledger lines and the notes themselves, the loudest first so
- * that a soft note over a loud one stays to be seen. `sounded` is where a note is drawn now.
- * Returns what can be pointed at.
+ * The notes that are in sight, the loudest first so that a soft note over a loud one stays to be
+ * seen. `sounded` is where a note is drawn now. Returns what can be pointed at.
  */
 export function paintNotes(
   sheet: Sheet,
@@ -170,15 +159,11 @@ export function paintNotes(
 ): Drawn[] {
   const { c, palette } = sheet;
   const rects: Drawn[] = [];
-  const drawn: { note: RollNote; r: NoteRect; alpha: number }[] = [];
   for (const note of loudFirst) {
     const alpha = light.note(note);
     if (alpha <= 0.01) continue;
     const r = sheet.rect(note, sounded(note));
-    if (sheet.seen(r.x - 14, r.x + r.w)) drawn.push({ note, r, alpha });
-  }
-  for (const { note, r, alpha } of drawn) paintLedgers(sheet, note, r, alpha);
-  for (const { note, r, alpha } of drawn) {
+    if (!sheet.seen(r.x - 14, r.x + r.w)) continue;
     paintBox(sheet, note, r, note.part === 1 ? palette.right : palette.left, alpha, signature);
     if (alpha >= POINTED_FROM) rects.push({ note, ...r });
   }
@@ -193,7 +178,7 @@ export function paintGraces(sheet: Sheet, graces: readonly Grace[], light: Light
     const x = sheet.x(grace.ms);
     const alpha = light.at(grace.ms);
     if (x < -6 || x > width || alpha <= 0.01) continue;
-    const y = sheet.y(sheet.rowOf(grace));
+    const y = sheet.y(grace.step);
     const size = clamp(sheet.rows.unit, 5, 13);
     c.fillStyle = palette.grace;
     c.globalAlpha = 0.85 * alpha;

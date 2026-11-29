@@ -10,7 +10,7 @@ import type { Base, Corrected, Read, ReadNote, Written } from './base.ts';
 import { clamp, type Rect } from './geometry.ts';
 import { accidental } from './glyphs.ts';
 import type { Standing } from './levels.ts';
-import { AROUND, ELSEWHERE, paintBox, paintLedgers, type Drawn } from './notes.ts';
+import { AROUND, ELSEWHERE, paintBox, type Drawn } from './notes.ts';
 import type { Press } from './piece.ts';
 import type { PedalKind } from './rendering.ts';
 import { PEDAL, type NoteRect, type Sheet } from './sheet.ts';
@@ -68,7 +68,6 @@ export function paintGraceNotes(
     const r = sheet.rect(grace, sounded);
     if (!sheet.seen(r.x - 14, r.x + r.w)) continue;
     const alpha = amount * strengthOf(standing, { id: grace.id, date, pitch: grace.pitch });
-    paintLedgers(sheet, grace, r, alpha);
     paintBox(sheet, grace, r, sheet.palette.grace, alpha, signature);
   }
   sheet.c.globalAlpha = 1;
@@ -202,7 +201,7 @@ export function paintReadings(
   /** A reading's bar: half a row tall, the takes' one under the other. */
   const barOf = (written: Written, read: Read, take: number): NoteRect => ({
     x: sheet.x(read.ms),
-    y: sheet.y(sheet.rowOf(written)) + (take - (takes - 1) / 2) * (tall + 1) - tall / 2,
+    y: sheet.y(written.step) + (take - (takes - 1) / 2) * (tall + 1) - tall / 2,
     w: Math.max(2, (read.msEnd - read.ms) * sheet.ppt),
     h: tall,
     ink: inkOf(read.velocity),
@@ -241,7 +240,6 @@ export function paintReadings(
     }
     if (!sheet.seen(Math.min(xa, box.x) - 14, Math.max(xb, box.x + box.w))) return;
     const strength = strengthOf(standing, { id: note.id, date: note.date, pitch: written.pitch });
-    paintLedgers(sheet, written, between(box, first, move), strength);
     bars.forEach((bar, take) => {
       if (!bar) return;
       const r = between(box, bar, move);
@@ -262,7 +260,7 @@ export function paintReadings(
       c.globalAlpha = strength;
       c.strokeStyle = palette.ink;
       c.lineWidth = 1;
-      const y = sheet.y(sheet.rowOf(written));
+      const y = sheet.y(written.step);
       accidental(c, written.alter, lerp(box.x, first.x, move) - 6, y, sheet.rows.rowH);
     }
     if (note.differs.length > 0 && bars.filter(Boolean).length > 1)
@@ -294,7 +292,7 @@ export function paintReadings(
   for (const { id, written, date, ms } of readings.unplayed) {
     const x = sheet.x(ms);
     if (!sheet.seen(x - 4, x + 18) || right <= 0.01) continue;
-    const place = { x: x - 2.5, y: sheet.y(sheet.rowOf(written)) - tall - 3, w: 17, h: 2 * tall + 6 };
+    const place = { x: x - 2.5, y: sheet.y(written.step) - tall - 3, w: 17, h: 2 * tall + 6 };
     c.globalAlpha = 0.7 * right * strengthOf(standing, { id: null, date, pitch: written.pitch });
     sheet.rounded(place.x, place.y, place.w, place.h, 3);
     c.stroke();

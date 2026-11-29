@@ -108,7 +108,7 @@ export interface Follow {
   readonly bottom: number;
 }
 
-/** The place a lit remark takes on the sheet with its staves and notes: from where to where, from above them to below. */
+/** The place a lit remark takes on the sheet with its notes: from where to where, from above them to below. */
 export interface Place {
   readonly marked: Marked;
   readonly xa: number;
@@ -321,7 +321,7 @@ export class Remarks {
     // an arrow's words stand with the hand it runs through, a passage's between all its notes
     const hand = marked.ends?.[0].part;
     const line = marked.own.filter((note) => hand === undefined || note.part === hand);
-    const cy = line.reduce((sum, note) => sum + sheet.y(sheet.rowOf(note)), 0) / Math.max(1, line.length);
+    const cy = line.reduce((sum, note) => sum + sheet.y(note.step), 0) / Math.max(1, line.length);
     extent = { top, bottom, cy };
     this.#extents.set(marked, extent);
     return extent;
@@ -563,7 +563,7 @@ export class Remarks {
   }
 
   /**
-   * A lit remark has its place to itself: what its staves and notes take (`places`) and where its
+   * A lit remark has its place to itself: what its notes take (`places`) and where its
    * own words stand. The words of the others that stand there go aside, the longer passage's
    * first, to where nothing else stands; where there is no such place they give way, as an arrow
    * does that runs through one. They glide there, and back when the remark is let go.

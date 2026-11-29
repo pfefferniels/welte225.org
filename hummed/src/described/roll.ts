@@ -4,12 +4,12 @@
 // the screen, so that from afar the long passages' remarks are read and the short ones' come as
 // one goes closer. The notes themselves come into sight for the remark that is pointed at or
 // chosen, with the brace over its passage or the hull round its notes, and its words move out of
-// their way: a box where the MPM renders each, on the staff it is written on, the louder the
-// taller and the more solid. The staves come with the notes and stand only where notes are
-// (spans.ts).
+// their way: a box where the MPM renders each, at its staff position, the louder the taller and
+// the more solid. The positions are one system for both hands, going on without a break as a
+// staff of lines without end would; none of its lines is drawn.
 //
 // This is the view: what is shown, how far it is zoomed and scrolled, and one frame after another.
-// What a frame is made of is drawn by staves.ts, notes.ts and words.ts on the sheet (sheet.ts);
+// What a frame is made of is drawn by ruler.ts, notes.ts and words.ts on the sheet (sheet.ts);
 // what the pointer finds in it, pointer.ts says.
 import type { Ms } from '../shared/units.ts';
 import {
@@ -17,11 +17,11 @@ import {
   FARTHEST,
   loudnessScale,
   MARGIN,
-  staffReach,
-  staffRows,
+  positionRows,
+  positionsOf,
   zoomAbout,
+  type Positions,
   type Rect,
-  type StaffReach,
 } from './geometry.ts';
 import type { Base } from './base.ts';
 import {
@@ -34,24 +34,15 @@ import {
 } from './base-notes.ts';
 import { stageAt, STOPS, type Stage } from './fader.ts';
 import { between, paintLevels, type Between } from './level-notes.ts';
-import type { Sung } from './level-voice.ts';
+import type { Laid } from './level-voice.ts';
 import type { Level, LevelNote, Standing } from './levels.ts';
 import { ease, Eased, GLIDE } from './motion.ts';
-import { AROUND, lightOf, paintGraces, paintNotes, paintPedals, type Light, type Lit } from './notes.ts';
+import { lightOf, paintGraces, paintNotes, paintPedals, type Lit } from './notes.ts';
 import { hitAt, noTargets, type Targets } from './pointer.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { AFTER, LANE, PEDAL, RULER, Sheet } from './sheet.ts';
-import { mixReach, reachOf, spansOf, STAVES, type Reach, type StaffSpan } from './spans.ts';
-import { BASS, linesOf, TREBLE } from './staff.ts';
-import {
-  paintPedalNames,
-  paintHeader,
-  paintPlayhead,
-  paintRuler,
-  paintStaves,
-  stretchOf,
-  type BarAt,
-} from './staves.ts';
+import { mixReach, reachOf, type Reach } from './reach.ts';
+import { paintPedalNames, paintHeader, paintPlayhead, paintRuler, type BarAt } from './ruler.ts';
 import type { Hit, Marked, RollData, RollNote } from './types.ts';
 import { Remarks, type Place } from './words.ts';
 
@@ -59,6 +50,13 @@ const PEDALS: readonly (readonly [PedalKind, string])[] = [
   ['sustain', 'Ped'],
   ['soft', 'u.c.'],
 ];
+
+/**
+ * The place of a remark that is lit begins this far before its notes, where the first one's
+ * accidental stands, and goes on this far after them: as far as a hull stands off them.
+ */
+const LEAD = 20;
+const TAIL = 16;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -73,7 +71,7 @@ export class RollView {
   /** What does not change with the zoom: the bars and their beats, the notes from the loudest on. */
   #bars: BarAt[] = [];
   #loudFirst: readonly RollNote[] = [];
-  #reach: StaffReach | null = null;
+  #positions: Positions | null = null;
   #pedals: readonly (readonly [PedalKind, string])[] = [];
   /** A zoom under way: from one scale to another about a place, or to the roll's beginning. */
   #zooming: {
@@ -94,8 +92,8 @@ export class RollView {
    */
   #local: { readonly level: Level | null; readonly voiced: number } = { level: null, voiced: 0 };
   #localWay: { readonly between: Between; readonly voiced: number; readonly start: number } | null = null;
-  /** The voice of the level shown as it sounds, and before it that of the level on its way out. */
-  #sounding: readonly Sung[] = [];
+  /** What is laid of the voice as it sounds on the level shown, and on the level on its way out. */
+  #sounding: readonly Laid[] = [];
   /** The panel of the chosen idea's line: its size, where it was last told to stand, and who is told. */
   #line: { readonly w: number; readonly h: number } | null = null;
   #lineWas = '';
@@ -148,10 +146,7 @@ export class RollView {
     });
     this.#loudFirst = [...data.notes].sort((a, b) => b.mpm.velocity - a.mpm.velocity);
     sheet.scale = loudnessScale(data.notes.map((note) => note.played.velocity));
-    this.#reach = staffReach([
-      ...data.notes.map((note) => ({ ...note, sounds: note.played })),
-      ...data.graces.map((grace) => ({ ...grace, sounds: { ms: grace.ms, msEnd: grace.ms } })),
-    ]);
+    this.#positions = positionsOf([...data.notes, ...data.graces]);
     this.#pedals = PEDALS.filter(
       ([kind]) =>
         data.presses.some((press) => press.kind === kind) || data.moves.some((move) => move.kind === kind),
@@ -192,16 +187,14 @@ export class RollView {
 
   /**
    * The voice of the level the chosen idea is shown at, as it sounds (level-voice.ts): drawn on
-   * that level in place of the voice's line, as far as its sound has come. Told again when more
-   * has; with null the line is all there is.
+   * that level in place of the voice's line, as far as its sound has come; and a guess at it where
+   * it has not. Told again when more has come; with none the line is all there is.
    */
-  sung(sung: Sung | null): void {
-    const before = this.#sounding.at(0) ?? null;
-    if (sung !== before) {
-      // the one before stays for as long as its level is on its way out
-      const leaving = before && before.level !== this.#local.level ? [before] : [];
-      this.#sounding = sung ? [sung, ...leaving] : leaving;
-    }
+  sung(laid: readonly Laid[]): void {
+    // what was laid on the level before stays for as long as that level is on its way out
+    const out = this.#localWay?.between.left ?? null;
+    const leaving = out && out !== this.#local.level ? this.#sounding.filter((one) => one.level === out) : [];
+    this.#sounding = [...laid.filter((one) => one.level === this.#local.level), ...leaving];
     this.draw();
   }
 
@@ -464,14 +457,14 @@ export class RollView {
   #layout(): void {
     const sheet = this.#sheet;
     const data = this.#data;
-    if (!data || !this.#reach) return;
+    if (!data || !this.#positions) return;
     this.#spacer.style.width = `${Math.ceil(sheet.gutter + data.total * sheet.ppt + AFTER)}px`;
     sheet.top = sheet.over + sheet.lanes * LANE + RULER + 6;
     sheet.foot = sheet.under + 8 + this.#pedals.length * (PEDAL + 4);
     // room above the top note for a brace, and for the words of a remark that have given way
     sheet.head = this.#remarks.any ? clamp(sheet.height * 0.11, 46, 68) : 26;
     const room = sheet.height - sheet.top - sheet.head - sheet.foot;
-    sheet.rows = staffRows(room, this.#reach);
+    sheet.rows = positionRows(room, this.#positions);
     this.#remarks.laidOut();
     this.laid();
   }
@@ -532,13 +525,13 @@ export class RollView {
         ? []
         : places.map((place) => (line && place.marked === this.#chosen ? { ...place, also: [line] } : place)),
       // the piece plays from the line: only the remarks it is in are there, their words clear
-      // of the notes round it, which stand on the two staves and a ledger line beyond
+      // of the notes round it, wherever in the system's rows those stand
       {
         amount: this.#following.at(now),
         on: this.#following.target === 1,
         head: ms,
-        top: sheet.y(TREBLE[4] + sheet.lift('treble') + 2) - 4,
-        bottom: sheet.y(BASS[0] - 2) + 4,
+        top: sheet.y(sheet.rows.hi + 1),
+        bottom: sheet.y(sheet.rows.lo - 1),
       },
     );
     const { lit, whole } = this.#remarks.lit(shown, now);
@@ -551,11 +544,6 @@ export class RollView {
       ms,
       stage.roll,
     );
-    // the staves: everywhere for a remark about the whole piece and at the stops after the ideas,
-    // where notes stand everywhere; else only where the notes in sight are
-    const atStops = STOPS[stage.left.stop].shows.the === 'ideas' ? stage.right.amount : 1;
-    const everywhere = Math.max(light.rest, atStops);
-    paintStaves(sheet, this.#staves(lit, light, local, sounded), everywhere);
     // how lit the most lit remark is, for the words of the others, whatever is drawn of its notes
     const any = Math.max(whole, ...lit.map((one) => one.lit));
     const notes = paintNotes(sheet, this.#loudFirst, light, data.signature, sounded);
@@ -592,10 +580,13 @@ export class RollView {
     if (playing && head > sheet.width - 36 && head < sheet.width + 260)
       this.#scroller.scrollLeft += head - sheet.gutter - 48;
     paintPlayhead(sheet, ms, playing);
+    // the pedals' names, as much as there is of the pedals: everywhere for a remark about the whole
+    // piece and at the stops after the ideas, else where the notes in sight are
+    const atStops = STOPS[stage.left.stop].shows.the === 'ideas' ? stage.right.amount : 1;
     const pedalled = light.stretches
       .filter(({ from, to }) => sheet.seen(sheet.x(from), sheet.x(to)))
       .map(({ alpha }) => alpha);
-    paintPedalNames(sheet, this.#pedals, Math.max(everywhere, ...pedalled));
+    paintPedalNames(sheet, this.#pedals, Math.max(light.rest, atStops, ...pedalled));
 
     this.#targets = {
       rects: [...notes, ...under.rects],
@@ -622,27 +613,6 @@ export class RollView {
   }
 
   /**
-   * The stretches of the staves that have notes on them, beyond what stands everywhere. Of each
-   * remark that is lit: the stretch its notes and those played around them sound in, on the staves
-   * they are written on (a staff with none of its own, only of those around, as pale as they are);
-   * of the chosen idea shown at a level, what that level plays there instead; and around the line
-   * while the piece plays from it.
-   */
-  #staves(
-    lit: readonly Lit[],
-    light: Light,
-    local: { readonly between: Between; readonly move: number; readonly share: number } | null,
-    sounded: (note: RollNote) => Sounded,
-  ): StaffSpan[] {
-    const share = this.#stage.roll;
-    if (share <= 0.01) return [];
-    const spans = lit.flatMap((one) => spansOf(this.#reachFor(one, local, sounded), one.lit * share));
-    for (const { from, to, alpha, fade } of light.stretches)
-      if (fade) for (const staff of STAVES) spans.push({ staff, from, to, alpha, fade });
-    return spans;
-  }
-
-  /**
    * What a remark's notes take of the roll, those played around them with them: or, for the chosen
    * idea shown at a level, what that level plays in their place, as far as it has taken it.
    */
@@ -651,10 +621,7 @@ export class RollView {
     local: { readonly between: Between; readonly move: number; readonly share: number } | null,
     sounded: (note: RollNote) => Sounded,
   ): Reach | null {
-    const own = reachOf([
-      ...one.around.map((note) => ({ staff: note.staff, ...sounded(note), weight: AROUND })),
-      ...one.own.map((note) => ({ staff: note.staff, ...sounded(note) })),
-    ]);
+    const own = reachOf([...one.around, ...one.own].map(sounded));
     if (!local || one.own !== this.#chosen?.own) return own;
     const { left, right } = local.between;
     const level =
@@ -665,9 +632,9 @@ export class RollView {
   }
 
   /**
-   * The places the remarks that are held take of the sheet, each with its staves and notes: the
-   * stretch its staff lines run over, from above the upper staff (and the notes over it) to below
-   * the lower. The words of the other remarks keep out of them (words.ts).
+   * The places the remarks that are held take of the sheet, each with its notes: the stretch they
+   * and those played around them sound in, a little before it and after it, from above the highest
+   * of them to below the lowest. The words of the other remarks keep out of them (words.ts).
    */
   #places(
     local: { readonly between: Between; readonly move: number; readonly share: number } | null,
@@ -681,10 +648,6 @@ export class RollView {
       if (!marked || marked.remark.about.kind === 'piece' || marked.own.length === 0) return [];
       const reach = this.#reachFor(marked, local, sounded);
       if (!reach) return [];
-      const { xa, xb } = stretchOf(sheet, reach.from, reach.to);
-      const lines = STAVES.filter((staff) => reach.on[staff] > 0.01).flatMap((staff) =>
-        [linesOf(staff)[0], linesOf(staff)[4]].map((step) => sheet.y(step + sheet.lift(staff))),
-      );
       const rects: Pick<Rect, 'y' | 'h'>[] = [...marked.own, ...marked.around].map((note) =>
         sheet.rect(note, sounded(note)),
       );
@@ -692,14 +655,14 @@ export class RollView {
       if (local && marked === this.#chosen)
         for (const level of [local.between.left, local.between.right])
           for (const note of [...(level?.notes ?? []), ...(level?.voice ?? [])])
-            rects.push({ y: sheet.y(sheet.rowOf(note)) - sheet.rows.unit, h: 2 * sheet.rows.unit });
+            rects.push({ y: sheet.y(note.step) - sheet.rows.unit, h: 2 * sheet.rows.unit });
       return [
         {
           marked,
-          xa,
-          xb,
-          top: Math.min(...lines, ...rects.map((r) => r.y)) - 8,
-          bottom: Math.max(...lines, ...rects.map((r) => r.y + r.h)) + 8,
+          xa: sheet.x(reach.from) - LEAD,
+          xb: sheet.x(reach.to) + TAIL,
+          top: Math.min(...rects.map((r) => r.y)) - 8,
+          bottom: Math.max(...rects.map((r) => r.y + r.h)) + 8,
         },
       ];
     });
@@ -732,10 +695,7 @@ export class RollView {
     if (!level) return null;
     let reach = this.#reaches.get(level);
     if (reach === undefined) {
-      reach = reachOf([
-        ...level.notes.map((note) => ({ staff: note.staff, ...note.sounded })),
-        ...level.voice,
-      ]);
+      reach = reachOf([...level.notes.map((note) => note.sounded), ...level.voice]);
       this.#reaches.set(level, reach);
     }
     return reach;

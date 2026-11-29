@@ -1,6 +1,6 @@
-// Where the staves stand on the described page's roll: only where notes stand on them; where the
-// other ideas' words go when one is opened; and what the focus line says of an idea: its words,
-// and a button for each instruction it wrote.
+// What an idea's notes take of the described page's roll; where the other ideas' words go when one
+// is opened; and what the focus line says of an idea: its words, and a button for each instruction
+// it wrote.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,97 +10,34 @@ import { assemble } from '../src/described/assemble.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
 import { aside, within } from '../src/described/aside.ts';
 import { remarkSaid, rendered } from '../src/described/said.ts';
-import { mixReach, profile, reachOf, soft, spansOf } from '../src/described/spans.ts';
+import { mixReach, reachOf } from '../src/described/reach.ts';
 import { INSTRUCTION_KINDS, readInstructions } from '../src/shared/instructions.ts';
 import { mpmElements } from '../src/shared/mpm.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 describe('what notes take of the roll', () => {
-  const right = { staff: 'treble', ms: 1000, msEnd: 1400 } as const;
-  const left = { staff: 'bass', ms: 900, msEnd: 2100, weight: 0.38 } as const;
-  it('is from the first to sound to the last to end, on the staves they are written on', () => {
+  const right = { ms: 1000, msEnd: 1400 };
+  const left = { ms: 900, msEnd: 2100 };
+  it('is from the first to sound to the last to end, whichever hand plays them', () => {
     assert.equal(reachOf([]), null);
-    assert.deepEqual(reachOf([right]), { from: 1000, to: 1400, on: { treble: 1, bass: 0 } });
-    // a staff with none of an idea's own notes, only of those around, is there as much as they are
-    assert.deepEqual(reachOf([right, left]), { from: 900, to: 2100, on: { treble: 1, bass: 0.38 } });
-    assert.equal(reachOf([left, { ...left, weight: 1 }])?.on.bass, 1);
+    assert.deepEqual(reachOf([right]), { from: 1000, to: 1400 });
+    assert.deepEqual(reachOf([right, left]), { from: 900, to: 2100 });
+    assert.deepEqual(reachOf([left, right]), { from: 900, to: 2100 });
   });
-  it('brings a span for each staff it is on, and none for the other', () => {
-    assert.deepEqual(
-      spansOf(reachOf([right]), 0.5).map(({ staff, from, to, alpha }) => [staff, from, to, alpha]),
-      [['treble', 1000, 1400, 0.5]],
-    );
-    assert.deepEqual(
-      spansOf(reachOf([right, left]), 1).map(({ staff, alpha }) => [staff, alpha]),
-      [
-        ['treble', 1],
-        ['bass', 0.38],
-      ],
-    );
-    assert.deepEqual(spansOf(null, 1), []);
-    assert.deepEqual(spansOf(reachOf([right]), 0), []);
-  });
-  it('goes over into another: its stretch moves there, a staff only one of them has comes or goes', () => {
+  it('goes over into another: its stretch moves there; where there is only one, that is it', () => {
     const a = reachOf([right]);
-    const b = reachOf([{ staff: 'bass', ms: 1200, msEnd: 2000 }]);
+    const b = reachOf([{ ms: 1200, msEnd: 2000 }]);
     assert.deepEqual(mixReach(a, b, 0), a);
     assert.deepEqual(mixReach(a, b, 1), b);
-    assert.deepEqual(mixReach(a, b, 0.25), { from: 1050, to: 1550, on: { treble: 0.75, bass: 0.25 } });
-    assert.deepEqual(mixReach(a, null, 0.25)?.on, { treble: 0.75, bass: 0 });
-    assert.deepEqual(mixReach(null, b, 0.25)?.on, { treble: 0, bass: 0.25 });
+    assert.deepEqual(mixReach(a, b, 0.25), { from: 1050, to: 1550 });
+    assert.deepEqual(mixReach(a, null, 0.25), a);
+    assert.deepEqual(mixReach(null, b, 0.25), b);
     assert.equal(mixReach(null, null, 0.5), null);
   });
 });
 
-describe('a staff’s lines along the roll', () => {
-  const at = (stops: readonly { x: number; alpha: number }[], x: number): number | undefined =>
-    stops.find((stop) => stop.x === x)?.alpha;
-  it('are nowhere at rest', () => {
-    assert.deepEqual(profile([], 0, 100, 900), [
-      { x: 100, alpha: 0 },
-      { x: 900, alpha: 0 },
-    ]);
-  });
-  it('come softly at a stretch’s beginning and go softly at its end', () => {
-    const stops = profile([soft(300, 600, 20, 20, 1)], 0, 100, 900);
-    assert.deepEqual(
-      stops.map(({ x }) => x),
-      [100, 300, 320, 580, 600, 900],
-    );
-    assert.deepEqual(
-      stops.map(({ alpha }) => alpha),
-      [0, 0, 1, 1, 0, 0],
-    );
-  });
-  it('are as strong as the strongest of the stretches that lie over each other, never the stronger for two', () => {
-    const stops = profile([soft(300, 600, 20, 20, 1), soft(400, 800, 20, 20, 0.4)], 0, 100, 900);
-    assert.equal(at(stops, 420), 1);
-    assert.equal(at(stops, 580), 1);
-    assert.equal(at(stops, 600), 0.4);
-    assert.equal(at(stops, 780), 0.4);
-    assert.equal(Math.max(...stops.map(({ alpha }) => alpha)), 1);
-  });
-  it('are everywhere as much as the stop has them, the stretches over that', () => {
-    const stops = profile([soft(300, 600, 20, 20, 0.8)], 0.5, 100, 900);
-    assert.deepEqual(
-      stops.map(({ alpha }) => alpha),
-      [0.5, 0.5, 0.8, 0.8, 0.5, 0.5],
-    );
-  });
-  it('keep to what is seen, and a stretch too short for its two ends has them meet', () => {
-    const stops = profile([soft(0, 2000, 20, 20, 1)], 0, 100, 900);
-    assert.deepEqual(stops, [
-      { x: 100, alpha: 1 },
-      { x: 900, alpha: 1 },
-    ]);
-    const short = soft(300, 320, 20, 20, 1);
-    assert.equal(short.comes + short.goes, 20);
-    assert.equal(at(profile([short], 0, 100, 900), 310), 1);
-  });
-});
-
 describe('the words that stand in an opened idea’s place', () => {
-  // the place: its stretch, from above the upper staff to below the lower
+  // the place: its stretch, from above its highest note to below its lowest
   const place = { x: 200, y: 200, w: 400, h: 240 };
   const room = { top: 40, bottom: 560, left: 80, right: 1300 };
   const words = (x: number, y: number, w = 150) => ({ x, y, w, h: 20 });

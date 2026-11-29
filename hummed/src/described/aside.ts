@@ -1,6 +1,6 @@
-// An idea that is opened has its place to itself: where its staves, its notes and its own words
-// stand, nothing of the other ideas lies over them. Their words go aside, to the nearest place that
-// is free: up or down out of the band the staves take, or sideways past the end of the stretch,
+// An idea that is opened has its place to itself: where its notes and its own words stand,
+// nothing of the other ideas lies over them. Their words go aside, to the nearest place that
+// is free: up or down out of the band the notes take, or sideways past the end of the stretch,
 // whichever is the shorter way; and where there is no such place, they give way. This is the
 // reckoning of where; words.ts moves them there, with the page's easing, and back.
 import { LEAST, type Rect } from './geometry.ts';

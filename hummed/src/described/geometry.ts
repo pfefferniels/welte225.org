@@ -1,6 +1,5 @@
-// The roll's geometry, apart from the canvas it is drawn on: how loud is how tall, how the two
-// staves share the height, the outline round a set of notes, where a remark's words find room.
-import { BASS, TREBLE } from './staff.ts';
+// The roll's geometry, apart from the canvas it is drawn on: how loud is how tall, how the staff
+// positions share the height, the outline round a set of notes, where a remark's words find room.
 
 export const clamp = (value: number, lo: number, hi: number): number =>
   Math.min(Math.max(value, lo), Math.max(lo, hi));
@@ -49,52 +48,31 @@ export const tallness = (scale: LoudnessScale, velocity: number, emphasis = 1): 
 export const solidity = (scale: LoudnessScale, velocity: number): number =>
   clamp(0.7 + 0.15 * loudness(scale, velocity), 0.3, 1);
 
-/**
- * The staff positions each staff has to show: what is written on it, and its own five lines; and
- * how far a note of the bass staff stands above one of the treble staff that sounds with it, at
- * the most (in positions, as they are written; less than nothing where the hands never cross).
- */
-export interface StaffReach {
-  readonly treble: { readonly lo: number; readonly hi: number };
-  readonly bass: { readonly lo: number; readonly hi: number };
-  readonly crossing: number;
+/** The staff positions that are written on: the lowest and the highest. */
+export interface Positions {
+  readonly lo: number;
+  readonly hi: number;
 }
 
-/** Notes this near in time count as sounding together: they are drawn side by side. */
-const TOGETHER = 300;
+/** Where nothing is written, a row for middle C. */
+const MIDDLE_C = 28;
 
-export function staffReach(
-  notes: readonly {
-    readonly staff: 'treble' | 'bass';
-    readonly step: number;
-    /** When it sounds, where that is known: a note without is taken to sound with every other. */
-    readonly sounds?: { readonly ms: number; readonly msEnd: number };
-  }[],
-): StaffReach {
-  const on = (staff: 'treble' | 'bass'): typeof notes => notes.filter((note) => note.staff === staff);
-  const reach = (staff: 'treble' | 'bass', lines: readonly number[]): { lo: number; hi: number } => {
-    const steps = [...on(staff).map((note) => note.step), lines[0] - 1, lines[4] + 1];
-    return { lo: Math.min(...steps), hi: Math.max(...steps) };
-  };
-  let crossing = -Infinity;
-  for (const high of on('bass'))
-    for (const low of on('treble')) {
-      if (high.step - low.step <= crossing) continue;
-      const [a, b] = [high.sounds, low.sounds];
-      if (!a || !b || Math.min(a.msEnd, b.msEnd) - Math.max(a.ms, b.ms) > -TOGETHER)
-        crossing = high.step - low.step;
-    }
-  return { treble: reach('treble', TREBLE), bass: reach('bass', BASS), crossing };
+export function positionsOf(notes: readonly { readonly step: number }[]): Positions {
+  if (notes.length === 0) return { lo: MIDDLE_C, hi: MIDDLE_C };
+  let [lo, hi] = [Infinity, -Infinity];
+  for (const { step } of notes) {
+    lo = Math.min(lo, step);
+    hi = Math.max(hi, step);
+  }
+  return { lo, hi };
 }
 
 /** How the rows are laid over the height there is. */
 export interface Rows {
-  /** The height of a row: a staff position, or a key. */
+  /** The height of a row: a staff position. */
   readonly rowH: number;
   /** How tall a note at the level is drawn. */
   readonly unit: number;
-  /** How far the treble staff's positions are lifted above the bass's, in rows. */
-  readonly shift: number;
   /** The lowest and the highest row. */
   readonly lo: number;
   readonly hi: number;
@@ -102,30 +80,24 @@ export interface Rows {
   readonly pad: number;
 }
 
-/** A staff position is at most this tall, in pixels: a staff is eight of them. */
+/** A staff position is at most this tall, in pixels: an octave is seven of them. */
 export const STAFF_STEP = 8.5;
 
-/** Notes that sound together stay this many positions apart: a loud note is three tall. */
-const CLEAR = 3;
-
 /**
- * Two compact staves, as close to each other as what is written between them allows. The treble
- * is lifted above the bass by as little as keeps three things apart: two notes of the two staves
- * that sound together; the highest note of the bass staff and the treble's bottom line, by a
- * space, so that it is not read as a note of the treble staff; and likewise the lowest note of
- * the treble staff and the bass's top line. Never nearer than an ordinary grand staff has them.
+ * One system for both hands, going on from position to position without a break, as a staff whose
+ * lines never stop: a row for every position from the lowest that is written on to the highest,
+ * each as tall as the room allows.
  */
-export function staffRows(room: number, { treble, bass, crossing }: StaffReach): Rows {
-  const shift = Math.max(0, crossing + CLEAR, bass.hi + 2 - TREBLE[0], BASS[4] + 2 - treble.lo);
-  const rows = treble.hi + shift - bass.lo + 1;
+export function positionRows(room: number, { lo, hi }: Positions): Rows {
+  const rows = hi - lo + 1;
   const rowH = clamp(room / rows, 3, STAFF_STEP);
   return {
     rowH,
-    // a note at the level is a good half of a notehead, so a box on a line is told from one in a space
+    // a note at the level is a little taller than its row, so that it is seen however soft, and
+    // two a position apart are still told apart
     unit: rowH * 1.15,
-    shift,
-    lo: bass.lo,
-    hi: treble.hi + shift,
+    lo,
+    hi,
     pad: Math.max(0, (room - rowH * rows) / 2),
   };
 }

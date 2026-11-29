@@ -3,7 +3,6 @@
 import type { Ms } from '../shared/units.ts';
 import { solidity, tallness, type LoudnessScale, type Rect, type Rows } from './geometry.ts';
 import type { Sounded } from './rendering.ts';
-import type { StaffName } from './staff.ts';
 
 export const LANE = 22; // a row of remarks about the whole piece
 export const RULER = 18;
@@ -58,12 +57,8 @@ export class Sheet {
   /** Room above the top note, and under the bottom one for the pedals. */
   head = 56;
   foot = 8;
-  rows: Rows = { rowH: 8, unit: 8, shift: 0, lo: 36, hi: 84, pad: 0 };
-  /**
-   * The notes are always on the two staves: the key-by-key view is gone. level-notes.ts, which is
-   * being rewritten elsewhere and is left alone meanwhile, still asks; this goes with its asking.
-   */
-  readonly staff: boolean = true;
+  /** The rows: one to a staff position, in one system from the lowest to the highest (geometry.ts). */
+  rows: Rows = { rowH: 8, unit: 8, lo: 13, hi: 41, pad: 0 };
   /** Pixels per millisecond, and how far the roll is scrolled. */
   ppt = 0.03;
   left = 0;
@@ -129,6 +124,7 @@ export class Sheet {
   x(ms: Ms): number {
     return this.gutter + ms * this.ppt - this.left;
   }
+  /** The middle of a row: of a staff position, or of what lies between two. */
   y(row: number): number {
     return this.top + this.head + this.rows.pad + (this.rows.hi - row + 0.5) * this.rows.rowH;
   }
@@ -137,20 +133,12 @@ export class Sheet {
     return xb >= 0 && xa <= this.width;
   }
 
-  /** How far a staff's positions are lifted, in rows: the treble staff stands apart from the bass. */
-  lift(staff: StaffName): number {
-    return staff === 'treble' ? this.rows.shift : 0;
-  }
-  /** The row a note is drawn in: its position on its staff. */
-  rowOf(note: { readonly staff: StaffName; readonly step: number }): number {
-    return note.step + this.lift(note.staff);
-  }
-  /** A note's box where it sounds: the louder the taller and the more solid. */
-  rect(note: { readonly staff: StaffName; readonly step: number }, sounded: Sounded): NoteRect {
+  /** A note's box where it sounds, in the row of its position: the louder the taller and the more solid. */
+  rect(note: { readonly step: number }, sounded: Sounded): NoteRect {
     const h = this.rows.unit * tallness(this.scale, sounded.velocity);
     return {
       x: this.x(sounded.ms),
-      y: this.y(this.rowOf(note)) - h / 2,
+      y: this.y(note.step) - h / 2,
       w: Math.max(2, (sounded.msEnd - sounded.ms) * this.ppt),
       h,
       ink: solidity(this.scale, sounded.velocity),
@@ -166,10 +154,5 @@ export class Sheet {
     this.c.moveTo(x0, y0);
     this.c.lineTo(x1, y1);
     this.c.stroke();
-  }
-  /** A line of a staff, or a ledger line, sharp on the pixels. */
-  staffLine(row: number, from: number, to: number): void {
-    const y = Math.round(this.y(row)) + 0.5;
-    this.line(from, y, to, y);
   }
 }

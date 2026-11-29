@@ -9,11 +9,11 @@ import type { Difference, Layers, Reading } from './layers/types.ts';
 import type { Level, LevelNote } from './levels.ts';
 import type { Grace, Press } from './piece.ts';
 import type { Sounded } from './rendering.ts';
-import { spell, stepOf, type Spelled, type StaffName } from './staff.ts';
+import { spell, stepOf, type Spelled } from './staff.ts';
 import type { RollData, RollNote } from './types.ts';
 
-/** A note as it is written, for drawing it on its staff. */
-export type Written = Spelled & { readonly staff: StaffName; readonly step: number };
+/** A note as it is written, for drawing it at its position. */
+export type Written = Spelled & { readonly step: number };
 
 /** What the roll gave, as the reconstruction corrects it. */
 export interface Corrected {
@@ -86,8 +86,6 @@ export interface Base {
   readonly readings: Readings;
 }
 
-const staffAt = (pitch: Midi): StaffName => (pitch >= 60 ? 'treble' : 'bass');
-
 /**
  * What the two stops show, of the roll as the page has it and the layers under it. `dateAt` is
  * the roll's clock read backwards: the place in the score at a time.
@@ -96,7 +94,7 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
   const played = new Map(roll.notes.map((note) => [note.id, note]));
   const graces = new Map(roll.graces.map((grace) => [grace.id, grace]));
   const notes = roll.notes.map((note): LevelNote => {
-    const { id, date, letter, alter, pitch, staff, step } = note;
+    const { id, date, letter, alter, pitch, step } = note;
     return {
       key: id,
       id,
@@ -104,7 +102,6 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
       letter,
       alter,
       pitch,
-      staff,
       step,
       hand: note.part === 1 ? 1 : 2,
       sounded: note.played,
@@ -142,9 +139,7 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
     const grace = graces.get(id);
     const twin = double === null ? undefined : played.get(double);
     const spelled = spell(pitch, roll.signature);
-    const written: Written = note ??
-      grace ??
-      twin ?? { ...spelled, staff: staffAt(pitch), step: stepOf(spelled) };
+    const written: Written = note ?? grace ?? twin ?? { ...spelled, step: stepOf(spelled) };
     const first = base === null ? null : onPage(base, readings[base]);
     if (base === null || !first) {
       if (date !== null) unplayed.push({ id, written, date, ms: roll.msAt(date), double });

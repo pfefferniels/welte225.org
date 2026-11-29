@@ -261,22 +261,23 @@ describe('a level laid on the roll', () => {
     assert.ok(Math.abs(first.sounded.msEnd - ground.msAt(648)) < 1e-6);
     assert.ok(Math.abs(level.voice[0].msEnd - ground.msAt(1440)) < 1e-6);
     assert.ok(Math.abs(level.headAt(720) - ground.msAt(720)) < 1e-6);
-    // a reduction's notes are the piano's own, spelled in the key, on the staff their pitch is on
+    // a reduction's notes are the piano's own, spelled in the key, each at its position: E4, G4
+    // and middle C, and the voice's C3 an octave of seven positions under that
     assert.deepEqual(
-      level.notes.map(({ hand, staff, id }) => [hand, staff, id]),
-      Array.from({ length: 3 }, () => [0, 'treble', null]),
+      level.notes.map(({ hand, step, id }) => [hand, step, id]),
+      [30, 32, 28].map((step) => [0, step, null]),
     );
-    assert.equal(level.voice[0].staff, 'bass');
+    assert.equal(level.voice[0].step, 21);
     assert.equal(new Set([...level.notes, ...level.voice].map(({ key }) => key)).size, 4);
   });
-  it('has the piece where the roll has it: every note of the score, on its staff, in its hand', () => {
+  it('has the piece where the roll has it: every note of the score, at its position, in its hand', () => {
     const level = layLevel(pictureAt(PIECE), ground);
     const byId = new Map(level.notes.flatMap((note) => (note.id === null ? [] : [[note.id, note] as const])));
     const apart: number[] = [];
     for (const note of described.roll.notes) {
       const laid = byId.get(note.id);
       assert.ok(laid, note.id);
-      assert.deepEqual([laid.staff, laid.step, laid.hand], [note.staff, note.step, note.part], note.id);
+      assert.deepEqual([laid.step, laid.hand], [note.step, note.part], note.id);
       apart.push(Math.abs(laid.sounded.ms - note.mpm.ms));
     }
     // the level is the MPM a little exaggerated (×1.1): within some ms of the MPM as it is

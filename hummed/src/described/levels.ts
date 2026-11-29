@@ -16,21 +16,20 @@ import { voiceDb } from '../shared/shape.ts';
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
 import { along, clamp } from './geometry.ts';
 import type { Sounded } from './rendering.ts';
-import { spell, stepOf, type Signature, type Spelled, type StaffName } from './staff.ts';
+import { spell, stepOf, type Signature, type Spelled } from './staff.ts';
 import type { Marked, RollNote } from './types.ts';
 
 /** How much of the voice there is to hear at a setting, 0 to 1: its line is drawn as strongly. */
 export const voicedAt = (elaboration: number): number =>
   clamp(1.25 * 10 ** (voiceDb(elaboration) / 40), 0, 1);
 
-/** A note of a level as the roll draws it: spelled, on its staff, where the roll's clock has it. */
+/** A note of a level as the roll draws it: spelled, at its staff position, where the roll's clock has it. */
 export interface LevelNote extends Spelled {
   /** What makes it the same note at another level, or with an idea brought out. */
   readonly key: string;
   /** The note of the score it is, where the piano plays the piece. */
   readonly id: string | null;
   readonly date: Ticks;
-  readonly staff: StaffName;
   readonly step: number;
   /** Whose it is: the right hand's (1), the left's (2), or the piano's under the voice (0). */
   readonly hand: 0 | 1 | 2;
@@ -43,7 +42,6 @@ export interface LevelVoice {
   readonly date: Ticks;
   readonly end: Ticks;
   readonly pitch: Midi;
-  readonly staff: StaffName;
   readonly step: number;
   readonly ms: Ms;
   readonly msEnd: Ms;
@@ -77,7 +75,8 @@ function columns(clock: PictureClock): { readonly dates: Ticks[]; readonly ms: M
   return { dates, ms };
 }
 
-const staffAt = (pitch: Midi): StaffName => (pitch >= 60 ? 'treble' : 'bass');
+/** A note of a reduction that is not the harmonies' is the right hand's from middle C up. */
+const MIDDLE_C: Midi = 60;
 /** Notes that are none of the score's are the same from level to level where they are written this close. */
 const GRACE: Ticks = 30;
 
@@ -124,13 +123,12 @@ export function layLevel(
     // a note the roll plays is written as the roll has it; the others are spelled in the key
     const its = note.id === undefined ? undefined : written.get(note.id);
     if (its) {
-      const { letter, alter, pitch, staff, step } = its;
-      return { ...common, letter, alter, pitch, staff, step, hand: its.part === 1 ? 1 : 2 };
+      const { letter, alter, pitch, step } = its;
+      return { ...common, letter, alter, pitch, step, hand: its.part === 1 ? 1 : 2 };
     }
     const spelled = spell(note.pitch, ground.signature);
-    const staff = staffAt(note.pitch);
-    const hand = note.part === 'harmonies' ? 0 : staff === 'treble' ? 1 : 2;
-    return { ...common, ...spelled, staff, step: stepOf(spelled), hand };
+    const hand = note.part === 'harmonies' ? 0 : note.pitch >= MIDDLE_C ? 1 : 2;
+    return { ...common, ...spelled, step: stepOf(spelled), hand };
   });
   notes.sort((a, b) => b.sounded.velocity - a.sounded.velocity);
 
@@ -138,7 +136,7 @@ export function layLevel(
     const { date, end, pitch } = note;
     const key = keyed(`voice:${date}:${pitch}`);
     const step = stepOf(spell(pitch, ground.signature));
-    return { key, date, end, pitch, staff: staffAt(pitch), step, ms: laid(note.on), msEnd: laid(note.off) };
+    return { key, date, end, pitch, step, ms: laid(note.on), msEnd: laid(note.off) };
   });
 
   // the player reckons the line by a clock of its own: a tick it says is a time of the performance

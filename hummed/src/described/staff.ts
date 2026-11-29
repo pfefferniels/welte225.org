@@ -1,9 +1,9 @@
-// Spelling and staff positions, for drawing pitches on a grand staff: where a spelled pitch sits,
-// the ledger lines it needs, the key signature read off the notes.
+// Spelling and staff positions, for drawing pitches on one system that goes on without end, as a
+// staff whose lines never stop would: where a spelled pitch sits, and the key signature read off
+// the notes. A position is a letter's place, a line or a space; the page draws neither.
 import type { Midi } from '../shared/units.ts';
 
 export type Letter = 'c' | 'd' | 'e' | 'f' | 'g' | 'a' | 'b';
-export type StaffName = 'treble' | 'bass';
 
 /** A pitch as it is written: its letter, how far it is altered (−1 a flat, 1 a sharp), its key. */
 export interface Spelled {
@@ -17,25 +17,13 @@ const NATURAL: readonly number[] = [0, 2, 4, 5, 7, 9, 11];
 
 export const isLetter = (name: string): name is Letter => (LETTERS as readonly string[]).includes(name);
 
-/** Staff positions (see `stepOf`) of the five lines of each staff, bottom line first. */
-export const BASS: readonly number[] = [18, 20, 22, 24, 26];
-export const TREBLE: readonly number[] = [30, 32, 34, 36, 38];
-export const linesOf = (staff: StaffName): readonly number[] => (staff === 'treble' ? TREBLE : BASS);
-
 /**
  * Staff position of a spelled pitch, in diatonic steps: middle C is 28, and every line of the
- * grand staff, ledger lines included, is an even number.
+ * system, were it drawn, is an even number (the grand staff's ten among them, 18 to 26 and 30 to
+ * 38).
  */
 export const stepOf = ({ letter, alter, pitch }: Spelled): number =>
   (Math.floor((pitch - alter) / 12) - 1) * 7 + LETTERS.indexOf(letter);
-
-/** The ledger lines a note at `step` needs on a staff, given the staff's five lines. */
-export function ledgersOf(step: number, staff: readonly number[]): number[] {
-  const lines: number[] = [];
-  for (let line = staff[4] + 2; line <= step; line += 2) lines.push(line);
-  for (let line = staff[0] - 2; line >= step; line -= 2) lines.push(line);
-  return lines;
-}
 
 /** A key signature: for each altered letter, its alteration. */
 export type Signature = ReadonlyMap<Letter, number>;

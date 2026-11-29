@@ -56,7 +56,7 @@ describe('what the roll gave, corrected', () => {
       assert.ok(note);
       assert.equal(laid.sounded, note.played);
       assert.equal(laid.hand, note.part === 1 ? 1 : 2);
-      assert.equal(laid.staff, note.staff);
+      assert.equal(laid.step, note.step);
     }
     for (let i = 1; i < notes.length; i++)
       assert.ok(notes[i].sounded.velocity <= notes[i - 1].sounded.velocity);
@@ -150,14 +150,14 @@ describe('the takes’ readings', () => {
     );
     assert.ok(apart.length > 400 && Math.max(...apart) < 400);
   });
-  it('writes a note no take plays where the score has it, on the staff of its double', () => {
+  it('writes a note no take plays where the score has it, as its double is written', () => {
     for (const { written, date, ms, double } of base.readings.unplayed) {
       assert.equal(ms, roll.msAt(date));
       if (double === null) continue;
       const twin = roll.notes.find((note) => note.id === double);
       assert.ok(twin);
       assert.equal(written.pitch, twin.pitch);
-      assert.equal(written.staff, twin.staff);
+      assert.equal(written.step, twin.step);
     }
   });
 });

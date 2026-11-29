@@ -682,7 +682,7 @@ class Passages implements PassagePlayer {
       live.voice = new Voiced(live.key, live.rendering, ...chunkColumns(chunk, event.stateCount));
     } else if (event.type === 'audio') {
       // the rendering keeps no strip of its own here: the columns are kept as they come, for
-      // whoever lays them out (a page draws them on its staves, not in a strip)
+      // whoever lays them out (a page draws them among its notes, not in a strip)
       live.rendering?.receive({ ...event, spectrogram: null });
       const { spectrogram } = event;
       if (spectrogram && live.voice?.take(spectrogram.column, spectrogram.count, spectrogram.pixels))

@@ -1,87 +1,56 @@
-// The voice of a level as it sounds, drawn on the staves in place of its line (level-notes.ts): the
-// spectrogram the front page shows of the humming, in the melodic range and in the humming's red,
-// of the very sound that is played (the player's `PassageVoice`: its columns, drawn off the page's
-// thread by the front page's own analysis). It is laid where the level's notes are laid: a column
-// where the line is on the roll while that column is heard (`Level.headAt`), and each frequency at
-// the height its pitch has on the staves.
+// The voice of a level as it sounds, drawn among its notes in place of its line (level-notes.ts):
+// the spectrogram the front page shows of the humming, in the melodic range and in the humming's
+// red, of the very sound that is played (the player's `PassageVoice`: its columns, drawn off the
+// page's thread by the front page's own analysis). It is laid where the level's notes are laid: a
+// column where the line is on the roll while that column is heard (`Level.headAt`), and each
+// frequency at the height its pitch has among the staff positions.
 //
 // A staff is no scale of pitch: it has a position for each letter, and the key says which pitch
 // that is. So the pitches of the key stand on their positions, as the page writes them (staff.ts:
 // `spell`, `stepOf`), and every pitch between two of them lies between the two positions in
 // proportion: the whole tone from G to A takes one position, as the half tone from A to B flat
-// does. A glide from a note to the next crosses the lines between them. A pitch the key does not
-// have, which the page writes on its letter's position with an accidental, sounds half a position
-// off that, between the key's two neighbours. From middle C up the positions are the treble
-// staff's, lifted as far as that staff stands above the bass's (a level's notes are written so);
-// the rows between what the two staves hold stay empty. Key by key every key is a row, and the
-// frequencies lie as on the front page.
+// does. A glide from a note to the next crosses the positions between them. A pitch the key does
+// not have, which the page writes on its letter's position with an accidental, sounds half a
+// position off that, between the key's two neighbours. The positions are one system from the
+// lowest to the highest (geometry.ts), so the picture goes up through all of them without a break.
 //
 // The voice's partials are drawn with it, as the front page has them: the octave, the twelfth and
-// what the melodic range holds above them, each at its own pitch's height, so those of a line in
-// the bass staff stand in the treble staff too. Up to the treble staff's top line all of it is
-// there; over the four positions above that it thins out, and beyond them there is none.
+// what the melodic range holds above them, each at its own pitch's height, so those of a line sung
+// low stand among the right hand's notes too. Up to the sheet's highest row all of it is there;
+// over the three positions above that it thins out, and beyond them there is none.
 //
 // The picture is made once into an image, the roll's clock from left to right and the sheet's rows
 // from top to bottom, and that image is laid in every frame. It is made further as columns come,
-// and anew when the rows change (the window's height, staves or keys).
+// and anew when the rows change (the window's height).
+//
+// A voice that was heard is also laid on a level it was not heard on, as a guess at what would
+// sound there (`Sung.on`): while an idea's slider moves, the passage as it was heard last stands
+// for the passage as the slider now has it, until that is heard. Nothing is worked out of the
+// sound for it. The image is cut into slices down its height, and each is laid where that level's
+// clock has its columns: shifted, and stretched or pressed to the room they have there (`slices`).
+// So the notes of the picture stand with the notes of the level as they move, at once; what the
+// other strength does to the sound itself, the picture cannot know, and it is drawn paler for it.
 import { INKS } from '../shared/spectrogram.ts';
 import type { Ms } from '../shared/units.ts';
 import { along } from './geometry.ts';
 import type { Level } from './levels.ts';
 import type { PassageVoice } from './passage.ts';
 import type { Sheet } from './sheet.ts';
-import { spell, stepOf, TREBLE, type Signature } from './staff.ts';
-
-/** From here up a level's notes are written on the treble staff (levels.ts). */
-const MIDDLE_C = 60;
-/**
- * The two staves part between the key under middle C and middle C: where in between, the note that
- * is sung says (`partingFor`). What sounds within so much of a key of the parting goes over from
- * the one staff to the other.
- */
-const PARTS: readonly [number, number] = [MIDDLE_C - 1, MIDDLE_C];
-const PARTING_SOFT = 0.5;
-/** A partial this near the parting, in keys, would be cut by it; and so many of a note's partials are asked. */
-const CLEAR = 1;
-const PARTIALS = 8;
-
-/**
- * Where the two staves part while a note is sung: what sounds from there up lies on the treble
- * staff's positions, what sounds below on the bass staff's. A note's partials lie on keys (the
- * octave of C3 on middle C, the twelfth of E2 on the B under it), each with a skirt of nearly a
- * key to either side, and a parting through a partial shows it twice, a half on either staff, cut
- * as with a ruler. So the parting is halfway between the two keys unless a partial of the note is
- * within a key of that; then at the key farther from the partial. The partial itself is so always
- * where the page would write its key: from middle C up on the treble staff.
- */
-export function partingFor(pitch: number): number {
-  const clear = (at: number): number =>
-    Math.min(...Array.from({ length: PARTIALS }, (_, k) => Math.abs(pitch + 12 * Math.log2(k + 1) - at)));
-  const middle = (PARTS[0] + PARTS[1]) / 2;
-  if (clear(middle) >= CLEAR) return middle;
-  return clear(PARTS[0]) >= clear(PARTS[1]) ? PARTS[0] : PARTS[1];
-}
+import { spell, stepOf, type Signature } from './staff.ts';
 
 /** Where pitches lie on a sheet's rows, and which pitch lies in a row. */
 export interface PitchRows {
   /** The row of a pitch: of a key as the page writes it, or of what lies between two. */
   readonly rowOf: (pitch: number) => number;
-  /**
-   * The pitch in a row, and whose row it is where the staves part: the bass staff's (-1), which
-   * shows what sounds below the parting, or the treble's (1), which shows the rest; 0 where there
-   * is no parting. Null between the staves, where no pitch is written.
-   */
-  readonly at: (row: number) => { readonly pitch: number; readonly staff: -1 | 0 | 1 } | null;
+  /** The pitch in a row, or between two rows. */
+  readonly at: (row: number) => number;
 }
 
-/** Key by key: a row to a key. */
-export const KEY_ROWS: PitchRows = { rowOf: (pitch) => pitch, at: (row) => ({ pitch: row, staff: 0 }) };
-
 /**
- * On the two staves in a key, the treble staff's positions lifted by `shift` rows: the pitches of
- * the key on their positions, what is between two of them between the two.
+ * The rows of a key: its pitches on their positions, what is between two of them between the two,
+ * in one system through all the octaves.
  */
-export function staffRows(signature: Signature, shift: number): PitchRows {
+export function pitchRows(signature: Signature): PitchRows {
   const pitches: number[] = [];
   const steps: number[] = [];
   for (let pitch = 0; pitch <= 127; pitch++) {
@@ -91,20 +60,9 @@ export function staffRows(signature: Signature, shift: number): PitchRows {
     pitches.push(pitch);
     steps.push(stepOf(spelled));
   }
-  const step = (pitch: number): number => along(pitches, steps, pitch);
-  const pitchOn = (position: number): number => along(steps, pitches, position);
-  const middle = (PARTS[0] + PARTS[1]) / 2;
-  // each staff's rows reach as far as the parting may lie; staves that stand no further apart than
-  // that part in the middle, once and for all
-  const apart = step(PARTS[1] + PARTING_SOFT) < step(PARTS[0] - PARTING_SOFT) + shift;
-  const under = step(apart ? PARTS[1] + PARTING_SOFT : middle);
-  const over = step(apart ? PARTS[0] - PARTING_SOFT : middle) + shift;
   return {
-    rowOf: (pitch) => step(pitch) + (pitch >= middle ? shift : 0),
-    at: (row) => {
-      if (row <= under) return { pitch: pitchOn(row), staff: apart ? -1 : 0 };
-      return row >= over ? { pitch: pitchOn(row - shift), staff: apart ? 1 : 0 } : null;
-    },
+    rowOf: (pitch) => along(pitches, steps, pitch),
+    at: (row) => along(steps, pitches, row),
   };
 }
 
@@ -125,14 +83,11 @@ export interface Frame {
 
 /**
  * For each line of an image, from the top: which row of the voice's columns it shows (between two,
- * a fraction; -1: none), and how much of it; the pitch it is of, and whose line it is where the
- * staves part (`PitchRows.at`).
+ * a fraction; -1: none), and how much of it.
  */
 export interface Lines {
   readonly row: Float32Array;
   readonly weight: Float32Array;
-  readonly pitch: Float32Array;
-  readonly staff: Int8Array;
 }
 
 /** The image ends softly at its lower edge, over so many rows. */
@@ -150,26 +105,20 @@ export function imageLines(
 ): Lines {
   const row = new Float32Array(frame.height).fill(-1);
   const weight = new Float32Array(frame.height);
-  const pitch = new Float32Array(frame.height);
-  const staff = new Int8Array(frame.height);
   const octaves = Math.log(voice.fmax / voice.fmin);
   const bottom = frame.top - frame.height / frame.perRow;
   for (let y = 0; y < frame.height; y++) {
     const at = frame.top - (y + 0.5) / frame.perRow;
-    const there = rows.at(at);
-    if (!there) continue;
-    const hz = hertz(there.pitch);
+    const hz = hertz(rows.at(at));
     if (hz > voice.fmax || hz < voice.fmin) continue;
     row[y] = ((voice.rows - 1) * Math.log(voice.fmax / hz)) / octaves;
     const above = frame.top > full ? (frame.top - at) / (frame.top - full) : 1;
     weight[y] = Math.min(1, above, (at - bottom) / FOOT);
-    pitch[y] = there.pitch;
-    staff[y] = there.staff;
   }
-  return { row, weight, pitch, staff };
+  return { row, weight };
 }
 
-/** What holds from a time on, until the next one's time: how strongly a voice is drawn, or where the staves part. */
+/** What holds from a time on, until the next one's time: how strongly a voice is drawn. */
 export interface From {
   readonly from: Ms;
   readonly value: number;
@@ -177,14 +126,11 @@ export interface From {
 
 /**
  * A change of strength takes this long, half of it before its time: a column is of about as much
- * sound, and a step in the ink would stand in the picture as an edge. The parting of the staves
- * takes as long as a column's sound is to go from one note's place to the next's: around the turn
- * from one note to another both are in the picture, each with its partials. And the picture comes
- * and goes over so long at the passage's two ends, where its sound does; and where it has come to
- * so far it ends over so long, the line going on from there.
+ * sound, and a step in the ink would stand in the picture as an edge. And the picture comes and
+ * goes over so long at the passage's two ends, where its sound does; and where it has come to so
+ * far it ends over so long, the line going on from there.
  */
 const TURN: Ms = 120;
-const PARTING_TURN: Ms = 190;
 const ENDS: Ms = 120;
 const FRONT: Ms = 90;
 
@@ -206,12 +152,6 @@ export function turning(held: readonly From[], ms: Ms, turn: Ms, otherwise: numb
   return here.value;
 }
 
-/** What an image is inked by, beside the voice: how strongly from when to when, and where the staves part. */
-export interface Inking {
-  readonly strengths: readonly From[];
-  readonly partings: readonly From[];
-}
-
 /**
  * Ink the image's columns from `x0` up to `x1` into `pixels` (RGBA, `x1 - x0` wide and as high as
  * the image; only the opacity is written): as opaque as the voice is loud there, and as strongly
@@ -226,7 +166,7 @@ export function ink(
   voice: Pick<PassageVoice, 'rows' | 'greys' | 'come'>,
   at: ArrayLike<Ms>,
   lines: Lines,
-  { strengths, partings }: Inking = { strengths: [], partings: [] },
+  strengths: readonly From[] = [],
 ): void {
   const { rows, greys, come } = voice;
   const wide = x1 - x0;
@@ -241,7 +181,6 @@ export function ink(
     const outside = come === 0 || ms < at[k] || (k + 1 >= come && ms > at[k]);
     const ends = Math.min(1, (ms - first) / ENDS, (last - ms) / ENDS, (front - ms) / FRONT);
     const strong = outside ? 0 : turning(strengths, ms, TURN, 1) * ends;
-    const parting = turning(partings, ms, PARTING_TURN, (PARTS[0] + PARTS[1]) / 2);
     const a = k * rows;
     const b = k + 1 < come ? a + rows : a;
     const between = b > a ? (ms - at[k]) / (at[k + 1] - at[k]) : 0;
@@ -256,10 +195,7 @@ export function ink(
       const down = r - r0;
       const left = greys[a + r0] + down * (greys[a + r1] - greys[a + r0]);
       const right = greys[b + r0] + down * (greys[b + r1] - greys[b + r0]);
-      // of what sounds about the parting, a staff's line shows its own side
-      const beyond = (lines.pitch[y] - parting) * lines.staff[y];
-      const share = lines.staff[y] === 0 ? 1 : Math.min(1, Math.max(0, 0.5 + beyond / (2 * PARTING_SOFT)));
-      pixels[p] = (255 - (left + between * (right - left))) * lines.weight[y] * strong * share;
+      pixels[p] = (255 - (left + between * (right - left))) * lines.weight[y] * strong;
     }
   }
 }
@@ -268,15 +204,79 @@ export function ink(
 const PER_MS = 0.1;
 /** No image is wider than this; a longer passage has fewer pixels to a second. */
 const WIDEST = 8192;
-/** Key by key the image reaches this many rows beyond the sheet's highest, thinning out; on the staves, as many positions above the treble's top line. */
-const BEYOND = 1.5;
-const ABOVE = 4;
+/** The image reaches this many rows beyond the sheet's highest, thinning out over them, and this many under its lowest. */
+const ABOVE = 3;
+const BELOW = 1.5;
 
 /** What of the roll a voice's picture stands on, in the sheet's pixels: from where, how far it has come, and where it will end. */
 export interface Covered {
   readonly from: number;
   readonly come: number;
   readonly to: number;
+}
+
+/** Where each column of a voice lies on the roll's clock while a level plays. */
+export function columnsOn(
+  voice: Pick<PassageVoice, 'columns' | 'ticks'>,
+  level: Pick<Level, 'headAt'>,
+): Float64Array {
+  const at = new Float64Array(voice.columns);
+  let before = -Infinity;
+  for (let k = 0; k < voice.columns; k++) {
+    // the roll's clock goes on with the score's; where a level's own does not, a column stays
+    before = Math.max(before, level.headAt(voice.ticks[k]));
+    at[k] = before;
+  }
+  return at;
+}
+
+/** A slice of a voice's image down its height: so much of its width from `sx`, laid from `dx` over `dw`, `share` of it. */
+export interface Slice {
+  readonly sx: number;
+  readonly sw: number;
+  readonly dx: number;
+  readonly dw: number;
+  readonly share: number;
+}
+
+/** A slice is laid over this many pixels of the sheet at the least: each is stretched by itself. */
+const SLICE = 2;
+
+/**
+ * An image whose columns were made to lie at `own`, laid so that they lie at `at` instead: cut
+ * into slices, each the image between two of the voice's columns, laid from where the first of
+ * them now is to where the second is (`x`: where a time of the roll is on the sheet, on a whole
+ * pixel of the canvas, so that the slices meet without a seam). So what lies between two columns
+ * is stretched or pressed evenly, and the whole is shifted with them. Only what has come of the
+ * voice, and what of it is seen from `left` to `right`; and after `after` on the roll's clock
+ * alone, coming over the time before it in which a picture ends where it has come to.
+ */
+export function slices(
+  frame: Pick<Frame, 'from' | 'perMs' | 'width'>,
+  own: ArrayLike<Ms>,
+  at: ArrayLike<Ms>,
+  come: number,
+  x: (ms: Ms) => number,
+  [left, right]: readonly [number, number],
+  after: Ms = -Infinity,
+): Slice[] {
+  const cut: Slice[] = [];
+  const last = Math.min(come, own.length, at.length) - 1;
+  const sourceAt = (k: number): number =>
+    Math.min(frame.width, Math.max(0, (own[k] - frame.from) * frame.perMs));
+  let from = 0;
+  let dx = last >= 0 ? x(at[0]) : 0;
+  for (let k = 1; k <= last; k++) {
+    const to = x(at[k]);
+    if (to - dx < SLICE && k < last) continue;
+    const [sx, sw] = [sourceAt(from), sourceAt(k) - sourceAt(from)];
+    const share = Math.min(1, Math.max(0, ((at[from] + at[k]) / 2 - after) / FRONT + 1));
+    if (sw > 0 && to > dx && to >= left && dx <= right && share > 0)
+      cut.push({ sx, sw, dx, dw: to - dx, share });
+    from = k;
+    dx = to;
+  }
+  return cut;
 }
 
 /** The image a voice is made into, for the sheet's rows and the strengths as they were then. */
@@ -292,46 +292,69 @@ interface Image {
   come: number;
 }
 
-/** A level's voice as it sounds, laid on the level: what `paintLevels` draws in place of its line. */
+/**
+ * A voice laid on a level: where each of its columns lies there. It is the level it was heard on,
+ * or another, which it is then a guess at.
+ */
+export interface Laid {
+  readonly sung: Sung;
+  readonly level: Level;
+  readonly at: Float64Array;
+  /** Heard otherwise than this level is played: its picture is only moved to this level's notes. */
+  readonly guessed: boolean;
+}
+
+/** How much of its ink a guess has: it is not what would be heard. */
+export const GUESSED = 0.6;
+
+/**
+ * A voice as it sounds, made into a picture on the level it was heard on: what `paintLevels` draws
+ * in place of that level's line, and, moved to it, in place of another's.
+ */
 export class Sung {
   readonly voice: PassageVoice;
-  /** The level it is the voice of: its columns are laid where that level's line is while they are heard. */
+  /** The level its picture is made on: its columns lie where that level's line is while they are heard. */
   readonly level: Level;
-  /** Where each column lies on the roll's clock. */
-  readonly #at: Float64Array;
-  /** Where the staves part from note to note. */
-  readonly #partings: readonly From[];
+  /** Where each column lies on the roll's clock there. */
+  readonly at: Float64Array;
+  /** The voice where it sounded. */
+  readonly own: Laid;
   #image: Image | null = null;
 
-  /**
-   * `sung` are the notes of the voice's line with those before and after what the level shows of
-   * it: the passage begins and ends in the middle of notes.
-   */
-  constructor(voice: PassageVoice, level: Level, sung: Level['voice'] = level.voice) {
+  constructor(voice: PassageVoice, level: Level) {
     this.voice = voice;
     this.level = level;
-    this.#at = new Float64Array(voice.columns);
-    let before = -Infinity;
-    for (let k = 0; k < voice.columns; k++) {
-      // the roll's clock goes on with the score's; where a level's own does not, a column stays
-      before = Math.max(before, level.headAt(voice.ticks[k]));
-      this.#at[k] = before;
-    }
-    // of the notes that sound within the passage, the last before it among them
-    const [first, last] = [this.#at.at(0) ?? 0, this.#at.at(-1) ?? 0];
-    this.#partings = sung
-      .filter((note, i) => note.ms <= last && (sung.at(i + 1)?.ms ?? Infinity) > first)
-      .map((note) => ({ from: note.ms, value: partingFor(note.pitch) }));
+    this.at = columnsOn(voice, level);
+    this.own = { sung: this, level, at: this.at, guessed: false };
+  }
+
+  /**
+   * The voice laid on a level: each column where that level's line is at the place in the score
+   * the column was heard at. On its own level that is where it sounded; anywhere, `guessed` says
+   * whether it is the voice of what the level plays or stands for one that is still to be heard.
+   */
+  on(level: Level, guessed: boolean): Laid {
+    if (level === this.level && !guessed) return this.own;
+    return { sung: this, level, at: level === this.level ? this.at : columnsOn(this.voice, level), guessed };
   }
 
   /**
    * Lay the voice on the sheet as far as it has come: `alpha` of it, and of that as much from when
-   * to when as `strengths` say. Returns where it stands, for the line to stay out of; null where
-   * there is nothing of it to lay.
+   * to when as `strengths` say (on its own level's clock). Its columns lie at `at`: where it
+   * sounded, or where another level has them, or on the way from the one to the other. Of a guess
+   * only what lies after `after` on the roll's clock is laid: up to there the voice it stands for
+   * has come. Returns where it stands, for the line to stay out of; null where there is nothing
+   * of it to lay.
    */
-  paint(sheet: Sheet, signature: Signature, alpha: number, strengths: readonly From[]): Covered | null {
+  paint(
+    sheet: Sheet,
+    signature: Signature,
+    alpha: number,
+    strengths: readonly From[],
+    at: ArrayLike<Ms> = this.at,
+    after: Ms = -Infinity,
+  ): Covered | null {
     const { voice } = this;
-    const at = this.#at;
     if (voice.columns < 2 || voice.come < 1) return null;
     const covered = {
       from: sheet.x(at[0]),
@@ -341,23 +364,42 @@ export class Sung {
     if (alpha <= 0.003 || !sheet.seen(covered.from, covered.come)) return covered;
     const { canvas, frame } = this.#made(sheet, signature, strengths);
     const { c } = sheet;
-    // as much of the image as has come
-    const wide = Math.min(frame.width, Math.ceil((at[voice.come - 1] - frame.from) * frame.perMs));
-    if (wide < 1) return covered;
+    const [top, tall] = [sheet.y(frame.top), (frame.height / frame.perRow) * sheet.rows.rowH];
     const smooth = c.imageSmoothingEnabled;
     c.imageSmoothingEnabled = true;
-    c.globalAlpha = Math.min(1, alpha);
-    c.drawImage(
-      canvas,
-      0,
-      0,
-      wide,
-      frame.height,
-      sheet.x(frame.from),
-      sheet.y(frame.top),
-      (wide / frame.perMs) * sheet.ppt,
-      (frame.height / frame.perRow) * sheet.rows.rowH,
-    );
+    if (at === this.at && after === -Infinity) {
+      // where it sounded: as much of the image as has come, in one piece
+      const wide = Math.min(frame.width, Math.ceil((at[voice.come - 1] - frame.from) * frame.perMs));
+      if (wide >= 1) {
+        c.globalAlpha = Math.min(1, alpha);
+        c.drawImage(
+          canvas,
+          0,
+          0,
+          wide,
+          frame.height,
+          sheet.x(frame.from),
+          top,
+          (wide / frame.perMs) * sheet.ppt,
+          tall,
+        );
+      }
+    } else {
+      const scale = Math.abs(c.getTransform().a) || 1;
+      const x = (ms: Ms): number => Math.round(sheet.x(ms) * scale) / scale;
+      for (const { sx, sw, dx, dw, share } of slices(
+        frame,
+        this.at,
+        at,
+        voice.come,
+        x,
+        [0, sheet.width],
+        after,
+      )) {
+        c.globalAlpha = Math.min(1, alpha) * share;
+        c.drawImage(canvas, sx, 0, sw, frame.height, dx, top, dw, tall);
+      }
+    }
     c.globalAlpha = 1;
     c.imageSmoothingEnabled = smooth;
     return covered;
@@ -365,23 +407,22 @@ export class Sung {
 
   /** The image for the sheet's rows and the strengths as they are, with every column that has come. */
   #made(sheet: Sheet, signature: Signature, strengths: readonly From[]): Image {
-    const { voice } = this;
-    const at = this.#at;
+    const { voice, at } = this;
     const { rows } = sheet;
     // as many pixels to a row as the canvas has
     const scale = Math.abs(sheet.c.getTransform().d) || 1;
-    const laid = `${sheet.staff} ${rows.rowH} ${rows.shift} ${rows.lo} ${rows.hi} ${scale}`;
+    const laid = `${rows.rowH} ${rows.lo} ${rows.hi} ${scale}`;
     let image = this.#image;
     if (image?.rows !== laid) {
-      const pitches = sheet.staff ? staffRows(signature, rows.shift) : KEY_ROWS;
+      const pitches = pitchRows(signature);
       const span = Math.max(1, at[at.length - 1] - at[0]);
       const perMs = Math.min(PER_MS, WIDEST / span);
       const perRow = rows.rowH * scale;
       // what the sheet's rows hold of the frequencies the voice is drawn in: all of it up to the
-      // treble staff's top line (key by key, the highest key), thinning out above
-      const full = sheet.staff ? TREBLE[4] + rows.shift : rows.hi;
-      const top = Math.min(full + (sheet.staff ? ABOVE : BEYOND), pitches.rowOf(pitchAt(voice.fmax)));
-      const bottom = Math.max(rows.lo - BEYOND, pitches.rowOf(pitchAt(voice.fmin)));
+      // highest row, thinning out above
+      const full = rows.hi;
+      const top = Math.min(full + ABOVE, pitches.rowOf(pitchAt(voice.fmax)));
+      const bottom = Math.max(rows.lo - BELOW, pitches.rowOf(pitchAt(voice.fmin)));
       const frame: Frame = {
         from: at[0],
         perMs,
@@ -421,7 +462,7 @@ export class Sung {
           pixels.data[p + 1] = green;
           pixels.data[p + 2] = blue;
         }
-        ink(pixels.data, frame, x0, x1, voice, at, image.lines, { strengths, partings: this.#partings });
+        ink(pixels.data, frame, x0, x1, voice, at, image.lines, strengths);
         context.putImageData(pixels, x0, 0);
       }
       image.come = voice.come;
