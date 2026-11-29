@@ -66,7 +66,7 @@ const texts = pictureTexts(
   },
   loadReduction(),
 );
-/** Settings of the front page's: the voice with the accompaniment, the piece; an idea is played in sixteenths. */
+/** Settings of the elaboration table: the voice with the accompaniment, the piece; an idea is played in sixteenths. */
 const [ACCOMPANIMENT, PIECE] = (['accompaniment', 'piece'] as const).map(elaborationOf);
 const made = new Map<number, Picture>();
 const pictureAt = (elaboration: number): Picture => {
@@ -266,7 +266,7 @@ describe('an idea’s passage', () => {
     assert.equal(pianoPlays(SIXTEENTHS), 'piece on sixteenths');
     assert.equal(BRING, 1.25);
   });
-  it('is drawn at settings of the front page’s table, with as much of the voice’s line as they have of the voice', () => {
+  it('is drawn at settings of the elaboration table, with as much of the voice’s line as they have of the voice', () => {
     assert.ok(ACCOMPANIMENT < SIXTEENTHS && SIXTEENTHS < PIECE);
     assert.ok(voicedAt(ACCOMPANIMENT) > 0.8);
     assert.ok(voicedAt(PIECE) < 0.1 && voicedAt(SIXTEENTHS) < 0.1);

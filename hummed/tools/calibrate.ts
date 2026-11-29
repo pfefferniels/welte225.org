@@ -1,4 +1,4 @@
-// Calibrate the voice: render it at the page's first elaboration (as the page does), measure each
+// Calibrate the voice: render it at `DEFAULT_ELABORATION` (shared/shape.ts), measure each
 // sung note's level against what the dynamics ask, and store per-note corrections (by xml:id) and
 // the output gain in data/calibration.json. Run after changing the reduction, the hum style, the
 // voice's pitch line, its exaggeration or the reconstruction:   npm run calibrate [-- rounds]

@@ -78,7 +78,7 @@ describe('the harmonic reductions', () => {
     assert.deepEqual(PEDALLED, { asItIs: false, broughtOut: true });
     const { mpm } = loadScore();
     const materials = loadMaterials();
-    // every setting the piano plays a reduction at, as it is: no pedal (what the front page plays)
+    // every setting the piano plays a reduction at, as it is: no pedal (what a plain passage plays)
     for (const elaboration of [0, 0.15, 0.3, 0.45]) {
       const { harmonies } = performPiano(materials.pianoScore(elaboration).score, shapeOf({ elaboration }));
       assert.deepEqual([harmonies.sustain.length, harmonies.soft.length], [0, 0], `${elaboration}`);

@@ -1,7 +1,7 @@
-// A level of elaboration laid on the roll: what the piano plays at a setting of the front page's
-// table and the line the voice hums over it (the player's picture of that setting, passage.ts),
-// put where the roll has their places in the score. A chosen idea's passage is shown so, at the
-// settings its slider goes through (local.ts).
+// A level of elaboration laid on the roll: what the piano plays at a setting of the elaboration
+// table (shared/shape.ts) and the line the voice hums over it (the player's picture of that
+// setting, passage.ts), put where the roll has their places in the score. A chosen idea's passage
+// is shown so, at the settings its slider goes through (local.ts).
 //
 // The levels do not share a clock: the bare ones go at a tempo of their own, each is exaggerated
 // and struck as inexactly as the table has it. So a level is laid by score date: a time of its

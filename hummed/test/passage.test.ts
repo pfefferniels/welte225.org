@@ -6,10 +6,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { canPlay, laneOf, LEAD, stretchOf } from '../src/described/passage.ts';
-import type { AudioGraph } from '../src/page/audio-graph.ts';
-import { mix } from '../src/page/mix.ts';
-import type { PianoOutput } from '../src/page/outputs.ts';
-import { Rendering, renderingId } from '../src/page/rendering.ts';
+import type { AudioGraph } from '../src/playback/audio-graph.ts';
+import { mix } from '../src/playback/mix.ts';
+import type { PianoOutput } from '../src/playback/outputs.ts';
+import { Rendering, renderingId } from '../src/playback/rendering.ts';
 import { interp } from '../src/shared/math.ts';
 import type { Plan, PlanBody } from '../src/shared/protocol.ts';
 import { PAD_MS, SAMPLE_RATE, STATE_STEP } from '../src/shared/units.ts';
@@ -27,7 +27,7 @@ function recorded(name: string, lead = 0): Rendering {
     duration: plan.duration,
     getChannelData: () => new Float32Array(0),
   } as unknown as AudioBuffer;
-  return new Rendering({ ...plan, id: renderingId(), startSeconds: 0, startState: 0 }, whole, name, lead);
+  return new Rendering({ ...plan, id: renderingId(), startSeconds: 0, startState: 0 }, whole, lead);
 }
 
 /** What the page did with a gain: the values it is to reach, and when. */
@@ -93,8 +93,6 @@ function fakePiano() {
   const played: { t: number; when: number }[] = [];
   const handed: { from: number; until: number }[] = [];
   const piano = {
-    lead: 0,
-    fades: true,
     ready: () => true,
     play: (_rendering: Rendering, t: number, when: number) => {
       played.push({ t, when });
@@ -103,7 +101,6 @@ function fakePiano() {
         stop: () => undefined,
       };
     },
-    stop: () => undefined,
   } as unknown as PianoOutput;
   return { piano, played, handed };
 }
@@ -111,8 +108,8 @@ function fakePiano() {
 const near = (a: number, b: number, within = 1e-9): boolean => Math.abs(a - b) < within;
 
 describe('a passage in a rendering', () => {
-  const plan = planOf('e100');
-  const rendering = recorded('e100');
+  const plan = planOf('e090');
+  const rendering = recorded('e090');
   const at = (tick: number): number => interp(tick, plan.clock.ticks, plan.clock.ms) / 1000 + PAD_MS / 1000;
 
   it('lies where the rendering’s clock has its ticks, its sound beginning a little before', () => {
@@ -133,16 +130,17 @@ describe('a passage in a rendering', () => {
   });
 
   it('lies elsewhere in a setting gone through faster, by that setting’s own clock', () => {
-    const fast = stretchOf(recorded('e000'), 2160, 4320);
+    // the inner voice, gone through faster than the piece as Grünfeld plays it
+    const fast = stretchOf(recorded('e015'), 2160, 4320);
     const slow = stretchOf(rendering, 2160, 4320);
-    assert.ok(fast.from < slow.from && fast.to - fast.from < (slow.to - slow.from) / 2);
+    assert.ok(fast.from < slow.from && fast.to - fast.from < (slow.to - slow.from) * 0.8);
   });
 });
 
 describe('a passage as it sounds', () => {
   // the rendering's first sample 1105 samples into the decoded sound, as a decoder may leave it
   const LEAD_SAMPLES = 1105;
-  const rendering = recorded('e100', LEAD_SAMPLES);
+  const rendering = recorded('e090', LEAD_SAMPLES);
   const stretch = stretchOf(rendering, 2160, 4320);
   const mixed = mix(1);
 
@@ -151,7 +149,7 @@ describe('a passage as it sounds', () => {
     const { graph, sources } = fakeGraph(now);
     const { piano, played } = fakePiano();
     const lane = laneOf(graph, rendering, stretch, mixed, piano, 10);
-    lane.schedule(now.time, 2, 0);
+    lane.schedule(now.time, 2);
     // the voice, whole, as one source: at the passage's beginning in the buffer, the decoder's lead with it
     assert.equal(sources.length, 1);
     assert.equal(sources[0]?.when, 10);
@@ -186,7 +184,7 @@ describe('a passage as it sounds', () => {
     const { piano, handed } = fakePiano();
     const lane = laneOf(graph, rendering, stretch, mixed, piano, 10);
     const end = lane.at(stretch.to);
-    for (; now.time < end + 1; now.time += 0.05) lane.schedule(now.time, 2, 0);
+    for (; now.time < end + 1; now.time += 0.05) lane.schedule(now.time, 2);
     assert.equal(handed[0]?.from, stretch.begin);
     // up to the end, and the few ms a lane hands over beyond what is heard (at nothing by then)
     const furthest = Math.max(...handed.map((h) => h.until));
@@ -199,7 +197,7 @@ describe('a passage as it sounds', () => {
     const { piano, played } = fakePiano();
     const t = stretch.from + 1.5;
     const lane = laneOf(graph, rendering, stretch, mixed, piano, 20.06, t);
-    lane.schedule(now.time, 2, 0);
+    lane.schedule(now.time, 2);
     assert.ok(near(sources[0]?.offset ?? NaN, t + LEAD_SAMPLES / SAMPLE_RATE));
     assert.deepEqual(played, [{ t, when: 20.06 }]);
     assert.equal(lane.weight.at(20.06), 0);
@@ -219,8 +217,8 @@ describe('a passage as it sounds', () => {
 });
 
 describe('a passage the workers render', () => {
-  // from tick 2160 to 4320 of the piece at the top of the fader, as a worker plans it
-  const body = planOf('e100');
+  // from tick 2160 to 4320 of the piece as Grünfeld plays it, as a worker plans it
+  const body = planOf('e090');
   const begin = interp(2160 - LEAD, body.clock.ticks, body.clock.ms) / 1000 + PAD_MS / 1000;
   const end = interp(4320, body.clock.ticks, body.clock.ms) / 1000 + PAD_MS / 1000;
   const slot = SAMPLE_RATE / 100;
@@ -312,7 +310,7 @@ describe('a passage the workers render', () => {
       const { graph, sources } = fakeGraph(now);
       const lane = laneOf(graph, rendering, stretch, mix(1), fakePiano().piano, at);
       assert.ok(lane.position(at) >= stretch.begin, `begins before its sound at ${at}`);
-      lane.schedule(now.time, 2, 0);
+      lane.schedule(now.time, 2);
       assert.ok(sources.length > 0, `no voice handed over at ${at}`);
       now.time += 0.05;
       assert.ok(!lane.starved(now.time), `out of sound at ${at}`);

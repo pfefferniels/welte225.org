@@ -6,8 +6,8 @@
 // there is (paper.ts). A further stop on the way is a row of `STOPS` and a row of `WAYS`; the
 // track that is drawn of them (track.ts) knows of neither what they show.
 //
-// And what is played from the line at each place (`Played`): at the inner voice the front page's
-// setting of the accompaniment with the melody sung over it (shared/shape.ts); from the ideas on
+// And what is played from the line at each place (`Played`): at the inner voice the elaboration
+// table's setting of the accompaniment with the melody sung over it (shared/shape.ts); from the ideas on
 // the piece, with every instruction exaggerated (shared/emphasis.ts) and the inner voice humming
 // over it, both the less the further the way goes, until at `GIVING_WAY` it is the piece as
 // Grünfeld plays it. The ideas stay over all of that, and give way to what the roll gave only past
@@ -137,7 +137,7 @@ const FROM_INNER_VOICE: Way = {
 };
 
 /**
- * Leaving the ideas, past the front page's last point: the words give way first, and the notes of
+ * Leaving the ideas, past the elaboration table's last point: the words give way first, and the notes of
  * the remark that is lit with them; what the roll gave, as it is corrected, comes in behind.
  */
 const FROM_IDEAS: Way = {
@@ -205,7 +205,7 @@ const along = ({ from, to, over }: Ramp, way: number): number =>
   from + (to - from) * smoothstep(over[0], over[1], way);
 
 /**
- * What is played from the line: a setting of the front page's (0 to 1), every instruction of the
+ * What is played from the line: a setting of the elaboration table (0 to 1), every instruction of the
  * MPM exaggerated by a factor (×1: as it is), and the humming as loud as a gain (null: as the
  * setting has it).
  */
@@ -215,12 +215,12 @@ export interface Played {
   readonly hum: number | null;
 }
 
-/** The front page's settings: the accompaniment with the melody sung over it, and the piece with the voice humming along. */
+/** The elaboration table's settings: the accompaniment with the melody sung over it, and the piece with the voice humming along. */
 export const INNER = ELABORATION.points[ELABORATION.piano.plays.indexOf('accompaniment')];
 export const PIECE = ELABORATION.points[ELABORATION.piano.plays.indexOf('piece')];
 /** How loud the voice sings at the inner voice: at the ideas it hums over the piece as loud. */
 const SUNG = 10 ** (voiceDb(INNER) / 20);
-/** The piece as Grünfeld plays it, as the front page has it, the humming all but gone. */
+/** The piece as Grünfeld plays it, as the elaboration table has it, the humming all but gone. */
 const HIS: Played = { elaboration: PIECE, factor: 1, hum: null };
 
 /**

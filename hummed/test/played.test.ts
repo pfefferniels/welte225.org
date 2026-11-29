@@ -1,13 +1,14 @@
 // The picture of what is played at a setting (worker/played.ts, shared/played.ts), held against what
 // `play()` plays there: the plans of the voice rendered ahead (voice/), which a plain passage is
-// played from, and for instructions brought out the piano and the humming as a worker prepares them.
+// played from at the settings rendered ahead, and for instructions brought out the piano and the
+// humming as a worker prepares them.
 // And its tempo clock, against espressivo's own performance of the tempo alone.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { performMsmToData } from 'espressivo';
-import { mix, voiceElaboration } from '../src/page/mix.ts';
+import { mix, RENDERED, voiceElaboration } from '../src/playback/mix.ts';
 import type { Emphasis } from '../src/shared/emphasis.ts';
 import { interp } from '../src/shared/math.ts';
 import type { Key } from '../src/shared/piano.ts';
@@ -71,6 +72,9 @@ describe('the picture of what is played', () => {
   const pictures = new Map<number, Picture>(
     ELABORATION.points.map((point) => [point, pictureOf(texts, point)]),
   );
+  /** The plan a setting rendered ahead is played from (voice/); null for any other. */
+  const planOf = (picture: Picture): PlanBody | null =>
+    RENDERED.includes(picture.elaboration) ? planAt(picture.elaboration) : null;
 
   it('is of the setting play() plays at an elaboration: at the table’s points, seven settings', () => {
     assert.deepEqual(
@@ -81,13 +85,14 @@ describe('the picture of what is played', () => {
   });
 
   it('has the keys of the piano’s part that sounds there, as the plan a passage is played from has them', () => {
+    assert.equal([...pictures.values()].filter(planOf).length, RENDERED.length);
     for (const picture of pictures.values()) {
-      const plan = planAt(picture.elaboration);
       const heard = mix(picture.elaboration);
       // one of the two parts sounds at each setting; the silent one is not in the picture
       const [part] = (['piece', 'harmonies'] as const).filter((name) => heard[name] > 0);
       assert.deepEqual([...new Set(picture.piano.map((note) => note.part))], [part]);
-      assertKeys(picture.piano, plan[part].keys, `${picture.elaboration} ${part}`);
+      const plan = planOf(picture);
+      if (plan) assertKeys(picture.piano, plan[part].keys, `${picture.elaboration} ${part}`);
     }
   });
 
@@ -135,16 +140,18 @@ describe('the picture of what is played', () => {
 
   it('has the pedals as the part that sounds is played with them, move by move as the plan has them', () => {
     for (const picture of pictures.values()) {
-      const plan = planAt(picture.elaboration);
+      const plan = planOf(picture);
       const part = picture.piano[0].part;
       for (const pedal of ['sustain', 'soft'] as const) {
         const moves = picture.pedals[pedal];
-        const steps = plan[part][pedal];
-        assert.equal(moves.length, steps.length, `${picture.elaboration} ${part} ${pedal}`);
-        moves.forEach((move, k) => {
-          assert.equal(move.value, steps[k].value);
-          assert.ok(Math.abs(move.at / 1000 + PAD_MS / 1000 - steps[k].at) < 1e-9, `${pedal} ${k}`);
-        });
+        const steps = plan?.[part][pedal];
+        if (steps) {
+          assert.equal(moves.length, steps.length, `${picture.elaboration} ${part} ${pedal}`);
+          moves.forEach((move, k) => {
+            assert.equal(move.value, steps[k].value);
+            assert.ok(Math.abs(move.at / 1000 + PAD_MS / 1000 - steps[k].at) < 1e-9, `${pedal} ${k}`);
+          });
+        }
         assert.ok(moves.every((move, k) => k === 0 || move.at >= moves[k - 1].at));
       }
       // where the piano plays the piece, the MPM's pedalling whole; under a reduction as it is, none
@@ -161,7 +168,8 @@ describe('the picture of what is played', () => {
 
   it('has the clock play() reckons the playhead by: the plan’s', () => {
     for (const picture of pictures.values()) {
-      assert.deepEqual(picture.playhead, pairs(planAt(picture.elaboration).clock), `${picture.elaboration}`);
+      const plan = planOf(picture);
+      if (plan) assert.deepEqual(picture.playhead, pairs(plan.clock), `${picture.elaboration}`);
       assert.ok(ascending(picture.playhead));
     }
   });

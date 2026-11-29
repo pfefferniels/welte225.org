@@ -57,18 +57,8 @@ export function heldNotes(part: PianoPart): HeldNote[] {
     .sort((a, b) => a.on - b.on);
 }
 
-/** A pedal's position at a time: where its last step before it left it, up before the first. */
-export function pedalAt(steps: readonly PedalStep[], t: Seconds): Midi {
-  let value = 0;
-  for (const step of steps) {
-    if (step.at > t) break;
-    value = step.value;
-  }
-  return value;
-}
-
-export const SUSTAIN_CC = 64;
-export const SOFT_CC = 67;
+const SUSTAIN_CC = 64;
+const SOFT_CC = 67;
 const NOTE_OFF = 0x80;
 const NOTE_ON = 0x90;
 const CONTROL = 0xb0;
@@ -131,15 +121,6 @@ export function midiEvents(part: PianoPart, channel = 0): MidiEvent[] {
     }
   }
   return events.sort((a, b) => a.at - b.at || a.order - b.order).map(({ at, data }) => ({ at, data }));
-}
-
-/** The messages that silence an instrument: every note off, both pedals up. */
-export function silence(channel = 0): (readonly [number, number, number])[] {
-  return [
-    [CONTROL | channel, SUSTAIN_CC, 0],
-    [CONTROL | channel, SOFT_CC, 0],
-    [CONTROL | channel, 123, 0],
-  ];
 }
 
 /**

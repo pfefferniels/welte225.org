@@ -7,7 +7,6 @@ export default tseslint.config(
   {
     ignores: [
       'node_modules',
-      'app.js',
       'worker.js',
       'take.js',
       'take-worker.js',

@@ -2,8 +2,7 @@
 // there, each one fitted curve, frame, pattern or press, named by what it wrote into the MPM, and
 // addressed as MPM Desk addresses it (https://welte225.org/mpm/<id>, which opens its viewer at
 // that call); and, apart from them, its corrections of the source.
-import type { Roll } from './protocol.ts';
-import type { Seconds, Ticks } from './units.ts';
+import type { Ticks } from './units.ts';
 
 /** The dimensions of the performance the calls speak of, in the order the page lists them. */
 export const INSTRUCTION_KINDS = [
@@ -24,26 +23,6 @@ export const CORRECTIONS = ['correction', 'Corrections'] as const;
 
 export type InstructionKind = (typeof INSTRUCTION_KINDS)[number][0] | (typeof CORRECTIONS)[0];
 
-/**
- * What the instructions are of: the piece, or the harmonic reductions, which take of the MPM its
- * tempo and dynamics and, chord by chord, its arpeggios, and none of its rubato, accents,
- * articulation or pedalling (worker/reductions.ts).
- */
-export type Performed = 'piece' | 'reductions';
-const OF_THE_REDUCTIONS: ReadonlySet<InstructionKind> = new Set([
-  'tempo',
-  'dynamics',
-  'spread',
-  'correction',
-]);
-
-/**
- * Whether the calls of a dimension apply to what is performed. The corrections are of the source
- * both are made from, the dynamics the reductions take fitted to it.
- */
-export const appliesTo = (kind: InstructionKind, performed: Performed): boolean =>
-  performed === 'piece' || OF_THE_REDUCTIONS.has(kind);
-
 /** One call of the reconstruction that holds over a stretch of the score. */
 export interface Instruction {
   /** The call's id: `https://welte225.org/mpm/<id>` names it. */
@@ -56,17 +35,6 @@ export interface Instruction {
   readonly to: Ticks;
   /** The xml:ids of what it wrote into the MPM. */
   readonly written: readonly string[];
-  /**
-   * Where the next call of its kind takes over, for a call of which one holds at a time: it is
-   * listed no further, however short the while it holds.
-   */
-  readonly until?: Ticks;
-}
-
-/** An instruction in a rendering's time. */
-export interface TimedInstruction extends Instruction {
-  readonly start: Seconds;
-  readonly end: Seconds;
 }
 
 /** An attribute of an MPM element, by its name; null where it has none. */
@@ -265,52 +233,9 @@ export function readInstructions(
     const next = holding.slice(i + 1).find((other) => other.name === name)?.instruction.from;
     if (next === undefined) return [instruction];
     if (next === instruction.from) return [];
-    return [{ ...instruction, to: Math.min(instruction.to, next), until: next }];
+    return [{ ...instruction, to: Math.min(instruction.to, next) }];
   });
 }
-
-/**
- * The instructions over the harmonic reductions: the piece's arpeggios each where the reductions
- * roll a chord as it, at every strike (the quarters roll a chord again on each), and nowhere else;
- * the rest as they are.
- */
-export function overReductions(instructions: readonly Instruction[], rolls: readonly Roll[]): Instruction[] {
-  const arpeggios = new Map<string, Instruction>();
-  for (const instruction of instructions)
-    if (instruction.kind === 'spread') for (const id of instruction.written) arpeggios.set(id, instruction);
-  // a roll that only shapes the chord's loudness (a dynamics gradient) is no arpeggio's
-  const rolled = rolls.flatMap(({ date, ornament }) => {
-    const instruction = arpeggios.get(ornament);
-    return instruction ? [{ ...instruction, from: date, to: date }] : [];
-  });
-  return [...instructions.filter((instruction) => instruction.kind !== 'spread'), ...rolled].sort(
-    (a, b) => a.from - b.from,
-  );
-}
-
-/** How long an instruction is shown at least: one of a single moment (an arpeggio) the longest. */
-const HOLD: Seconds = 1.2;
-
-/**
- * The instructions in a rendering's time, each shown for a while at least, but not past where the
- * next of its kind takes over.
- */
-export function timeInstructions(
-  instructions: readonly Instruction[],
-  toSeconds: (tick: Ticks) => Seconds,
-  hold: Seconds = HOLD,
-): TimedInstruction[] {
-  return instructions.map((instruction) => {
-    const start = toSeconds(instruction.from);
-    const end = Math.max(toSeconds(instruction.to), start + hold);
-    const until = instruction.until === undefined ? end : toSeconds(instruction.until);
-    return { ...instruction, start, end: Math.min(end, until) };
-  });
-}
-
-/** The instructions that hold at a time, in the order of where they begin. */
-export const activeAt = (instructions: readonly TimedInstruction[], t: Seconds): TimedInstruction[] =>
-  instructions.filter((instruction) => instruction.start <= t && t < instruction.end);
 
 /** The identifier of a call, which sends on to MPM Desk, and the viewer opened at it directly. */
 export const instructionIri = (id: string): string => `https://welte225.org/mpm/${id}`;

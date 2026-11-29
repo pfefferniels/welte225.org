@@ -3,18 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
-import {
-  activeAt,
-  appliesTo,
-  CORRECTIONS,
-  INSTRUCTION_KINDS,
-  mpmDeskUrl,
-  overReductions,
-  readInstructions,
-  timeInstructions,
-} from '../src/shared/instructions.ts';
+import { CORRECTIONS, INSTRUCTION_KINDS, mpmDeskUrl, readInstructions } from '../src/shared/instructions.ts';
 import { mpmElements } from '../src/shared/mpm.ts';
-import { loadReductions, ROOT } from '../tools/node-support.ts';
+import { ROOT } from '../tools/node-support.ts';
 
 const work = {
   provenance: [
@@ -113,56 +104,11 @@ describe('the reconstruction’s instructions', () => {
       [],
     );
   });
-  it('hold at a time of a rendering, a single moment for a while', () => {
-    // a second for every 720 ticks
-    const timed = timeInstructions(list, (tick) => tick / 720, 1.2);
-    const at = (t: number): string[] => activeAt(timed, t).map((instruction) => instruction.id);
-    assert.deepEqual(at(0.5), ['curve', 'down']);
-    assert.deepEqual(at(1), ['curve', 'down', 'tempo', 'spread', 'softer']);
-    assert.deepEqual(at(2.1), ['down', 'tempo', 'spread', 'softer']);
-    assert.deepEqual(at(2.5), ['down']);
-    assert.deepEqual(at(3), ['up']);
-  });
   it('open in MPM Desk at the call', () => {
     assert.equal(mpmDeskUrl('2aac2b1a-7be2'), 'https://mpmdesk.welte225.org/#2aac2b1a-7be2');
   });
-  it('over the harmonic reductions, are of their tempo, dynamics and arpeggios alone', () => {
-    const kinds = INSTRUCTION_KINDS.map(([kind]) => kind);
-    assert.deepEqual(
-      kinds.filter((kind) => appliesTo(kind, 'reductions')),
-      ['tempo', 'dynamics', 'spread'],
-    );
-    assert.deepEqual(
-      kinds.filter((kind) => appliesTo(kind, 'piece')),
-      kinds,
-    );
-  });
-  it('list the corrections of the source apart, over the piece and the reductions alike', () => {
+  it('list the corrections of the source apart', () => {
     assert.ok(!INSTRUCTION_KINDS.map(([kind]) => kind as string).includes(CORRECTIONS[0]));
-    assert.ok(appliesTo('correction', 'piece') && appliesTo('correction', 'reductions'));
-  });
-  it('over the reductions, have each arpeggio where they roll a chord as it, at every strike', () => {
-    const over = overReductions(list, [
-      { date: 1440, ornament: 'ornament_720' },
-      { date: 2160, ornament: 'ornament_720' },
-      { date: 2880, ornament: 'a gradient' },
-    ]);
-    assert.deepEqual(
-      over.filter((i) => i.kind === 'spread').map((i) => [i.id, i.from, i.to]),
-      [
-        ['spread', 1440, 1440],
-        ['spread', 2160, 2160],
-      ],
-    );
-    assert.deepEqual(
-      over.filter((i) => i.kind !== 'spread').map((i) => i.id),
-      list.filter((i) => i.kind !== 'spread').map((i) => i.id),
-    );
-    // none where the piece rolls it, where the reductions strike nothing rolled
-    assert.deepEqual(
-      overReductions(list, []).map((i) => i.id),
-      ['curve', 'down', 'tempo', 'softer', 'up'],
-    );
   });
 });
 
@@ -277,18 +223,6 @@ describe('the instructions of which one holds at a time', () => {
     assert.equal(of('twice'), undefined);
     assert.ok(of('again'));
   });
-  it('are listed one at a time, however briefly they hold', () => {
-    // a quarter in a fifth of a second: each call would be listed for longer than it holds
-    const timed = timeInstructions(list, (tick) => tick / 3600, 1.2);
-    for (let t = 0; t < 2; t += 0.01) {
-      const here = activeAt(timed, t);
-      assert.ok(here.filter((i) => i.kind === 'tempo').length <= 1, `one tempo at ${t}`);
-      assert.ok(here.filter((i) => i.kind === 'rubato').length <= 1, `one rubato at ${t}`);
-    }
-    // the last of its kind is listed for a while as before
-    const last = timed.find((i) => i.id === 'beat 2');
-    assert.ok(last && last.end - last.start >= 1.2);
-  });
 });
 
 describe('the published reconstruction’s instructions', () => {
@@ -324,16 +258,14 @@ describe('the published reconstruction’s instructions', () => {
       new Set(ranged.filter((call) => !left.has(call.id)).map((call) => call.id)),
     );
   });
-  it('list one tempo, dynamics curve, rubato and accentuation pattern at a time, played fast or slow', () => {
+  it('hold one tempo, dynamics curve, rubato and accentuation pattern at a time', () => {
     const names = new Map(published.provenance.map((call) => [call.id, call.name]));
-    for (const ticksPerSecond of [360, 720, 2880]) {
-      const timed = timeInstructions(list, (tick) => tick / ticksPerSecond);
-      const end = Math.max(...timed.map((i) => i.end));
-      for (let t = 0; t < end; t += 0.05) {
-        const here = activeAt(timed, t).map((i) => names.get(i.id));
-        for (const name of ['InsertTempo', 'InsertDynamics', 'InsertRubato', 'InsertMetricalAccentuation'])
-          assert.ok(here.filter((n) => n === name).length <= 1, `one ${name} at ${t.toFixed(2)} s`);
-      }
+    for (const name of ['InsertTempo', 'InsertDynamics', 'InsertRubato', 'InsertMetricalAccentuation']) {
+      const own = list.filter((i) => names.get(i.id) === name).sort((a, b) => a.from - b.from);
+      assert.ok(own.length > 0, name);
+      own.forEach((i, k) => {
+        if (k > 0) assert.ok(own[k - 1].to <= i.from, `${name} ${own[k - 1].id} reaches past ${i.id}`);
+      });
     }
   });
   it('are of every dimension the page lists, each with something to say', () => {
@@ -347,27 +279,6 @@ describe('the published reconstruction’s instructions', () => {
         instruction.label,
       );
       assert.ok(instruction.to >= instruction.from);
-    }
-  });
-  it('over the reductions, have an arpeggio wherever they roll a chord as one', () => {
-    const writers = (id: string): string[] =>
-      published.provenance.filter((call) => call.elements?.includes(id)).map((call) => call.name);
-    for (const reduced of [
-      loadReductions().reduced('halves'),
-      loadReductions().reduced('halves on quarters'),
-    ]) {
-      const over = overReductions(list, reduced.rolls).filter((i) => i.kind === 'spread');
-      const arpeggios = reduced.rolls.filter((roll) =>
-        writers(roll.ornament).includes('InsertTemporalSpread'),
-      );
-      assert.ok(arpeggios.length > 0.9 * reduced.rolls.length);
-      assert.deepEqual(
-        over.map((i) => i.from),
-        arpeggios.map((roll) => roll.date),
-      );
-      // the others shape the chord's loudness alone: a gradient, of no call with a range
-      for (const roll of reduced.rolls.filter((roll) => !arpeggios.includes(roll)))
-        assert.deepEqual(writers(roll.ornament), ['InsertDynamicsGradient', 'StylizeOrnamentation']);
     }
   });
   it('are corrections where they are of the source, a note’s velocity or a pedal’s line', () => {

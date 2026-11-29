@@ -2,110 +2,45 @@
 
 Alfred Grünfeld's 1905 Welte-Mignon recording of Schumann's _Träumerei_ (WM 225), played from the
 roll's reconstruction (`/mpm/`), with the inner voice of a pianist humming along: rendered by
-VocalTractLab, ahead for every setting of the fader and in the browser for any other, at any degree
+VocalTractLab, ahead for the few settings the roll plays as they are and in the browser for any other, at any degree
 of elaboration: from a quick sketch, the humming alone,
 then the harmonies in half notes and in quarter notes, gone through in a hurry, the humming loud over
 them, to the piece itself as the reconstruction sets it down, the humming under it.
 
-<https://welte225.org/>: the site's front page. The page is the repository's root `index.html`;
-it loads everything else from here (`<base href="/hummed/">`), and `/hummed/` itself sends
-visitors on to it.
-
-The page shows the hum's spectrogram filling the window, in red, scrolling under a playhead, and
-under it the piano's in a blue grey (below). Over it, on
-the left, one fader, elaboration, which sets what is heard and how refined it is (below); on the
-right, the transport. Moving it takes the setting under it over at once, crossfading into it at the
-same place in the score, the sound and the picture alike (_The crossfade_, below). The page is titled as the reconstruction is: the comment in the MPM's metadata, read
-from `/mpm/performance.mpm` (`src/shared/mpm.ts`; the HTML carries the same text for readers
-without scripts and for link previews, and a test keeps the two equal). A small info button opens
-a card with that title, the author, the year and the DOI (a placeholder until one is minted), links
-to the overview of the site's projects (`/overview/`) and to the source, and the credits; small
-info button beside Elaboration explains it, and a chevron beside that opens what the fader sets,
-each on its own (_The details_, below). A gear beside the info button opens the settings: which
-piano plays (below). The cards are native popovers: closed until asked for, and closed again by
-Escape or a click anywhere else.
-
-The strip is drawn at most once in an animation frame, and in every frame while the playhead moves
-or settings blend (`src/page/redraws.ts`); never while the page is hidden. A frame is drawn only if
-it would look different (`frame.ts`): the strip has scrolled, columns have come within the stretch
-in view, the piano is shown otherwise, or the settings that sound weigh otherwise. The transport reads its position from the audio clock, which the page
-sees advance a buffer of the sound card at a time (9 to 20 ms from frame to frame where a frame
-takes 16.7); the playhead is drawn carried on by the frames' own times and only gently towards the
-clock (`glide.ts`), and exactly where the transport is when it rests. Drawing may take half of the
-main thread's time: with a graphics card that is every frame (half a millisecond each); where the
-browser rasterizes the canvas itself (headless Chromium: 5 ms a frame at 1280 × 720), frames are
-left out evenly, down to 20 a second. A worker's message is written into the spectrogram's tiles in
-one piece (`strip.ts`), and the readout only where it changes (`readout.ts`): the slider, while it
-plays, when its thumb would move by a pixel. (Drawn anew for every message and every tick of the
-transport, the same picture was drawn up to 39 times in a frame while the voice streamed in, and
-moved 20 times a second while it played.)
+<https://welte225.org/>: the site's front page, the roll (_Described_, below). The page is the
+repository's root `index.html`; it loads everything else from here (`<base href="/hummed/">`), and
+`/hummed/` itself sends visitors on to it. `/take/` is a prototype of its own (_A take_, below).
 
 The spectrogram comes in two styles (`src/shared/spectrogram.ts`): the full one (70 Hz to 4.5 kHz,
 in decibels), and the melodic range after Sonic Visualiser's "Melodic Range Spectrogram" (40 Hz to
 1.5 kHz, an 8192-sample window, in linear amplitude, so the sung line and its octave stand out
-and the rest falls away). The page shows the melodic range; `?spectrogram=full` shows the full one.
+and the rest falls away). The roll draws the voice in the melodic range; `npm run bench --
+--spectrogram full` renders the full one.
 
 A column costs little: the worker transforms only what the rows read (`src/worker/fft.ts`). The
 8192 samples under the window go in pairs through a complex FFT of half the size, which stops at
 blocks of 512 bins (the melodic range reads the lowest 280 of 4097), and each bin wanted is summed
-from the eight blocks directly. A magnitude is taken once for every bin, and the greys of the
-decibel scale and of the piano's come from a table that leaves the levels at which a grey changes
+from the eight blocks directly. A magnitude is taken once for every bin, and the greys come from a
+table that leaves the levels at which a grey changes
 to the formula (`src/worker/greys.ts`). The pixels are those of a plain FFT over all bins with the
 formulas applied to every row: over the whole piece in both styles and a recording of the piano at
 48 kHz, not one of 17.9 million differs. A column takes 0.06 ms where it took 0.42 ms.
 
-Under the humming the page draws the piano, the part the elaboration lets be heard, as present as
-it is heard: the reduction or the version of the piece the fader has there, from the half notes at
-the bare end to the piece at the top. It is the spectrogram of the sound that plays: the Pianoteq recording of the
-setting, or the sampled grand, which plays the part ahead of time for it (an `OfflineAudioContext`;
-an instrument over MIDI has no sound in the page, so the page's own piano stands for it). A worker
-of its own draws it (`src/page/piano-picture.ts`, `src/worker/picture.ts`), from a little before the
-playhead on, in the same rows as the voice, in the melodic range as the amplitude to the power of
-0.7, so that a key is seen while it sounds and not at its strike alone. The humming is drawn over
-it, so where both sound the humming is what is seen. The settings switch the piano's picture off.
-The same worker draws the voice of a setting rendered ahead from its decoded sound, in the voice's
-own rows and scale: the very columns a voice worker draws from the sound it renders, chunk by chunk
-(a chunk is cut where the voice is silent, and rendered on past its end for the columns that reach
-beyond it; `test/pictures.test.ts` holds the two to the pixel). Coded as MP3, the humming at 0 draws
-in the melodic range within 8 greys of 255 of its rendering (0.06 on average); in decibels, the full
-style shows the coding's noise in the quietest stretches. A picture is kept for every setting that
-sounds, and drawn ahead for the three settings nearest the fader that are ready, from where the
-playhead is in each, so that one crossfaded into has its picture already; those in view are drawn
-first, a voice before a piano. (The sampled grand plays a part ahead in seconds, in a headless
-browser in tens of them; one setting's at a time is asked for ahead.)
-
-The settings also show the reconstruction's instructions (`src/shared/instructions.ts`,
-`src/page/instructions-view.ts`): a panel at the top left that lists, for the moment at the
-playhead, the calls of `/mpm/work.json` that hold there, by dimension: tempo, rubato, dynamics,
-accents, articulation, arpeggio, pedal. Each is named by what it wrote into the MPM (a tempo's
-course in beats a minute, a dynamics curve from where it begins to where it arrives, a pattern
-with its scale) and is a link that opens MPM Desk's viewer at that call
-(`https://mpmdesk.welte225.org/#<id>`, where `https://welte225.org/mpm/<id>` sends on to), pausing
-the page. A call holds over the range the work file gives it, and is listed for 1.2 s at least,
-so that an arpeggio, which is one moment of the score, can be read and clicked. A pedal's press
-holds for as long as the pedal stays down, up to the call that lifts it. Of the tempo, the
-dynamics curves, the rubatos and the accentuation patterns one holds at a time, as in the MPM's
-maps: a call holds up to where the next of its name begins, and is listed no further, its 1.2 s
-included (gone through fast, a tempo of a beat was listed with the next). A call fitted again
-later, whose elements a later call of its name wrote anew, is not listed: the MPM has what the
-later one wrote (three tempos and fifteen dynamics curves). The calls
-without a range (the choice of the take, the velocity mapping, the stylization of the ornaments,
-the dynamics gradients, the merged patterns, the grace notes, the metadata) are of no moment in
-particular and are not listed.
-
-Under a rule, apart from the instructions, the panel lists the corrections of the source: the
+The reconstruction's calls (`src/shared/instructions.ts`) are those of `/mpm/work.json`, by
+dimension: tempo, rubato, dynamics, accents, articulation, arpeggio, pedal. Each is named by what it
+wrote into the MPM (a tempo's course in beats a minute, a dynamics curve from where it begins to
+where it arrives, a pattern with its scale) and opens MPM Desk's viewer at that call
+(`https://mpmdesk.welte225.org/#<id>`, where `https://welte225.org/mpm/<id>` sends on to). A call
+holds over the range the work file gives it. A pedal's press holds for as long as the pedal stays
+down, up to the call that lifts it. Of the tempo, the dynamics curves, the rubatos and the
+accentuation patterns one holds at a time, as in the MPM's maps: a call holds up to where the next
+of its name begins. A call fitted again later, whose elements a later call of its name wrote anew,
+is left out: the MPM has what the later one wrote (three tempos and fifteen dynamics curves). The
+calls without a range (the choice of the take, the velocity mapping, the stylization of the
+ornaments, the dynamics gradients, the merged patterns, the grace notes, the metadata) are of no
+moment in particular and are left out. Apart from them stand the corrections of the source: the
 calls that changed what the roll was read as before anything was fitted to it (`Modify`, a note's
-velocity, "Velocity −6"), each a moment, held as long as an arpeggio.
-
-The panel lists what is heard (`performedOf`, `src/page/mix.ts`): over the harmonic reductions,
-which take of the MPM its tempo, dynamics and arpeggios alone (below), only those three rows and
-the corrections; the piece's where the piano plays it or the voice follows it. Over the
-reductions an arpeggio is listed where they roll a chord as it (`overReductions`), not where the
-piece does: at every strike that takes it, the quarters rolling a chord again on each. The worker
-sends where (`rolls` in the plan, from `reductionMpm`: each strike's date and the xml:id of the
-piece's ornament it is rolled as); a few of those ornaments are no arpeggio but a dynamics
-gradient, which shapes the chord's loudness alone and is listed nowhere. Both choices are
-remembered between visits; the instructions are off until asked for.
+velocity, "Velocity −6").
 
 ## What is hummed: a reduction for a pianist's voice
 
@@ -222,9 +157,9 @@ One of them can keep the pedalling: the accompaniment, whose chords stand where 
 them, is played with the MPM's sustaining and soft pedal, moved as in the piece (they keep to the
 tempo, as a reduction does), wherever instructions of the MPM are brought out, which is how the
 described page plays it (`PEDALLED`, `src/worker/materials.ts`). As the table has the setting by
-itself, which is what this page plays from the plans and recordings rendered ahead, it is not
-pedalled; `asItIs` there would make it so, and the plans of 0.15 to 0.25 and the piano's
-recordings would have to be made again.
+itself, which is what the roll plays at the inner voice from the plan and recording rendered
+ahead, it is not pedalled; `asItIs` there would make it so, and the plan of 0.15 and the piano's
+recording would have to be made again.
 Each chord is rolled as Grünfeld rolls it where it stands in the piece: `reduction/harmonies.mei`
 has every chord where the piece sounds it (below), and each chord of the half notes, and of the
 quarters, is found there by its notes (`placesInPiece`: the most alike near its place, an appoggiatura written out there,
@@ -278,12 +213,11 @@ It is played as the accompaniment, and it tells where each chord stands. espress
 the score, are put back, a thirty-second each, the last just before the note they lead to
 (`src/worker/harmonies.ts`; the half notes have none: their appoggiaturas are not played).
 
-The fader (`src/page/mix.ts`) sets the gains as the table has them: the piano −3 dB at the bare
+The mix (`src/playback/mix.ts`) sets the gains as the table has them: the piano −3 dB at the bare
 end, 0 dB over the accompaniment, −1 dB over the quarters, 0 dB at 0.43, −1 dB where the piece comes
 in struck again and 0 dB from 0.71; the humming −6 dB at the bare end, −4 dB singing the melody,
-−8 dB over the piece at 0.29, −20 dB over the quarters, −24 dB at 0.57 and −52 dB from 0.71. The page plays both of the piano's parts all the time, each into its own gain, so passing
-from a reduction to the piece crossfades between them, even in the middle of a chord. The fader has a gap wherever what the
-piano plays changes (`BORDERS`, drawn by `main.ts`).
+−8 dB over the piece at 0.29, −20 dB over the quarters, −24 dB at 0.57 and −52 dB from 0.71. A
+setting plays both of the piano's parts, each into its own gain, the one it does not play silent.
 
 The table also sets how exaggerated the performance is (espressivo's `exaggerateMpm`), the piano's
 and the voice's apart:
@@ -345,184 +279,25 @@ stands still. A note held on to the next ends where that one is struck, not wher
 
 The voice keeps as loosely to the pitch as the table has it: its approximateness (below), 0.7 at
 the bare end, 0.71 to 0.74 up to 0.57, 0.85 at 0.71 and loosest at the top (1), where it is all but
-gone. The voice is rendered for the fader's positions only: within a step at the step's point, else
-in steps of 0.05 on the fader's side of a border (`voiceElaboration`), so that what is rendered is
-what is heard: 21 settings in all (`RENDERED`), each rendered ahead (_The voice rendered ahead_,
-below).
+gone. The voice is rendered for these elaborations only: within a step at the step's point, else
+in steps of 0.05 on the near side of a border (`voiceElaboration`), so that what is rendered is
+what is heard. Of them, those the roll plays with nothing brought out are rendered ahead
+(`RENDERED`: 0.15, the inner voice; 0.75, an idea's passage in sixteenths; 0.9, the piece as
+Grünfeld plays it; _The voice rendered ahead_, below).
 
-### The crossfade
+### Playing
 
-A setting that is ready takes over the moment the fader comes to it, while it moves, without
-waiting for it to rest: one rendered ahead and decoded, or one the workers have rendered whole as
-the visitor listened (`src/page/library.ts`). Whatever sounds fades out, from where it is, while the
-new one fades in, equal in power: a setting still coming in when the fader moves on is taken down
-from where it had got to, so that two, three or more sound at once while the fader is dragged, their
-powers summing to one throughout (`src/page/blend.ts`). Each sounds in a lane of its own
-(`src/page/lane.ts`): its voice, and its piano's two parts, each through the setting's own mix (as
-loud as the fader had them when it was asked for), and all three through one gain, its weight, which
-the page knows as the audio thread plays it (a series of linear ramps a few milliseconds apart) and
-draws it by. So the gains of the humming and the piano blend as the settings do. A lane faded out
-is let go of: its sound stopped, and the library free to let go of its setting.
-
-Equal power holds for sounds with nothing in common. Two settings placed at the same tick share
-much, the same notes struck together, alike in phase or opposite; between neighbours, over a
-crossfade of 0.4 s, the two came out from −0.76 to +0.73 alike (the mean of their product against
-that of their powers), and the sum from 3.3 dB quieter to 1.7 dB louder than two unrelated sounds
-would be, in a stretch of 20 ms from 7.9 dB quieter to 2.5 dB louder (32 crossfades of seven pairs,
-the voice rendered ahead and the sampled grand, in an `OfflineAudioContext` with the page's code).
-Where the page has both sounds as buffers (the voice rendered ahead, and the piano's recordings
-where they are of the performance as it is, or none where an instrument plays it), it measures how
-alike they are over the crossfade, from one setting heard alone, and takes both gains by as much as
-keeps the sum where two unrelated sounds would have it, within 3 dB either way (`correction`): so
-corrected, the same crossfades came within 1.1 dB quieter and 0.8 dB louder over the whole fade,
-and from 4.9 dB quieter to 2.9 dB louder in a stretch of 20 ms (how alike two are changes within a
-crossfade). The sampled grand plays notes as they come, of which there is no buffer to measure:
-with it a crossfade stays equal in power. Settings that sound the same, voice, piano and mix (0.9,
-0.95 and 1), are not crossfaded at all: the one playing goes on under the other's name.
-
-The one coming in is placed so that at the crossfade's midpoint it is at the same tick of the score
-as the one going out, to the sample (`src/page/alignment.ts`): each rendering's clock maps its
-time to score time, and its sound starts (`AudioBufferSourceNode.start(when, offset)`, the whole
-voice as one buffer) at the context time where that places it, the piano's recordings and notes
-with it. Played at different tempi, the two drift apart on either side of the midpoint, by as much
-as the tempi differ there. The crossfade is made as long as keeps them within 10 ms of each other
-wherever each is at a quarter of its level or more (the middle two thirds of an equal-power
-crossfade: about where two notes struck together begin to be heard as two, and a sound 12 dB under
-another hardly doubles it), 0.4 s at most, from there down by a sixth at a time, 10 ms at least: the
-misalignment is piecewise linear between the bends of the two clocks, so its most is found exactly.
-Between neighbouring settings at nearly the same tempo it is 0.4 s; from the piece at Grünfeld's
-tempo into the half notes, 2.4 times as fast, 37 ms.
-
-Where the crossfade begins is chosen too (`findCrossfade`). Where a note struck by the one going out
-lies within reach of its midpoint (beginning no more than 50 ms later, at least 60 ms long and half
-as long as it could be at once), the crossfade is centred on it, so that both strike it together
-(the bends of a clock are the dates no roll moves, its onsets). Else it begins at once if the two
-keep together there over 60 ms or more; else at the first place within half a second where they do;
-else at once if they keep together there at all, however briefly; else at the first place where
-they do within a second, or where they are least apart. Where the reductions pass through a figure
-of grace notes in a few milliseconds that the piece spends half a second on, no crossfade keeps them
-within 10 ms: there it waits. Over every ordered pair of the 21 settings, started every 50 ms through
-the piece (1,145,226 starts, the page's code over the plans' clocks), a crossfade that only chose its
-length left 922 starts over 10 ms apart, in 126 of the 342 pairs, the worst 157.5 ms (0.05 into
-0.65 in bar 6′) and between neighbours 46.6 ms (0.55 into 0.6); placed as well, none is over 10 ms.
-Half the crossfades begin at once, nine in ten within 10 ms, 99 in 100 within 0.36 s, all within
-0.72 s; one in five is centred on a note.
-
-While the fader is dragged, the crossfade is placed against the setting that came in last, and
-each older one still heard has to be under a quarter of its level before it is further apart than
-10 ms from any it is heard with (the one coming in, once that is at a quarter, the last one, the
-other older ones): it fades out from where it is, in a cosine as short as gets it there by then
-(`olderFades`), while the last one takes what is left of the power, the powers still summing to
-one. A setting that is not ready is rendered once
-the fader rests, from as far ahead as the last ones took to be ready, and crossfades in the same
-way once it has sound where it begins to be heard (which lies before where it is at the midpoint,
-where it comes in faster), over as much as 1.5 s (`CROSSFADE`); one whose recording does not load
-is rendered so too, the first setting from the beginning. An instrument over MIDI cannot
-fade: it is handed its messages only a quarter of a second ahead, a crossfade begins after what it
-has been handed, and it switches from the one setting to the other at the midpoint, the keys still
-down let up there.
-
-A lane's timeline is fixed in context time once it is placed: where its voice, its recordings and
-its notes are at every moment. Each is started where the timeline puts it (`src/page/timeline.ts`):
-the page reads `currentTime` as it starts one, and one whose time has passed, or comes sooner than
-three render quanta from now (8.7 ms at 44.1 kHz), starts then instead, as far into its sound as its
-place has passed, so that it is heard where it would have been and not late. A note of the sampled
-grand comes in so, part-way through; one already over by then is left out. So that none has to, the
-notes are handed over two seconds ahead (`LOOKAHEAD`): with the CPU slowed four times in Chromium,
-the page's thread went as long as 1.4 s without a call to the audio graph. A crossfade whose
-beginning has come too near by the time its ramps are set (the page's thread held up while it was
-made) is made again from then, so that its weights are heard as placed. A pause stops everything
-at an explicit context time, those three quanta ahead, and keeps where the playhead is then as the
-place to go on from: playing on starts there, to the sample.
-
-Measured in Chromium as the page plays (the sampled grand; every call to the audio graph logged, the
-output kept sample by sample): each voice heard alone lies within half a sample of where its start
-put it (70 lanes). Through the clocks, at every crossfade's midpoint the two are within 0.03 ms,
-and wherever both are at a quarter within 9.8 ms: neighbours, the half notes into the piece struck
-again and back, after a seek, at the grace notes of bar 3 (before, 39.7 ms there), and in drags of
-moves 30 to 140 ms apart, in which three settings at a time are heard at a quarter or more, every
-two of them within 9.6 ms (before, 29.7 ms) and their powers summing to 0.999 to 1. With the CPU
-slowed four times, the same, no sound started after its time and no note late (before, as many as
-86 starts in a run after their time, notes by up to a second). A pause and a play go on from the
-sample where the pause stopped the sound (before, a render quantum was heard twice now and then).
-
-With every setting's voice replaced by a click every 30 ticks through its own
-clock, each lane's voice tapped as it leaves the lane (an `AudioWorklet` keeping every sample with
-its frame): each click of the one coming in lands within 0.02 ms of where the clocks put it against
-the one going out, and at the midpoint the two are within 0.02 ms of each other; the same code in an
-`OfflineAudioContext` at 44.1 and 48 kHz, crossfades retargeted 50 to 300 ms after they began,
-within 0.06 ms.
-
-While settings blend, the strip draws each in its own time, its voice and its piano as strongly as
-it is heard (its weight times the ink of its mix), along an axis that is theirs blended by their
-powers: each setting's score positions where the blend puts them, the bar lines too, so that the
-picture goes over from the layout of the one going out to that of the one coming in, aligned at the
-playhead. Moved while paused, the fader blends the picture alone, over a quarter of a second.
-
-The library decodes the voice at the rate it was rendered at (an `OfflineAudioContext` at 44.1 kHz,
-whatever the sound card's), finds it in the decoded sound (`alignVoice`), and keeps the decoded
-buffer as it is, with where the voice begins in it: copied out, the voice of four minutes held the
-page's thread up for a tenth of a second, and a crossfade's start with it. For the same reason a
-picture's sound goes to the worker that draws it in pieces of two seconds, which it draws from as
-they come, and the sampled grand is handed the notes it plays ahead a few hundred at a time. It fetches every setting's files ahead (a phone, only those around the fader), and decodes the
-setting the fader is at and its neighbours, three on the side it travels to and two behind, as far as a budget allows: 640 MB on a
-computer, 320 MB where the browser says it has 4 GB, 192 MB on a phone. A second of a setting costs
-172 kB of voice, 188 kB of the piano part heard (a Pianoteq recording at 48 kHz) and 288 kB of its
-two pictures: the longest setting 147 MB, the shortest 45. So a computer keeps the setting playing
-and three long ones around it, or thirteen short ones; a phone one long one, or four short. Beyond
-the neighbours, the settings heard last are kept while they fit, and the one heard longest ago goes
-first; what sounds is never let go of, and once it has faded out the library lets go of what no
-longer fits. The voice at 0.9, 0.95 and 1 is the same, and decoded once; settings that sound the
-same share their pictures too.
-
-`test/player.test.ts` drives the transport with an audio graph made up for the test, whose clock
-it moves on, and the plans of `voice/`: a setting faded out is let go of; one rendered as you listen
-takes over wherever the playhead is when it is asked for; one whose recording does not load is
-rendered, even the first; one rendered whole before the playhead comes to where it was asked for
-still takes over; settings that sound the same go on into each other without a crossfade; a drag
-of moves 20 to 140 ms apart keeps every two settings heard at once within 10 ms, their powers
-summing to one; a start the page's thread came to late is heard where it was placed; a crossfade
-whose beginning passed while it was made is made again, every ramp ahead of the clock; a pause and play
-go on from the sample the pause stopped at. `test/alignment.test.ts` places crossfades through the
-clocks of `voice/` (one at the figure of grace notes in bar 6′, where no crossfade begun at once
-keeps within 10 ms) and fades older settings out in time; `test/timeline.test.ts` starts sources
-whose time has passed.
-
-### Wandering
-
-The button with the double arrow beside the fader's name lets the fader glide by itself
-(`src/page/wander.ts`): from the far right to the far left, then back, and so on while the music
-plays, at an even pace counted in the music, two bars from one setting of the table to the next
-(`WANDER_BARS`), so that each is heard as long however fast it goes: twelve bars from end to end.
-Its ends are the first and the last point of the table (`WANDER_STOPS`: 0, 0.15, 0.3, 0.45, 0.6, 0.75
-and 0.9); between them it goes anywhere, not in the fader's whole steps, so that the thumb moves
-smoothly and the mix with it, and the voice rendered for each step on the way (every 0.05) takes over
-from the one before as the fader comes to it, crossfading at the same place in the score, as in a
-slow drag, the library having decoded the next ones on the side it travels to. Every 40 ms it looks
-where the playhead is and moves on by as many bars as the music went on; not while paused, nor where
-the playhead went back or leapt ahead (a seek: it goes on from there), nor while the setting it has
-come to is neither heard nor ready (it waits there while that is rendered). Moving the fader, or
-setting a detail apart, stops it.
-
-### The details
-
-Under the fader, a chevron beside its name opens what it sets, each on its own (`src/page/details.ts`,
-collapsed at first): the flightiness (how much faster, how many ms off), the exaggeration (the
-piano's and the voice's, both from where its slider stands) and what is heard (the humming, and
-the piano's harmonies or its piece, one at a time, or neither; the harmonies are those the piano
-plays, beside the piece the last it played before (the quarters); the piece is as the piano plays it
-there, struck again or not). They follow the fader: their two sliders lie on its own scale, with
-the same columns, so that they stand where it stands and move as it moves, and their readouts say
-what that gives. One that is moved is set apart from the fader, until the fader moves again and
-takes them all with it; the chevron carries a dot meanwhile, and the row set apart reads as the
-fader does. A slider set apart is rendered as its own setting (`Setting`, `flighty` and
-`exaggerated`: where it stands on the fader's scale, in the fader's steps; `shapeOf`,
-`src/shared/shape.ts`), which neither the voice rendered ahead nor a Pianoteq recording is of: the
-workers render it as you listen, and the sampled grand plays it. One set at
-the fader's own step is no setting apart. What is heard is no setting: the voice and both parts of
-the piano are always rendered, and the switches change the mix alone (`mixOf`): the part the fader
-plays is as loud as the table has it, and one it does not play, switched on, at the piano's level,
-−5 dB (the harmonies at the bare end, say). An instrument over MIDI plays the part that is heard.
+A setting sounds in a lane (`src/playback/lane.ts`): its voice and its piano's two parts, each
+through the setting's mix, and all three through one gain, its weight, a course of linear ramps a
+few milliseconds apart that fades it in and out from wherever it is (`src/playback/blend.ts`). A
+lane's timeline is fixed in context time once it is placed. Each sound is started where the
+timeline puts it (`src/playback/timeline.ts`): one whose time has passed, or comes sooner than three
+render quanta from now (8.7 ms at 44.1 kHz), starts then instead, as far into its sound as its place
+has passed, so that it is heard where it would have been and not late; a note of the sampled grand
+comes in so, part-way through, and one already over by then is left out. So that none has to, the
+notes are handed over two seconds ahead (`LOOKAHEAD`). The roll plays its passages so
+(`src/described/passage.ts`); `test/passage.test.ts` drives a lane on an audio graph made up for the
+test, and `test/timeline.test.ts` starts sources whose time has passed.
 
 ## How the voice hums
 
@@ -654,7 +429,7 @@ allows at most 40). At 0.65, 300 ms into a note, the pitch is 12 cents off its n
 (27 at the 90th percentile), and half way to a new note 28 ms after it sounds. At 0 these are 26
 cents (68) and 59 ms, at 1 8 cents (21) and 11 ms.
 
-The page runs several such workers side by side (`src/page/pool.ts`; as many as there are cores
+The page runs several such workers side by side (`src/playback/pool.ts`; as many as there are cores
 to spare, at most four); each loads VocalTractLab and the data as soon as it is there. The first
 prepares a setting with the help of the next two, over channels of their own
 (`src/shared/protocol.ts`): one performs the piano's two parts, which the plan needs and the voice
@@ -671,23 +446,15 @@ the lungs have stopped pushing air, when it is some 100 dB down, so the chunks j
 They are handed out in the order they will be heard, from where playback is to the end and then
 from the beginning, each worker getting its next a little before it finishes the one it is on, and
 streamed to the page in blocks with their spectrogram columns, a chunk's first half second of sound
-before any column. The piano's recordings of a setting are fetched and decoded while its voice is
-prepared, and a change to a setting that is not ready starts the new voice as far ahead of the
-playhead as the last changes took to be ready (0.4 to 1.2 s). Once the whole of a setting has come,
-the page keeps it with those rendered ahead, to go back to at once. From the moment a new setting takes over, the playhead is reckoned in it (the barer
-settings are shorter: reckoned in the old one's time, the new one seemed to be over, and playing
-stopped), and a rendering that ends while another is on its way waits for that one.
+before any column.
 
 Of the work, VocalTractLab's acoustics take six sevenths and its geometry a tenth; the spectrogram
 adds a fortieth. One worker renders the voice 4.4 times as fast as it plays (in Node, on one core
 of a cloud server: `npm run bench`), where it was 2.7 times; in Chromium on that server's four
 cores, three workers render it 11.7 times as fast (the whole piece in 15 s, where it took 26),
-and one 4.5 times (2.7). Rendering as you listen, the page can play 0.95 s after it asks for its
-first setting (1.65 s), a setting changed while playing takes over after 1.1 s (1.8 s), and one gone
-back to after 0.6 s (1.2 s); with the voice rendered ahead, it can play 1.1 s after it opens, and a
-setting decoded takes over 15 to 30 ms after the fader comes to it (one not yet decoded, some 0.2 s).
-The page (`src/page/`) plays the voice as it arrives, hands the roll and its harmonies, from the same performance, to the piano
-chosen (below), and sends all into one small room: early reflections and a
+and one 4.5 times (2.7). A passage (`src/playback/`) plays the voice as it arrives, hands the roll
+and its harmonies, from the same performance, to the piano (below), and sends all into one small
+room (`src/playback/audio-graph.ts`): early reflections and a
 stereo tail whose highs die sooner than its lows (1.6 s in the bass, 0.6 s in the treble), the
 voice a little further in than the piano and after a 20 ms pre-delay.
 
@@ -984,31 +751,26 @@ an idea's do. The ideas keep their own: in the passage of a remark
 that is lit the roll's own notes stay (drawn where pointing at it has them played), and a chosen
 idea's passage is as it is played (below).
 
-**The page is arranged as the front page is** (`../described/index.html`, `main.ts`). The roll
-fills the window, as the spectrogram does there, and everything else lies over it where the front
-page has its counterpart: the round button at the top right, which opens the info card (the page
+**The page is arranged so** (`../index.html`, `main.ts`). The roll fills the window, and everything
+else lies over it: the round button at the top right, which opens the info card (the page
 has no title on it: the card has the reconstruction's); the fader in a panel at the bottom
 left; the play button, with a word of what goes on, in a panel at the bottom right; at 640 pixels
-and less the two panels one over the other, each as wide as the window. The page links the front
-page's stylesheet as it is (`style.css`: its colours, the panels and their translucency, the
-cards and their buttons, the play button, the sliders, the breakpoint) and adds only what is its
-own; the card is the same native popover, closed by Escape or a click elsewhere. Of the code
-it shares `page/dom.ts` (the elements, a slider's fill), `page/cards.ts` for the reconstruction's
-title (`showMpmTitle`: the card's and the tab's, read from the MPM) and `shared/recordings.ts`
-for the piano's credit, which the info card says as the front page's does; the pills of the
-instructions are mirrored
-(the front page's rule is bound to its own panel). The zoom is small, in a corner of its own
+and less the two panels one over the other, each as wide as the window. The page links
+`style.css` (its colours, the panels and their translucency, the cards and their buttons, the play
+button, the breakpoint) and adds what is its own; the card is a native popover, closed by Escape or
+a click elsewhere. It shares `shared/dom.ts` (the elements) with the take's page, and reads the
+reconstruction's title with `title.ts` (`showMpmTitle`: the card's and the tab's, read from the
+MPM) and the piano's credit with `shared/recordings.ts`. The zoom is small, in a corner of its own
 under the button, below the ruler; in a narrow window it stands in the title's row beside the
-button, so that the stop's panel has the width under the ruler to itself. **The info card** is the reconstruction's own, as the front page's is: its title as the MPM gives
+button, so that the stop's panel has the width under the ruler to itself. **The info card** is the reconstruction's own: its title as the MPM gives
 it and its byline, what it is a reconstruction of and what it consists of (these ideas, each
 written out as instructions that open in MPM Desk, resting on what the fader leads to: the roll
 as it was read and corrected, the base text of its takes, and the copies their versions are on),
 how the roll and a copy's photograph are read, the links and the credits, the scans' among them. That the ideas are for now the segments of 8 November
 carried over is recorded below, not on the page. The page has no settings, and so no
-settings' card and no button for one: the notes are always at their staff positions, and the front
-page's choice of the piano is not offered, the passages being played by `passage.ts`, which takes
-a setting's recording where there is one and the sampled grand otherwise, and has no instrument
-over MIDI.
+settings' card and no button for one: the notes are always at their staff positions, and the
+passages are played by `passage.ts`, which takes a setting's recording where there is one and the
+sampled grand otherwise.
 
 The roll keeps what it draws clear of what lies over it by its own margins (`RollView.insets`):
 its ruler stands under the title's row, and its notes, its words and its pedals end above the
@@ -1026,21 +788,20 @@ window, at the top or at the bottom, whichever hides less of the idea, and where
 over the idea's words on the roll, they stand just over it, or under it where the ruler leaves
 no room over it (`clearOf`); it is part of that place, so that the other ideas'
 words keep out of it as they do of the idea's notes; and it stays within the window when the
-idea is scrolled away. The buttons are the front page's for the instructions where the music is
-(`page/instructions-view.ts`): the same words (`shared/instructions.ts`: `51 → 89 bpm`,
-`Rubato 0.88`, `legato, 3 notes`), under the same names of the dimensions and in their order
-(`INSTRUCTION_KINDS`), the same look, and behind each MPM Desk at that call (`mpmDeskUrl`), in a
+idea is scrolled away. The buttons name each call by what it wrote (`shared/instructions.ts`:
+`51 → 89 bpm`, `Rubato 0.88`, `legato, 3 notes`), under the names of the dimensions and in their
+order (`INSTRUCTION_KINDS`), and behind each is MPM Desk at that call (`mpmDeskUrl`), in a
 tab of its own. They stand in one row; where an idea wrote more than have room (up to 13), the
 row fades at its end and is scrolled, by hand or with the wheel. Of the stop the fader is at
 after the ideas, or of a note pointed at there: a name, one sentence and its buttons, at the top
-left under the ruler, where the front page lists the instructions. Beside the play button stands
+left under the ruler. Beside the play button stands
 only that something is being prepared or has failed, that it is the reconstruction that plays
 after the ideas, and, until something is pointed at or chosen, what to do. A note pointed at at
 the ideas says its name and what the MPM renders of it, nothing of how it was played.
 
 **An idea's passage** (`local.ts`, `levels.ts`, `pictures.ts`, `level-notes.ts`). An idea's
 passage, pointed at or chosen, is always played as written with its notes struck again in
-sixteenths (the front page's step of that name, `SIXTEENTHS`), on everything as exaggerated as the
+sixteenths (the elaboration table's point of that name, `SIXTEENTHS`), on everything as exaggerated as the
 fader has the piece played there (the emphasis's base: ×1.9 at the ideas, less and less towards
 the corrections, ×1 from where the ideas give way), and with the instructions the idea wrote
 brought out a constant ×1.25 further on top (`BRING`: ×2.38 at the ideas, ×1.81 half way, ×1.25
@@ -1081,10 +842,9 @@ the one's place to the other's (`pair`), and the rest goes and comes.
 
 **The voice as it sounds** (`level-voice.ts`; `passage.ts`: `onVoice`). The line of the voice's
 notes is what the roll shows of the humming until the passage has been heard. Then the humming
-itself takes its place: the front page's spectrogram of the voice, in the melodic range and in the
+itself takes its place: the spectrogram of the voice, in the melodic range and in the
 humming's red, laid among the notes. It is of the very samples that are played. The workers that
-render a passage draw its columns as they render it, with the front page's own analysis
-(`worker/spectrogram.ts`), and the player hands them on as they come (`PassageVoice`: the columns
+render a passage draw its columns as they render it (`worker/spectrogram.ts`), and the player hands them on as they come (`PassageVoice`: the columns
 as greys, and for each where in the score its middle sounds, by the clock the playhead goes by);
 of a passage played from a recording (`voice/`) the worker that performs the piece draws the
 stretch that is played, from the decoded sound. Nothing is fetched for it that the playing does
@@ -1102,7 +862,7 @@ about middle C lies in its own row as any other does (while the two staves stood
 picture was parted there from note to note). It is one line, the melody: of each column only its
 own pitch, the lowest band that is at least four tenths as loud as the column's loudest, at its
 loudest (`fundamentalOf`), and what lies within two semitones of that, fading out by three and a
-half. The partials the front page draws with it, the octave, the twelfth and those above, are left
+half. The partials, the octave, the twelfth and those above, are left
 out: on the staff positions they would stand as other voices. It reaches up to the sheet's highest
 row; over the three positions above it, it thins out. The ink follows the table's voice
 level as the line does, and how the notes stand to the idea (its own, those around). The picture
@@ -1142,8 +902,8 @@ has. A guess is taken from the same idea only; until it has been heard the line 
 
 **The fader** (`fader.ts`, `track.ts`) lies in its panel over the roll, and all of the above is its
 second stop: the ideas, where the page opens. Before them, at its left end, is **the inner
-voice**: there the piece is played as the front page plays the accompaniment with the melody sung
-over it (its setting at 0.14, `INNER`), and the roll shows nothing but that voice as it sounds, the
+voice**: there the piece is played as the elaboration table has the accompaniment with the melody
+sung over it (its setting at 0.14, `INNER`), and the roll shows nothing but that voice as it sounds, the
 melody's spectrogram as level-voice.ts draws a passage's voice, one line, laid on the level of
 that setting, without its accompaniment, without words, and never as its line, not even where it
 is not drawn yet. It is drawn for the whole piece without being played (`PassagePlayer.voice`: the
@@ -1153,7 +913,7 @@ so the voices drawn whole are drawn one after another, the one asked for last fi
 by another or by a passage's voice, goes on from where it was once that one is drawn. On the way to the
 ideas it goes over the first three quarters and the words come over the last three, slowly; what
 is played is the inner voice's up to half way, the ideas' from there. From the ideas on (`Played`,
-`playedAt`) the piece is played as Grünfeld plays it at the front page's last point (0.86,
+`playedAt`) the piece is played as Grünfeld plays it at the elaboration table's last point (0.86,
 `PIECE`), but with every instruction of the MPM that espressivo can bring out exaggerated, nothing
 held back (the emphasis's base, which an idea's passage is brought out on), and with the
 voice humming over it (the voice that setting renders, the humming's gain set apart from the
@@ -1208,8 +968,8 @@ the mapping has it before the shift, beside its box at the loudness it was corre
 Desk's describe roll draws a note that arrived otherwise. The stop's panel says what the corrections
 come to: the mapping's points, how many notes are shifted in how many places, with the mapping and
 the choice of take as buttons that open MPM Desk at them. A note pointed at says its own in one
-sentence (read at, mapped to, shifted by), each of its calls a button (a shift named as the front
-page names it, `Velocity −6`; where it holds, the button says when pointed at), and stays in the
+sentence (read at, mapped to, shifted by), each of its calls a button (a shift named as the
+instructions name it, `Velocity −6`; where it holds, the button says when pointed at), and stays in the
 panel, so that its buttons can be reached,
 until another is pointed at, the fader comes to rest elsewhere, or Escape. A
 grace note says that it was read and that no correction names it.
@@ -1303,8 +1063,8 @@ movement the pedal). Always the chord before and the chord after; for a pulse ba
 before the passage's first and on through a second chord; for touch, and for notes that are named,
 the neighbours in the same hand; for an accent pattern its whole bar, for the pedal the beat
 either side; never more than two beats, nor what sounds further than 2.6 s from the passage, but
-the nearest chord whatever it takes. The passage is played by `passage.ts` (the front page's piano
-and inner voice): in sixteenths, with the instructions the remark wrote brought out on everything
+the nearest chord whatever it takes. The passage is played by `passage.ts` (the site's piano and
+inner voice): in sixteenths, with the instructions the remark wrote brought out on everything
 exaggerated as the fader has it (above). espressivo's exaggeration works on whole dimensions, not
 on single instructions; playing only the passage is what keeps it to the remark. While a remark is brought out the notes are drawn
 where that rendering has them (`PassagePlayer.notes`, laid on the roll where the passage's first
@@ -1312,7 +1072,7 @@ chord stands), and they move as the fader does. With nothing chosen, Space plays
 the line a click on nothing leaves, as the fader's place has it (below): at the inner voice the
 melody sung over the accompaniment, from the ideas on the piece exaggerated and hummed over, after
 them the piece as Grünfeld plays it. Where the thumb comes to rest at another place, the piece
-goes on from the line as that has it; it is not blended as on the front page. Around the line the roll draws what is played (above). `/described/?silent` starts no worker and makes no sound: the page keeps
+goes on from the line as that has it. Around the line the roll draws what is played (above). `/?silent` starts no worker and makes no sound: the page keeps
 time by itself (`sound.ts`).
 
 Of the prototype's own reading side, the page leaves out: hearing the roll as it was played, or
@@ -1332,38 +1092,25 @@ stops after the ideas show and say, against the layers and the published files, 
 which copy stands on which branch, what each copy's paper shows, marks and says and where it lies
 on the sheet, that the positions
 are one system, what an idea's notes take of the roll, where words go aside from an opened idea, an idea's buttons against the
-front page's names, and that the music font is
+instructions' names, and that the music font is
 the one MPM Desk ships, with its licence beside it.
 
 ## The piano
 
 The worker sends the piano with every plan as the roll plays it: each part's keys with their own
-releases, its sustain pedal and its soft pedal (`src/worker/piano.ts`, `src/shared/piano.ts`). The
-settings offer three ways to sound it (`src/page/settings.ts`, `outputs.ts`, `midi.ts`):
+releases, its sustain pedal and its soft pedal (`src/worker/piano.ts`, `src/shared/piano.ts`). It
+sounds (`src/playback/outputs.ts`) as
 
-- **The C. Bechstein grand of 1899 as Pianoteq rendered it ahead**, where there are recordings in
-  `piano/pianoteq/`: both parts at each setting of the elaboration the voice is rendered for
-  (`RENDERED`: every 0.05, but a step at its point; the piano as exaggerated and as fast as that
-  setting has it), mono MP3s listed in
-  `manifest.json`. A setting's recordings are fetched with its voice; each part is decoded when it
-  is wanted (the part heard, for a setting decoded around the fader; both for one that sounds, so
-  that the details can switch to the other) and kept as long as the library keeps the setting
-  (_The crossfade_, above). A setting that was not rendered, or whose recording is not of the performance as
+- **the C. Bechstein grand of 1899 as Pianoteq rendered it ahead**, where there are recordings in
+  `piano/pianoteq/`: both parts at each setting rendered ahead (`RENDERED`: 0.15, 0.75 and 0.9; the
+  piano as exaggerated and as fast as that setting has it), mono MP3s listed in `manifest.json`,
+  each part fetched and decoded when it is first wanted (`src/playback/recordings.ts`). A setting
+  that was not rendered, or brings something out, or whose recording is not of the performance as
   it is (its keys and the fingerprint of its messages against the manifest's: the keys alone do
-  not tell a performance at another tempo), is played by the sampled grand. Where there are
-  recordings they play, unless the visitor chose the sampled grand on an earlier visit.
-- **The Salamander grand, sampled as you listen** (`src/page/piano.ts`): each key held while the
-  sustain pedal is down, at least 0.3 s. The page loads it only when it plays.
-- **The visitor's own instrument over MIDI** (Web MIDI: Chrome, Edge and Firefox, which ask
-  first): a Disklavier, or Pianoteq or another program listening on a MIDI port. It plays the part
-  that is heard (the details can have none): the keys, the sustain pedal
-  with the MPM's positions between up and down (controller 64) and the soft pedal (67), each message timed for when its sound is to be heard. The instrument's delay, which
-  the visitor gives (a Disklavier waits about half a second), is sent that much earlier, and the
-  voice starts that much later. A key pressed again while it still sounds is let up just before,
-  and two presses of a key at one time (eighteen in the piece, where the score doubles a note) are one.
-  On a pause the instrument is silenced. What was already sent for later is cancelled where the
-  browser can; where it cannot, the keys that would still go down are let up again after the last
-  of them. The page's room does not reach the instrument.
+  not tell a performance at another tempo), is played by
+- **the Salamander grand, sampled as you listen** (`src/playback/piano.ts`): each key held while the
+  sustain pedal is down, at least 0.3 s. The page loads it only when it plays. The take's page
+  plays its bars on it too.
 
 `npm run pianoteq` makes the recordings (`tools/pianoteq.ts`). For each setting it writes both parts
 as MIDI files, the messages an instrument would be sent (`tools/smf.ts`, a tick of half a
@@ -1375,40 +1122,40 @@ the strikes of the keys (`tools/audio.ts`: the rise in the energy of the sound's
 millisecond by millisecond, against the keys' times weighted by their velocities, refined to a
 tenth of a millisecond; a stand-in renderer's 37.3 ms came out at 36.9 to 37.4) and moves it into
 place, and reports a lag that changes from the beginning to the end. All settings get one gain: the
-piece at ×1 (the elaboration 1) as loud as the sampled grand plays it (−28.4 dB, from a
+piece as Grünfeld plays it (0.9) as loud as the sampled grand plays it (−28.4 dB, from a
 measurement in Chromium), and no recording above −0.5 dBFS. Chromium decodes the MP3s without moving them (it takes the encoder's
 delay out), as measured against the messages; other browsers were not measured.
 
 The manifest records each part's keys and the fingerprint of its messages, and
 `test/recordings.test.ts` compares them with the performance as it is: after a change to the
 reconstruction, the harmonies or the chain, CI fails until the recordings are rendered again, and
-the page plays the sampled grand meanwhile. Earlier settings that the voice is no longer rendered
-for leave the manifest with the next rendering.
+the page plays the sampled grand meanwhile. Settings no longer rendered ahead leave the manifest
+with the next rendering.
 
 ## The voice rendered ahead
 
 `npm run voices` renders the voice ahead for the same settings (`tools/voices.ts`), so that the
-page has every setting at once and can blend one into another as it plays. Each setting is
+roll plays them at once. Each setting is
 prepared as a voice worker prepares it alone, with the worker's own code, and the whole voice is
 rendered chunk by chunk as the workers render it when the page plays from the beginning: the same
 chunks, each settled before it as a worker settles it, at the calibration's gain
 (`tools/node-support.ts`: `prepareLevel`, `renderLevel`). The samples are those of a worker in
 Node to the bit: a chunk sounds the same whatever was rendered before it and in whichever order
 (VocalTractLab starts its noise afresh with each), the whole voice at the elaboration 1 is what
-`npm run bench` collects from the chunks it is sent, and the setting at the page's first
-elaboration sounds from 3 to 9 s as the engine test's fingerprint has it. In Chromium the page's
+`npm run bench` collects from the chunks it is sent, and the setting at `DEFAULT_ELABORATION`
+(0.65) sounds from 3 to 9 s as the engine test's fingerprint has it. In Chromium the page's
 own worker (`worker.js`) renders the same but for the last bit of some of its maths, whose
 functions (`Math.exp`, `Math.pow`, `Math.sin` …) round otherwise than Node's: at the elaborations 0
 and 0.65 an eighth and a sixtieth of the samples differ, by at most 1.2·10⁻⁵ and 2.4·10⁻⁷, some 90
 and 120 dB under the humming's peaks; the plans' bars, clock and seams are the same, the piano's
-keys a femtosecond apart. The settings are rendered side by side, a VocalTractLab in each thread:
-the 21, an hour of humming, take 5 minutes on four cores.
+keys a femtosecond apart. The settings are rendered side by side, a VocalTractLab in each thread
+(21 of them, an hour of humming, took 5 minutes on four cores).
 
 Each setting goes to `voice/`: the sound as a mono MP3 at LAME's V4, and the plan the page plays it
 with (JSON: the bars, the clock from score time to performed time, the piano's two parts, as a
 worker answers a request for a plan, but where it starts), listed in `manifest.json` with the
 fingerprint of the voice's gestural scores and opening, the gain, the speaker and VocalTractLab's
-fingerprint. At V4 the humming comes to 41 to 51 kbit/s, 0.4 to 1.5 MB a setting and 21 MB for all,
+fingerprint. At V4 the humming comes to 41 to 51 kbit/s, 0.4 to 1.5 MB a setting,
 and lies 34 to 41 dB above the coding noise; V3 would give 1.5 to 2 dB more for an eighth to a
 sixth more, V5 save a sixth to a fifth for 2 to 4 dB less. `test/voice-recordings.test.ts` compares the manifest and the plans
 with the voice and the piano as they are: after a change, CI fails until the voice is rendered
@@ -1432,30 +1179,29 @@ Chromium, each sample for sample where a chunk rendered afresh lies.
 
 ## Code
 
-| Path                             | What it is                                                                                                                                                                                                                                                                                                                                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `../index.html`, `style.css`     | the page (the site's front page) and its styles                                                                                                                                                                                                                                                                                                                          |
-| `app.js`, `worker.js` (+ `.map`) | the page's and the worker's bundles, built from `src/` and committed, since GitHub Pages serves the repository as it is                                                                                                                                                                                                                                                  |
-| `vtl.js`                         | VocalTractLab compiled to WebAssembly (`vtl/build.sh`), committed likewise                                                                                                                                                                                                                                                                                               |
-| `src/reduction/`                 | reading the reduction's MEI                                                                                                                                                                                                                                                                                                                                              |
-| `src/hummer/`                    | from a performance and the reduction to the two gestural scores                                                                                                                                                                                                                                                                                                          |
-| `src/vtl/`                       | VocalTractLab's module, typed, and the streaming engine around it                                                                                                                                                                                                                                                                                                        |
-| `src/worker/`                    | the worker: levels, the harmonies' score, the harmonic reductions and the line over them, the piano's parts, a setting's preparation, a chunk's rendering, spectrogram, the piano's picture                                                                                                                                                                              |
-| `src/page/`                      | the page: audio graph and room, the elaboration mix and its details, the pianos (sampler, recordings, MIDI) and their settings, renderings, the library of ready settings, the workers' pool, transport and its lanes, the crossfade's alignment and weights, spectrogram view and when it is drawn (redraws, frame, glide), the readout, the pictures, the instructions |
-| `src/take/`                      | a take (above): the body and its sound, the inversion, the movements, the roll's data, the reading against it, and the page with its worker, capture, drawing and WAV files                                                                                                                                                                                              |
-| `take.js`, `take-worker.js`      | the take's bundles, committed as the others are                                                                                                                                                                                                                                                                                                                          |
-| `src/described/`                 | the described page (above): the piece as the roll shows it, the rendering laid on the recording's clock, the remarks and what they wrote, the context a passage is played with, the roll, its geometry, motion, staff, glyphs and marks, the fader, its copies, an idea's passage, the page; `passage.ts` plays a passage; `segments.ts` carries the old segments over   |
-| `described.js`                   | the described page's bundle, committed as the others are                                                                                                                                                                                                                                                                                                                 |
-| `src/shared/`                    | what both sides use: units, maths, the table of points along the fader and the shape a setting gives (tempo, inexactness, exaggerations), the messages between them, the order of the chunks, the piano's parts and their MIDI messages, the recordings' manifests, the reconstruction's calls as instructions                                                           |
-| `data/`                          | the speaker (VocalTractLab's JD3 with 66 mouth shapes fitted to a recorded hum, mixes of three, the open shape `ah`, and glottis shapes from breathy to modal, `g00` to `g20`), the hum style measured from it, the calibration                                                                                                                                          |
-| `piano/`                         | Salamander Grand Piano samples, a minor third apart, at four velocities, mono, 7 s; in `pianoteq/`, the Pianoteq recordings and their manifest                                                                                                                                                                                                                           |
-| `voice/`                         | the voice rendered ahead for every setting: MP3s, their plans and the manifest                                                                                                                                                                                                                                                                                           |
-| `reduction/`                     | what is hummed (`reduction.mei`), its rendering, the script that drafted it, the harmonic reduction in half notes (`halves.mei`), the harmonies where the piece sounds them (`harmonies.mei`), and a reduction in quarter notes made by hand from those (`quarters.mei`, the repeat of A written out; so far only in the tuner)                                          |
-| `tools/`                         | build, calibration, a benchmark, the Pianoteq recordings, the voice rendered ahead, a browser smoke test, the figure of the elaboration, and what they share for running in Node                                                                                                                                                                                         |
-| `figures/`                       | what the elaboration does (`npm run figure`), as TikZ in the dialect of the dissertation's figures: it needs their `keynotefigures.sty`                                                                                                                                                                                                                                  |
-| `test/`                          | unit tests, the voice against its fingerprint, VocalTractLab in Node                                                                                                                                                                                                                                                                                                     |
-| `vtl/`                           | the VocalTractLab build and its patch                                                                                                                                                                                                                                                                                                                                    |
-| `research/`                      | how it came to be: the report, the offline pipeline, the first renderings                                                                                                                                                                                                                                                                                                |
+| Path                                   | What it is                                                                                                                                                                                                                                                                                                                                                             |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `../index.html`, `style.css`           | the page (the site's front page) and its styles                                                                                                                                                                                                                                                                                                                        |
+| `described.js`, `worker.js` (+ `.map`) | the roll's and the voice worker's bundles, built from `src/` and committed, since GitHub Pages serves the repository as it is                                                                                                                                                                                                                                          |
+| `vtl.js`                               | VocalTractLab compiled to WebAssembly (`vtl/build.sh`), committed likewise                                                                                                                                                                                                                                                                                             |
+| `src/reduction/`                       | reading the reduction's MEI                                                                                                                                                                                                                                                                                                                                            |
+| `src/hummer/`                          | from a performance and the reduction to the two gestural scores                                                                                                                                                                                                                                                                                                        |
+| `src/vtl/`                             | VocalTractLab's module, typed, and the streaming engine around it                                                                                                                                                                                                                                                                                                      |
+| `src/worker/`                          | the worker: levels, the harmonies' score, the harmonic reductions and the line over them, the piano's parts, a setting's preparation, a chunk's rendering, spectrogram, the piano's picture                                                                                                                                                                            |
+| `src/playback/`                        | what plays the voice and the piano in a page: the audio graph and its room, the mix, renderings, the workers' pool, lanes, their weights and timeline, the pianos (the sampler, the Pianoteq recordings)                                                                                                                                                               |
+| `src/take/`                            | a take (above): the body and its sound, the inversion, the movements, the roll's data, the reading against it, and the page with its worker, capture, drawing and WAV files                                                                                                                                                                                            |
+| `take.js`, `take-worker.js`            | the take's bundles, committed as the others are                                                                                                                                                                                                                                                                                                                        |
+| `src/described/`                       | the described page (above): the piece as the roll shows it, the rendering laid on the recording's clock, the remarks and what they wrote, the context a passage is played with, the roll, its geometry, motion, staff, glyphs and marks, the fader, its copies, an idea's passage, the page; `passage.ts` plays a passage; `segments.ts` carries the old segments over |
+| `src/shared/`                          | what both sides use: units, maths, the elaboration table and the shape a setting gives (tempo, inexactness, exaggerations), the messages between them, the order of the chunks, the piano's parts and their MIDI messages, the recordings' manifests, the reconstruction's calls as instructions, a page's elements                                                    |
+| `data/`                                | the speaker (VocalTractLab's JD3 with 66 mouth shapes fitted to a recorded hum, mixes of three, the open shape `ah`, and glottis shapes from breathy to modal, `g00` to `g20`), the hum style measured from it, the calibration                                                                                                                                        |
+| `piano/`                               | Salamander Grand Piano samples, a minor third apart, at four velocities, mono, 7 s; in `pianoteq/`, the Pianoteq recordings and their manifest                                                                                                                                                                                                                         |
+| `voice/`                               | the voice rendered ahead for the settings the roll plays as they are: MP3s, their plans and the manifest                                                                                                                                                                                                                                                               |
+| `reduction/`                           | what is hummed (`reduction.mei`), its rendering, the script that drafted it, the harmonic reduction in half notes (`halves.mei`), the harmonies where the piece sounds them (`harmonies.mei`), and a reduction in quarter notes made by hand from those (`quarters.mei`, the repeat of A written out; so far only in the tuner)                                        |
+| `tools/`                               | build, calibration, a benchmark, the Pianoteq recordings, the voice rendered ahead, a browser smoke test, the figure of the elaboration, and what they share for running in Node                                                                                                                                                                                       |
+| `figures/`                             | what the elaboration does (`npm run figure`), as TikZ in the dialect of the dissertation's figures: it needs their `keynotefigures.sty`                                                                                                                                                                                                                                |
+| `test/`                                | unit tests, the voice against its fingerprint, VocalTractLab in Node                                                                                                                                                                                                                                                                                                   |
+| `vtl/`                                 | the VocalTractLab build and its patch                                                                                                                                                                                                                                                                                                                                  |
+| `research/`                            | how it came to be: the report, the offline pipeline, the first renderings                                                                                                                                                                                                                                                                                              |
 
 The score and the performance are the site's own (`/mpm/score.msm`, `/mpm/performance.mpm`), so
 the voice follows the reconstruction as it is published. The piece's grace notes are in the
@@ -1470,21 +1216,21 @@ Node 22.18 or later runs the TypeScript directly; nothing is compiled but the tw
 ```sh
 npm ci
 npm run check        # types (tsc, strict), lint (typescript-eslint, strict, type-aware), format, tests
-npm run build        # app.js and worker.js
+npm run build        # the bundles: described.js, worker.js, take.js, take-worker.js
 npm run bench        # the voice in Node as a worker renders it: where the time goes, fingerprints of sound and picture
 npm run calibrate    # after changing the reduction, the hum style or the reconstruction
-npm run smoke        # the page in Chromium (needs Playwright installed): plays, switches (at once where ready), seeks, info, instructions, pianos
+npm run smoke        # the roll and the take's page in Chromium (needs Playwright installed): loaded, played, no page errors
 npm run pianoteq -- render --pianoteq <Pianoteq's program> --preset <name>   # the recordings (above)
-npm run pianoteq -- midi --out <dir>   # only the MIDI files of every setting
-npm run voices       # the voice rendered ahead for every setting (above)
+npm run pianoteq -- midi --out <dir>   # only the MIDI files of the settings rendered ahead
+npm run voices       # the voice rendered ahead for the settings the roll plays as they are (above)
 npm run take -- --bars 1-4            # a take through the analysis in Node: the hummer's own voice with taps, or --take <take.json>; --mpm <file> writes its MPM
 npm run figure       # figures/elaboration.tex: what the fader does to the piano's exaggeration and the voice's
 npm run remarks -- <work file with segments> <today's work file> <directory of places>   # ../described/remarks.json (above)
 ```
 
 `npm run pianoteq` needs Pianoteq (the program itself, e.g. on a Mac `/Applications/Pianoteq
-9/Pianoteq 9.app/Contents/MacOS/Pianoteq 9`, or in `PIANOTEQ`) and ffmpeg. It renders the 21
-settings the voice is rendered for; `--elaborations 1,0.65` renders only those (the others in the
+9/Pianoteq 9.app/Contents/MacOS/Pianoteq 9`, or in `PIANOTEQ`) and ffmpeg. It renders the
+settings rendered ahead (`RENDERED`); `--elaborations 0.9` renders only those (the others in the
 manifest stay, and the sampled grand plays any setting not rendered), `--fxp` takes a
 preset file instead, and `--instrument` and `--credit` name the instrument on the page.
 
@@ -1501,7 +1247,7 @@ a naive DFT and `test/greys.test.ts` the table of greys to the formula. CI
 (`.github/workflows/hummed.yml`) runs the checks on every change to `hummed/` or `mpm/`, and fails
 if the committed bundles are not what the sources build to.
 
-`npm run calibrate` renders the voice at the page's first elaboration in Node, measures each sung note's level against what
+`npm run calibrate` renders the voice at `DEFAULT_ELABORATION` (0.65) in Node, measures each sung note's level against what
 the dynamics ask, and writes per-note corrections (by `xml:id`) and the output gain to
 `data/calibration.json`; two rounds bring the notes within 0.01 dB of the dynamics.
 

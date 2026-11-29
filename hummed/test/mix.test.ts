@@ -1,9 +1,11 @@
-// The elaboration fader: the humming alone at the bare end, then the harmonies in half notes and in
-// quarter notes, each a step, then the piece, the humming over them throughout; the values a table
-// of points (shape.ts), smooth between points and held across a step.
+// The elaboration table (shared/shape.ts) and what is heard along it: what the piano plays and what
+// the voice follows at each point, the values smooth between points and held across a step; and the
+// settings rendered ahead, those the roll plays with nothing brought out.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { BORDERS, heard, mix, partsAt, performedOf, RENDERED, voiceElaboration } from '../src/page/mix.ts';
+import { INNER, PIECE } from '../src/described/fader.ts';
+import { SIXTEENTHS } from '../src/described/local.ts';
+import { mix, RENDERED, voiceElaboration } from '../src/playback/mix.ts';
 import {
   atTempo,
   ELABORATION,
@@ -31,13 +33,12 @@ describe('elaboration', () => {
 
   it('plays and follows at each point what the table has there', () => {
     points.forEach((p, i) => {
-      assert.equal(heard(p), piano.plays[i] === 'none' ? 'humming' : piano.plays[i], `heard at ${p}`);
       assert.equal(pianoPlays(p), piano.plays[i]);
       assert.equal(voiceFollows(p), voice.follows[i]);
-      assert.equal(
-        partsAt(p).piano,
-        piano.plays[i] === 'none' ? 'none' : isPiece(piano.plays[i]) ? 'piece' : 'harmonies',
-      );
+      // the part that sounds: the piece, or the harmonies where it plays a reduction
+      const plays = piano.plays[i];
+      assert.equal(mix(p).piece > 0, isPiece(plays), `the piece at ${p}`);
+      assert.equal(mix(p).harmonies > 0, plays !== 'none' && !isPiece(plays), `the harmonies at ${p}`);
     });
     // the harmonies the piano has to hand: those it plays, beside the piece the last it played
     // before; the piece as it plays it, else as it is
@@ -47,11 +48,6 @@ describe('elaboration', () => {
       if (isPiece(plays)) assert.equal(harmoniesStage(e), 'quarters');
       assert.equal(pieceVersion(e), isPiece(plays) ? plays : 'piece');
     }
-    // a gap wherever what the piano plays changes
-    assert.deepEqual(
-      BORDERS,
-      points.filter((_, i) => i > 0 && piano.plays[i] !== piano.plays[i - 1]),
-    );
   });
 
   it('holds every value across a step, which is one setting', () => {
@@ -110,20 +106,22 @@ describe('elaboration', () => {
     for (const e of positions) assert.ok(mix(e).harmonies === 0 || mix(e).piece === 0);
   });
 
-  it('renders each setting on the fader’s side of a border, and a step at its point', () => {
+  it('renders each setting on the near side of a border, and a step at its point', () => {
     assert.equal(voiceElaboration(-1), 0);
     assert.equal(voiceElaboration(2), 1);
     for (const e of positions) {
       assert.equal(pianoPlays(voiceElaboration(e)), pianoPlays(e), String(e));
       assert.equal(voiceFollows(voiceElaboration(e)), voiceFollows(e), String(e));
+      // every 0.05, but within a step only its point
+      const v = voiceElaboration(e);
+      assert.ok(stepAt(v) === v || Math.abs(Math.round(v * 20) - v * 20) < 1e-9, String(e));
     }
-    // every 0.05, but within a step only its point
-    for (const e of RENDERED)
-      assert.ok(stepAt(e) === e || Math.abs(Math.round(e * 20) - e * 20) < 1e-9, String(e));
-    assert.deepEqual(
-      RENDERED,
-      [...new Set(positions.map(voiceElaboration))].sort((a, b) => a - b),
-    );
+  });
+
+  it('renders ahead the settings the roll plays with nothing brought out', () => {
+    // the inner voice, an idea's passage in sixteenths, and the piece as Grünfeld plays it
+    assert.deepEqual(RENDERED, [INNER, SIXTEENTHS, PIECE].map(voiceElaboration));
+    for (const e of RENDERED) assert.equal(voiceElaboration(e), e);
   });
 
   it('sets a tempo faster where it starts and where it arrives, and nothing else', () => {
@@ -138,31 +136,5 @@ describe('elaboration', () => {
         '<dynamics date="0" volume="60" transition.to="48.5" />',
     );
     assert.equal(atTempo(mpm, 1), mpm);
-  });
-});
-
-describe('whose instructions are heard', () => {
-  it('are the piece’s where the voice or the piano has it, the reductions’ elsewhere', () => {
-    for (const e of positions)
-      assert.equal(
-        performedOf(partsAt(e), voiceFollows(e)),
-        isPiece(pianoPlays(e)) || voiceFollows(e) === 'piece' || voiceFollows(e) === 'melody'
-          ? 'piece'
-          : 'reductions',
-        String(e),
-      );
-  });
-  it('are the piece’s where the piano plays it, or the voice follows it', () => {
-    assert.equal(performedOf({ voice: true, piano: 'none' }, 'melody'), 'piece');
-    assert.equal(performedOf({ voice: true, piano: 'piece' }, 'halves'), 'piece');
-    assert.equal(performedOf({ voice: false, piano: 'piece' }, 'quarters'), 'piece');
-    assert.equal(performedOf({ voice: true, piano: 'harmonies' }, 'piece'), 'piece');
-    assert.equal(performedOf({ voice: true, piano: 'none' }, 'piece'), 'piece');
-  });
-  it('are the reductions’ where neither is heard of the piece', () => {
-    assert.equal(performedOf({ voice: false, piano: 'harmonies' }, 'piece'), 'reductions');
-    assert.equal(performedOf({ voice: true, piano: 'none' }, 'quarters'), 'reductions');
-    assert.equal(performedOf({ voice: false, piano: 'none' }, 'halves'), 'reductions');
-    assert.equal(performedOf({ voice: false, piano: 'none' }, 'piece'), 'piece');
   });
 });

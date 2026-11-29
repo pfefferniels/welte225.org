@@ -14,30 +14,23 @@ export type StartAt = { readonly tick: Ticks } | { readonly seconds: Seconds };
 /**
  * What a rendering is of: the elaboration, which sets how flighty the performance is (how fast, how
  * exactly struck), how exaggerated the piano's and the voice's, and how loosely the voice keeps to
- * the pitch (shared/shape.ts, `Shape`); and where the visitor set the flightiness and the
- * exaggeration apart from it, each as a place on the fader's own scale. A passage played alone
- * (described/passage.ts) may have instructions of the MPM brought out in it: the MPM all of this is
- * then made from is another (shared/emphasis.ts, as `emphasisOf` gives it).
+ * the pitch (shared/shape.ts, `Shape`). A passage played alone (described/passage.ts) may have
+ * instructions of the MPM brought out in it: the MPM all of this is then made from is another
+ * (shared/emphasis.ts, as `emphasisOf` gives it).
  */
 export interface Setting {
   readonly elaboration: number;
-  readonly flighty?: number;
-  readonly exaggerated?: number;
   readonly emphasis?: Emphasis;
 }
 
 /** What tells settings apart: the same key, the same rendering. */
 export const settingKey = (s: Setting): string =>
-  `${s.elaboration}|${s.flighty ?? ''}|${s.exaggerated ?? ''}${s.emphasis ? `|${emphasisKey(s.emphasis)}` : ''}`;
+  `${s.elaboration}${s.emphasis ? `|${emphasisKey(s.emphasis)}` : ''}`;
 
 export const sameSetting = (a: Setting, b: Setting): boolean => settingKey(a) === settingKey(b);
 
-/**
- * A setting as the elaboration alone has it, nothing set apart and nothing brought out: one the
- * recordings are of.
- */
-export const plain = (s: Setting): boolean =>
-  s.flighty === undefined && s.exaggerated === undefined && s.emphasis === undefined;
+/** A setting as the elaboration alone has it, nothing brought out: one the recordings are of. */
+export const plain = (s: Setting): boolean => s.emphasis === undefined;
 
 /**
  * The name the page gives the workers that render the voice: one so named loads VocalTractLab and

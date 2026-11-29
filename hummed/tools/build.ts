@@ -1,5 +1,5 @@
-// Bundle the page (app.js) and the worker (worker.js), the take's (take.js, take-worker.js) and the
-// described page's (described.js), minified with source maps. The bundles are
+// Bundle the roll, the site's front page (described.js), the voice's worker (worker.js) and the
+// take's page and worker (take.js, take-worker.js), minified with source maps. The bundles are
 // committed: GitHub Pages serves the repository as it is. CI checks that they match the sources.
 import { build, type BuildOptions } from 'esbuild';
 
@@ -22,12 +22,6 @@ const common: BuildOptions = {
 await Promise.all([
   build({
     ...common,
-    entryPoints: ['src/page/main.ts'],
-    outfile: 'app.js',
-    banner: { js: banner('the page') },
-  }),
-  build({
-    ...common,
     entryPoints: ['src/worker/worker.ts'],
     outfile: 'worker.js',
     banner: { js: banner('the voice, with espressivo (GPL-3.0-only, Niels Pfeffer)') },
@@ -45,7 +39,7 @@ await Promise.all([
     outfile: 'take-worker.js',
     banner: { js: banner('a take taken apart, with espressivo (GPL-3.0-only, Niels Pfeffer)') },
   }),
-  // the described page (../described/)
+  // the roll, the site's front page (../index.html)
   build({
     ...common,
     entryPoints: ['src/described/main.ts'],

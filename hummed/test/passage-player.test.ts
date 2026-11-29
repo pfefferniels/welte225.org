@@ -38,7 +38,7 @@ import { planOf, type Level } from '../src/worker/prepare.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const noop = (): void => undefined;
-const body = JSON.parse(readFileSync(join(ROOT, 'voice/e100.json'), 'utf8')) as PlanBody;
+const body = JSON.parse(readFileSync(join(ROOT, 'voice/e090.json'), 'utf8')) as PlanBody;
 const mei = readFileSync(join(ROOT, 'reduction/reduction.mei'), 'utf8');
 
 /** What a worker is sent: by the pool, or by the player itself for whoever shows what is played. */
@@ -636,7 +636,7 @@ describe('the passage player', () => {
     assert.equal(voice.key, passageKey(A));
     assert.notEqual(voice.key, passageKey(B));
     assert.notEqual(voice.key, passageKey({ ...A, emphasis: { ...EMPHASIS, factor: 1.6 } }));
-    // the front page's melodic range, in its rows
+    // the melodic range, in its rows
     assert.deepEqual([voice.rows, voice.fmin, voice.fmax], [360, 40, 1500]);
     assert.equal(voice.columns, end - first);
     assert.equal(voice.come, 10);
@@ -708,7 +708,7 @@ describe('the passage player', () => {
     // a page that has the voice rendered ahead: its manifest, and of the setting the plan and the sound
     const manifest = readFileSync(join(ROOT, 'voice/manifest.json'), 'utf8');
     const { settings } = JSON.parse(manifest) as { settings: { elaboration: number; samples: number }[] };
-    const length = settings.find((setting) => setting.elaboration === 1)?.samples ?? 0;
+    const length = settings.find((setting) => setting.elaboration === 0.9)?.samples ?? 0;
     assert.ok(length > 0);
     /** The decoded sound: every sample known by where it is. */
     const sample = (i: number): number => ((i * 37) % 1999) / 1999 - 0.5;
@@ -722,9 +722,9 @@ describe('the passage player', () => {
             status: 200,
             json: () => Promise.resolve(JSON.parse(manifest)),
           });
-        if (path === '/hummed/voice/e100.json')
+        if (path === '/hummed/voice/e090.json')
           return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
-        if (path === '/hummed/voice/e100.mp3')
+        if (path === '/hummed/voice/e090.mp3')
           return Promise.resolve({
             ok: true,
             status: 200,
@@ -749,7 +749,7 @@ describe('the passage player', () => {
     });
     try {
       const player = createPassagePlayer();
-      const passage: PassageRequest = { from: 2160, to: 4320, elaboration: 1 };
+      const passage: PassageRequest = { from: 2160, to: 4320, elaboration: 0.9 };
       const { told, onVoice } = listening();
       const states: string[] = [];
       void player.play(passage, { onVoice, onState: (state) => states.push(state) });
@@ -757,7 +757,7 @@ describe('the passage player', () => {
       // played from the recording: no worker renders it
       assert.equal(states.at(-1), 'playing');
       assert.ok(voices().every((worker) => worker.got.every((message) => message.type !== 'plan')));
-      // the worker that performs the piece is asked for the picture of the stretch, in the front page's style
+      // the worker that performs the piece is asked for the picture of the stretch, in the melodic style
       const performer = workers.find((worker) => !worker.voice);
       assert.ok(performer);
       const request = performer.last('picture');

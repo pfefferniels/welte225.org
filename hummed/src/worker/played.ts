@@ -9,7 +9,7 @@
 // it on its own thread with the same texts (the first picture takes it half a second or so).
 import { computeMillisecondsAt } from 'espressivo';
 import { Clock, readDynamics, readPerformance, repair, sungLine, turningPoints } from '../hummer/index.ts';
-import { mix, voiceElaboration } from '../page/mix.ts';
+import { mix, voiceElaboration } from '../playback/mix.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
 import type { Picture, PictureClock, PictureMove, PictureNote, PictureVoice } from '../shared/played.ts';

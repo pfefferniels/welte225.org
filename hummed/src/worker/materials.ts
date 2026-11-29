@@ -34,10 +34,10 @@ export const MELODY_OCTAVES = -2;
  * Where the accompaniment is played with the MPM's pedalling (reductions.ts). With instructions of
  * the MPM brought out it is: a remark on the pedal is heard in it as in the piece, and the pedal
  * that goes with any other remark's passage with it. As the table has the setting by itself it is
- * not: that is what the front page plays, from the plans rendered ahead with the voice (voice/) and
- * from the piano's recordings, which would all have to be made again for it to change (`npm run
- * voices -- --elaborations 0.15,0.2,0.25`, `npm run pianoteq`); the voice-recordings test holds the
- * plans to the piano as it plays here.
+ * not: that is what the roll plays at the inner voice, from the plan rendered ahead with the voice
+ * (voice/) and from the piano's recording, which would have to be made again for it to change (`npm
+ * run voices -- --elaborations 0.15`, `npm run pianoteq`); the voice-recordings test holds the plans
+ * to the piano as it plays here.
  */
 export const PEDALLED = { asItIs: false, broughtOut: true } as const;
 

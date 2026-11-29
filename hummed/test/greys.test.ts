@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { seededRandom } from '../src/shared/math.ts';
-import { PIANO_SCALES, SPECTROGRAM_STYLES, type SpectrogramScale } from '../src/shared/spectrogram.ts';
+import { SPECTROGRAM_STYLES, type SpectrogramScale } from '../src/shared/spectrogram.ts';
 import { CELLS, greysOf, shadeOf } from '../src/worker/greys.ts';
 
 const scales: Record<string, SpectrogramScale> = {
   'the decibel scale': SPECTROGRAM_STYLES.full.scale,
-  "the piano's scale": PIANO_SCALES.melodic,
+  'a power between': { kind: 'amplitude', full: 86.39, power: 0.7 },
   'amplitude itself': SPECTROGRAM_STYLES.melodic.scale,
   'the square of the amplitude': { kind: 'amplitude', full: 1, power: 2 },
 };

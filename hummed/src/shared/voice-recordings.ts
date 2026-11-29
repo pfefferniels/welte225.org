@@ -1,9 +1,9 @@
 // The voice rendered ahead (`npm run voices`), as the Pianoteq recordings are the piano's: for each
-// setting of the elaboration the voice is rendered for (mix.ts: `RENDERED`), the humming as a voice
+// setting rendered ahead (playback/mix.ts: `RENDERED`), the humming as a voice
 // worker would render it, sample for sample, and the plan the page plays it with (its bars, its
 // clock from score time to performed time, the piano's parts), listed in voice/manifest.json. With
-// them the page has a setting at once, and can blend from one setting into another while it plays;
-// where a setting has none, or one of another table, the voice is rendered as you listen.
+// them the page has a setting at once; where a setting has none, or one of another table, the voice
+// is rendered as you listen.
 //
 // This module is the contract between the tool that writes them and the page that plays them.
 import { ELABORATION } from './shape.ts';

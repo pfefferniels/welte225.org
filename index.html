@@ -26,8 +26,8 @@
       type="font/woff2"
       crossorigin
     />
-    <!-- the front page's stylesheet, as it is: its panels, its cards and their buttons, its
-         sliders, its colours and breakpoints. What follows is only what this page has of its own. -->
+    <!-- the page's stylesheet beside its code (/hummed/style.css): its panels, its cards and their
+         buttons, its colours and breakpoints. What follows is the rest of what this page has. -->
     <link rel="stylesheet" href="style.css" />
     <style>
       @font-face {
@@ -42,7 +42,7 @@
         --right: #1f4e8c;
         --left: #a3232f;
         --grace: #6b3fa0;
-        /* at a level of elaboration: the piano under the voice, and the humming, as the front page inks them */
+        /* at a level of elaboration: the piano under the voice, and the humming */
         --piano: #344860;
         --hum: #b81c2c;
         /* the takes of the roll, the preferred one first, as MPM Desk colours them */
@@ -62,8 +62,8 @@
         --scrollbar: 0px;
       }
 
-      /* the roll fills the window, as the front page's spectrogram does; everything else lies
-         over it, and the roll keeps what it draws clear of it by its own margins */
+      /* the roll fills the window; everything else lies over it, and the roll keeps what it
+         draws clear of it by its own margins */
       .stage {
         position: fixed;
         inset: 0;
@@ -131,7 +131,7 @@
         opacity: 0.65;
       }
 
-      /* the info card says more here than the front page's: where the window is short, it is scrolled, as the front page's settings are */
+      /* the info card says much: where the window is short, it is scrolled */
       #info {
         max-height: calc(
           100dvh - max(10px, env(safe-area-inset-top, 0px)) - 50px
@@ -187,7 +187,7 @@
         outline-offset: 2px;
       }
 
-      /* the fader: a track with its stops (track.ts), in the panel the front page has its own in */
+      /* the fader: a track with its stops (track.ts), in its panel */
       #fader {
         display: block;
         width: 100%;
@@ -200,8 +200,7 @@
         outline: none;
         font-size: 12px;
       }
-      /* over the fader's way from the ideas, what the piece is played as there: the names the
-         front page has beside its own fader */
+      /* over the fader's way from the ideas, what the piece is played as there */
       .mix .heard {
         position: absolute;
         top: 9px;
@@ -310,7 +309,7 @@
         outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
-      /* wider than the front page's, for the names of the six stops with the fork after them */
+      /* wide, for the names of the six stops with the fork after them */
       .mix {
         position: relative;
         flex-basis: 500px;
@@ -318,7 +317,7 @@
 
       /* what is said over the roll: of the idea that is chosen, in a panel beside its place
          (the page puts it there); of the stop the fader is at, or of a note pointed at there,
-         at the top left, where the front page lists the instructions. A name (not the idea's,
+         at the top left. A name (not the idea's,
          which the roll shows), at most one sentence, and a button for each call it comes of */
       .line,
       .caption {
@@ -379,8 +378,7 @@
       .calls:empty {
         display: none;
       }
-      /* the buttons, as the front page has them for the instructions where the music is: in one
-         row, which is scrolled where there are more than have room */
+      /* the buttons: in one row, which is scrolled where there are more than have room */
       .calls {
         display: flex;
         align-items: center;
@@ -515,7 +513,7 @@
           id="fader"
           aria-label="What the roll shows: the inner voice, the melody sung over the accompaniment, its sound alone; then the ideas, the piece played meanwhile with every instruction exaggerated and hummed over, less and less towards the corrections, where it is the piece as Grünfeld plays it; then what the reconstruction rests on, the roll as it was read and corrected and every take's reading of it, and after a fork the copy of the roll each take's version is on: St2 on the upper branch, Wi1 on the lower. Left and right move it; up and down choose the branch; Page Up and Page Down go to the next stop and the one before."
         ></svg>
-        <!-- where the ideas are, what the piece is played as from the line: the front page's name for it -->
+        <!-- where the ideas are, what the piece is played as from the line -->
         <output
           class="heard"
           id="heard"
@@ -577,15 +575,14 @@
         Point at an idea for its notes; click it to hear its passage brought
         out, and to open its instructions. Played from the line, the piece is as
         the fader has it: at Inner voice the melody sung over the accompaniment,
-        as the front page has it, of which the roll shows the voice's sound
-        alone; from Ideas on the piece, every instruction exaggerated, ×1.9 at
-        Ideas, and hummed over, both less and less until towards Corrections it
-        is the piece as Grünfeld plays it; what it is, the fader says over its
-        line. An idea's passage is played struck again in sixteenths, on
-        everything as exaggerated as the fader has it, the idea's own
-        instructions ×1.25 further, and hummed over as loud as the fader has it.
-        A box is a note as the MPM renders it, the louder the taller. The voice
-        is drawn as it sounds, one line, as the front page draws the humming. At
+        of which the roll shows the voice's sound alone; from Ideas on the
+        piece, every instruction exaggerated, ×1.9 at Ideas, and hummed over,
+        both less and less until towards Corrections it is the piece as Grünfeld
+        plays it; what it is, the fader says over its line. An idea's passage is
+        played struck again in sixteenths, on everything as exaggerated as the
+        fader has it, the idea's own instructions ×1.25 further, and hummed over
+        as loud as the fader has it. A box is a note as the MPM renders it, the
+        louder the taller. The voice is drawn as it sounds, one line. At
         Corrections a dotted outline is a note as it was read, at Base Text a
         dashed bar the reading set aside. A copy is a photograph of its paper; a
         hole outlined in colour on it is one the two takes' versions do not

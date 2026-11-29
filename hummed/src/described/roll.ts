@@ -286,8 +286,9 @@ export class RollView {
   }
 
   /**
-   * The level the piece is played at from the line (the front page's, where the fader is on its way
-   * from the ideas), or with null the roll's own notes, where it plays the piece as Grünfeld does.
+   * The level the piece is played at from the line (the elaboration table's, where the fader is on
+   * its way from the ideas), or with null the roll's own notes, where it plays the piece as
+   * Grünfeld does.
    */
   global(level: Level | null, voiced: number, glide: boolean, sounding: readonly Laid[] = []): void {
     const before = this.#global;

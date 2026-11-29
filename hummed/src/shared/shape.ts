@@ -144,15 +144,7 @@ export function pieceVersion(elaboration: number): PieceVersion {
   return isPiece(plays) ? plays : 'piece';
 }
 
-/** Where what the piano plays changes along the fader: where the fader has a gap. */
-export const BORDERS: readonly number[] = points.filter(
-  (_, i) => i > 0 && ELABORATION.piano.plays[i] !== ELABORATION.piano.plays[i - 1],
-);
-
-/**
- * How the music is made at a setting: what the elaboration sets, of which the visitor may set the
- * flightiness (tempo and inexactness) and the exaggerations apart (the details under the fader).
- */
+/** How the music is made at a setting: what the elaboration sets. */
 export interface Shape {
   /** How much faster than Grünfeld, the piano and the voice alike. */
   readonly tempo: number;
@@ -168,34 +160,18 @@ export interface Shape {
   readonly presence: number;
 }
 
-/** How fast and how inexactly at an elaboration: what the flightiness slider of the details sets. */
-const flightAt = (e: number): Pick<Shape, 'tempo' | 'inexactMs'> => ({
-  tempo: numberAt(ELABORATION.piano.tempo, e),
-  inexactMs: numberAt(ELABORATION.piano.ms, e),
-});
-/** How exaggerated at an elaboration: what the exaggeration slider of the details sets. */
-const exaggerationAt = (e: number): Pick<Shape, 'pianoExaggeration' | 'voiceExaggeration'> => ({
-  pianoExaggeration: numberAt(ELABORATION.piano.exaggeration, e),
-  voiceExaggeration: numberAt(ELABORATION.voice.exaggeration, e),
-});
-
 /** The shape the elaboration gives. */
 export const shapeAt = (elaboration: number): Shape => ({
-  ...flightAt(elaboration),
-  ...exaggerationAt(elaboration),
+  tempo: numberAt(ELABORATION.piano.tempo, elaboration),
+  inexactMs: numberAt(ELABORATION.piano.ms, elaboration),
+  pianoExaggeration: numberAt(ELABORATION.piano.exaggeration, elaboration),
+  voiceExaggeration: numberAt(ELABORATION.voice.exaggeration, elaboration),
   approximateness: numberAt(ELABORATION.voice.looseness, elaboration),
   presence: numberAt(ELABORATION.voice.presence, elaboration),
 });
 
-/**
- * The shape of a setting: the elaboration's, but for what the visitor set apart, each as the fader
- * would have it where its slider stands.
- */
-export const shapeOf = (setting: Setting): Shape => ({
-  ...shapeAt(setting.elaboration),
-  ...(setting.flighty !== undefined && flightAt(setting.flighty)),
-  ...(setting.exaggerated !== undefined && exaggerationAt(setting.exaggerated)),
-});
+/** The shape of a setting: the elaboration's (what is brought out changes the MPM, not the shape). */
+export const shapeOf = (setting: Setting): Shape => shapeAt(setting.elaboration);
 
 /** The piano's exaggeration, and the voice's in timing. */
 export const pianoLevel = (shape: Pick<Shape, 'pianoExaggeration'>): number => shape.pianoExaggeration;
@@ -223,5 +199,9 @@ export const IMPRECISION = { timingMs: 100, dynamics: 0.083 } as const;
 export const THRESHOLD = 0.6;
 export const threshold = (shape: Pick<Shape, 'presence' | 'tempo'>): number => shape.presence * shape.tempo;
 
-/** Where the page starts (index.html): the piece struck again on every eighth, a little slower, the humming under it. */
+/**
+ * The elaboration the tools and tests take where they are given none, at which the voice is
+ * calibrated (tools/calibrate.ts): the piece struck again on every eighth, a little slower, the
+ * humming under it.
+ */
 export const DEFAULT_ELABORATION = 0.65;

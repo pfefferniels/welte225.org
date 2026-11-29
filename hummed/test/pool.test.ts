@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { chunkOrder, VoicePool, type PoolWorker, type VoiceEvent } from '../src/page/pool.ts';
+import { chunkOrder, VoicePool, type PoolWorker, type VoiceEvent } from '../src/playback/pool.ts';
 import type { FromWorker, Plan, Setting, ToWorker } from '../src/shared/protocol.ts';
 import { STATE_STEP } from '../src/shared/units.ts';
 

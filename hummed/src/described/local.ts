@@ -1,5 +1,5 @@
 // An idea's passage as it is played and shown. It is always the piece as written with its notes
-// struck again in sixteenths (the front page's step of that name, `SIXTEENTHS`), on everything
+// struck again in sixteenths (the elaboration table's point of that name, `SIXTEENTHS`), on everything
 // exaggerated as far as the fader has the piece played (shared/emphasis.ts: the base), the
 // instructions the idea wrote brought out a constant `BRING` further on top of that, and the voice
 // humming over it as loud as the fader has it hum: so an idea is brought out relative to how
@@ -22,7 +22,7 @@ import type { BroughtOut, Pictures } from './pictures.ts';
 import type { RollView } from './roll.ts';
 import type { Marked } from './types.ts';
 
-/** The setting of the front page's table at which the piano plays this. */
+/** The setting of the elaboration table (shared/shape.ts) at which the piano plays this. */
 export const elaborationOf = (plays: Plays): number =>
   ELABORATION.points.find((point) => pianoPlays(point) === plays) ?? ELABORATION.points[0];
 

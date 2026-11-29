@@ -74,11 +74,10 @@ describe('an emphasis', () => {
 describe('a setting with instructions brought out', () => {
   const emphasis: Emphasis = { ids: TEMPI, factor: 1.8, attenuation: 0.3 };
 
-  it('is keyed apart from the setting as it is, whose key is as it was', () => {
-    assert.equal(settingKey({ elaboration: 0.65 }), '0.65||');
-    assert.equal(settingKey({ elaboration: 0.65, flighty: 0.3, exaggerated: 1 }), '0.65|0.3|1');
+  it('is keyed apart from the setting as it is', () => {
+    assert.equal(settingKey({ elaboration: 0.65 }), '0.65');
     const key = settingKey({ elaboration: 0.65, emphasis });
-    assert.ok(key.startsWith('0.65|||'));
+    assert.ok(key.startsWith('0.65|'));
     assert.ok(!sameSetting({ elaboration: 0.65, emphasis }, { elaboration: 0.65 }));
     assert.ok(sameSetting({ elaboration: 1, emphasis }, { elaboration: 1, emphasis: { ...emphasis } }));
     assert.ok(

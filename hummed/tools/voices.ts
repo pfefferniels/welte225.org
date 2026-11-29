@@ -1,7 +1,8 @@
-// The voice rendered ahead, for the page to play (src/shared/voice-recordings.ts), as Pianoteq renders
-// the piano ahead (tools/pianoteq.ts): for each setting of the elaboration the voice is rendered for
-// (mix.ts: `RENDERED`), the setting prepared as a voice worker prepares it alone, and the whole voice
-// rendered chunk by chunk as the workers render it when the page plays from the beginning, sample for
+// The voice rendered ahead, for the roll to play (src/shared/voice-recordings.ts), as Pianoteq renders
+// the piano ahead (tools/pianoteq.ts): for each setting rendered ahead (playback/mix.ts: `RENDERED`,
+// those the roll plays with nothing brought out), the setting prepared as a voice worker prepares it
+// alone, and the whole voice rendered chunk by chunk as the workers render it when the page plays
+// from the beginning, sample for
 // sample as they do in Node (node-support.ts: `prepareLevel`, `renderLevel`; a browser's maths may
 // round the last bit otherwise, see the README). Each setting's sound is written to voice/
 // as a mono MP3, beside its plan (JSON, what a worker answers a plan request with, but where it
@@ -10,7 +11,7 @@
 // again, by ffmpeg and, where Playwright is installed, by Chromium, and where the rendering lies in
 // what they decode is measured: with the reference, as the page finds it, and without it.
 //
-//   npm run voices [-- --elaborations 1,0.65] [--jobs <threads>]
+//   npm run voices [-- --elaborations 0.9,0.15] [--jobs <threads>]
 //
 // Needs ffmpeg. The settings are rendered side by side, a VocalTractLab in each thread.
 import { createHash } from 'node:crypto';
@@ -19,7 +20,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
-import { RENDERED } from '../src/page/mix.ts';
+import { RENDERED } from '../src/playback/mix.ts';
 import type { PlanBody } from '../src/shared/protocol.ts';
 import { settingName } from '../src/shared/recordings.ts';
 import { SAMPLE_RATE, STATE_STEP } from '../src/shared/units.ts';
@@ -88,7 +89,7 @@ const fail = (message: string): never => {
 
 /**
  * VocalTractLab's sound as test/engine.test.ts takes it (`vtlAudio3to9s`): the states of the setting
- * at the page's first elaboration from 3 to 9 s, synthesized directly.
+ * at `DEFAULT_ELABORATION` from 3 to 9 s, synthesized directly.
  */
 async function engineFingerprint(): Promise<string> {
   const engine = await loadEngine();

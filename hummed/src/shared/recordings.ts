@@ -1,5 +1,5 @@
-// The piano rendered ahead by Pianoteq (`npm run pianoteq`): for each setting of the elaboration the
-// voice is rendered for (every 0.05), which sets how exaggerated the piano plays, one recording of
+// The piano rendered ahead by Pianoteq (`npm run pianoteq`): for each setting rendered ahead
+// (playback/mix.ts: `RENDERED`), which sets how exaggerated the piano plays, one recording of
 // each of the piano's parts, listed in piano/pianoteq/manifest.json with what was rendered, so that
 // the page and the tests can tell a recording of the performance as it is now.
 import { fingerprint, midiEvents, type PianoPart } from './piano.ts';

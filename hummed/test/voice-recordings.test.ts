@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { RENDERED } from '../src/page/mix.ts';
+import { RENDERED } from '../src/playback/mix.ts';
 import { chunkOrder, type Chunk } from '../src/shared/chunks.ts';
 import { seededRandom } from '../src/shared/math.ts';
 import { fingerprint, midiEvents } from '../src/shared/piano.ts';

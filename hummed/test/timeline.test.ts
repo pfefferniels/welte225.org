@@ -4,7 +4,7 @@
 // that is placed.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { marginOf, startOn, startPlace } from '../src/page/timeline.ts';
+import { marginOf, startOn, startPlace } from '../src/playback/timeline.ts';
 
 /** A source on a context at `now`, which keeps where it is started. */
 function source(now: number, rate = 1) {

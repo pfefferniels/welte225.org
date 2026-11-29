@@ -1,8 +1,8 @@
-// The piano's parts as the sampler holds them and as an instrument is sent them over MIDI (and as
-// the Pianoteq renderings are made from them), and the MIDI file they are rendered from.
+// The piano's parts as the sampler holds them and as MIDI messages (as the Pianoteq renderings are
+// made from them), and the MIDI file they are rendered from.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { fingerprint, heldNotes, midiEvents, pedalAt, type PianoPart } from '../src/shared/piano.ts';
+import { fingerprint, heldNotes, midiEvents, type PianoPart } from '../src/shared/piano.ts';
 import { midiFile, readMidiFile, TICK_SECONDS } from '../tools/smf.ts';
 import { shapeAt, tempoFactor, voiceFollows } from '../src/worker/levels.ts';
 
@@ -74,13 +74,6 @@ describe('the MIDI messages of a part', () => {
     const sustain = [0, 0.2, 100, 100.4, 127].map((value, i) => ({ at: i, value }));
     const values = midiEvents(part({ keys: [], sustain })).map((e) => e.data[2]);
     assert.deepEqual(values, [0, 100, 127]);
-  });
-
-  it('knows where a pedal is at a time', () => {
-    const { sustain } = part();
-    assert.equal(pedalAt(sustain, 0), 0);
-    assert.equal(pedalAt(sustain, 2.5), 127);
-    assert.equal(pedalAt(sustain, 3), 0);
   });
 
   it('fingerprints the messages to the millisecond', () => {

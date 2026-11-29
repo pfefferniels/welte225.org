@@ -2,8 +2,8 @@
 // along. The sound and the taps go to the worker, which takes the voice apart and reads it against
 // the roll; the page draws what comes back and plays the take, or the model's copy of it, with
 // the roll.
-import { element } from '../page/dom.ts';
-import { PianoSampler } from '../page/piano.ts';
+import { element } from '../shared/dom.ts';
+import { PianoSampler } from '../playback/piano.ts';
 import { heldNotes, type HeldNote } from '../shared/piano.ts';
 import { SAMPLE_RATE, type Seconds, type Ticks } from '../shared/units.ts';
 import { Recorder } from './capture.ts';

@@ -1,12 +1,11 @@
-// The piano rendered ahead by Pianoteq, for the page to play: for each setting of the elaboration the
-// voice is rendered for (mix.ts: `RENDERED`, every 0.05 but within a step, which is one setting), the
-// piano as exaggerated and as fast as that elaboration has it, both of its
-// parts (the piece and its harmonies) as MIDI, as the page would send them to an instrument; Pianoteq
-// renders each to sound, which is moved into place against the messages (to the millisecond, so that
-// it plays with the voice), given one gain for all settings, made mono and written as MP3 to
-// piano/pianoteq/, with manifest.json saying what was rendered.
+// The piano rendered ahead by Pianoteq, for the roll to play: for each setting rendered ahead
+// (playback/mix.ts: `RENDERED`, those the roll plays with nothing brought out), the piano as
+// exaggerated and as fast as that elaboration has it, both of its parts (the piece and its
+// harmonies) as MIDI; Pianoteq renders each to sound, which is moved into place against the messages
+// (to the millisecond, so that it plays with the voice), given one gain for all settings, made mono
+// and written as MP3 to piano/pianoteq/, with manifest.json saying what was rendered.
 //
-//   npm run pianoteq -- render --pianoteq <program> --preset <name> [--elaborations 1,0.65]
+//   npm run pianoteq -- render --pianoteq <program> --preset <name> [--elaborations 0.9,0.15]
 //                              [--fxp <file> instead of --preset] [--instrument <name>] [--credit <text>]
 //   npm run pianoteq -- midi [--out <dir>] [--elaborations …]   (only the MIDI files)
 //
@@ -27,7 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fingerprint, midiEvents, type MidiEvent, type PianoPart } from '../src/shared/piano.ts';
-import { RENDERED } from '../src/page/mix.ts';
+import { RENDERED } from '../src/playback/mix.ts';
 import {
   parseManifest,
   settingName,
@@ -35,9 +34,9 @@ import {
   type RecordedSetting,
   type RecordingsManifest,
 } from '../src/shared/recordings.ts';
-import { SAMPLER_LEVEL } from '../src/page/piano.ts';
+import { SAMPLER_LEVEL } from '../src/playback/piano.ts';
 import { SAMPLE_RATE } from '../src/shared/units.ts';
-import { pianoLevel, shapeAt } from '../src/worker/levels.ts';
+import { pianoLevel, pianoPlays, shapeAt } from '../src/worker/levels.ts';
 import { performPiano } from '../src/worker/piano.ts';
 import { expectedOnsets, findLag, lagDrift, loudness, onsetStrength, peak } from './audio.ts';
 import { loadPianoScore, ROOT } from './node-support.ts';
@@ -45,9 +44,9 @@ import { midiFile } from './smf.ts';
 
 /**
  * The sampled grand's loudness playing the piece at ×1 (`loudness`, dB), as the page plays it,
- * before the room: −20.4 dB measured in Chromium (an OfflineAudioContext, piano.ts's samples and
- * envelopes) on 8 November 2026 with its level at 3.6754, and the sound is proportional to the
- * level. The recordings are given the same, so that the mix holds for both.
+ * before the room: −20.4 dB measured in Chromium (an OfflineAudioContext, playback/piano.ts's
+ * samples and envelopes) on 8 November 2026 with its level at 3.6754, and the sound is
+ * proportional to the level. The recordings are given the same, so that the mix holds for both.
  */
 export const SAMPLER_LOUDNESS_DB = -20.4 + 20 * Math.log10(SAMPLER_LEVEL / 3.6754);
 /** The loudest a recording may peak (dB): the gain's ceiling. */
@@ -88,8 +87,9 @@ if (command === 'render') {
 }
 
 /**
- * The elaborations the voice is rendered for (mix.ts: `voiceElaboration`): a rendering is only ever
- * of one of them. Their step, where the fader is not in a step, goes into the manifest.
+ * The elaborations rendered ahead (playback/mix.ts: `RENDERED`), each one the voice is rendered for
+ * (`voiceElaboration`, in steps of 0.05 but within a step of the table): that step goes into the
+ * manifest.
  */
 const step = 0.05;
 const among = (list: readonly number[], elaboration: number): boolean =>
@@ -99,7 +99,7 @@ const offStep = elaborations.filter((e) => !among(RENDERED, e));
 if (offStep.length > 0)
   fail(`elaborations the voice is not rendered for: ${offStep.join(', ')} (it is: ${RENDERED.join(', ')})`);
 
-/** Each setting's parts as the page plays them (the harmonies in half or quarter notes), and their messages. */
+/** Each setting's parts as the page plays them (the harmonies as the setting has them), and their messages. */
 const performed = elaborations.map((elaboration) => {
   const level = pianoLevel(shapeAt(elaboration));
   const parts = performPiano(loadPianoScore(elaboration), shapeAt(elaboration));
@@ -240,13 +240,15 @@ function render(): void {
     rmSync(work, { recursive: true, force: true });
   }
 
-  // one gain for all: the piece at ×1 (the elaboration 1) as loud as the sampled grand plays it, no
+  // one gain for all: the piece as Grünfeld plays it as loud as the sampled grand plays it, no
   // recording above the ceiling
   const existing = readManifest();
-  const reference = rendered.find((r) => Math.abs(r.elaboration - 1) < 1e-9 && r.part === 'piece');
+  const piece = RENDERED.find((e) => pianoPlays(e) === 'piece') ?? 1;
+  const reference = rendered.find((r) => Math.abs(r.elaboration - piece) < 1e-9 && r.part === 'piece');
   const loudnessGain = reference
     ? SAMPLER_LOUDNESS_DB - loudness(reference.samples, SAMPLE_RATE)
-    : (existing?.gainDb ?? fail('Render the elaboration 1 as well: its loudness sets the gain of all.'));
+    : (existing?.gainDb ??
+      fail(`Render the elaboration ${piece} as well: its loudness sets the gain of all.`));
   const ceilingGain = CEILING_DB - db(Math.max(...rendered.map((r) => peak(r.samples))));
   const gainDb = Number(Math.min(loudnessGain, ceilingGain).toFixed(2));
   if (ceilingGain < loudnessGain)

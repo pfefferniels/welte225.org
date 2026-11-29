@@ -2,14 +2,15 @@
 // elaboration, with the site's piano and inner voice, and, where asked, with instructions of the MPM
 // brought out in it (shared/emphasis.ts). A remark on the page plays the passage it is about.
 //
-// A passage sounds as a setting of the front page does (page/lane.ts): its voice and the piano's
-// parts at the levels the table has there, into the same room. With nothing brought out, at a
-// setting rendered ahead, it is a stretch of that recording (voice/), found through the plan's clock
-// and there at once. Anything else the workers render, the passage and no more (a plan that ends,
-// shared/protocol.ts), and it plays as soon as its first sound has come. An MPM brought out goes at
-// other tempi, so such a rendering has a clock of its own, through which its passage is placed.
-// The piano is the front page's own (page/outputs.ts): a setting's Pianoteq recording where there is
-// one of the performance as it is and nothing is brought out, else the sampled grand.
+// A passage sounds as a setting does on a lane (playback/lane.ts): its voice and the piano's parts
+// at the levels the elaboration table (shared/shape.ts) has there, into one room. With nothing
+// brought out, at a setting rendered ahead, it is a stretch of that recording (voice/), found
+// through the plan's clock and there at once. Anything else the workers render, the passage and no
+// more (a plan that ends, shared/protocol.ts), and it plays as soon as its first sound has come.
+// An MPM brought out goes at other tempi, so such a rendering has a clock of its own, through which
+// its passage is placed.
+// The piano (playback/outputs.ts) is a setting's Pianoteq recording where there is one of the
+// performance as it is and nothing is brought out, else the sampled grand.
 //
 // One passage is kept at a time: the recording decoded last, the passage rendered last, and in the
 // worker that prepares them one setting (some 27 MB). Asking for another lets go of them.
@@ -18,20 +19,20 @@
 // the piece note by note (`notes`) and makes the picture of what is played at a setting (`picture`,
 // shared/played.ts): asked for without a gesture, and without stopping anything that plays.
 //
-// And whoever listens is given the voice of the passage as it sounds (`onVoice`): the columns of the
-// spectrogram the front page shows of the humming, of the very samples that are played. The workers
-// that render a passage draw them as they render it; of a recording, the worker that performs the
-// piece draws the stretch that is played.
-import { createAudioGraph, type AudioGraph } from '../page/audio-graph.ts';
-import { Weight } from '../page/blend.ts';
-import { Lane } from '../page/lane.ts';
-import { mix as mixAt, voiceElaboration, type Mix } from '../page/mix.ts';
-import { BuiltInPiano, type PianoOutput } from '../page/outputs.ts';
-import { PianoSampler } from '../page/piano.ts';
-import { VoicePool, workerCount, type VoiceEvent } from '../page/pool.ts';
-import { Recordings } from '../page/recordings.ts';
-import { Rendering, renderingId, type PianoPartName } from '../page/rendering.ts';
-import { marginOf } from '../page/timeline.ts';
+// And whoever listens is given the voice of the passage as it sounds (`onVoice`): the columns of its
+// spectrogram, of the very samples that are played. The workers that render a passage draw them as
+// they render it; of a recording, the worker that performs the piece draws the stretch that is
+// played.
+import { createAudioGraph, type AudioGraph } from '../playback/audio-graph.ts';
+import { Weight } from '../playback/blend.ts';
+import { Lane } from '../playback/lane.ts';
+import { mix as mixAt, voiceElaboration, type Mix } from '../playback/mix.ts';
+import { BuiltInPiano, type PianoOutput } from '../playback/outputs.ts';
+import { PianoSampler } from '../playback/piano.ts';
+import { VoicePool, workerCount, type VoiceEvent } from '../playback/pool.ts';
+import { Recordings } from '../playback/recordings.ts';
+import { Rendering, renderingId, type PianoPartName } from '../playback/rendering.ts';
+import { marginOf } from '../playback/timeline.ts';
 import { readReduction } from '../reduction/mei.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { chunkColumns, chunkOrder } from '../shared/chunks.ts';
@@ -100,10 +101,9 @@ export interface PassageListeners {
 }
 
 /**
- * The voice of a passage as it sounds, drawn as the front page draws the humming: the columns of
- * its spectrogram in the melodic range (shared/spectrogram.ts), of the very samples `play()` plays,
- * made off the page's thread by the front page's own analysis (worker/spectrogram.ts). The columns
- * come in order, from the passage's first on.
+ * The voice of a passage as it sounds, drawn: the columns of its spectrogram in the melodic range
+ * (shared/spectrogram.ts), of the very samples `play()` plays, made off the page's thread
+ * (worker/spectrogram.ts). The columns come in order, from the passage's first on.
  */
 export interface PassageVoice {
   /** The passage and the setting it is the voice of, as `passageKey` names what `play()` is asked. */
@@ -122,7 +122,7 @@ export interface PassageVoice {
   readonly ticks: Float64Array;
   /**
    * The columns one after another, a byte to a row: 0 where the voice is as loud as the style
-   * draws at full ink, 255 where there is nothing of it (the front page's greys, black on white).
+   * draws at full ink, 255 where there is nothing of it (greys, black on white).
    */
   readonly greys: Uint8Array;
 }
@@ -165,10 +165,7 @@ export interface PassagePlayer {
 
 type State = 'preparing' | 'playing' | 'stopped';
 
-/**
- * How far ahead sound is handed to the audio graph, and how far ahead of the clock a passage
- * starts: as the front page's transport has them (page/player.ts).
- */
+/** How far ahead sound is handed to the audio graph, and how far ahead of the clock a passage starts. */
 const LOOKAHEAD: Seconds = 2;
 const START_MARGIN: Seconds = 0.06;
 /** How often what falls due is handed over. */
@@ -197,7 +194,7 @@ const FIRST_SOUND: Seconds = 0.4;
 const PACE = 1.15;
 /**
  * The workers that render: the first prepares a setting with the help of the next two
- * (page/pool.ts), and renders the passage by itself.
+ * (playback/pool.ts), and renders the passage by itself.
  */
 const WORKERS = 3;
 /** How many performances of the piece are kept for drawing, beside the piece as it is: a slider's worth. */
@@ -210,9 +207,9 @@ const NOTES_KEPT = 12;
 const PICTURES_KEPT = 8;
 /** The setting of the table's last point: the piece as Grünfeld plays it, which a page plays first. */
 const PIECE = voiceElaboration(ELABORATION.points[ELABORATION.points.length - 1]);
-/** How the voice is drawn: as the front page draws it, and as the workers that render are set up to. */
+/** How the voice is drawn: in the melodic range, as the workers that render are set up to. */
 const VOICE_STYLE: SpectrogramStyleName = 'melodic';
-/** A recording's sound is handed to the worker that draws it in pieces of two seconds, four to a task (page/piano-picture.ts). */
+/** A recording's sound is handed to the worker that draws it in pieces of two seconds, four to a task. */
 const PIECE_HANDED: Seconds = 2;
 const PIECES_AT_ONCE = 4;
 
@@ -345,7 +342,7 @@ export function laneOf(
   const lane = new Lane(
     graph,
     rendering,
-    { origin, begin: at, fresh: true },
+    { origin, begin: at },
     fadeIn > 0 ? Weight.fadingIn(at, fadeIn) : new Weight(at, 1),
     mix,
     piano,
@@ -497,7 +494,7 @@ interface Playing {
 }
 
 class Passages implements PassagePlayer {
-  /** Where the front page's files lie (hummed/). */
+  /** Where the page's files lie (hummed/). */
   readonly #base: string;
   #stage: Stage | null = null;
   #voices: Voices | null = null;
@@ -704,7 +701,7 @@ class Passages implements PassagePlayer {
     return voices;
   }
 
-  /** What is hummed, as the front page reads it; asked for again where it did not load. */
+  /** What is hummed (reduction/reduction.mei); asked for again where it did not load. */
   #hummed(): Promise<Reduction> {
     if (this.#reduction) return this.#reduction;
     const reading = get(`${this.#base}reduction/reduction.mei`)
@@ -727,9 +724,8 @@ class Passages implements PassagePlayer {
       const [chunk] = chunkOrder(event);
       live.voice = new Voiced(live.key, live.rendering, ...chunkColumns(chunk, event.stateCount));
     } else if (event.type === 'audio') {
-      // the rendering keeps no strip of its own here: the columns are kept as they come, for
-      // whoever lays them out (a page draws them among its notes, not in a strip)
-      live.rendering?.receive({ ...event, spectrogram: null });
+      live.rendering?.receive(event);
+      // the columns are kept as they come, for whoever lays them out (a page draws them among its notes)
       const { spectrogram } = event;
       if (spectrogram && live.voice?.take(spectrogram.column, spectrogram.count, spectrogram.pixels))
         this.#voiced(live.voice);
@@ -746,8 +742,8 @@ class Passages implements PassagePlayer {
   /**
    * Have the voice of a passage that is played from a recording drawn: the stretch of the decoded
    * sound that is played, with what a column's window reaches of it on either side, handed to the
-   * worker that performs the piece (it draws pictures from sound as the front page's does,
-   * worker/picture.ts), which sends the columns back. Asked for once; the same passage played
+   * worker that performs the piece (it draws pictures from sound, worker/picture.ts), which sends
+   * the columns back. Asked for once; the same passage played
    * again has what has come.
    */
   #draw(playing: Playing, rendering: Rendering): void {
@@ -925,8 +921,8 @@ class Passages implements PassagePlayer {
   }
 
   /**
-   * A setting rendered ahead, decoded as the front page decodes it (page/library.ts): at the rate it
-   * was rendered at, the rendering's first sample found in the decoded sound. Null where there is
+   * A setting rendered ahead, decoded at the rate it was rendered at, the rendering's first sample
+   * found in the decoded sound. Null where there is
    * none, or it does not load: the workers render the passage then.
    */
   async #decode(elaboration: number): Promise<Rendering | null> {
@@ -949,7 +945,6 @@ class Passages implements PassagePlayer {
       return new Rendering(
         { ...parsePlan(plan), id: renderingId(), startSeconds: 0, startState: 0 },
         whole,
-        `recorded:${voice.file}`,
         lead,
       );
     } catch (error) {
@@ -1053,7 +1048,7 @@ class Passages implements PassagePlayer {
     playing.lane = lane;
     const hand = (): void => {
       const time = context.currentTime;
-      lane.schedule(time, LOOKAHEAD, 0);
+      lane.schedule(time, LOOKAHEAD);
       if (time >= end) this.#finish(playing, lane, end);
       // out of sound with more to come: one that is done has nothing to wait for
       else if (time < end - FADE_OUT && !rendering.done && lane.starved(time))
@@ -1235,8 +1230,8 @@ class Passages implements PassagePlayer {
 }
 
 /**
- * The player of passages. The front page's files are where the site has them, in /hummed/ (as its
- * own page names them, `<base href="/hummed/">`), whichever page this is on.
+ * The player of passages. The page's files are where the site has them, in /hummed/ (as the page
+ * names them, `<base href="/hummed/">`), whichever page this is on.
  */
 export function createPassagePlayer(): PassagePlayer {
   return new Passages(new URL('/hummed/', location.href).href);

@@ -1,8 +1,8 @@
 // What the page says over the roll and beside the pointer: of a remark, of a note. Each is a
 // name, at most one sentence, and buttons (`Said`): one for each call of the reconstruction it
-// comes of, as the front page has them where the music is (page/instructions-view.ts), named by
-// what the call wrote and opening MPM Desk at it. Here they are made for a remark and for a note
-// of the roll as the MPM renders it, and put into the page's panels and its tip. What is said at
+// comes of, named by what the call wrote and opening MPM Desk at it. Here they are made for a
+// remark and for a note of the roll as the MPM renders it, and put into the page's panels and its
+// tip. What is said at
 // the stops after the ideas is made in base-said.ts.
 import {
   CORRECTIONS,
@@ -36,14 +36,14 @@ export interface Said {
   readonly at?: string;
 }
 
-/** The dimensions the front page lists the calls under, in its order, the corrections last. */
+/** The dimensions the calls are listed under (shared/instructions.ts), in its order, the corrections last. */
 const ROWS: ReadonlyMap<InstructionKind, { readonly name: string; readonly order: number }> = new Map(
   [...INSTRUCTION_KINDS, CORRECTIONS].map(([kind, name], order) => [kind, { name, order }]),
 );
 export const CORRECTIONS_ROW = CORRECTIONS[1];
 
 /**
- * The button of a call: its words, and MPM Desk at that call behind it, as the front page's are.
+ * The button of a call: its words, and MPM Desk at that call behind it.
  * `more` is added to what it says when pointed at.
  */
 export const callButton = (under: string, label: string, call: string, more = ''): Button => ({
@@ -70,7 +70,7 @@ function whereOf(marked: Marked, bars: readonly Bar[]): string {
 
 /**
  * A remark: its words, and what it became: a button for each instruction it wrote, in the order
- * and under the names the front page lists them. Where it is, the roll shows.
+ * and under the names they are listed under. Where it is, the roll shows.
  */
 export function remarkSaid(
   marked: Marked,

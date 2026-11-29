@@ -1,5 +1,5 @@
-/* The spectrogram fills the window; the faders (left) and the transport (right) float over its
-   bottom edge, on panels it shows through. */
+/* The roll's panels over it, the cards they open and their buttons: the transport and the fader at
+   the bottom edge, on panels the roll shows through; its colours and breakpoints. */
 :root {
   color-scheme: light;
   --bg: #ffffff;
@@ -8,9 +8,6 @@
   --rule: #d4d4d4;
   --accent: #111111;
   --panel: rgb(255 255 255 / 0.7);
-  --spec-lo: #ffffff;
-  --spec-label: #4d4d4d;
-  --spec-head: #000000;
   --gutter: max(16px, env(safe-area-inset-left, 0px));
   font-family: Helvetica, Arial, sans-serif;
 }
@@ -27,23 +24,6 @@ body {
   background: var(--bg);
   color: var(--fg);
   font-size: 13px;
-}
-
-#spec {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100dvh;
-  display: block;
-  cursor: grab;
-  touch-action: pan-y;
-}
-#spec.dragging {
-  cursor: grabbing;
-}
-#spec:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 
 .controls {
@@ -109,25 +89,6 @@ body {
   display: none;
 }
 
-.seek {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.readout {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.readout b {
-  color: var(--fg);
-  font-weight: 600;
-}
-
 #status {
   grid-column: 1 / -1;
   margin: 0;
@@ -143,88 +104,6 @@ body {
   min-width: 0;
   display: grid;
   gap: 4px;
-}
-
-.fader {
-  display: grid;
-  grid-template-columns: 10em minmax(0, 1fr) 5.4em;
-  align-items: center;
-  gap: 10px;
-}
-.fader label {
-  font-size: 13px;
-}
-.fader output {
-  color: var(--muted);
-  text-align: right;
-  font-size: 12px;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  /* what the piano plays, in two lines at most: "piece on sixteenths", "accompaniment" */
-  hyphens: auto;
-}
-
-input[type='range'] {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  min-width: 0;
-  height: 22px;
-  margin: 0;
-  background: transparent;
-  cursor: pointer;
-  --p: 0%;
-}
-input[type='range']::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(to right, var(--accent) var(--p), var(--rule) var(--p));
-}
-input[type='range']::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--rule);
-}
-input[type='range']::-moz-range-progress {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-input[type='range']::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 15px;
-  height: 15px;
-  margin-top: -5.5px;
-  border-radius: 50%;
-  background: var(--bg);
-  border: 2px solid var(--accent);
-}
-input[type='range']::-moz-range-thumb {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--bg);
-  border: 2px solid var(--accent);
-}
-/* the elaboration fader: a gap wherever what the piano plays changes, drawn by main.ts from the
-   table of points (shared/shape.ts) */
-input.split {
-  --gaps: linear-gradient(transparent, transparent);
-}
-input.split::-webkit-slider-runnable-track {
-  background: var(--gaps), linear-gradient(to right, var(--accent) var(--p), var(--rule) var(--p));
-}
-input.split::-moz-range-track {
-  background: var(--gaps), var(--rule);
-}
-input[type='range']:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-input[type='range']:disabled {
-  opacity: 0.45;
-  cursor: progress;
 }
 
 /* the info: a small button at the top right, and a card it opens (a popover: it closes on a click
@@ -271,8 +150,7 @@ input[type='range']:disabled {
   font-size: 13px;
   line-height: 1.45;
 }
-.card h1,
-.card h2 {
+.card h1 {
   margin: 0 0 8px;
   font-size: 15px;
   font-weight: 600;
@@ -294,318 +172,16 @@ input[type='range']:disabled {
   color: var(--muted);
   font-size: 11px;
 }
-#info,
-#settings {
+#info {
   position: fixed;
   inset: auto;
   top: calc(max(10px, env(safe-area-inset-top, 0px)) + 38px);
   right: var(--gutter);
 }
 
-#settings {
-  max-height: calc(100dvh - max(10px, env(safe-area-inset-top, 0px)) - 50px);
-  overflow-y: auto;
-}
-.card h2:not(:first-child) {
-  margin-top: 14px;
-}
-
-/* the settings: a button beside the info's, and its card, which chooses the piano and what is shown */
-.settings-button {
-  right: calc(var(--gutter) + 38px);
-}
-.choices {
-  display: grid;
-  gap: 8px;
-  margin: 0 0 10px;
-}
-.choice {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px;
-  align-items: start;
-  cursor: pointer;
-}
-.choice[hidden] {
-  display: none;
-}
-.choice input {
-  margin: 2px 0 0;
-  accent-color: var(--accent);
-}
-.choice b {
-  font-weight: 600;
-}
-.choice small {
-  display: block;
-  color: var(--muted);
-  font-size: 12px;
-}
-.midi {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px 10px;
-  align-items: center;
-  margin: 0 0 10px 22px;
-}
-.midi[hidden] {
-  display: none;
-}
-.midi select,
-.midi input {
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid var(--rule);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  font-size: 12px;
-}
-.midi select {
-  width: 100%;
-  min-width: 0;
-}
-.midi input {
-  width: 5em;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.midi span {
-  color: var(--muted);
-  font-size: 12px;
-}
-.midi select:focus-visible,
-.midi input:focus-visible,
-.choice input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.card .note {
-  color: var(--muted);
-  font-size: 12px;
-}
-/* a control's card opens above its panel (placed by the page as it opens) */
-.hint-card {
-  position: fixed;
-  inset: auto;
-  left: var(--gutter);
-  bottom: 160px;
-}
-
-/* the small info button beside a fader's name */
-.name {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.hint {
-  flex: none;
-  width: 17px;
-  height: 17px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid var(--rule);
-  background: transparent;
-  color: var(--muted);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.hint:hover,
-.hint:focus-visible {
-  color: var(--fg);
-  border-color: var(--accent);
-}
-.hint:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.hint svg {
-  width: 11px;
-  height: 11px;
-  fill: currentColor;
-}
-
-/* the details under the elaboration fader: what it sets, each on its own. A chevron beside its name
-   opens them; it carries a dot while any is set apart from the fader. The sliders keep the fader's
-   columns, so that, following it, their thumbs stand under its own. */
-.details-toggle {
-  position: relative;
-}
-.details-toggle svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  transition: transform 0.15s;
-}
-.details-toggle[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
-/* wandering: the fader walks through its settings by itself; pressed, the button is filled */
-.wander svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.wander[aria-pressed='true'] {
-  color: var(--bg);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.details-toggle.apart::after {
-  content: '';
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.details {
-  display: grid;
-  gap: 2px;
-  margin-top: 4px;
-  padding-top: 6px;
-  border-top: 1px solid var(--rule);
-}
-.details[hidden] {
-  display: none;
-}
-.details .fader label,
-.details .fader .name {
-  font-size: 12px;
-  color: var(--muted);
-}
-.details .fader output {
-  font-size: 11px;
-  line-height: 1.2;
-}
-.details .fader output span {
-  display: block;
-}
-/* a detail set apart from the fader reads as the fader's own does */
-.details .apart label,
-.details .apart output {
-  color: var(--fg);
-}
-.details .apart .chips button[aria-pressed='true'] {
-  font-weight: 600;
-}
-/* what is heard: the humming, and the piano's harmonies or its piece (one at a time, or neither) */
-.chips {
-  grid-column: 1 / -1;
-  justify-content: flex-end;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.chips button {
-  font: inherit;
-  font-size: 12px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  border: 1px solid var(--rule);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-.chips button[aria-pressed='true'] {
-  border-color: var(--accent);
-  color: var(--fg);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-}
-.chips button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .details-toggle svg {
-    transition: none;
-  }
-}
-
-/* the reconstruction's instructions at the playhead: a panel at the top left, one row for each
-   dimension of the performance, which stays where it is while what it lists comes and goes */
-.instructions {
-  position: fixed;
-  top: calc(max(10px, env(safe-area-inset-top, 0px)) + 18px);
-  left: calc(var(--gutter) + 24px);
-  width: min(300px, calc(100vw - 2 * var(--gutter) - 24px));
-  padding: 8px 10px;
-  font-size: 12px;
-  line-height: 1.3;
-}
-.instructions[hidden] {
-  display: none;
-}
-.instructions dl {
-  margin: 0;
-  display: grid;
-  gap: 3px;
-}
-.instructions dl > div {
-  display: grid;
-  grid-template-columns: 6.2em minmax(0, 1fr);
-  gap: 8px;
-  align-items: baseline;
-  min-height: 20px;
-}
-/* over the harmonic reductions, the dimensions they do not take */
-.instructions dl > div[hidden] {
-  display: none;
-}
-.instructions dt {
-  color: var(--muted);
-}
-.instructions dd {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px 4px;
-}
-/* apart from the instructions: the corrections of the source */
-.instructions dl.corrections {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--rule);
-}
-.instructions dd:empty::before {
-  content: '–';
-  color: var(--rule);
-}
-.instructions a {
-  padding: 1px 7px;
-  border: 1px solid var(--rule);
-  border-radius: 9px;
-  background: var(--bg);
-  color: var(--fg);
-  text-decoration: none;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.instructions a:hover,
-.instructions a:focus-visible {
-  border-color: var(--accent);
-}
-.instructions a:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 @media (max-width: 640px) {
   .transport,
   .mix {
     flex-basis: 100%;
-  }
-  /* under the buttons at the top right, which it would reach */
-  .instructions {
-    top: calc(max(10px, env(safe-area-inset-top, 0px)) + 40px);
   }
 }

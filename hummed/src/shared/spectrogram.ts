@@ -1,8 +1,8 @@
 // How the voice is drawn: 360 log-spaced rows, 100 columns per second, black on white, in one of
 // two styles. The melodic range (after Sonic Visualiser's "Melodic Range Spectrogram"), which the
 // page shows, covers 40 Hz to 1.5 kHz with a long window and in amplitude rather than decibels, so
-// the sung line and its first harmonics stand out; the full spectrogram (?spectrogram=full) shows the
-// hum's harmonics up to 4.5 kHz in decibels.
+// the sung line and its first harmonics stand out; the full spectrogram (`npm run bench -- --spectrogram
+// full`) shows the hum's harmonics up to 4.5 kHz in decibels.
 
 /** What the page and the worker share about every style. */
 export const SPECTROGRAM = {
@@ -52,31 +52,7 @@ export type SpectrogramStyleName = keyof typeof SPECTROGRAM_STYLES;
 export const isSpectrogramStyleName = (name: string | null): name is SpectrogramStyleName =>
   name !== null && Object.hasOwn(SPECTROGRAM_STYLES, name);
 
-/**
- * The piano under the voice, in the same rows: how its level becomes a grey. In the melodic range
- * the square root of the amplitude, so that a key is seen for as long as it is heard and not at
- * its strike alone; full black where a loud chord's strongest partial is.
- */
-export const PIANO_SCALES = {
-  full: { kind: 'db', topDb: 33.09, rangeDb: 60 },
-  melodic: { kind: 'amplitude', full: 86.39, power: 0.7 },
-} as const satisfies Record<SpectrogramStyleName, SpectrogramScale>;
-
-/**
- * How opaque a strip drawn from a sound at its own level is drawn where the sound is heard at
- * `gain` (an amplitude ratio): as its scale would draw the sound turned down. In amplitude, the level
- * of every column is the gain raised to the scale's power, and the ink as opaque as the level; in
- * decibels, every level comes down by the gain's decibels over the range, which an opacity can only
- * follow as a whole. Nothing where the sound is not heard.
- */
-export function inkAlpha(scale: SpectrogramScale, gain: number): number {
-  if (!(gain > 0)) return 0;
-  if (scale.kind === 'amplitude') return Math.min(1, Math.pow(gain, scale.power));
-  return Math.min(1, Math.max(0, 1 + (20 * Math.log10(gain)) / scale.rangeDb));
-}
-
-/** The inks: the humming in red over the piano in a blue grey, on white. */
+/** The inks: the humming in red, on white. */
 export const INKS = {
   hum: [184, 28, 44],
-  piano: [52, 72, 96],
 } as const satisfies Record<string, readonly [number, number, number]>;

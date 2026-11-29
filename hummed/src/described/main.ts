@@ -6,14 +6,14 @@
 // (local.ts). A fader goes from the inner voice by the ideas to what the reconstruction rests on
 // (fader.ts, under.ts); what sounds there is still the piece. What plays is passage.ts: the front page's piano and its inner voice.
 //
-// The page is arranged as the front page is (../style.css is that page's stylesheet, as it is):
+// The page is arranged so (../style.css has its panels and cards):
 // the roll fills the window, and over it lie the button of the info card at the top, the fader
 // and the transport in their panels at the bottom, the zoom in a corner, and what
 // is said: of the stop the fader is at, at the top left; of the idea that is chosen, in a panel
 // beside its place on the roll.
-import { showMpmTitle } from '../page/cards.ts';
-import { element } from '../page/dom.ts';
-import { HEARD_WORDS, voiceElaboration } from '../page/mix.ts';
+import { showMpmTitle } from './title.ts';
+import { element } from '../shared/dom.ts';
+import { voiceElaboration } from '../playback/mix.ts';
 import { emphasisKey } from '../shared/emphasis.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
 import { mpmElements } from '../shared/mpm.ts';
@@ -248,7 +248,7 @@ new ResizeObserver(showInsets).observe(ui.controls);
 window.addEventListener('resize', showInsets);
 showInsets();
 
-// whose the piano is, as the front page says it: the recordings' credit where there are any
+// whose the piano is: the recordings' credit where there are any
 ui.info.addEventListener(
   'beforetoggle',
   () => {
@@ -293,7 +293,7 @@ let begun = false;
 const TOUCH = window.matchMedia('(hover: none)');
 
 /**
- * Beside the play button, a word of what goes on, as the front page has it there: that something
+ * Beside the play button, a word of what goes on: that something
  * went wrong or is being worked out, that it is not the roll that sounds, and, to begin with, what
  * to do. What the marks on the roll are, the info card says.
  */
@@ -425,7 +425,7 @@ const playedKey = ({ elaboration, factor, hum }: Played): string =>
 /** The emphasis that has everything exaggerated by a factor, nothing held back; none at ×1. */
 const exaggerated = (factor: number): Emphasis | undefined =>
   factor > 1 ? { ids: [], factor: 1, attenuation: 1, base: factor } : undefined;
-/** How strongly the voice's line is drawn for the humming as loud as a gain, as for a setting of the front page's. */
+/** How strongly the voice's line is drawn for the humming as loud as a gain, as for a setting of the elaboration table. */
 const voicedOf = (hum: number): number => clamp(1.25 * Math.sqrt(hum), 0, 1);
 
 /** The roll the levels are laid on, once it is there. */
@@ -574,7 +574,8 @@ function showOwn(glide: boolean): void {
 function heardAt(stage: Stage): { readonly short: string; readonly words: string } | null {
   if (stage.left.stop >= IDEAS && stage.words < 0.5) return null;
   const { elaboration, factor, hum } = stage.played;
-  if (elaboration === INNER) return { short: 'melody and accompaniment', words: HEARD_WORDS.accompaniment };
+  if (elaboration === INNER)
+    return { short: 'melody and accompaniment', words: 'the accompaniment, the melody sung over it' };
   if (factor <= 1) return { short: 'piece', words: 'the piece as Grünfeld plays it' };
   const times = `×${factor.toFixed(2)}`;
   return hum
@@ -589,7 +590,7 @@ function showHeard(stage: Stage): void {
   ui.heard.hidden = !said;
 }
 
-/** How long the thumb rests at another setting before the piece goes on at it, as on the front page. */
+/** How long the thumb rests at another setting before the piece goes on at it. */
 const RESTING: Ms = 300;
 let resting: ReturnType<typeof setTimeout> | undefined;
 
@@ -1119,8 +1120,8 @@ async function load(): Promise<void> {
       .map((instruction) => [instruction.id, instruction]),
   );
 
-  // the reconstruction's own title, from the MPM: the card's and the tab's, as on the front page
-  void showMpmTitle(ui.infoTitle, Promise.resolve(parsed));
+  // the reconstruction's own title, from the MPM: the card's and the tab's
+  showMpmTitle(ui.infoTitle, parsed);
   view.set(described.roll, described.marked);
   ground = {
     msAt: described.laid.msAt,
