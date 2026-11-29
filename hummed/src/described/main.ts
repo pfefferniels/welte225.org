@@ -212,9 +212,8 @@ function showHint(): void {
         ? 'Boxes: what the roll gave, corrected. Dotted: as it was read.'
         : 'Solid: the reading taken. Dashed: the one set aside.';
   else if (levelled) ui.hint.textContent = 'Boxes: the piano. The line: the voice.';
-  else if (view.brought) ui.hint.textContent = 'Boxes: the idea brought out. Shadows: what was played.';
-  else if (pointed ?? chosen ?? on)
-    ui.hint.textContent = 'Boxes: what the MPM renders. Shadows: what was played.';
+  else if (view.brought) ui.hint.textContent = 'Boxes: the idea brought out.';
+  else if (pointed ?? chosen ?? on) ui.hint.textContent = 'Boxes: what the MPM renders.';
   else ui.hint.textContent = '';
 }
 
@@ -631,10 +630,10 @@ ui.roll.addEventListener('pointerup', (event) => {
 ui.roll.addEventListener('pointercancel', () => {
   pressed = null;
 });
-/** Point at a remark, and at a note with it; a remark newly pointed at is in focus, and plays once dwelt on. */
-function point(marked: Marked | null, note: RollNote | null = null): void {
+/** Point at a remark; one newly pointed at is in focus, and plays once dwelt on. */
+function point(marked: Marked | null): void {
   const before = view.pointed;
-  view.point(marked, note);
+  view.point(marked);
   if (marked === before) return;
   hover(marked);
   showFocus();
@@ -693,7 +692,7 @@ ui.roll.addEventListener('pointermove', (event) => {
   settle(crossed, x, y);
   // words lie over the notes: on its own words, a remark's notes are not pointed at
   const under = direct && !crossed ? null : note;
-  point(marked, under);
+  point(marked);
   ui.roll.style.cursor = (direct ?? marked) ? 'pointer' : 'default';
   if (under) showTip(under, againstTheMpm(under), x, y);
   else ui.tip.hidden = true;

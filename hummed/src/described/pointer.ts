@@ -12,12 +12,11 @@ export interface Targets {
   /** Where the pointer stays with a remark that is lit: over its notes. The one pointed at first. */
   holds: (Rect & { readonly marked: Marked })[];
   rects: Drawn[];
-  shades: Drawn[];
   /** What the stops after the ideas draw that is no note of the roll. */
   things: (Rect & { readonly thing: Thing })[];
 }
 
-export const noTargets = (): Targets => ({ marks: [], holds: [], rects: [], shades: [], things: [] });
+export const noTargets = (): Targets => ({ marks: [], holds: [], rects: [], things: [] });
 
 /** What is at a point; `top` is the ruler's lower edge, `gutter` the roll's left one. */
 export function hitAt(targets: Targets, x: number, y: number, top: number, gutter: number): Hit {
@@ -27,18 +26,13 @@ export function hitAt(targets: Targets, x: number, y: number, top: number, gutte
   const held = targets.holds.find(within)?.marked ?? null;
   let note: RollNote | null = null;
   if (!above && x >= gutter) {
-    // the note itself, else the note whose shadow is there; of several, the smallest
-    for (const rects of [targets.rects, targets.shades]) {
-      let best: Drawn | null = null;
-      for (const rect of rects) {
-        if (x < rect.x - 2 || x > rect.x + rect.w + 2 || y < rect.y - 2 || y > rect.y + rect.h + 2) continue;
-        if (!best || rect.w * rect.h < best.w * best.h) best = rect;
-      }
-      if (best) {
-        note = best.note;
-        break;
-      }
+    // of several, the smallest
+    let best: Drawn | null = null;
+    for (const rect of targets.rects) {
+      if (x < rect.x - 2 || x > rect.x + rect.w + 2 || y < rect.y - 2 || y > rect.y + rect.h + 2) continue;
+      if (!best || rect.w * rect.h < best.w * best.h) best = rect;
     }
+    note = best?.note ?? null;
   }
   // the dotted place of a note that no take plays lies on the readings of the note that sounds its
   // key: within it, it is what is pointed at

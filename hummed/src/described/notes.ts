@@ -1,5 +1,5 @@
-// The roll's own notes, as far as they are in sight: a box where the MPM renders each, behind it
-// its shadow, gray and dashed, where it was played; the grace notes; under the keys the pedals.
+// The roll's own notes, as far as they are in sight: a box where the MPM renders each (where it was
+// played is shown at Corrections, not here); the grace notes; under the keys the pedals.
 // At rest none of them is seen. They come into sight for the remark that is lit, and around the
 // line while the piece plays from it (`Light`); and they go as the fader leaves the ideas, and
 // where a chosen idea's passage is shown at another level (level-notes.ts).
@@ -157,9 +157,9 @@ export function paintBox(
 export type Drawn = NoteRect & { readonly note: RollNote };
 
 /**
- * The notes that are in sight: their shadows, their ledger lines, the notes themselves, the
- * loudest first so that a soft note over a loud one stays to be seen; and the one pointed at tied
- * to its shadow. `sounded` is where a note is drawn now. Returns what can be pointed at.
+ * The notes that are in sight: their ledger lines and the notes themselves, the loudest first so
+ * that a soft note over a loud one stays to be seen. `sounded` is where a note is drawn now.
+ * Returns what can be pointed at.
  */
 export function paintNotes(
   sheet: Sheet,
@@ -167,68 +167,23 @@ export function paintNotes(
   light: Light,
   signature: Signature,
   sounded: (note: RollNote) => Sounded,
-  pointed: string | null,
-): { rects: Drawn[]; shades: Drawn[] } {
+): Drawn[] {
   const { c, palette } = sheet;
   const rects: Drawn[] = [];
-  const shades: Drawn[] = [];
-  const apart = (a: NoteRect, b: NoteRect): boolean =>
-    Math.abs(a.x - b.x) >= 1.5 || Math.abs(a.h - b.h) >= 1 || Math.abs(a.x + a.w - b.x - b.w) >= 2.5;
-  const drawn: { note: RollNote; r: NoteRect; was: NoteRect; alpha: number }[] = [];
+  const drawn: { note: RollNote; r: NoteRect; alpha: number }[] = [];
   for (const note of loudFirst) {
     const alpha = light.note(note);
     if (alpha <= 0.01) continue;
     const r = sheet.rect(note, sounded(note));
-    const was = sheet.rect(note, note.played);
-    if (sheet.seen(r.x - 14, r.x + r.w) || sheet.seen(was.x, was.x + was.w))
-      drawn.push({ note, r, was, alpha });
+    if (sheet.seen(r.x - 14, r.x + r.w)) drawn.push({ note, r, alpha });
   }
-
-  // shadows: the notes as recorded, only where they differ from the rendering to the eye
-  c.lineWidth = 1;
-  c.fillStyle = palette.ghost;
-  c.strokeStyle = palette.ghost;
-  for (const { note, r, was, alpha } of drawn) {
-    if (!apart(was, r)) continue;
-    // a shadow stays fainter than any note, and within that the louder is the darker
-    c.globalAlpha = (0.08 + 0.48 * (was.ink - 0.3)) * alpha;
-    sheet.rounded(was.x, was.y, was.w, was.h, 2.5);
-    c.fill();
-    c.setLineDash([3, 2]);
-    c.globalAlpha = 0.7 * alpha;
-    sheet.rounded(was.x + 0.5, was.y + 0.5, Math.max(1, was.w - 1), Math.max(1, was.h - 1), 2.5);
-    c.stroke();
-    c.setLineDash([]);
-    if (alpha >= POINTED_FROM) shades.push({ note, ...was });
-  }
-
   if (sheet.staff) for (const { note, r, alpha } of drawn) paintLedgers(sheet, note, r, alpha);
   for (const { note, r, alpha } of drawn) {
     paintBox(sheet, note, r, note.part === 1 ? palette.right : palette.left, alpha, signature);
     if (alpha >= POINTED_FROM) rects.push({ note, ...r });
   }
   c.globalAlpha = 1;
-
-  // the note pointed at, tied to its shadow
-  const one = drawn.find(({ note, alpha }) => note.id === pointed && alpha >= POINTED_FROM);
-  if (one) {
-    const y = Math.round(sheet.y(sheet.rowOf(one.note))) + 0.5;
-    c.strokeStyle = palette.apart;
-    c.lineWidth = 1.5;
-    c.globalAlpha = 0.9;
-    sheet.line(one.r.x, y, one.was.x, y);
-    sheet.rounded(
-      one.was.x + 0.5,
-      one.was.y + 0.5,
-      Math.max(1, one.was.w - 1),
-      Math.max(1, one.was.h - 1),
-      2.5,
-    );
-    c.stroke();
-    c.globalAlpha = 1;
-    c.lineWidth = 1;
-  }
-  return { rects, shades };
+  return rects;
 }
 
 /** The grace notes, where they were played. */
@@ -254,12 +209,12 @@ export function paintGraces(sheet: Sheet, graces: readonly Grace[], light: Light
 
 /**
  * The pedals, where the notes are in sight: everywhere, or over the stretches that are played for
- * what is lit, coming and going at their ends. A press as it was recorded is a shadow; how deep the
- * MPM has the pedal is solid.
+ * what is lit, coming and going at their ends; how deep the MPM has each. How they were pressed
+ * is shown at Corrections.
  */
 export function paintPedals(
   sheet: Sheet,
-  data: Pick<RollData, 'presses' | 'moves' | 'total'>,
+  data: Pick<RollData, 'moves' | 'total'>,
   pedals: readonly (readonly [PedalKind, string])[],
   light: Light,
 ): void {
@@ -275,19 +230,6 @@ export function paintPedals(
     c.clip();
     pedals.forEach(([kind], row) => {
       const y = floor + 6 + row * (PEDAL + 4);
-      c.fillStyle = ink(palette.ghost);
-      c.strokeStyle = ink(palette.ghost);
-      c.setLineDash([3, 2]);
-      for (const press of data.presses) {
-        if (press.kind !== kind) continue;
-        const [pa, pb] = [sheet.x(press.ms), sheet.x(press.msEnd)];
-        if (pb < from || pa > to) continue;
-        c.globalAlpha = 0.16 * alpha;
-        c.fillRect(pa, y, pb - pa, PEDAL);
-        c.globalAlpha = 0.7 * alpha;
-        c.strokeRect(pa + 0.5, y + 0.5, Math.max(1, pb - pa - 1), PEDAL - 1);
-      }
-      c.setLineDash([]);
       // one outline for all its moves: drawn move by move, a ramp would be striped where they meet
       const moves = data.moves.filter((move) => move.kind === kind);
       const low = y + PEDAL;
