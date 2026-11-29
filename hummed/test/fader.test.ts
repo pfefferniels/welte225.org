@@ -1,21 +1,12 @@
-// The described page's fader: its table of stops and of the ways between them, and the levels of
-// elaboration as they are laid on the roll, from the pictures the player makes of them.
+// The described page's fader: its table of stops and of the ways between them; and a chosen idea's
+// own slider: the table that ties how strongly it is brought out to what its passage is played
+// as, and those settings as they are laid on the roll from the pictures the player makes of them.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble } from '../src/described/assemble.ts';
-import {
-  levelAt,
-  LEVELS,
-  nearest,
-  PIECE,
-  placesOf,
-  stageAt,
-  STOPS,
-  voicedAt,
-  WAYS,
-} from '../src/described/fader.ts';
+import { nearest, placesOf, stageAt, STOPS, WAYS } from '../src/described/fader.ts';
 import {
   broughtOut,
   layLevel,
@@ -23,8 +14,19 @@ import {
   pair,
   remarksAt,
   standingTo,
+  voicedAt,
+  within,
   type Ground,
 } from '../src/described/levels.ts';
+import {
+  elaborationOf,
+  settingAt,
+  START,
+  STEPS,
+  STRETCHES,
+  WRITTEN,
+  WRITTEN_STRENGTH,
+} from '../src/described/local.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
 import type { Picture } from '../src/shared/played.ts';
 import { pictureOf, pictureTexts } from '../src/worker/played.ts';
@@ -57,47 +59,28 @@ const texts = pictureTexts(
   },
   loadReduction(),
 );
+/** The settings a chosen idea's slider goes through: the voice with the accompaniment, the piece, the piece in sixteenths. */
+const [ACCOMPANIMENT, PIECE, SIXTEENTHS] = STRETCHES.map(elaborationOf);
 const made = new Map<number, Picture>();
-const pictureAt = (level: number): Picture => {
-  const picture = made.get(level) ?? pictureOf(texts, LEVELS[level].elaboration);
-  made.set(level, picture);
+const pictureAt = (elaboration: number): Picture => {
+  const picture = made.get(elaboration) ?? pictureOf(texts, elaboration);
+  made.set(elaboration, picture);
   return picture;
 };
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
 
 describe('the fader’s table', () => {
-  it('begins at the ideas, goes through the seven levels by their names to the piece, and on to what it rests on', () => {
+  it('goes from the ideas to what the reconstruction rests on: the corrections, then the base text', () => {
     assert.deepEqual(
-      STOPS.map(({ label }) => label),
+      STOPS.map(({ label, key, group, shows }) => [label, key, group, shows.the]),
       [
-        'Ideas',
-        'halves',
-        'accompaniment',
-        'quarters',
-        'quarters, at Grünfeld’s tempo',
-        'piece on eighths',
-        'piece on sixteenths',
-        'piece',
-        'Corrections',
-        'Base Text',
+        ['Ideas', 'ideas', 'Ideas', 'ideas'],
+        ['Corrections', 'corrections', 'What it rests on', 'corrected'],
+        ['Base Text', 'base-text', 'What it rests on', 'readings'],
       ],
     );
-    assert.deepEqual(STOPS[0].shows, { the: 'ideas' });
-    assert.deepEqual(
-      STOPS.map((_, stop) => levelAt(stop)),
-      [undefined, 0, 1, 2, 3, 4, 5, 6, undefined, undefined],
-    );
-    assert.equal(STOPS[PIECE + 1].label, 'piece');
     assert.equal(new Set(STOPS.map(({ key }) => key)).size, STOPS.length);
-    for (const { key } of STOPS) assert.match(key, /^[a-z-]+$/);
-    assert.deepEqual(
-      [...new Set(STOPS.map(({ group }) => group))],
-      ['Ideas', 'The performance, reconstructed', 'What it rests on'],
-    );
-    assert.deepEqual(
-      STOPS.slice(PIECE + 2).map(({ shows }) => shows.the),
-      ['corrected', 'readings'],
-    );
+    for (const { key } of STOPS) assert.match(key, /^[a-z][a-z0-9-]*$/);
   });
   it('has a way from each stop to the next', () => {
     assert.equal(WAYS.length, STOPS.length - 1);
@@ -109,36 +92,33 @@ describe('the fader’s table', () => {
     for (let i = 1; i < places.length; i++) assert.ok(places[i] > places[i - 1]);
     const [across, within] = [places[1] - places[0], places[2] - places[1]];
     assert.ok(across > within * 1.2);
-    for (let i = 2; i < places.length; i++) {
-      const way = STOPS[i].group === STOPS[i - 1].group ? within : across;
-      assert.ok(Math.abs(places[i] - places[i - 1] - way) < 1e-12, `stop ${i}`);
-    }
-    // further groups to the right take their room from all alike
-    const more = placesOf([...STOPS, { group: 'rolls' }, { group: 'rolls' }, { group: 'rolls' }]);
-    assert.equal(more.length, STOPS.length + 3);
+    // further stops to the right take their room from all alike
+    const more = placesOf([...STOPS, { group: 'rolls' }, { group: 'rolls' }]);
+    assert.equal(more.length, STOPS.length + 2);
     assert.ok(Math.abs(more[more.length - 1] - 1) < 1e-12);
     for (let i = 1; i < more.length; i++) assert.ok(more[i] > more[i - 1]);
     assert.ok(Math.abs(more[2] / more[1] - places[2] / places[1]) < 1e-12);
+    assert.ok(Math.abs(more[4] - more[3] - (more[2] - more[1])) < 1e-12);
   });
   it('knows the stop a place is nearest', () => {
     assert.equal(nearest(0), 0);
     assert.equal(nearest(0.49), 0);
     assert.equal(nearest(0.51), 1);
-    assert.equal(nearest(6.7), 7);
+    assert.equal(nearest(1.7), 2);
     assert.equal(nearest(99), STOPS.length - 1);
     assert.equal(nearest(-3), 0);
   });
 });
 
 describe('what the roll shows along the fader', () => {
-  it('is the page as it is at the ideas: the words and the roll’s own notes, no level', () => {
+  it('is the page as it is at the ideas: the words and the roll’s own notes, nothing of what lies under them', () => {
     const stage = stageAt(0);
     assert.equal(stage.words, 1);
     assert.equal(stage.roll, 1);
     assert.equal(stage.right.amount, 0);
     assert.equal(stage.left.stop, 0);
   });
-  it('is one level at its stop, whole, from whichever side it is come to', () => {
+  it('is what a stop shows, whole, at that stop, from whichever side it is come to', () => {
     for (let stop = 1; stop < STOPS.length; stop++) {
       const stage = stageAt(stop);
       assert.equal(stage.words, 0, `words at ${stop}`);
@@ -157,7 +137,7 @@ describe('what the roll shows along the fader', () => {
       }
     }
   });
-  it('lets the words go first on the way from the ideas, and the first level come in behind', () => {
+  it('lets the words give way first on the way from the ideas, and what the roll gave come in behind', () => {
     const [early, half, late] = [stageAt(0.2), stageAt(0.5), stageAt(0.8)];
     assert.ok(early.words > 0.5 && early.words < 1);
     assert.equal(early.right.amount, 0);
@@ -165,19 +145,18 @@ describe('what the roll shows along the fader', () => {
     assert.ok(half.right.amount > 0 && half.right.amount < 0.5);
     assert.equal(late.roll, 0);
     assert.ok(late.right.amount > 0.5 && late.right.amount < 1);
+    assert.equal(STOPS[late.right.stop].shows.the, 'corrected');
   });
-  it('passes from a level to the next continuously: one goes as the other comes, what both play moves', () => {
-    for (let stop = 1; stop < STOPS.length - 1; stop++) {
-      let before = stageAt(stop + 1e-9);
-      for (let step = 1; step < 50; step++) {
-        const stage = stageAt(stop + step / 50);
-        assert.ok(Math.abs(stage.left.amount + stage.right.amount - 1) < 1e-12);
-        assert.ok(stage.move >= before.move && stage.move - before.move < 0.04);
-        assert.ok(stage.right.amount >= (step === 1 ? 0 : before.right.amount));
-        before = stage;
-      }
-      assert.equal(stageAt(stop + 0.5).move, 0.5);
+  it('passes from the corrections to the base text continuously: a note comes apart as far as the way is gone', () => {
+    let before = stageAt(1 + 1e-9);
+    for (let step = 1; step < 50; step++) {
+      const stage = stageAt(1 + step / 50);
+      assert.ok(Math.abs(stage.left.amount + stage.right.amount - 1) < 1e-12);
+      assert.ok(stage.move >= before.move && stage.move - before.move < 0.04);
+      assert.ok(stage.right.amount >= (step === 1 ? 0 : before.right.amount));
+      before = stage;
     }
+    assert.equal(stageAt(1.5).move, 0.5);
   });
   it('changes nowhere by a leap, from one end to the other', () => {
     const amounts = (at: number): number[] => {
@@ -195,12 +174,53 @@ describe('what the roll shows along the fader', () => {
       });
     }
   });
-  it('has as much of the voice’s line as the levels have of the voice', () => {
-    assert.ok(LEVELS[0].voiced > 0.8 && LEVELS[PIECE].voiced < 0.1);
-    for (let level = 1; level < LEVELS.length; level++) assert.ok(LEVELS[level].voiced <= 1);
-    assert.equal(voicedAt(stageAt(1)), LEVELS[0].voiced);
-    assert.equal(voicedAt(stageAt(0.6)), LEVELS[0].voiced);
-    assert.equal(voicedAt(stageAt(4.5)), (LEVELS[3].voiced + LEVELS[4].voiced) / 2);
+});
+
+describe('a chosen idea’s slider', () => {
+  it('goes through three ways of playing its passage, by their names, the strength rising all the way', () => {
+    assert.deepEqual(
+      STRETCHES.map(({ name, plays }) => [name, plays]),
+      [
+        ['voice and accompaniment', 'accompaniment'],
+        ['as written', 'piece'],
+        ['as written, in sixteenths', 'piece on sixteenths'],
+      ],
+    );
+    assert.equal(STRETCHES.at(-1)?.to, 1);
+    STRETCHES.forEach(({ to, strength }, k) => {
+      const before = k === 0 ? null : STRETCHES[k - 1];
+      assert.ok(to > (before?.to ?? 0));
+      assert.ok(strength[1] > strength[0]);
+      // where one stretch ends the next begins, as strong
+      if (before) assert.equal(strength[0], before.strength[1]);
+    });
+    assert.equal(STRETCHES[WRITTEN].plays, 'piece');
+    const [, written] = STRETCHES;
+    assert.ok(WRITTEN_STRENGTH >= written.strength[0] && WRITTEN_STRENGTH <= written.strength[1]);
+  });
+  it('starts as the voice with the accompaniment, and is at its most in sixteenths', () => {
+    assert.deepEqual(settingAt(START), { stretch: 0, strength: 1.3 });
+    assert.deepEqual(settingAt(1), { stretch: 2, strength: 1.9 });
+    assert.deepEqual(settingAt(-1), settingAt(0));
+    assert.deepEqual(settingAt(7), settingAt(1));
+    // a place where two stretches meet is the beginning of the second
+    assert.deepEqual(settingAt(1 / 3), { stretch: 1, strength: 1.5 });
+    assert.deepEqual(settingAt(2 / 3), { stretch: 2, strength: 1.7 });
+    assert.equal(settingAt(1 / 3 - 1e-6).stretch, 0);
+    // step by step the strength never falls, and every stretch has several steps
+    const steps = Array.from({ length: STEPS + 1 }, (_, k) => settingAt(k / STEPS));
+    for (let k = 1; k < steps.length; k++) {
+      assert.ok(steps[k].strength > steps[k - 1].strength);
+      assert.ok(steps[k].stretch >= steps[k - 1].stretch);
+    }
+    for (const [index] of STRETCHES.entries())
+      assert.ok(steps.filter(({ stretch }) => stretch === index).length >= 3);
+  });
+  it('names settings of the front page’s table, with as much of the voice’s line as they have of the voice', () => {
+    assert.ok(ACCOMPANIMENT < SIXTEENTHS && SIXTEENTHS < PIECE);
+    assert.ok(voicedAt(ACCOMPANIMENT) > 0.8);
+    assert.ok(voicedAt(PIECE) < 0.1 && voicedAt(SIXTEENTHS) < 0.1);
+    assert.ok(voicedAt(0) <= 1);
   });
 });
 
@@ -260,51 +280,44 @@ describe('a level laid on the roll', () => {
     assert.ok(apart.filter((ms) => ms < 40).length > 0.95 * apart.length);
     assert.equal(new Set(level.notes.map(({ key }) => key)).size, level.notes.length);
   });
-  it('keeps the bars where they are, however fast a level goes', () => {
-    for (const index of [0, 3]) {
-      const picture = pictureAt(index);
-      const level = layLevel(picture, ground);
-      // its clock runs at another tempo, and its notes still stand by the roll's beats: each within
-      // a quarter of where the roll has the place it is written on (a chord rolled, a note struck
-      // inexactly, takes as much of the beat as it does in its own performance)
-      const lasts = picture.clock[picture.clock.length - 1][1];
-      assert.ok(index === 0 ? lasts < 0.6 * described.roll.total : lasts > 0.8 * described.roll.total);
-      const near = level.notes.filter(
-        ({ date, sounded }) => sounded.ms > ground.msAt(date - 720) && sounded.ms < ground.msAt(date + 720),
-      );
-      assert.ok(near.length > 0.98 * level.notes.length, `level ${index}`);
-      const far = level.notes.map((note) => Math.abs(note.sounded.ms - ground.msAt(note.date)));
-      assert.ok(median(far) < 150, `level ${index}: ${median(far)}`);
-      assert.ok(level.notes.every(({ hand, id }) => hand === 0 && id === null));
-      assert.ok(level.voice.length > 20);
-      for (let k = 1; k < level.voice.length; k++) assert.ok(level.voice[k].ms >= level.voice[k - 1].ms);
-    }
+  it('keeps the bars where they are, whatever tempo a setting goes at', () => {
+    const picture = pictureAt(ACCOMPANIMENT);
+    const level = layLevel(picture, ground);
+    // its clock runs at another tempo, and its notes still stand by the roll's beats: each within
+    // a quarter of where the roll has the place it is written on (a chord rolled, a note struck
+    // inexactly, takes as much of the beat as it does in its own performance)
+    const lasts = picture.clock[picture.clock.length - 1][1];
+    assert.ok(Math.abs(lasts - described.roll.total) > 0.05 * described.roll.total);
+    const near = level.notes.filter(
+      ({ date, sounded }) => sounded.ms > ground.msAt(date - 720) && sounded.ms < ground.msAt(date + 720),
+    );
+    assert.ok(near.length > 0.98 * level.notes.length);
+    const far = level.notes.map((note) => Math.abs(note.sounded.ms - ground.msAt(note.date)));
+    assert.ok(median(far) < 150, `${median(far)}`);
+    assert.ok(level.notes.every(({ hand, id }) => hand === 0 && id === null));
+    assert.ok(level.voice.length > 20);
+    for (let k = 1; k < level.voice.length; k++) assert.ok(level.voice[k].ms >= level.voice[k - 1].ms);
   });
-  it('finds the same notes in two levels: the piece’s own stay, what is struck again comes and goes', () => {
-    const eighths = layLevel(pictureAt(4), ground);
+  it('finds the same notes in two settings: the piece’s own stay, what is struck again comes and goes', () => {
+    const sixteenths = layLevel(pictureAt(SIXTEENTHS), ground);
     const piece = layLevel(pictureAt(PIECE), ground);
-    const { both, left, right } = pair(eighths.notes, piece.notes);
+    const { both, left, right } = pair(sixteenths.notes, piece.notes);
     const score = new Set(described.roll.notes.map(({ id }) => id));
     assert.ok(both.length >= score.size);
     for (const [a, b] of both) assert.equal(a.key, b.key);
-    // what only the eighths have: the strikes again, and a few notes that are none of the score's
+    // what only the sixteenths have: the strikes again, and a few notes that are none of the score's
     assert.ok(left.length > 100);
     assert.ok(left.filter(({ key }) => !key.includes('+')).every(({ id }) => id === null));
     assert.ok(left.filter(({ id }) => id === null).length < 10 && right.length < 10);
-    // a note of the score the roll does not play is still the same note from level to level
+    // a note of the score the roll does not play is still the same note from one to the other
     const unplayed = both.filter(([a]) => a.id !== null && !score.has(a.id));
     assert.ok(unplayed.length > 0);
-    // the quarters twice: the same notes, at another tempo
-    const [slow, inTempo] = [layLevel(pictureAt(2), ground), layLevel(pictureAt(3), ground)];
-    const quarters = pair(slow.notes, inTempo.notes);
-    assert.equal(quarters.both.length, slow.notes.length);
-    assert.deepEqual([quarters.left.length, quarters.right.length], [0, 0]);
-    // a reduction and the piece share nothing
-    assert.equal(pair(slow.notes, piece.notes).both.length, 0);
+    // the accompaniment and the piece share nothing
+    assert.equal(pair(layLevel(pictureAt(ACCOMPANIMENT), ground).notes, piece.notes).both.length, 0);
   });
 });
 
-describe('an idea at a level', () => {
+describe('an idea brought out', () => {
   const marked = described.marked.find(({ remark }) => remark.text === 'Spannung aufbauen');
   assert.ok(marked);
   const { heard } = marked;
@@ -326,7 +339,7 @@ describe('an idea at a level', () => {
     assert.equal(standing({ id: null, date: heard.from - 1, pitch: 50 }), 'beside');
   });
   it('is drawn where the picture with it brought out has its passage, the rest as the level is', () => {
-    const picture = pictureAt(3);
+    const picture = pictureAt(ACCOMPANIMENT);
     const plain = layLevel(picture, ground);
     const emphasis = {
       ids: described.written.get(marked.remark.id)?.ids ?? [],
@@ -334,7 +347,7 @@ describe('an idea at a level', () => {
       attenuation: 0.35,
     };
     assert.ok(emphasis.ids.length > 0);
-    const out = pictureOf(texts, LEVELS[3].elaboration, emphasis);
+    const out = pictureOf(texts, ACCOMPANIMENT, emphasis);
     const level = broughtOut(plain, layLevel(out, ground, picture.clock, heard.from), heard);
     assert.equal(level.notes.length, plain.notes.length);
     const before = new Map(plain.notes.map((note) => [note.key, note]));
@@ -354,6 +367,22 @@ describe('an idea at a level', () => {
     // set together where the passage begins: the line starts where the level has that place
     assert.ok(Math.abs(level.headAt(heard.from) - plain.headAt(heard.from)) < 60);
     assert.equal(level.headAt(heard.to + 720), plain.headAt(heard.to + 720));
+  });
+  it('reaches no further than its passage and what is played around it: the rest of the roll stays as it is', () => {
+    const plain = layLevel(pictureAt(ACCOMPANIMENT), ground);
+    const cut = within(plain, heard);
+    assert.ok(cut.notes.length > 0 && cut.notes.length < plain.notes.length);
+    assert.ok(cut.voice.length > 0 && cut.voice.length < plain.voice.length);
+    for (const note of [...cut.notes, ...cut.voice])
+      assert.ok(note.date >= heard.from && note.date < heard.to);
+    assert.equal(
+      cut.notes.length,
+      plain.notes.filter((note) => note.date >= heard.from && note.date < heard.to).length,
+    );
+    // none of it stands beside the idea, and the line goes as the level's does
+    const standing = standingTo(marked);
+    for (const note of cut.notes) assert.notEqual(standing(note), 'beside');
+    assert.equal(cut.headAt(heard.from), plain.headAt(heard.from));
   });
   it('is found by a click on its place: the most local remark first, then the next larger', () => {
     const date = about.from + 10;

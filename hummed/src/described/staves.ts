@@ -1,8 +1,8 @@
 // What the roll is ruled with: the two staves or a line under every C, the bars and their beats,
 // the ruler with the bars' numbers, the playhead, and the gutter with the clefs and the key.
 import type { Ms } from '../shared/units.ts';
-import { clamp, smoothstep } from './geometry.ts';
-import { accidental, fClef, G_CLEF_WIDTH, gClef } from './glyphs.ts';
+import { smoothstep } from './geometry.ts';
+import { accidental, clef } from './glyphs.ts';
 import type { Bar } from './piece.ts';
 import type { PedalKind } from './rendering.ts';
 import { LANE, PEDAL, RULER, type Sheet } from './sheet.ts';
@@ -138,14 +138,13 @@ export function paintGutter(
     c.globalAlpha = 1;
     c.strokeStyle = palette.muted;
     c.fillStyle = palette.muted;
-    const space = rows.rowH * 2;
-    const axis = 8 + (G_CLEF_WIDTH / 2) * space;
-    // the G clef curls round the second line from the bottom; the F clef's dots sit either side of the fourth
-    gClef(c, axis, Math.round(sheet.y(TREBLE[1] + sheet.lift('treble'))) + 0.5, space);
-    fClef(c, axis, Math.round(sheet.y(BASS[3])) + 0.5, space);
+    // each on the bottom line of its staff: the G clef curls round the second line from the bottom,
+    // the F clef's dots sit either side of the fourth
+    clef(c, 'G', 7, Math.round(sheet.y(TREBLE[0] + sheet.lift('treble'))) + 0.5, rows.rowH);
+    clef(c, 'F', 7, Math.round(sheet.y(BASS[0])) + 0.5, rows.rowH);
     for (const staff of ['treble', 'bass'] as const)
       signatureMarks(signature, staff).forEach(({ alter, step }, index) => {
-        accidental(c, alter, 66 + index * 7, sheet.y(step + sheet.lift(staff)), clamp(space, 8, 15));
+        accidental(c, alter, 66 + index * 7, sheet.y(step + sheet.lift(staff)), rows.rowH);
       });
   }
   c.font = `400 10.5px ${palette.sans}`;

@@ -39,6 +39,15 @@ export interface RollData {
   readonly total: Ms;
 }
 
+/**
+ * What the pointer finds at the stops after the ideas that is no note of the roll: a grace note,
+ * or a note of the score that no take plays; each by its id.
+ */
+export interface Thing {
+  readonly kind: 'grace' | 'unplayed';
+  readonly id: string;
+}
+
 /** What the pointer is on. */
 export interface Hit {
   /** The remark whose words or arrow are under it. */
@@ -46,6 +55,8 @@ export interface Hit {
   /** The remark that is lit and over whose passage it is, whatever else lies there. */
   readonly held: Marked | null;
   readonly note: RollNote | null;
+  /** Where no note is: what else of the stops after the ideas is there. */
+  readonly thing: Thing | null;
   /** Whether it is above the notes, among the rows of the whole piece and the ruler. */
   readonly above: boolean;
 }

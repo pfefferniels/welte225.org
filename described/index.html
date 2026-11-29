@@ -11,7 +11,20 @@
     <meta name="author" content="Niels Pfeffer" />
     <!-- the page's code lives in /hummed/, with the voice and the piano it shares (src/described/) -->
     <base href="/hummed/" />
+    <!-- the clefs and accidentals are Bravura Text's (SIL Open Font License 1.1: fonts/OFL.txt) -->
+    <link
+      rel="preload"
+      href="/described/fonts/BravuraText.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <style>
+      @font-face {
+        font-family: "Bravura Text";
+        src: url("/described/fonts/BravuraText.woff2") format("woff2");
+        font-display: swap;
+      }
       :root {
         color-scheme: light;
         --ground: #ffffff;
@@ -285,6 +298,41 @@
         min-width: 2.6rem;
         font-variant-numeric: tabular-nums;
       }
+      /* a chosen idea's own slider: under it the names of its stretches, each as wide as it is
+         on the slider, a line where one ends and the next begins */
+      .bar label[hidden] {
+        display: none;
+      }
+      .stretches {
+        display: inline-flex;
+        flex-direction: column;
+        width: 27rem;
+        max-width: 100%;
+      }
+      .stretches input[type="range"] {
+        width: 100%;
+        margin: 0;
+      }
+      .names {
+        display: flex;
+        margin-top: 0.15rem;
+        font-size: 0.68rem;
+        line-height: 1.15;
+        color: var(--faint);
+      }
+      .names span {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 0 0.2rem;
+        text-align: center;
+      }
+      .names span + span {
+        border-left: 1px solid var(--grid);
+      }
+      .names .now {
+        color: var(--ink);
+        font-weight: 600;
+      }
       #hint {
         flex: 1 1 auto;
         min-width: 0;
@@ -381,7 +429,7 @@
         #hint {
           order: -1;
           flex-basis: 100%;
-          min-height: 2.8em;
+          min-height: 2.75rem;
           white-space: normal;
           display: -webkit-box;
           -webkit-box-orient: vertical;
@@ -390,6 +438,23 @@
         }
         .zoom {
           margin-left: auto;
+        }
+        /* the chosen idea's slider takes the row of the hint, which gives way to it: the roll
+           keeps its height when an idea is chosen */
+        #bring-label {
+          order: -1;
+          flex-basis: 100%;
+          height: 2.75rem;
+        }
+        #bring-label:not([hidden]) ~ #hint {
+          display: none;
+        }
+        .stretches {
+          flex: 1 1 auto;
+          width: auto;
+        }
+        .names {
+          white-space: normal;
         }
         footer {
           white-space: normal;
@@ -404,8 +469,9 @@
       <p>
         Alfred Grünfeld plays Schumann on Welte-Mignon roll 225 (1905): what was
         said of the playing, where it was said of, and for each remark its
-        notes; and along the fader, from these ideas, how the reconstructed
-        performance is built up to the piece, and what the piece rests on.
+        notes; a chosen idea to be heard brought out, from the voice with the
+        accompaniment to the piece as written; and along the fader, what the
+        reconstruction rests on.
       </p>
     </header>
 
@@ -415,7 +481,7 @@
           id="roll"
           tabindex="0"
           role="img"
-          aria-label="The recording as a roll over a grand staff, with what was said of the playing where the notes are it was said of; a remark's notes come into sight when it is pointed at or chosen: what the reconstruction's MPM renders, each with a gray shadow where it was played otherwise. With the fader under it at a level of elaboration, it shows what the piano plays there and the line the voice hums; right of the piece, what the roll gave as the reconstruction corrects it, and every take's reading of each note. The arrow keys go from one remark to the next and play its passage; Space plays and pauses."
+          aria-label="The recording as a roll over a grand staff, with what was said of the playing where the notes are it was said of; a remark's notes come into sight when it is pointed at or chosen: what the reconstruction's MPM renders, each with a gray shadow where it was played otherwise. A chosen idea's passage is shown and played as its slider brings it out: as the voice's line with the accompaniment, as the piece is written, or struck again in sixteenths. With the fader under the roll moved from the ideas, it shows what the roll gave as the reconstruction corrects it, and every take's reading of each note. The arrow keys go from one remark to the next and play its passage; Space plays and pauses."
         ></canvas>
         <div class="spacer" id="spacer"></div>
       </div>
@@ -426,7 +492,7 @@
     <div class="fader">
       <svg
         id="fader"
-        aria-label="What the roll shows and plays: the ideas, then the levels of elaboration up to the piece, then what the piece rests on, the roll as it was read and corrected and every take's reading of it. Left and right move it; Page Up and Page Down go to the next stop and the one before."
+        aria-label="What the roll shows: the ideas, then what the reconstruction rests on, the roll as it was read and corrected and every take's reading of it. Left and right move it; Page Up and Page Down go to the next stop and the one before."
       ></svg>
     </div>
 
@@ -450,18 +516,14 @@
       </button>
       <label
         id="bring-label"
-        title="How strongly the instructions a remark wrote are exaggerated when its passage is played, at every place of the fader; everything else is held back. The notes are drawn where that rendering has them."
+        hidden
+        title="How the chosen idea is brought out. Along the slider its passage is played, and shown, as the voice with the accompaniment, then as written, then struck again in sixteenths; and the instructions the idea wrote are exaggerated more and more, everything else held back. Another idea starts at the left again."
         >bring out
-        <input
-          id="bring"
-          type="range"
-          min="1"
-          max="1.9"
-          step="0.1"
-          value="1.5"
-          disabled
-        />
-        <output id="bring-value" for="bring">× 1.5</output></label
+        <span class="stretches">
+          <input id="bring" type="range" min="0" max="12" step="1" value="0" />
+          <span class="names" id="bring-names" aria-hidden="true"></span>
+        </span>
+        <output id="bring-value" for="bring">× 1.30</output></label
       >
       <p id="hint" role="status"></p>
       <button

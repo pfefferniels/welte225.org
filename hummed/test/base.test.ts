@@ -9,6 +9,7 @@ import { assemble } from '../src/described/assemble.ts';
 import {
   correctedNote,
   correctionsIdle,
+  named,
   readingsIdle,
   readNote,
   symbolIri,
@@ -208,7 +209,7 @@ describe('what is said at the two stops', () => {
     for (const note of [shifted, plain]) {
       const layer = layerOf.get(note.id);
       assert.ok(layer?.velocity);
-      const said = correctedNote(note, layer, layers, bars);
+      const said = correctedNote(named(note, bars), layer, layers, bars);
       assert.match(said.where, /^bar \d+.*, (right|left) hand: read at velocity \d+, mapped to [\d.]+, /);
       assert.equal(said.links.length, layer.calls.length);
       for (const { href } of said.links) assert.match(href, /^https:\/\/welte225\.org\/mpm\/[0-9a-f-]{36}$/);
@@ -217,10 +218,10 @@ describe('what is said at the two stops', () => {
     }
     const layer = layerOf.get(shifted.id);
     assert.ok(layer?.velocity);
-    const said = correctedNote(shifted, layer, layers, bars);
+    const said = correctedNote(named(shifted, bars), layer, layers, bars);
     assert.match(said.where, /shifted by [−+][\d.]+ to [\d.]+\.$/);
     assert.match(said.links[1].label, /^Shift [−+]\d+ \(/);
-    assert.match(correctedNote(plain, layerAt(plain.id), layers, bars).where, /not shifted\.$/);
+    assert.match(correctedNote(named(plain, bars), layerAt(plain.id), layers, bars).where, /not shifted\.$/);
   });
   it('says how far the takes agree, and of a note how each reads it, its hole to open', () => {
     const idle = readingsIdle(layers, names);
@@ -236,7 +237,7 @@ describe('what is said at the two stops', () => {
     const alike = roll.notes.find((note) => layerOf.get(note.id)?.choice === 'agree');
     const twoHoles = roll.notes.find((note) => layerOf.get(note.id)?.differs.includes('hole'));
     assert.ok(differing && alike && twoHoles);
-    const said = readNote(differing, layerAt(differing.id), names, bars);
+    const said = readNote(named(differing, bars), layerAt(differing.id), names);
     assert.match(
       said.where,
       /R4 reads velocity \d+ \(taken\), r1 reads velocity \d+ \(set aside\)\. They differ in how loud/,
@@ -245,11 +246,11 @@ describe('what is said at the two stops', () => {
       said.tip.map(([name]) => name),
       ['R4', 'r1'],
     );
-    const same = readNote(alike, layerAt(alike.id), names, bars);
+    const same = readNote(named(alike, bars), layerAt(alike.id), names);
     assert.match(same.where, /: R4 and r1 read it alike, velocity \d+, \d+ ms long\.$/);
     assert.deepEqual(same.tip[1], ['r1', 'the same']);
-    assert.equal(readNote(alike, layerAt(alike.id), names, bars).links.length, 1);
-    const holes = readNote(twoHoles, layerAt(twoHoles.id), names, bars).links;
+    assert.equal(readNote(named(alike, bars), layerAt(alike.id), names).links.length, 1);
+    const holes = readNote(named(twoHoles, bars), layerAt(twoHoles.id), names).links;
     assert.deepEqual(
       holes.map(({ label }) => label),
       ['The hole R4 reads', 'The hole r1 reads'],

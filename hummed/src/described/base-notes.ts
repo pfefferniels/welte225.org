@@ -7,7 +7,7 @@
 // colour as strong as its velocity on the roll, braced where they differ. On the way from the one
 // to the other a note comes apart into its readings.
 import type { Base, Corrected, Read, ReadNote, Written } from './base.ts';
-import { clamp } from './geometry.ts';
+import { clamp, type Rect } from './geometry.ts';
 import { accidental } from './glyphs.ts';
 import type { Standing } from './levels.ts';
 import { AROUND, ELSEWHERE, paintBox, paintLedgers, type Drawn } from './notes.ts';
@@ -15,6 +15,7 @@ import type { Press } from './piece.ts';
 import type { PedalKind } from './rendering.ts';
 import { PEDAL, type NoteRect, type Sheet } from './sheet.ts';
 import type { Signature } from './staff.ts';
+import type { Thing } from './types.ts';
 
 /** How much is left of a note by how it stands to the idea that is chosen. */
 const STRENGTH: Readonly<Record<Standing, number>> = { own: 1, around: AROUND, beside: ELSEWHERE };
@@ -173,6 +174,12 @@ export interface Apart {
   readonly move: number;
 }
 
+/** What the pointer finds there: the notes of the roll, and what is none of them (a grace note, a note no take plays). */
+export interface Found {
+  readonly rects: Drawn[];
+  readonly things: (Rect & { readonly thing: Thing })[];
+}
+
 /**
  * The takes' readings, and on the way to them from what the roll gave each note coming apart into
  * them: its box becomes the bar of the reading taken, the one set aside comes out from under it.
@@ -185,9 +192,10 @@ export function paintReadings(
   { left, right, move }: Apart,
   standing: StandingOf,
   signature: Signature,
-): Drawn[] {
+): Found {
   const { c, palette } = sheet;
   const drawn: Drawn[] = [];
+  const things: Found['things'] = [];
   const takes = readings.takes.length;
   const tall = clamp(sheet.rows.unit * 0.5, 3, 7);
   const colourOf = (take: number): string => palette.takes[take % palette.takes.length];
@@ -255,13 +263,14 @@ export function paintReadings(
       c.strokeStyle = palette.ink;
       c.lineWidth = 1;
       const y = sheet.y(sheet.rowOf(written));
-      accidental(c, written.alter, lerp(box.x, first.x, move) - 6, y, clamp(sheet.rows.rowH * 2, 8, 15));
+      accidental(c, written.alter, lerp(box.x, first.x, move) - 6, y, sheet.rows.rowH);
     }
     if (note.differs.length > 0 && bars.filter(Boolean).length > 1)
       braces.put(0.9 * right * strength, { x: xa - 1.5, top: ya, bottom: yb });
     // the pointer finds a note by what there is more of: its box, or its readings
-    if (note.note && right < 0.5) drawn.push({ note: note.note, ...box });
-    else if (note.note) drawn.push({ note: note.note, x: xa, y: ya, w: xb - xa, h: yb - ya, ink: 1 });
+    const at = right < 0.5 ? box : { x: xa, y: ya, w: xb - xa, h: yb - ya, ink: 1 };
+    if (note.note) drawn.push({ note: note.note, ...at });
+    else things.push({ thing: { kind: 'grace', id: note.id }, ...at });
   };
   for (const note of readings.notes) one(note);
   const within = (r: NoteRect): void => {
@@ -282,13 +291,14 @@ export function paintReadings(
   c.strokeStyle = palette.ink;
   c.lineWidth = 1;
   c.setLineDash([1.5, 2.5]);
-  for (const { written, date, ms } of readings.unplayed) {
+  for (const { id, written, date, ms } of readings.unplayed) {
     const x = sheet.x(ms);
     if (!sheet.seen(x - 4, x + 18) || right <= 0.01) continue;
-    const y = sheet.y(sheet.rowOf(written));
+    const place = { x: x - 2.5, y: sheet.y(sheet.rowOf(written)) - tall - 3, w: 17, h: 2 * tall + 6 };
     c.globalAlpha = 0.7 * right * strengthOf(standing, { id: null, date, pitch: written.pitch });
-    sheet.rounded(x - 2.5, y - tall - 3, 17, 2 * tall + 6, 3);
+    sheet.rounded(place.x, place.y, place.w, place.h, 3);
     c.stroke();
+    if (right >= 0.5) things.push({ thing: { kind: 'unplayed', id }, ...place });
   }
   c.setLineDash([]);
 
@@ -318,18 +328,24 @@ export function paintReadings(
     },
   ]);
   c.globalAlpha = 1;
-  return drawn;
+  return { rects: drawn, things };
 }
 
-/** The notes of what the roll gave as they are drawn, for the pointer. */
+/** What the roll gave as it is drawn, for the pointer: its notes, and the grace notes. */
 export function correctedRects(
   sheet: Sheet,
   corrected: Corrected,
   notes: ReadonlyMap<string, Drawn['note']>,
-): Drawn[] {
-  return corrected.level.notes.flatMap((laid) => {
-    const note = notes.get(laid.key);
-    const r = sheet.rect(laid, laid.sounded);
-    return note && sheet.seen(r.x, r.x + r.w) ? [{ note, ...r }] : [];
-  });
+): Found {
+  return {
+    rects: corrected.level.notes.flatMap((laid) => {
+      const note = notes.get(laid.key);
+      const r = sheet.rect(laid, laid.sounded);
+      return note && sheet.seen(r.x, r.x + r.w) ? [{ note, ...r }] : [];
+    }),
+    things: corrected.graces.flatMap(({ grace, sounded }) => {
+      const r = sheet.rect(grace, sounded);
+      return sheet.seen(r.x, r.x + r.w) ? [{ thing: { kind: 'grace', id: grace.id } as const, ...r }] : [];
+    }),
+  };
 }

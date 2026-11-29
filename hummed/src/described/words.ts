@@ -452,7 +452,7 @@ export class Remarks {
    * The remarks: an arrow quiet at rest, its words and every other remark's on their pale ground.
    * What is lit is drawn last and whole, its brace or hull with it, its words out of the way of its
    * notes, over what marks it; beside it the others are pale. `any` is how lit the most lit is.
-   * `unlit` is how much is left of what is not lit: all of it at the ideas, nothing at a level.
+   * `unlit` is how much is left of what is not lit: all of it at the ideas, nothing after them.
    * Returns what the pointer finds: the words and arrows, and where it stays with a lit remark.
    */
   paint(

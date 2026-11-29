@@ -1,178 +1,95 @@
-// The clefs and the accidentals, drawn as lines. A music font would have to be fetched, and a
-// clef in whatever font a browser falls back on sits on another line; drawn, each is on its own.
-// Everything is given in staff spaces (the distance between two lines), `space` pixels each.
+// The clefs and the accidentals: glyphs of Bravura Text, the SMuFL font MPM Desk sets them in,
+// which the site hosts beside the page (../described/fonts/, with its licence). Its glyphs at the
+// SMuFL code points are registered against a staff, not each against a line of its own: the
+// bottom line of that staff is the baseline and its five lines span 0.8 em, so one em is five
+// staff spaces; a clef set with its baseline on a staff's bottom line is on its line, the G clef
+// curled round the second and the F clef's dots either side of the fourth; an accidental is
+// centred two spaces above the baseline. Until the font has come, and where it does not come,
+// the roll draws them as lines (glyphs-drawn.ts): a staff without its clefs is not read.
+import { clamp } from './geometry.ts';
+import * as drawn from './glyphs-drawn.ts';
 
 type Context = CanvasRenderingContext2D;
 
-/** A run of cubic curves, each `[c1x, c1y, c2x, c2y, x, y]`, from a starting point. */
-type Curves = readonly (readonly [number, number, number, number, number, number])[];
-
-function trace(
-  c: Context,
-  x: number,
-  y: number,
-  space: number,
-  start: readonly [number, number],
-  curves: Curves,
-): void {
-  c.moveTo(x + start[0] * space, y + start[1] * space);
-  for (const [ax, ay, bx, by, px, py] of curves)
-    c.bezierCurveTo(
-      x + ax * space,
-      y + ay * space,
-      x + bx * space,
-      y + by * space,
-      x + px * space,
-      y + py * space,
-    );
-}
-
-function dot(c: Context, x: number, y: number, radius: number): void {
-  c.beginPath();
-  c.arc(x, y, radius, 0, Math.PI * 2);
-  c.fill();
-}
-
-/** How far the G clef reaches left and right of its axis. */
-export const G_CLEF_WIDTH = 2;
-
-/**
- * The G clef, its curl round the line at `y` (the second from the bottom), its axis at `x`: from
- * the foot up the stem, over the top, down across the stem into the bowl, and curled in.
- */
-export function gClef(c: Context, x: number, y: number, space: number): void {
-  c.save();
-  c.lineWidth = Math.max(1.2, space * 0.13);
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  c.beginPath();
-  trace(
-    c,
-    x,
-    y,
-    space,
-    [-0.5, 2.3],
-    [
-      [-0.5, 2.62, -0.2, 2.85, 0.08, 2.8],
-      [0.42, 2.74, 0.5, 2.35, 0.42, 1.9],
-    ],
-  );
-  c.lineTo(x + 0.06 * space, y - 3.1 * space);
-  trace(
-    c,
-    x,
-    y,
-    space,
-    [0.06, -3.1],
-    [
-      [-0.02, -3.75, 0.16, -4.3, 0.42, -4.3],
-      [0.7, -4.3, 0.78, -3.45, 0.5, -2.85],
-      [0.28, -2.35, -0.2, -1.95, -0.55, -1.35],
-      [-0.85, -0.85, -0.97, -0.45, -0.97, 0.02],
-      [-0.97, 0.62, -0.5, 1.02, 0.12, 1.02],
-      [0.66, 1.02, 0.98, 0.6, 0.98, 0.12],
-      [0.98, -0.42, 0.66, -0.8, 0.2, -0.8],
-      [-0.22, -0.8, -0.46, -0.48, -0.46, -0.1],
-      [-0.46, 0.22, -0.28, 0.42, -0.02, 0.44],
-    ],
-  );
-  c.stroke();
-  dot(c, x - 0.36 * space, y + 2.3 * space, space * 0.19);
-  c.restore();
-}
-
-/** The F clef, its head on the line at `y` (the fourth from the bottom), its dots either side of it. */
-export function fClef(c: Context, x: number, y: number, space: number): void {
-  c.save();
-  c.lineWidth = Math.max(1.4, space * 0.17);
-  c.lineCap = 'round';
-  c.beginPath();
-  trace(
-    c,
-    x,
-    y,
-    space,
-    [-0.72, -0.05],
-    [
-      [-0.78, -0.62, -0.3, -0.98, 0.18, -0.98],
-      [0.78, -0.98, 1.02, -0.45, 1.02, 0.08],
-      [1.02, 1.05, 0.15, 1.95, -0.92, 2.42],
-    ],
-  );
-  c.stroke();
-  dot(c, x - 0.6 * space, y - 0.02 * space, space * 0.24);
-  dot(c, x + 1.5 * space, y - 0.5 * space, space * 0.13);
-  dot(c, x + 1.5 * space, y + 0.5 * space, space * 0.13);
-  c.restore();
-}
-
-/** How wide each accidental is drawn, in staff spaces. */
-const WIDTHS: ReadonlyMap<number, number> = new Map([
-  [-2, 1.02],
-  [-1, 0.56],
-  [0, 0.46],
-  [1, 0.6],
-  [2, 0.56],
+const MUSIC_FONT = "'Bravura Text'";
+const CLEFS = { G: '\uE050', F: '\uE062' } as const;
+/** Alteration in semitones to the accidental that writes it. */
+const ACCIDENTALS: ReadonlyMap<number, string> = new Map([
+  [-2, '\uE264'],
+  [-1, '\uE260'],
+  [0, '\uE261'],
+  [1, '\uE262'],
+  [2, '\uE263'],
 ]);
+/** Staff positions in an em: five spaces, each two positions. */
+const ROWS_PER_EM = 10;
+/** How far above the baseline the line or space an accidental is on runs, in em. */
+const ACCIDENTAL_RISE = 0.4;
 
-/** A flat: its stem, and its belly on the line or in the space at `y`. */
-function flat(c: Context, x: number, y: number, space: number): void {
-  c.beginPath();
-  c.moveTo(x, y - 1.3 * space);
-  c.lineTo(x, y + 0.46 * space);
-  trace(
-    c,
-    x,
-    y,
-    space,
-    [0, -0.12],
-    [
-      [0.2, -0.42, 0.52, -0.38, 0.5, -0.08],
-      [0.48, 0.16, 0.22, 0.32, 0, 0.46],
-    ],
-  );
-  c.stroke();
+let there = false;
+
+/**
+ * Ask for the font, and say when it is there to draw with. A font of music glyphs alone is not
+ * found by asking for ordinary text: it is asked for, and checked, with the glyphs themselves.
+ */
+export function wantMusicFont(come: () => void): void {
+  const glyphs = [...Object.values(CLEFS), ...ACCIDENTALS.values()].join('');
+  const font = `20px ${MUSIC_FONT}`;
+  document.fonts
+    .load(font, glyphs)
+    .then((faces) => {
+      there = faces.length > 0 && document.fonts.check(font, glyphs);
+      if (there) come();
+    })
+    .catch(() => undefined);
+}
+
+/** Draw a glyph in the colour the lines are drawn in: whoever calls sets one colour for either. */
+function glyph(
+  c: Context,
+  text: string,
+  size: number,
+  x: number,
+  baseline: number,
+  align: 'left' | 'right',
+): void {
+  const fill = c.fillStyle;
+  c.font = `${size}px ${MUSIC_FONT}`;
+  c.textBaseline = 'alphabetic';
+  c.textAlign = align;
+  c.fillStyle = c.strokeStyle;
+  c.fillText(text, x, baseline);
+  c.fillStyle = fill;
+  c.textAlign = 'left';
 }
 
 /**
- * An accidental ending at `right`, on the line or in the space at `y`: flats and sharps, single
- * and double, and the natural; nothing for an alteration there is no sign for.
+ * A clef beginning at `x`, on the staff whose bottom line is at `bottom` and whose positions are
+ * `rowH` apart.
  */
-export function accidental(c: Context, alter: number, right: number, y: number, space: number): void {
-  const width = WIDTHS.get(alter);
-  if (width === undefined) return;
-  const x = right - width * space;
-  const line = (x0: number, y0: number, x1: number, y1: number): void => {
-    c.beginPath();
-    c.moveTo(x + x0 * space, y + y0 * space);
-    c.lineTo(x + x1 * space, y + y1 * space);
-    c.stroke();
-  };
-  c.save();
-  c.lineCap = 'butt';
-  const thin = Math.max(1, space * 0.1);
-  const thick = Math.max(1.6, space * 0.2);
-  c.lineWidth = thin;
-  if (alter === -1) flat(c, x, y, space);
-  else if (alter === -2) {
-    flat(c, x, y, space);
-    flat(c, x + 0.48 * space, y, space);
-  } else if (alter === 1) {
-    line(0.16, -0.78, 0.16, 0.9);
-    line(0.44, -0.9, 0.44, 0.78);
-    c.lineWidth = thick;
-    line(0, -0.2, 0.6, -0.38);
-    line(0, 0.38, 0.6, 0.2);
-  } else if (alter === 0) {
-    line(0.05, -0.95, 0.05, 0.4);
-    line(0.41, -0.4, 0.41, 0.95);
-    c.lineWidth = thick;
-    line(0.05, -0.24, 0.41, -0.36);
-    line(0.05, 0.36, 0.41, 0.24);
-  } else {
-    c.lineWidth = thick * 0.8;
-    line(0.04, -0.26, 0.52, 0.26);
-    line(0.04, 0.26, 0.52, -0.26);
+export function clef(c: Context, which: keyof typeof CLEFS, x: number, bottom: number, rowH: number): void {
+  if (there) {
+    glyph(c, CLEFS[which], rowH * ROWS_PER_EM, x, bottom, 'left');
+    return;
   }
-  c.restore();
+  const space = rowH * 2;
+  const axis = x + 1 + (drawn.G_CLEF_WIDTH / 2) * space;
+  // drawn, the G clef is given by the line it curls round, the F clef by the line its dots are either side of
+  if (which === 'G') drawn.gClef(c, axis, bottom - space, space);
+  else drawn.fClef(c, axis, bottom - 3 * space, space);
+}
+
+/**
+ * An accidental ending at `right`, on the line or in the space at `y`; nothing for an alteration
+ * there is no sign for. It is under half the size the staff would ask for: a note here is a box,
+ * a good half of a notehead tall, and its accidental goes with the box, as in MPM Desk; never too
+ * small to tell a sharp from a natural.
+ */
+export function accidental(c: Context, alter: number, right: number, y: number, rowH: number): void {
+  const sign = ACCIDENTALS.get(alter);
+  if (sign === undefined) return;
+  if (there) {
+    const size = clamp(rowH * 4.2, 20, 36);
+    glyph(c, sign, size, right, y + ACCIDENTAL_RISE * size, 'right');
+  } else drawn.accidental(c, alter, right, y, clamp(rowH * 2, 8, 15));
 }

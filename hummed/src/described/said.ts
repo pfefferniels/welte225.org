@@ -1,7 +1,7 @@
 // What the page says under the roll and beside the pointer: of a remark, of a level, of a note.
 // Each is a name, a sentence and links (`Said`); here they are made for a remark and for a note of
 // the roll held against the MPM, and put into the page's focus line and its tip. What is said at
-// the stops after the piece is made in base-said.ts.
+// the stops after the ideas is made in base-said.ts.
 import { instructionIri, type Instruction } from '../shared/instructions.ts';
 import { clamp } from './geometry.ts';
 import { stretch, where, type Bar } from './piece.ts';
@@ -15,6 +15,8 @@ export interface Said {
   readonly links: readonly { readonly label: string; readonly href: string; readonly title: string }[];
   /** Lines for beside the pointer: a label and what it is. */
   readonly tip: readonly (readonly [string, string])[];
+  /** Where it is, in short, for beside the pointer; a note of the roll says its own. */
+  readonly at?: string;
 }
 
 /** The calls whose labels do not say what they are of (a curve's two levels, a count of notes). */
@@ -109,23 +111,28 @@ export function putSaid(
   );
 }
 
+/** A note's name and its place in short, for beside the pointer. */
+export const headOf = (note: RollNote, bars: readonly Bar[]): { name: string; at: string } => ({
+  name: nameOf(note),
+  at: `${where(bars, note.date)} · ${note.part === 1 ? 'right hand' : 'left hand'}`,
+});
+
 /**
- * Put a note beside the pointer: its name and place, and under them what is said of it, line by
+ * Put something beside the pointer: its name and place, and under them what is said of it, line by
  * line. `frame` is the roll the tip must stay within.
  */
 export function putTip(
   tip: HTMLElement,
   frame: { readonly gutter: number; readonly width: number; readonly height: number },
-  note: RollNote,
-  bars: readonly Bar[],
+  { name, at }: { readonly name: string; readonly at: string },
   lines: readonly (readonly [string, string])[],
   x: number,
   y: number,
 ): void {
   const head = document.createElement('div');
-  const name = document.createElement('b');
-  name.textContent = nameOf(note);
-  head.append(name, ` · ${where(bars, note.date)} · ${note.part === 1 ? 'right hand' : 'left hand'}`);
+  const bold = document.createElement('b');
+  bold.textContent = name;
+  head.append(bold, at === '' ? '' : ` · ${at}`);
   tip.replaceChildren(
     head,
     ...lines.map(([label, text]) => {

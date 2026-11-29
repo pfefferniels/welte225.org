@@ -1,8 +1,8 @@
 // What is played at a level, drawn on the roll (levels.ts): the piano's notes as boxes, as the
 // roll's own are (the piece's in the colours of the two hands, a reduction's in the piano's ink),
-// and over them the line the voice hums, in the humming's colour. Between two stops of the fader
-// both levels are drawn: what both play once, on its way from the one's place to the other's, and
-// what only one of them plays as much as the fader has of it there (fader.ts).
+// and over them the line the voice hums, in the humming's colour. On the way from one level to
+// another both are drawn: what both play once, on its way from the one's place to the other's, and
+// what only one of them plays as much as there is of it there.
 import { pair, type Level, type LevelNote, type LevelVoice, type Paired, type Standing } from './levels.ts';
 import { AROUND, ELSEWHERE, paintBox, paintLedgers } from './notes.ts';
 import type { Sounded } from './rendering.ts';
@@ -34,9 +34,6 @@ export function between(left: Level | null, right: Level | null): Between {
   };
 }
 
-/** Where a note of a level is drawn now: on its way, where the level was laid anew. */
-export type Where = (level: Level, key: string, to: Sounded) => Sounded;
-
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const mixed = (a: Sounded, b: Sounded, t: number): Sounded => ({
   ms: lerp(a.ms, b.ms, t),
@@ -47,13 +44,15 @@ const sung = ({ ms, msEnd }: LevelVoice): Sounded => ({ ms, msEnd, velocity: 0 }
 
 /**
  * How much there is of what only the left level plays and of what only the right one does, how far
- * what both play has moved from the left's place to the right's, and how much of the voice's line.
+ * what both play has moved from the left's place to the right's, how much of the voice's line; and
+ * how much of what both play there is at all.
  */
 export interface Amounts {
   readonly left: number;
   readonly right: number;
   readonly move: number;
   readonly voiced: number;
+  readonly whole: number;
 }
 
 /**
@@ -65,7 +64,6 @@ export function paintLevels(
   { left, right, notes, sungToo }: Between,
   amounts: Amounts,
   standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null,
-  where: Where,
   signature: Signature,
 ): void {
   const { c, palette } = sheet;
@@ -80,14 +78,15 @@ export function paintLevels(
   const drawn: { readonly note: LevelNote; readonly sounded: Sounded; readonly alpha: number }[] = [];
   for (const { level, amount, only } of sides) {
     if (!level || amount <= 0.01) continue;
-    for (const note of only)
-      drawn.push({ note, sounded: where(level, note.key, note.sounded), alpha: amount * strength(note) });
+    for (const note of only) drawn.push({ note, sounded: note.sounded, alpha: amount * strength(note) });
   }
   if (left && right)
-    for (const [a, b] of notes.both) {
-      const sounded = mixed(where(left, a.key, a.sounded), where(right, b.key, b.sounded), amounts.move);
-      drawn.push({ note: b, sounded, alpha: strength(b) });
-    }
+    for (const [a, b] of notes.both)
+      drawn.push({
+        note: b,
+        sounded: mixed(a.sounded, b.sounded, amounts.move),
+        alpha: amounts.whole * strength(b),
+      });
   const seen = drawn.flatMap(({ note, sounded, alpha }) => {
     const r = sheet.rect(note, sounded);
     return sheet.seen(r.x - 14, r.x + r.w) ? [{ note, r, alpha }] : [];
@@ -104,11 +103,13 @@ export function paintLevels(
       level.voice.map((note) => {
         const too = sungToo.get(note);
         const [a, b] = side === 0 ? [note, too] : [too, note];
-        const at =
-          left && right && a && b
-            ? mixed(where(left, a.key, sung(a)), where(right, b.key, sung(b)), amounts.move)
-            : where(level, note.key, sung(note));
-        return { note, ...at, alpha: (too ? 1 : amount) * strength(note), drawn: !(too && side === 0) };
+        const at = left && right && a && b ? mixed(sung(a), sung(b), amounts.move) : sung(note);
+        return {
+          note,
+          ...at,
+          alpha: (too ? amounts.whole : amount) * strength(note),
+          drawn: !(too && side === 0),
+        };
       }),
     ];
   });

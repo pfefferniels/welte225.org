@@ -24,12 +24,19 @@ import {
   type StaffReach,
 } from './geometry.ts';
 import type { Base } from './base.ts';
-import { correctedRects, paintGraceNotes, paintPressed, paintReadings, paintWasRead } from './base-notes.ts';
-import { levelAt, stageAt, STOPS, voicedAt, type Stage } from './fader.ts';
+import {
+  correctedRects,
+  paintGraceNotes,
+  paintPressed,
+  paintReadings,
+  paintWasRead,
+  type Found,
+} from './base-notes.ts';
+import { stageAt, STOPS, type Stage } from './fader.ts';
 import { between, paintLevels, type Between } from './level-notes.ts';
 import type { Level, LevelNote, Standing } from './levels.ts';
 import { ease, Eased, GLIDE } from './motion.ts';
-import { lightOf, paintGraces, paintNotes, paintPedals, type Drawn } from './notes.ts';
+import { lightOf, paintGraces, paintNotes, paintPedals } from './notes.ts';
 import { hitAt, noTargets, type Targets } from './pointer.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { AFTER, LANE, PEDAL, RULER, Sheet } from './sheet.ts';
@@ -76,20 +83,21 @@ export class RollView {
   } | null = null;
   /** Whether the piece plays from the line: the roll's notes are then in sight around it. */
   readonly #following = new Eased(0);
-  /** What the fader has the roll show, the levels it lies between as they are laid, and what they share. */
+  /** What the fader has the roll show. */
   #stage: Stage = stageAt(0);
-  #levels: (Level | null)[] = [];
-  #between: Between | null = null;
-  /** What the piece rests on, once the fader has come to it; and the roll's notes by their ids. */
+  /**
+   * The chosen idea's passage as a level of elaboration has it, where one is set for it: what is
+   * shown (null: the roll's own notes, the piece), how much of the voice's line; and the way there
+   * from what was shown before, begun when.
+   */
+  #local: { readonly level: Level | null; readonly voiced: number } = { level: null, voiced: 0 };
+  #localWay: { readonly between: Between; readonly voiced: number; readonly start: number } | null = null;
+  /** What the piece rests on, once it is made; the roll's notes by their ids; what the roll gave as a level. */
   #base: Base | null = null;
   #byId: ReadonlyMap<string, RollNote> | null = null;
-  /** How a level's notes stand to the idea that is chosen. */
+  #corrected: Between | null = null;
+  /** How the notes of a level, and of what the piece rests on, stand to the idea that is chosen. */
   #standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null = null;
-  /** The levels laid anew, with where their notes stood before: they glide from there. */
-  readonly #relaid = new Map<
-    Level,
-    { readonly from: ReadonlyMap<string, Sounded>; readonly start: number }
-  >();
   #pointed: Marked | null = null;
   #chosen: Marked | null = null;
   #pointedNote: string | null = null;
@@ -165,53 +173,62 @@ export class RollView {
   }
 
   /**
-   * A level of the table as it is to be drawn: laid on the roll, an idea brought out in it or not;
-   * null as long as it is not there. With `glide` its notes move there from where they stood.
+   * The chosen idea's passage at a level of elaboration (levels.ts: the level as far as the
+   * passage goes), or with null as the roll's own notes have it, which is the piece. With `glide`
+   * what both play moves there from where it stood, and the rest goes and comes.
    */
-  level(index: number, level: Level | null, glide: boolean): void {
-    const before = this.#levels[index] ?? null;
-    if (before === level) return;
-    if (before && level && glide && this.#glide > 0) {
-      const now = performance.now();
-      const from = new Map<string, Sounded>();
-      for (const note of before.notes) from.set(note.key, this.#whereAt(before, note.key, note.sounded, now));
-      for (const note of before.voice)
-        from.set(note.key, this.#whereAt(before, note.key, { ...note, velocity: 0 }, now));
-      this.#relaid.set(level, { from, start: now });
-    }
-    if (before) this.#relaid.delete(before);
-    this.#levels[index] = level;
+  local(level: Level | null, voiced: number, glide: boolean): void {
+    const before = this.#local;
+    if (before.level === level) return;
+    this.#local = { level, voiced };
+    this.#localWay = {
+      between: between(before.level, level),
+      voiced: before.voiced,
+      start: glide && this.#glide > 0 ? performance.now() : -Infinity,
+    };
     this.draw();
   }
 
-  /** What the piece rests on (base.ts), for the stops after the piece: given once they are come to. */
+  /** What the piece rests on (base.ts), for the stops after the ideas: given once it is made. */
   set base(base: Base) {
     this.#base = base;
+    this.#corrected = between(null, base.corrected.level);
     this.draw();
   }
 
-  /** The level that is drawn for an index of the table, if it is there. */
-  levelAt(index: number): Level | null {
-    return this.#levels[index] ?? null;
-  }
-
-  /** How the notes of the levels stand to the idea that is chosen; null where none is. */
+  /** How the notes of a level, and of what the piece rests on, stand to the idea that is chosen; null where none is. */
   stand(standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null): void {
     this.#standing = standing;
     this.draw();
   }
 
-  /** Where a note of a level laid anew is on its way to where it now belongs. */
-  #whereAt(level: Level, key: string, to: Sounded, now: number): Sounded {
-    const moved = this.#relaid.get(level);
-    const from = moved?.from.get(key);
-    const t = moved ? (now - moved.start) / GLIDE : 1;
-    if (!from || t >= 1) return to;
-    const s = ease(t);
+  /**
+   * The level the chosen idea is shown at, as it is drawn now: on the way from the one before
+   * while that lasts. `share` is how much it has taken the place of the idea's own notes.
+   */
+  #localAt(now: number): {
+    readonly between: Between;
+    readonly left: number;
+    readonly right: number;
+    readonly move: number;
+    readonly voiced: number;
+    readonly share: number;
+  } | null {
+    const way = this.#localWay;
+    if (!way) return null;
+    const t = ease((now - way.start) / GLIDE);
+    const { left, right } = way.between;
+    if (t >= 1 && !right) {
+      this.#localWay = null;
+      return null;
+    }
     return {
-      ms: lerp(from.ms, to.ms, s),
-      msEnd: lerp(from.msEnd, to.msEnd, s),
-      velocity: lerp(from.velocity, to.velocity, s),
+      between: way.between,
+      left: 1 - t,
+      right: t,
+      move: t,
+      voiced: lerp(way.voiced, this.#local.voiced, t),
+      share: left && right ? 1 : right ? t : 1 - t,
     };
   }
 
@@ -462,7 +479,19 @@ export class RollView {
     const { lit, whole } = this.#remarks.lit(shown, now);
     const { ms, playing } = this.#playhead;
     const stage = this.#stage;
-    const light = lightOf(lit, whole, this.#following.at(now), ms, stage.roll);
+    // where the chosen idea's passage is shown at a level, that takes the place of its own notes
+    const local = this.#chosen ? this.#localAt(now) : null;
+    const own = this.#chosen?.own;
+    const kept = 1 - (local?.share ?? 0);
+    const light = lightOf(
+      lit.map((one) => (one.own === own ? { ...one, lit: one.lit * kept } : one)),
+      this.#chosen?.remark.about.kind === 'piece' ? whole * kept : whole,
+      this.#following.at(now),
+      ms,
+      stage.roll,
+    );
+    // how lit the most lit remark is, for the words of the others, whatever is drawn of its notes
+    const any = Math.max(whole, ...lit.map((one) => one.lit));
     const notes = paintNotes(sheet, this.#loudFirst, light, data.signature, sounded, this.#pointedNote);
     paintPedals(sheet, data, this.#pedals, light);
     paintGraces(sheet, data.graces, light);
@@ -470,12 +499,26 @@ export class RollView {
     c.beginPath();
     c.rect(sheet.gutter, sheet.top - 4, sheet.view, sheet.height - sheet.top + 4);
     c.clip();
-    const under = this.#paintStops(now);
-    const remarks = this.#remarks.paint(sheet, shown, light.any, this.#pointed, this.#chosen, stage.words);
+    if (local && stage.roll > 0.01)
+      paintLevels(
+        sheet,
+        local.between,
+        {
+          left: local.left * stage.roll,
+          right: local.right * stage.roll,
+          move: local.move,
+          voiced: local.voiced,
+          whole: stage.roll,
+        },
+        this.#standing,
+        data.signature,
+      );
+    const under = this.#paintStops();
+    const remarks = this.#remarks.paint(sheet, shown, any, this.#pointed, this.#chosen, stage.words);
     c.restore();
 
     paintHeader(sheet);
-    const above = this.#remarks.paintWhole(sheet, lanes, light.any, now, stage.words);
+    const above = this.#remarks.paintWhole(sheet, lanes, any, now, stage.words);
     paintRuler(sheet, this.#bars, data.total);
     // the roll scrolls a page when the playhead comes to the edge
     const head = sheet.x(ms);
@@ -485,10 +528,11 @@ export class RollView {
     paintGutter(sheet, data.signature, this.#pedals);
 
     this.#targets = {
-      rects: [...notes.rects, ...under],
+      rects: [...notes.rects, ...under.rects],
       shades: notes.shades,
       marks: [...remarks.marks, ...above],
       holds: remarks.holds,
+      things: under.things,
     };
     this.#fresh = false;
     // again while anything is on its way
@@ -497,7 +541,7 @@ export class RollView {
       this.#zooming ||
       this.#tween ||
       playing ||
-      this.#relaid.size > 0 ||
+      (this.#localWay !== null && now - this.#localWay.start < GLIDE) ||
       this.#following.moving(now)
     )
       this.draw();
@@ -505,18 +549,18 @@ export class RollView {
 
   /**
    * What the stops on either side of the fader's place show of their own, as far as it is there:
-   * two levels; the piece and what the roll gave; that and the takes' readings. Returns the notes
-   * of the roll that can be pointed at there.
+   * what the roll gave, corrected, coming in as the ideas give way; that and the takes' readings.
+   * Returns what can be pointed at there.
    */
-  #paintStops(now: number): Drawn[] {
+  #paintStops(): Found {
     const sheet = this.#sheet;
     const data = this.#data;
     const base = this.#base;
     const { left, right, move } = this.#stage;
     const [from, to] = [STOPS[left.stop].shows, STOPS[right.stop].shows];
-    for (const [level, { start }] of this.#relaid) if (now - start >= GLIDE) this.#relaid.delete(level);
-    if (!data) return [];
-    if (base && from.the === 'corrected' && to.the === 'readings')
+    const none: Found = { rects: [], things: [] };
+    if (!data || !base) return none;
+    if (from.the === 'corrected' && to.the === 'readings')
       return paintReadings(
         sheet,
         base,
@@ -525,29 +569,19 @@ export class RollView {
         this.#standing,
         data.signature,
       );
-    // a level, or what the roll gave, which is laid as one
-    const laid = [left.stop, right.stop].map((stop) => {
-      const level = levelAt(stop);
-      if (level !== undefined) return this.levelAt(level);
-      return base && STOPS[stop].shows.the === 'corrected' ? base.corrected.level : null;
-    });
-    const [a, b] = laid;
-    if (!a && !b) return [];
-    if (this.#between?.left !== a || this.#between.right !== b) this.#between = between(a, b);
+    if (to.the !== 'corrected' || !this.#corrected || right.amount <= 0.003) return none;
+    // what the roll gave is laid as a level is, and what belongs to its notes comes with them
     paintLevels(
       sheet,
-      this.#between,
-      { left: left.amount, right: right.amount, move, voiced: voicedAt(this.#stage) },
+      this.#corrected,
+      { left: 0, right: right.amount, move: 1, voiced: 0, whole: 1 },
       this.#standing,
-      (level, key, to) => this.#whereAt(level, key, to, now),
       data.signature,
     );
-    if (!base || to.the !== 'corrected') return [];
-    // what belongs to the notes as the roll gave them comes with them
     paintWasRead(sheet, base.corrected, right.amount, this.#standing);
     paintGraceNotes(sheet, base.corrected, right.amount, this.#standing, data.signature);
     paintPressed(sheet, base.corrected.presses, this.#pedals, right.amount);
-    if (right.amount < 0.5) return [];
+    if (right.amount < 0.5) return none;
     this.#byId ??= new Map(data.notes.map((note) => [note.id, note]));
     return correctedRects(sheet, base.corrected, this.#byId);
   }

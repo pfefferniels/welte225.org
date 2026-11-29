@@ -1,8 +1,8 @@
 // The roll's own notes, as far as they are in sight: a box where the MPM renders each, behind it
 // its shadow, gray and dashed, where it was played; the grace notes; under the keys the pedals.
 // At rest none of them is seen. They come into sight for the remark that is lit, and around the
-// line while the piece plays from it (`Light`); and they go as the fader leaves the ideas for the
-// levels, whose notes played.ts draws.
+// line while the piece plays from it (`Light`); and they go as the fader leaves the ideas, and
+// where a chosen idea's passage is shown at another level (level-notes.ts).
 import type { Ms } from '../shared/units.ts';
 import { clamp, smoothstep } from './geometry.ts';
 import { accidental } from './glyphs.ts';
@@ -57,8 +57,8 @@ export interface Light {
 /**
  * What is in sight: the notes of the remarks that are lit (`whole`: of one about the whole
  * piece), and those around the playhead as far as the piece plays from it (`following`); all of it
- * by as much as the roll's own notes are shown at all (`share`: wholly at the ideas, not at a
- * level).
+ * by as much as the roll's own notes are shown at all (`share`: wholly at the ideas, not after
+ * them).
  */
 export function lightOf(
   lit: readonly Lit[],
@@ -149,7 +149,7 @@ export function paintBox(
   if (sheet.staff && note.alter !== (signature.get(note.letter) ?? 0)) {
     c.strokeStyle = colour;
     c.lineWidth = 1;
-    accidental(c, note.alter, r.x - 2.5, r.y + r.h / 2, clamp(sheet.rows.rowH * 2, 8, 15));
+    accidental(c, note.alter, r.x - 2.5, r.y + r.h / 2, sheet.rows.rowH);
   }
 }
 
