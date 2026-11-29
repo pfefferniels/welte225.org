@@ -25,10 +25,10 @@ const described = assemble({
   mei,
   mpm: file('mpm/performance.mpm'),
   work,
-  remarks: JSON.parse(file('described/remarks.json')) as { provenance: DescribeStep[] },
+  remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
 });
 const layers = layersOf({ msm, mei, work });
-const rolls = rollsFrom(JSON.parse(file('described/rolls.json')));
+const rolls = rollsFrom(JSON.parse(file('hummed/data/rolls.json')));
 const made = paperOf(rolls, layers, COPIES, described.laid.dateAt);
 assert.ok(made);
 const paper = made;

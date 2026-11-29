@@ -8,7 +8,7 @@ and the place where the data about that roll is published.
 
 | Path | Content |
 |---|---|
-| `/` | the front page: *Träumerei, hummed* (below, `/hummed/`), with an info card leading to the overview |
+| `/` | the front page: the reconstruction as a piano roll, with what was said of the playing over the passages it is about, played with the pianist's inner voice humming along; and under it the roll as it was read and corrected, the base text of its takes and the copies on paper. Its code and data live in `/hummed/` |
 | `/overview/` | the overview: the projects of the dissertation, the data, the identifiers |
 | `/edition.jsonld` | the roll edition of WM 225 in the Roll Edition Format, exported from Roll Desk |
 | `/rules` | the editorial principles the edition follows, named by its creation (`principles`, CRM P33 used specific technique) and by an inference that applies one (`applies`, CRMinf J3 applied), one section and anchor per principle, `rules#<id>`, each with its IRI, classes and properties, and the same statements as JSON-LD in the page |
@@ -19,8 +19,8 @@ and the place where the data about that roll is published.
 | `/licensee-225/` | the comparison of Peter Phillips's and Philippe Gourlin's Licensee copies with the edition's versions: scripts and derived data, cited by the edition's beliefs about version D3, the lost state B2 and Gourlin's copy |
 | `/simonton-225/` | the comparison of the 1962/63 recording from Richard C. Simonton's copy with the edition's versions: scripts and derived data, cited by the edition's beliefs about that copy |
 | `/punch-225/` | the punch, the bridges and the perforator's advance on every copy that exists as a scan, measured against the dating figures of Hagmann's table: scripts and derived data. The corpus behind it, a dated control and Stanford's red rolls, is kept in condon-dates |
-| `/hummed/` | *Träumerei, hummed*, the front page's files: the performance with a pianist's inner voice humming along, rendered live by VocalTractLab from `/mpm/` and a reduction written in MEI; its TypeScript sources, data and research (`hummed/README.md`). `/hummed/` itself sends visitors on to `/` |
-| `/described/` | *Träumerei, described*: the performance as a piano roll, a row to each staff position, the notes as the reconstruction renders them and behind them as they were played, with what was said of the playing over the passages it is about; a remark is played with what it wrote brought out (`hummed/README.md`, *Described*). Its code lives in `/hummed/`; `described/remarks.json` holds the remarks until MPM Desk publishes them in `/mpm/work.json` |
+| `/hummed/` | the front page's files: its TypeScript sources, the inner voice rendered by VocalTractLab, the piano, the reduction in MEI, `data/remarks.json` (the remarks until MPM Desk publishes them in `/mpm/work.json`) and `data/rolls.json` (`hummed/README.md`). `/hummed/` itself sends visitors on to `/` |
+| `/described/` | where the front page was before it was the front page: sends visitors on to `/`, with the stop the address names |
 | `/take/` | a prototype: a few bars of the roll hummed and tapped along with, the voice read back into the movements of a body by VocalTractLab and brought together with the roll as calls of MPM Desk (`hummed/README.md`, *A take*); its code lives in `/hummed/` |
 
 The identifiers are the edition's `@base`, `https://welte225.org/`, so

@@ -25,7 +25,7 @@ const msm = file('mpm/score.msm');
 const mei = file('mpm/transcription.mei');
 const mpm = file('mpm/performance.mpm');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] };
-const remarksFile = JSON.parse(file('described/remarks.json')) as { provenance: DescribeStep[] };
+const remarksFile = JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] };
 const described = assemble({ msm, mei, mpm, work, remarks: remarksFile });
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
 

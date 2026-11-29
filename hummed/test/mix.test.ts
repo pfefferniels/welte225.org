@@ -2,13 +2,10 @@
 // quarter notes, each a step, then the piece, the humming over them throughout; the values a table
 // of points (shape.ts), smooth between points and held across a step.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { BORDERS, heard, mix, partsAt, performedOf, RENDERED, voiceElaboration } from '../src/page/mix.ts';
 import {
   atTempo,
-  DEFAULT_ELABORATION,
   ELABORATION,
   harmoniesStage,
   isPiece,
@@ -23,7 +20,6 @@ import {
   voiceFollows,
   voiceLevel,
 } from '../src/worker/levels.ts';
-import { ROOT } from '../tools/node-support.ts';
 
 const positions = Array.from({ length: 101 }, (_, i) => i / 100);
 const close = (a: number, b: number, what = ''): void => {
@@ -142,13 +138,6 @@ describe('elaboration', () => {
         '<dynamics date="0" volume="60" transition.to="48.5" />',
     );
     assert.equal(atTempo(mpm, 1), mpm);
-  });
-
-  it('starts where the tools render the voice', () => {
-    const page = readFileSync(join(ROOT, '../index.html'), 'utf8');
-    const value = /id="elaboration"[^>]*value="(\d+)"/.exec(page)?.[1];
-    assert.equal(Number(value) / 100, DEFAULT_ELABORATION);
-    assert.equal(voiceElaboration(DEFAULT_ELABORATION), DEFAULT_ELABORATION);
   });
 });
 

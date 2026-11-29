@@ -23,7 +23,7 @@ export interface Texts {
   readonly mpm: string;
   /** ../mpm/work.json, parsed. */
   readonly work: unknown;
-  /** ../described/remarks.json, parsed: read where the work file has no remarks. */
+  /** data/remarks.json, parsed: read where the work file has no remarks. */
   readonly remarks: unknown;
 }
 

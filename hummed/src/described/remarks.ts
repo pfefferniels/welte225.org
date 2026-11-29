@@ -50,7 +50,7 @@ const strings = (x: unknown): string[] =>
 const KINDS: readonly string[] = ['piece', 'span', 'notes', 'box', 'arrow'] satisfies readonly AboutKind[];
 
 /**
- * The remarks of a work file (or of a file that holds only remarks, as ../described/remarks.json
+ * The remarks of a work file (or of a file that holds only remarks, as data/remarks.json
  * does): its `Describe` steps, in the order they stand in. One that says nothing, or of no place,
  * is left out.
  */

@@ -3,7 +3,7 @@
 // the roll itself, its versions in the order they came from one another and the copies that show
 // them. The first two are made in the page of the reconstruction's own texts, which it has
 // (layers.ts: `Layers`); the roll is made of the edition, which the page does not load, and kept
-// in ../described/rolls.json (tools/layers.ts writes it: `Rolls`).
+// in data/rolls.json (tools/layers.ts writes it: `Rolls`).
 import type { Midi, Ms, Ticks } from '../../shared/units.ts';
 
 /**

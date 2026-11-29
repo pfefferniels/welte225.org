@@ -7,7 +7,7 @@ export class LayersError extends Error {
   override name = 'LayersError';
 }
 
-/** ../described/rolls.json as it was fetched and parsed, if it is of the format this code knows. */
+/** data/rolls.json as it was fetched and parsed, if it is of the format this code knows. */
 export function rollsFrom(json: unknown): Rolls {
   if (typeof json !== 'object' || json === null || (json as { format?: unknown }).format !== FORMAT)
     throw new LayersError(`rolls.json is not of format ${FORMAT}`);

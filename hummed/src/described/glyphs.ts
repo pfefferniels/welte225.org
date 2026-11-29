@@ -1,5 +1,5 @@
 // The accidentals: glyphs of Bravura Text, the SMuFL font MPM Desk sets them in, which the site
-// hosts beside the page (../described/fonts/, with its licence). Its glyphs at the SMuFL code
+// hosts beside the page (fonts/, with its licence). Its glyphs at the SMuFL code
 // points are registered against a staff, not each against a line of its own: the bottom line of
 // that staff is the baseline and one em is five staff spaces, so an accidental is centred two
 // spaces above the baseline. Until the font has come, and where it does not come, the roll draws

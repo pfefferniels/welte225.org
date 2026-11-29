@@ -310,7 +310,7 @@ function lines(value: unknown, indent: string, depth: number): string {
 }
 
 /**
- * The text of ../described/rolls.json: one line for each version, copy, edit and symbol, so that a
+ * The text of data/rolls.json: one line for each version, copy, edit and symbol, so that a
  * change to the edition shows in the file as the lines it changes.
  */
 export const serialize = (rolls: Rolls): string => `${lines(rolls, '', 0)}\n`;

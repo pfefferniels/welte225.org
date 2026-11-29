@@ -36,7 +36,7 @@ const isThing = (pointed: Pointed): pointed is Thing => 'kind' in pointed;
 
 /** The rolls are asked for again this long after they could not be fetched, if they are still wanted. */
 const AGAIN = 15000;
-const ROLLS = '../described/rolls.json';
+const ROLLS = 'data/rolls.json';
 
 export class Under {
   readonly #view: Pick<RollView, 'base' | 'paper' | 'scanFailed'>;

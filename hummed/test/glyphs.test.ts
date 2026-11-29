@@ -11,7 +11,7 @@ const site = (path: string): Buffer => readFileSync(join(ROOT, '..', path));
 
 describe('the music font', () => {
   it('is the file MPM Desk ships, unmodified', () => {
-    const font = site('described/fonts/BravuraText.woff2');
+    const font = site('hummed/fonts/BravuraText.woff2');
     assert.equal(font.length, 335660);
     assert.equal(font.subarray(0, 4).toString('latin1'), 'wOF2');
     assert.equal(
@@ -20,7 +20,7 @@ describe('the music font', () => {
     );
   });
   it('has its licence beside it: the SIL Open Font License 1.1, with Bravura’s own notice', () => {
-    const licence = site('described/fonts/OFL.txt').toString('utf8');
+    const licence = site('hummed/fonts/OFL.txt').toString('utf8');
     assert.match(licence, /^Copyright © \d{4}, Steinberg Media Technologies GmbH/);
     assert.match(licence, /with Reserved Font Name "Bravura"\./);
     assert.match(licence, /SIL OPEN FONT LICENSE Version 1\.1 - 26 February 2007/);
@@ -28,11 +28,11 @@ describe('the music font', () => {
     assert.match(licence, /OTHER DEALINGS IN THE FONT SOFTWARE\.\s*$/);
   });
   it('is named by the page, from where the page is served whatever its base address', () => {
-    const page = site('described/index.html').toString('utf8');
+    const page = site('index.html').toString('utf8');
     assert.match(
       page,
-      /@font-face\s*\{\s*font-family: "Bravura Text";\s*src: url\("\/described\/fonts\/BravuraText\.woff2"\) format\("woff2"\);/,
+      /@font-face\s*\{\s*font-family: "Bravura Text";\s*src: url\("\/hummed\/fonts\/BravuraText\.woff2"\) format\("woff2"\);/,
     );
-    assert.match(page, /rel="preload"\s+href="\/described\/fonts\/BravuraText\.woff2"\s+as="font"/);
+    assert.match(page, /rel="preload"\s+href="\/hummed\/fonts\/BravuraText\.woff2"\s+as="font"/);
   });
 });

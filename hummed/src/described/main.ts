@@ -639,11 +639,9 @@ function settled(next: number): void {
   stop = next;
   noted = null;
   showOwn(false);
-  history.replaceState(
-    null,
-    '',
-    next === IDEAS ? location.pathname + location.search : `#${STOPS[next].key}`,
-  );
+  // the page's own address with the stop's key: a bare #key would be read against the base, /hummed/
+  const here = location.pathname + location.search;
+  history.replaceState(null, '', next === IDEAS ? here : `${here}#${STOPS[next].key}`);
   const marked = view.chosen;
   if (marked && unlocked) void bring(marked);
   else if (fromLine()) void playOn(view.playheadMs);
@@ -1106,7 +1104,7 @@ async function load(): Promise<void> {
   const work = JSON.parse(workJson) as unknown;
   // the remarks are the work file's; until it has any, those carried over from the segments
   const hasRemarks = /"name"\s*:\s*"Describe"/.test(workJson);
-  const remarks = hasRemarks ? null : (JSON.parse(await get('../described/remarks.json')) as unknown);
+  const remarks = hasRemarks ? null : (JSON.parse(await get('data/remarks.json')) as unknown);
   described = assemble({ msm, mei, mpm, work, remarks });
   beneath.given(described, { msm, mei, work });
   performable({ msm, mpm });

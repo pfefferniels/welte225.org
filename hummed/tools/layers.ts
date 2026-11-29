@@ -1,4 +1,4 @@
-// Writes ../described/rolls.json: the roll under the piece on the described page, its versions in
+// Writes data/rolls.json: the roll under the piece on the described page, its versions in
 // the order they came from one another, their texts as symbols on the roll's axis, the copies and
 // their scans (src/described/layers/). It is made of the edition (../edition.jsonld), which is too
 // large for the page to load, and of the reconstruction's takes (../mpm/). The page fetches it when
@@ -21,12 +21,12 @@ const rolls = rollsUnder(
   JSON.parse(read('edition.jsonld')),
 );
 const text = serialize(rolls);
-writeFileSync(join(ROOT, '../described/rolls.json'), text);
+writeFileSync(join(ROOT, 'data/rolls.json'), text);
 
 const size = (bytes: number): string => `${(bytes / 1024).toFixed(0)} kB`;
 const given = rolls.versions.filter((version) => version.given).map((version) => version.siglum);
 console.log(
-  `described/rolls.json: ${size(Buffer.byteLength(text))}, ${size(gzipSync(text).length)} gzipped; ` +
+  `data/rolls.json: ${size(Buffer.byteLength(text))}, ${size(gzipSync(text).length)} gzipped; ` +
     `${rolls.symbols.length} symbols and ${rolls.edits.length} edits of ${given.join(', ')}; ` +
     `${(performance.now() - started).toFixed(0)} ms`,
 );

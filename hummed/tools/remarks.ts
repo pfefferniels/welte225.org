@@ -1,4 +1,4 @@
-// Writes ../described/remarks.json: the reconstruction's hand-made segments carried over as remarks
+// Writes data/remarks.json: the reconstruction's hand-made segments carried over as remarks
 // (src/described/segments.ts), which the described page shows until remarks made in MPM Desk are
 // published in ../mpm/work.json. It is given the work file that still had segments, today's work
 // file, and the directory of the places the segments were given when they were replayed (one JSON
@@ -28,8 +28,8 @@ const placed = readdirSync(placesPath)
   .map((name) => json(join(placesPath, name)) as Placed);
 
 const remarks = carryOver({ segments: then.segments, provenance: then.provenance }, today, placed);
-const out = join(ROOT, '../described/remarks.json');
+const out = join(ROOT, 'data/remarks.json');
 // as a work file holds its steps, so that the page reads either with the same reader
 writeFileSync(out, JSON.stringify({ provenance: remarks }, null, 1) + '\n');
 const calls = new Set(remarks.flatMap((remark) => remark.options.calls));
-console.log(`described/remarks.json: ${remarks.length} remarks, naming ${calls.size} of today’s calls`);
+console.log(`data/remarks.json: ${remarks.length} remarks, naming ${calls.size} of today’s calls`);

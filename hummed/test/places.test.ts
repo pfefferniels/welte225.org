@@ -91,7 +91,7 @@ describe('what the focus line says of an idea', () => {
     mei: file('mpm/transcription.mei'),
     mpm,
     work,
-    remarks: JSON.parse(file('described/remarks.json')) as { provenance: DescribeStep[] },
+    remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
   });
   const elements = mpmElements(new DOMParser().parseFromString(mpm, 'application/xml'));
   // as the page reads them: each call by itself

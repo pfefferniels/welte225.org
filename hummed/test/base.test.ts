@@ -32,7 +32,7 @@ const described = assemble({
   mei,
   mpm: file('mpm/performance.mpm'),
   work,
-  remarks: JSON.parse(file('described/remarks.json')) as { provenance: DescribeStep[] },
+  remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
 });
 const { roll } = described;
 const layers = layersOf({ msm, mei, work });
@@ -44,7 +44,7 @@ const layerAt = (id: string): LayerNote => {
   return found;
 };
 const preferred = layers.takes.findIndex((take) => take.preferred);
-const names = takeNames(layers, rollsFrom(JSON.parse(file('described/rolls.json'))));
+const names = takeNames(layers, rollsFrom(JSON.parse(file('hummed/data/rolls.json'))));
 
 describe('what the roll gave, corrected', () => {
   it('is every note of the roll where the page has it played, as long and as loud', () => {
