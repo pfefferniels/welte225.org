@@ -1,19 +1,14 @@
-// A copy's paper drawn (paper.ts): the roll's tracks over the whole sheet, the bass at the bottom,
-// and under them the copy's scan (scans.ts), which is what is seen: a photograph of the roll. Over
-// it only what is to be told apart is drawn: an outline round a hole that is marked as come or as
-// gone, and round the one pointed at; and, dashed, the place of a hole the paper lacks. Where the scan has not come, or cannot be had, the holes are
-// drawn themselves, a note's dark and the expression's gray, between the edges of the tracker bar.
-// On the way from the takes' readings, the readings of the take the copy stands for become its
-// holes.
+// A copy's paper drawn (paper.ts): the tracker bar's tracks across the sheet, bass at the bottom,
+// over the copy's scan (scans.ts). Over the scan only outlines are drawn: holes marked came or went,
+// the hole pointed at, and dashed, holes the paper lacks. Where there is no scan the holes
+// themselves are drawn, notes dark and expression grey. Coming from Base Text, the readings of the
+// copy's take turn into its holes.
 //
-// The band has the height it needs: the whole width of the paper in the sheet while that is the
-// taller, and from the zoom on at which a millimetre across would be less than a millimetre
-// along, as tall as that: the paper then keeps its shape as it is gone into. It is scrolled down
-// as well as along, and a little beyond its edges, so that what lies under a panel can be drawn
-// clear of it.
+// The band fills the sheet's height until, zoomed in, a millimetre across would be drawn smaller
+// than one along; from there it keeps the paper's proportions and scrolls vertically.
 import { ASIDE, readingBar } from './base-notes.ts';
 import type { Base } from './base.ts';
-import { clamp, type Rect } from './geometry.ts';
+import { clamp, lerp, type Rect } from './geometry.ts';
 import type { Track } from './layers/types.ts';
 import { ease } from './motion.ts';
 import type { Hole, Paper, PaperCopy } from './paper.ts';
@@ -21,39 +16,38 @@ import type { Scans } from './scans.ts';
 import type { Sheet } from './sheet.ts';
 import type { Thing } from './types.ts';
 
-/** The tracks the band holds: the hundred of the tracker bar, and the paper's edges beyond them. */
+/** The tracks the band spans: the tracker bar's hundred and the paper's edges beyond them. */
 const FIRST = -1.5;
 const LAST = 102;
-/** The tracker bar: its tracks, and those among them that sound keys (the rest work the expression and the pedals). */
+/** The tracker bar's tracks, and those that sound keys (the rest work expression and pedals). */
 export const TRACKS: readonly [number, number] = [1, 100];
 export const KEYS: readonly [number, number] = [11, 90];
-/** How tall a hole is, of its track: as the scans have them. */
+/** A hole's height as a share of its track, as on the scans. */
 const TALL = 0.72;
-/** The track the paper is scrolled to down the sheet when it is first taller than it: the middle of the keys in use. */
+/** The track centred when a tall paper is first shown: the middle of the keys in use. */
 export const MIDDLE: Track = 46;
 
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-
-/** Where the roll's width lies on the canvas: a track's middle, and how tall a track is. */
+/** Where the roll's width lies on the sheet. */
 export interface Band {
   readonly top: number;
   readonly bottom: number;
+  /** A track's height. */
   readonly rowH: number;
-  /** How far it can be scrolled down, and how far it is scrolled where it lies whole under the ruler. */
+  /** How far it can be scrolled down, and the scroll at which it lies whole under the ruler. */
   readonly over: number;
   readonly rest: number;
-  /** Whether it is taller than the sheet has room for. */
+  /** Whether it is taller than the sheet's room. */
   readonly tall: boolean;
+  /** A track's middle. */
   y(track: Track): number;
-  /** The track at a height of the sheet, with its fraction. */
+  /** The (fractional) track at a height. */
   trackAt(y: number): number;
 }
 
 /**
- * Where a copy's paper lies on the sheet: all of the sheet's height under the ruler, or, gone into
- * so far that a track would be flatter than it is on the paper, as tall as the paper is. It is
- * scrolled down by `sheet.down`, and can be drawn up and down until its edge is at the sheet's
- * middle: the panels over the roll's corners hide no hole for good.
+ * Where a copy's paper lies: the sheet's height under the ruler, or as tall as the paper's
+ * proportions need when zoomed in, scrolled by `sheet.down`. It scrolls until either edge reaches
+ * the sheet's middle, so no hole stays hidden under a panel.
  */
 export function bandOf(
   sheet: Pick<Sheet, 'height' | 'top' | 'ppt' | 'down'>,
@@ -62,7 +56,7 @@ export function bandOf(
 ): Band {
   const room = sheet.height - 4 - (sheet.top + 2);
   const rows = LAST - FIRST;
-  // a track is so many millimetres across, and a millimetre along the roll so many pixels
+  // a track's width in mm, at the pixels per mm along the roll
   const even = (sheet.ppt / paper.speed) * (copy.scan.separation / copy.scan.pxPerMm);
   const rowH = Math.max(room / rows, even);
   const rest = Math.max(0, room / 2);
@@ -80,14 +74,11 @@ export function bandOf(
   };
 }
 
-/** How an outline is drawn: whole, finely dashed as a reading set aside is, or dashed as the place of a hole that is not there. */
+/** An outline's dash: solid, fine like a reading set aside, or the trace of a hole the paper lacks. */
 type Dash = 'whole' | 'fine' | 'trace';
 const DASHES: Readonly<Record<Dash, readonly number[]>> = { whole: [], fine: [2, 2], trace: [3, 2] };
 
-/**
- * Rounded boxes to be filled and outlined, those that look alike in one path each. A box's ends
- * are round, as a hole's are, unless `corner` says how round.
- */
+/** Rounded boxes batched by look into one path each. Ends are fully round, like a hole's, unless `corner` says otherwise. */
 class Boxes {
   readonly #fills = new Map<string, { colour: string; alpha: number; corner: number; rects: Rect[] }>();
   readonly #strokes = new Map<
@@ -141,7 +132,7 @@ class Boxes {
   }
 }
 
-/** Where no paper lies: the tracker bar's two edges, and where its keys end. */
+/** Where there is no paper: the tracker bar's edges and the edges of its key tracks. */
 function paintTracks(sheet: Sheet, band: Band, amount: number): void {
   const { c, palette, width } = sheet;
   if (amount <= 0.01) return;
@@ -160,21 +151,21 @@ function paintTracks(sheet: Sheet, band: Band, amount: number): void {
   c.globalAlpha = 1;
 }
 
-/** What a frame of a copy's stop needs besides the paper itself. */
+/** What a frame at a copy needs besides the paper. */
 export interface CopyFrame {
-  /** How far the fader has come from the takes' readings, 0 to 1. */
+  /** How far the fader has come from Base Text, 0 to 1. */
   readonly gone: number;
-  /** The takes' readings, for the way from them to the holes. */
+  /** The takes' readings, which turn into the holes. */
   readonly base: Base | null;
   readonly scans: Scans;
-  /** The hole that is pointed at, by its symbol's id. */
+  /** The hole pointed at, by its symbol's id. */
   readonly pointed: string | null;
   readonly now: number;
 }
 
 /**
- * A copy's paper where the fader is. Returns the holes as they are drawn, for the pointer, and how
- * much paper lies under them (0 to 1): what is drawn over it by others is drawn light by that much.
+ * A copy's paper. Returns its holes for the pointer, and how much scan lies under them (0 to 1),
+ * by which marks drawn over it are lightened.
  */
 export function paintCopy(
   sheet: Sheet,
@@ -201,16 +192,15 @@ export function paintCopy(
   const inkOf = (hole: Hole): readonly [string, number] =>
     hole.key ? [palette.ink, 0.85] : [palette.muted, 0.62];
 
-  // from the readings: those of the take the copy stands for move to its holes and become them
+  // the readings of the copy's take move to their holes and become them
   const moved = new Set<Hole>();
-  const takes = base?.readings.takes ?? [];
   if (gone < 1 && base && copy.take >= 0) {
     for (const note of base.readings.notes) {
       const reading = note.readings[copy.take];
       const hole = copy.readFrom.get(note.id);
       if (!reading || !hole || hole.lacking) continue;
       moved.add(hole);
-      const [a, b] = [readingBar(sheet, takes.length, note.written, reading, copy.take), rectOf(hole)];
+      const [a, b] = [readingBar(sheet, base.readings.takes, note.written, reading, copy.take), rectOf(hole)];
       const r = {
         x: lerp(a.x, b.x, show),
         y: lerp(a.y, b.y, show),
@@ -219,9 +209,9 @@ export function paintCopy(
       };
       if (!sheet.seen(r.x - 4, r.x + r.w + 4)) continue;
       const taken = copy.take === note.base;
-      // a bar's corners, on their way to a hole's round ends
+      // a bar's corners rounding into a hole's ends
       const corner = lerp(2, tall / 2, show);
-      // a reading set aside, faint and dashed in its take's colour, comes forward as the hole it is read from
+      // a reading set aside, faint and dashed, comes forward as the hole it was read from
       const colour = palette.takes[copy.take % palette.takes.length];
       boxes.fill(colour, (taken ? 1 : ASIDE) * a.ink * (1 - show), r, corner);
       boxes.stroke(palette.ink, (taken ? 0.8 : 0.7) * (1 - show), 0.8, taken ? 'whole' : 'fine', r, corner);
@@ -232,11 +222,10 @@ export function paintCopy(
   for (const hole of copy.holes) {
     const r = rectOf(hole);
     if (show <= 0.003 || !sheet.seen(r.x - 4, r.x + r.w + 4) || r.y > bottom || r.y + r.h < top) continue;
-    // an outline lies round the hole in the paper, not on its edge
+    // an outline goes round the hole, not on its edge
     const round = { x: r.x - 1.5, y: r.y - 1.5, w: r.w + 3, h: r.h + 3 };
     const [ink, solid] = inkOf(hole);
     if (hole.lacking) {
-      // the paper has no such hole: where it would lie
       boxes.stroke(palette.muted, 0.9 * (1 - papered) * show, 1.2, 'trace', r);
       boxes.stroke(palette.onPaper, 0.95 * papered * show, 1.4, 'trace', round);
     } else if (hole.mark) {

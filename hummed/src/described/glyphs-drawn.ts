@@ -1,10 +1,9 @@
-// The accidentals drawn as lines: what the roll shows of them until the music font has come, and
-// where it does not come (glyphs.ts). Everything is given in staff spaces (the distance between
-// two lines), `space` pixels each.
+// Accidentals stroked as lines, the fallback for the music font (glyphs.ts). Coordinates are in
+// staff spaces, `space` pixels each.
 
 type Context = CanvasRenderingContext2D;
 
-/** A run of cubic curves, each `[c1x, c1y, c2x, c2y, x, y]`, from a starting point. */
+/** Cubic curves, each `[c1x, c1y, c2x, c2y, x, y]`. */
 type Curves = readonly (readonly [number, number, number, number, number, number])[];
 
 function trace(
@@ -27,7 +26,7 @@ function trace(
     );
 }
 
-/** How wide each accidental is drawn, in staff spaces. */
+/** Each accidental's width, in staff spaces. */
 const WIDTHS: ReadonlyMap<number, number> = new Map([
   [-2, 1.02],
   [-1, 0.56],
@@ -36,7 +35,7 @@ const WIDTHS: ReadonlyMap<number, number> = new Map([
   [2, 0.56],
 ]);
 
-/** A flat: its stem, and its belly on the line or in the space at `y`. */
+/** A flat: its stem, and its belly centred on `y`. */
 function flat(c: Context, x: number, y: number, space: number): void {
   c.beginPath();
   c.moveTo(x, y - 1.3 * space);
@@ -55,10 +54,7 @@ function flat(c: Context, x: number, y: number, space: number): void {
   c.stroke();
 }
 
-/**
- * An accidental ending at `right`, on the line or in the space at `y`: flats and sharps, single
- * and double, and the natural; nothing for an alteration there is no sign for.
- */
+/** An accidental ending at `right`, centred on `y`; nothing for an alteration without a sign. */
 export function accidental(c: Context, alter: number, right: number, y: number, space: number): void {
   const width = WIDTHS.get(alter);
   if (width === undefined) return;
@@ -91,6 +87,7 @@ export function accidental(c: Context, alter: number, right: number, y: number, 
     line(0.05, -0.24, 0.41, -0.36);
     line(0.05, 0.36, 0.41, 0.24);
   } else {
+    // a double sharp
     c.lineWidth = thick * 0.8;
     line(0.04, -0.26, 0.52, 0.26);
     line(0.04, 0.26, 0.52, -0.26);

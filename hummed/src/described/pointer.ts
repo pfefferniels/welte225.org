@@ -1,53 +1,45 @@
-// What the pointer finds on the roll as it was last drawn: a remark's words or its arrow; the
-// remark that is lit, over whose passage the pointer is; a note; and at the stops after the ideas
-// what is drawn there that is none of the roll's notes.
+// Hit-testing the roll as last drawn: a remark's words or arrow, the lit remark whose place the
+// pointer is over, a note, and at the stops after the ideas anything else drawn there.
 import type { Rect } from './geometry.ts';
 import type { Drawn } from './notes.ts';
-import type { Hit, Marked, RollNote, Thing } from './types.ts';
+import type { Hit, Marked, Thing } from './types.ts';
 
-/** What was drawn where, for the pointer. */
+/** What was drawn where. */
 export interface Targets {
-  /** The remarks' words and arrows, the later drawn over the earlier. */
+  /** Remarks' words and arrows, in drawing order. */
   marks: (Rect & { readonly marked: Marked })[];
-  /** Where the pointer stays with a remark that is lit: over its notes. The one pointed at first. */
+  /** The areas that keep a lit remark under the pointer, the pointed one first. */
   holds: (Rect & { readonly marked: Marked })[];
   rects: Drawn[];
-  /** What the stops after the ideas draw that is no note of the roll. */
+  /** Things drawn at the stops after the ideas that are not notes of the roll. */
   things: (Rect & { readonly thing: Thing })[];
 }
 
 export const noTargets = (): Targets => ({ marks: [], holds: [], rects: [], things: [] });
 
-/** What is at a point; `top` is the ruler's lower edge, `gutter` the roll's left one. */
+/** The slack around a note or thing that still counts as on it. */
+const SLACK = 2;
+
+const near = (r: Rect, x: number, y: number): boolean =>
+  x >= r.x - SLACK && x <= r.x + r.w + SLACK && y >= r.y - SLACK && y <= r.y + r.h + SLACK;
+
+/** What is at a point; `top` is the ruler's lower edge, `gutter` the roll's left edge. */
 export function hitAt(targets: Targets, x: number, y: number, top: number, gutter: number): Hit {
   const above = y < top - 5;
+  const onRoll = !above && x >= gutter;
   const within = (r: Rect): boolean => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   const direct = targets.marks.findLast(within)?.marked ?? null;
   const held = targets.holds.find(within)?.marked ?? null;
-  let note: RollNote | null = null;
-  if (!above && x >= gutter) {
-    // of several, the smallest
-    let best: Drawn | null = null;
-    for (const rect of targets.rects) {
-      if (x < rect.x - 2 || x > rect.x + rect.w + 2 || y < rect.y - 2 || y > rect.y + rect.h + 2) continue;
-      if (!best || rect.w * rect.h < best.w * best.h) best = rect;
-    }
-    note = best?.note ?? null;
-  }
-  // the dotted place of a note that no take plays lies on the readings of the note that sounds its
-  // key: within it, it is what is pointed at
-  const place =
-    above || x < gutter ? undefined : targets.things.find((r) => r.thing.kind === 'unplayed' && within(r));
+  // of several notes or things, the smallest
+  const smallest = <T extends Rect>(rects: readonly T[]): T | null => {
+    let best: T | null = null;
+    for (const r of rects) if (near(r, x, y) && (!best || r.w * r.h < best.w * best.h)) best = r;
+    return best;
+  };
+  const note = onRoll ? (smallest(targets.rects)?.note ?? null) : null;
+  // the place of a note no take plays lies over the readings of the note sounding its key, and wins
+  const place = onRoll ? targets.things.find((r) => r.thing.kind === 'unplayed' && within(r)) : undefined;
   if (place) return { direct, held, note: null, thing: place.thing, above };
-  let thing: Thing | null = null;
-  if (!note && !above && x >= gutter) {
-    let least = Infinity;
-    for (const r of targets.things) {
-      if (x < r.x - 2 || x > r.x + r.w + 2 || y < r.y - 2 || y > r.y + r.h + 2 || r.w * r.h >= least)
-        continue;
-      least = r.w * r.h;
-      thing = r.thing;
-    }
-  }
+  const thing = !note && onRoll ? (smallest(targets.things)?.thing ?? null) : null;
   return { direct, held, note, thing, above };
 }

@@ -1,0 +1,130 @@
+// The places lit remarks take on the sheet, which other words keep out of (words.ts), and where the
+// chosen idea's panel stands beside its place.
+import { clamp, type Rect } from './geometry.ts';
+import type { LevelAt } from './level-shown.ts';
+import { reachOfLaid, type Laid } from './level-voice.ts';
+import type { Level } from './levels.ts';
+import { bothReaches, mixReach, reachOf, type Reach } from './reach.ts';
+import type { Sounded } from './rendering.ts';
+import type { Sheet } from './sheet.ts';
+import type { Marked, RollNote } from './types.ts';
+import type { Place } from './words.ts';
+
+/** A place starts this far before its notes (room for the first one's accidental) and ends this far after them (a hull's margin). */
+const LEAD = 20;
+const TAIL = 16;
+/** The margin a place keeps above and below its notes. */
+const PAD = 8;
+
+const levelReaches = new WeakMap<Level, Reach | null>();
+
+/** What a level takes of the roll: its notes and its voice's line. */
+function reachOfLevel(level: Level | null): Reach | null {
+  if (!level) return null;
+  let reach = levelReaches.get(level);
+  if (reach === undefined) {
+    reach = reachOf([...level.notes.map((note) => note.sounded), ...level.voice]);
+    levelReaches.set(level, reach);
+  }
+  return reach;
+}
+
+/** The chosen idea's passage shown at a level: the transition, and the voice's sound laid on it. */
+export interface ChosenAt {
+  readonly marked: Marked;
+  readonly level: Pick<LevelAt, 'between' | 'move' | 'share'>;
+  readonly sounding: readonly Laid[];
+}
+
+/**
+ * The time a remark's place spans: its notes and those played around them; for the chosen idea at
+ * a level, blended into what the level plays there and its voice's sound, which may start before
+ * the first written note.
+ */
+function reachFor(
+  marked: Marked,
+  chosen: ChosenAt | null,
+  sounded: (note: RollNote) => Sounded,
+  now: number,
+): Reach | null {
+  const own = reachOf([...marked.around, ...marked.own].map(sounded));
+  if (marked !== chosen?.marked) return own;
+  const { between, move, share } = chosen.level;
+  const sung = (level: Level | null): Reach | null => {
+    const reach = reachOfLevel(level);
+    let [both, there] = [reach, 0];
+    for (const one of chosen.sounding) {
+      if (one.level !== level) continue;
+      both = bothReaches(both, reachOfLaid(one));
+      there = Math.max(there, one.sung.there.at(now));
+    }
+    return there > 0 ? mixReach(reach, both, there) : reach;
+  };
+  const { left, right } = between;
+  const level = left && right ? mixReach(sung(left), sung(right), move) : sung(left ?? right);
+  return mixReach(own, level, share);
+}
+
+/**
+ * The places the `held` remarks take: across the time their notes and those around them sound, a
+ * little before and after, and from above the highest to below the lowest. Remarks about the whole
+ * piece take none.
+ */
+export function placesOf(
+  sheet: Sheet,
+  held: readonly (Marked | null)[],
+  chosen: ChosenAt | null,
+  sounded: (note: RollNote) => Sounded,
+  now: number,
+): Place[] {
+  return [...new Set(held)].flatMap((marked): Place[] => {
+    if (!marked || marked.remark.about.kind === 'piece' || marked.own.length === 0) return [];
+    const reach = reachFor(marked, chosen, sounded, now);
+    if (!reach) return [];
+    const rects: Pick<Rect, 'y' | 'h'>[] = [...marked.own, ...marked.around].map((note) =>
+      sheet.rect(note, sounded(note)),
+    );
+    // and what a level plays in their place, with the voice's line
+    if (marked === chosen?.marked)
+      for (const level of [chosen.level.between.left, chosen.level.between.right])
+        for (const note of [...(level?.notes ?? []), ...(level?.voice ?? [])])
+          rects.push({ y: sheet.y(note.step) - sheet.rows.unit, h: 2 * sheet.rows.unit });
+    return [
+      {
+        marked,
+        xa: sheet.x(reach.from) - LEAD,
+        xb: sheet.x(reach.to) + TAIL,
+        top: Math.min(...rects.map((r) => r.y)) - PAD,
+        bottom: Math.max(...rects.map((r) => r.y + r.h)) + PAD,
+      },
+    ];
+  });
+}
+
+/** Room left above a place for the lit remark's words, when the panel goes above it. */
+const ABOVE_PLACE = 34;
+
+/**
+ * Where the chosen idea's panel (`size`) stands: below its place near its start, above the pedal
+ * rows, else above it; where neither fits, at the top or bottom, whichever hides less of it. It
+ * stays within the visible roll, so it remains in view when the idea is scrolled away.
+ */
+export function panelBeside(
+  sheet: Sheet,
+  place: Place | undefined,
+  size: { readonly w: number; readonly h: number },
+): Rect | null {
+  if (!place) return null;
+  const [highest, lowest] = [sheet.top + 4, sheet.floor - size.h - 4];
+  const [under, over] = [place.bottom + 4, place.top - ABOVE_PLACE - size.h];
+  const least = highest + size.h - place.top <= place.bottom - lowest ? highest : lowest;
+  // aligned with the gutter where there is room, and never outside the window
+  const right = Math.max((sheet.width - size.w) / 2, sheet.width - size.w - 16);
+  const left = Math.min(sheet.gutter + 8, Math.max(0, (sheet.width - size.w) / 2));
+  return {
+    x: clamp(place.xa + 22, left, Math.max(left, right)),
+    y: under <= lowest ? under : over >= highest ? over : least,
+    w: size.w,
+    h: size.h,
+  };
+}

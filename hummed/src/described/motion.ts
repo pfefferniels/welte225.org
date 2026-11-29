@@ -1,18 +1,25 @@
-// How things move on the roll: the words out of the way of their notes, the notes into sight, the
-// roll to another zoom. All of it takes the same time and is eased the same way; for a reader who
-// asks for less motion the time is nothing, and everything is where it goes at once.
+// Animation on the roll: one duration and one easing for every transition, and no transition for
+// readers who prefer reduced motion.
 import type { Ms } from '../shared/units.ts';
 
-/** How long anything takes to get where it is going. */
+/** How long every transition takes. */
 export const GLIDE: Ms = 280;
 
-/** Slowly out of where it was and slowly into where it goes, from 0 to 1. */
+let calm: MediaQueryList | undefined;
+
+/** The transition time for this reader: `GLIDE`, or 0 where reduced motion is preferred. */
+export function glideTime(): Ms {
+  calm ??= window.matchMedia('(prefers-reduced-motion: reduce)');
+  return calm.matches ? 0 : GLIDE;
+}
+
+/** Cubic ease-in-out on 0 to 1, clamped. */
 export function ease(t: number): number {
   const u = Math.min(1, Math.max(0, t));
   return u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
 }
 
-/** A number on its way to another. Aimed anew before it is there, it goes on from where it is. */
+/** A value easing towards a target; re-aimed mid-way, it continues from where it is. */
 export class Eased {
   #from: number;
   #to: number;
@@ -37,7 +44,7 @@ export class Eased {
     return this.#from !== this.#to && this.#duration > 0 && now - this.#start < this.#duration;
   }
 
-  /** Go to `target` from wherever it is at `now`, in `duration`; in no time, it is there at once. */
+  /** Head for `target` from the value at `now`, over `duration` (0: at once). */
   aim(target: number, now: number, duration: Ms): void {
     if (target === this.#to) return;
     this.#from = this.at(now);
@@ -46,7 +53,7 @@ export class Eased {
     this.#duration = duration;
   }
 
-  /** Be `by` further on at once, where it is and where it goes. */
+  /** Move both the current value and the target by `by` at once. */
   shift(by: number): void {
     this.#from += by;
     this.#to += by;

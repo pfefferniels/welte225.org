@@ -1,13 +1,29 @@
-// What marks a remark's range on the roll, drawn as lines: a brace over a passage, a bowed arrow
-// from a note to another, the outline of a hull round a set of notes.
-import type { Point } from './geometry.ts';
+// The marks of a remark's range, stroked on the canvas: a brace over a passage, a bowed arrow from
+// one note to another, and the outline of a hull round a set of notes.
+import type { Point, Rect } from './geometry.ts';
 
 type Context = CanvasRenderingContext2D;
 
 /** How tall a brace is. */
 export const BRACE = 9;
 
-/** A brace lying over the stretch from `x0` to `x1`, its ends at the height `y`, its point above. */
+/** A remark's range mark as laid out in a frame. */
+export type RangeMark =
+  | { readonly kind: 'brace'; readonly xa: number; readonly xb: number; readonly y: number }
+  | { readonly kind: 'arrow'; readonly from: Point; readonly to: Point; readonly apex: number }
+  | {
+      readonly kind: 'hull';
+      readonly rects: readonly Rect[];
+      readonly xa: number;
+      readonly xb: number;
+      readonly y: number;
+    };
+
+/** The y just above a mark. */
+export const markTop = (mark: RangeMark): number =>
+  mark.kind === 'brace' ? mark.y - BRACE : mark.kind === 'arrow' ? mark.apex - 2 : mark.y;
+
+/** A brace over `x0` to `x1`, its ends at `y` and its point above. */
 export function brace(c: Context, x0: number, x1: number, y: number): void {
   const mid = (x0 + x1) / 2;
   const q = Math.min(BRACE, (x1 - x0) / 4);
@@ -37,7 +53,7 @@ export function arrow(c: Context, from: Point, to: Point, apex: number): void {
   c.stroke();
 }
 
-/** The path of a closed, smooth line through the middles between the points. */
+/** The path of a closed smooth curve through the midpoints between consecutive points. */
 export function soft(c: Context, points: readonly Point[]): void {
   const n = points.length;
   c.beginPath();

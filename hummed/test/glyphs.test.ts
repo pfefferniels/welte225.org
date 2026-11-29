@@ -1,5 +1,4 @@
-// The music font of the described page: Bravura Text as MPM Desk ships it, hosted beside the page
-// with its licence, and named by the page's stylesheet.
+// The roll's music font: Bravura Text as MPM Desk ships it, with its licence, loaded by the page.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -19,7 +18,7 @@ describe('the music font', () => {
       'a16b67100c68b9f4aa14e4992fac57d2b1206c5bf86e5124ab1ebb35ed4f3400',
     );
   });
-  it('has its licence beside it: the SIL Open Font License 1.1, with Bravura’s own notice', () => {
+  it('has the SIL Open Font License 1.1 with Bravura’s notice beside it', () => {
     const licence = site('hummed/fonts/OFL.txt').toString('utf8');
     assert.match(licence, /^Copyright © \d{4}, Steinberg Media Technologies GmbH/);
     assert.match(licence, /with Reserved Font Name "Bravura"\./);
@@ -27,7 +26,7 @@ describe('the music font', () => {
     assert.match(licence, /PERMISSION & CONDITIONS/);
     assert.match(licence, /OTHER DEALINGS IN THE FONT SOFTWARE\.\s*$/);
   });
-  it('is named by the page, from where the page is served whatever its base address', () => {
+  it('is loaded by the page from an absolute path', () => {
     const page = site('index.html').toString('utf8');
     assert.match(
       page,

@@ -1,7 +1,6 @@
-// A copy's paper on the roll (paper.ts, holes.ts, scans.ts): which copy the fader is at or on its
-// way to, where its paper lies down the sheet as the roll is laid out, zoomed and scrolled, and
-// its drawing over what is left of the takes' readings. The roll's view (roll.ts) asks it at each
-// turn; of the roll it has the sheet, and the scroller it scrolls down.
+// A copy's paper on the roll (paper.ts, holes.ts, scans.ts): which copy the fader is at or heading
+// to, the paper's vertical layout and scroll as the roll is laid out, zoomed and scrolled, and its
+// drawing over what remains of the takes' readings.
 import { paintReadings, type Found } from './base-notes.ts';
 import type { Base } from './base.ts';
 import { STOPS, type Stage } from './fader.ts';
@@ -9,22 +8,21 @@ import { clamp } from './geometry.ts';
 import { bandOf, MIDDLE, paintCopy, type Band } from './holes.ts';
 import { ease } from './motion.ts';
 import type { Paper, PaperCopy } from './paper.ts';
-import type { PedalKind } from './rendering.ts';
 import { Scans } from './scans.ts';
-import type { Sheet } from './sheet.ts';
+import type { PedalRows, Sheet } from './sheet.ts';
 import type { RollData } from './types.ts';
 
-/** The copy the fader is on its way to, or at, and how far it has come from the takes' readings. */
+/** The copy the fader is at or heading to, and how far it has come from Base Text. */
 export interface OnCopy {
   readonly copy: PaperCopy;
   readonly gone: number;
 }
 
-/** What a frame of the paper is drawn with: the roll's pedals' rows. */
+/** What a frame of the paper is drawn with besides the paper. */
 export interface PaperFrame {
   readonly data: Pick<RollData, 'signature'>;
   readonly base: Base;
-  readonly pedals: readonly (readonly [PedalKind, string])[];
+  readonly pedals: PedalRows;
   readonly now: number;
 }
 
@@ -34,16 +32,16 @@ export class PaperOnRoll {
   readonly #spacer: HTMLElement;
   readonly #scans: Scans;
   #paper: Paper | null = null;
-  /** The hole that is pointed at, by its symbol's id. */
+  /** The hole pointed at, by its symbol's id. */
   hole: string | null = null;
-  /** How much paper lies under the frame that is drawn (0 to 1). */
+  /** How much scan lies under the frame last drawn (0 to 1). */
   papered = 0;
-  /** Whether the roll showed a copy's paper when it was last laid out: it is then scrolled down as well. */
+  /** Whether a copy's paper was shown at the last layout. */
   #shown = false;
-  /** The track at the sheet's middle on a paper taller than the sheet: the other copy is shown at the same. */
+  /** The track at the sheet's middle on a paper taller than the sheet, kept when switching copies. */
   #midway: number = MIDDLE;
 
-  /** `redraw` when something of a scan has come; `missing` when a scan turns out not to be had. */
+  /** `redraw` when a tile arrives; `missing` when a scan turns out unavailable. */
   constructor(
     sheet: Sheet,
     scroller: HTMLElement,
@@ -57,39 +55,32 @@ export class PaperOnRoll {
     this.#scans = new Scans(redraw, missing);
   }
 
-  /** The copies' paper, once the rolls are read. */
   set copies(paper: Paper) {
     this.#paper = paper;
   }
 
-  /** Whether the scan of the copy at a stop was asked for and could not be had. */
+  /** Whether the scan of the copy at a stop was requested and failed. */
   scanFailed(stop: number): boolean {
     const copy = this.#paper?.copies.at(STOPS[stop].branch ?? -1);
     return copy ? this.#scans.failed(copy.copy) : false;
   }
 
-  /** How many requests for tiles were cancelled because the roll was scrolled on first. */
-  get cancelled(): number {
-    return this.#scans.cancelled;
-  }
-
-  /** The copy the fader is at or on its way to: none at Base Text itself, nor before the takes' readings are there. */
+  /** The copy the fader is at or heading to; none at Base Text itself, or before the readings (`based`) exist. */
   on(stage: Stage, based: boolean): OnCopy | null {
     const stop = STOPS[stage.right.stop];
     const copy = stop.shows.the === 'copy' ? this.#paper?.copies.at(stop.branch ?? -1) : undefined;
     return copy && based && stage.move > 0 ? { copy, gone: stage.move } : null;
   }
 
-  /** Where a copy's paper lies on the sheet as it is laid out, zoomed and scrolled. */
+  /** Where a copy's paper lies on the sheet as currently laid out. */
   band(on: OnCopy | null): Band | null {
     return on && this.#paper && bandOf(this.#sheet, on.copy, this.#paper);
   }
 
   /**
-   * The roll is laid out. A copy's paper is scrolled down as well as along: when the roll first
-   * shows one (`anew`: or the copy is another) it lies whole under the ruler, or, taller than the
-   * sheet, with the track at the sheet's middle that was there on the paper last shown: at first
-   * the middle of the keys in use.
+   * After a layout: sizes the vertical scroll. When a paper is first shown (or `anew`, another
+   * copy), it lies whole under the ruler; if taller than the sheet, the track last centred stays
+   * centred (at first the middle of the keys).
    */
   layout(on: OnCopy | null, anew: boolean): void {
     const sheet = this.#sheet;
@@ -104,8 +95,8 @@ export class PaperOnRoll {
   }
 
   /**
-   * Before a step of the zoom: what, called after it, keeps the track that is at the sheet's
-   * middle there. Gone out of, the paper comes to lie whole under the ruler again.
+   * Call before a zoom step; the returned function, called after it, keeps the track at the sheet's
+   * middle in place. Zooming out, the paper settles back whole under the ruler.
    */
   zooming(on: OnCopy | null): () => void {
     const sheet = this.#sheet;
@@ -125,7 +116,7 @@ export class PaperOnRoll {
     this.#sheet.down = this.#scroller.scrollTop;
   }
 
-  /** A frame begins: how far the roll is scrolled down, and the track that is at the sheet's middle. */
+  /** At the start of a frame: reads the vertical scroll, and notes the track at the sheet's middle. */
   scrolled(on: OnCopy | null): void {
     const sheet = this.#sheet;
     sheet.down = this.#scroller.scrollTop;
@@ -135,8 +126,8 @@ export class PaperOnRoll {
   }
 
   /**
-   * A copy's paper where the fader is, and on the way to it what is left of the takes' readings.
-   * Until the rolls are read, and if they cannot be, the readings stay.
+   * The copy's paper, and on the way to it what remains of the takes' readings; until the rolls are
+   * read (or if they cannot be), the readings alone.
    */
   paint(on: OnCopy | null, { data, base, pedals, now }: PaperFrame): Found {
     const sheet = this.#sheet;
@@ -149,7 +140,7 @@ export class PaperOnRoll {
             sheet,
             base,
             pedals,
-            // the readings of the take the copy stands for are drawn as they become its holes
+            // the copy's take's readings are drawn by the paper as they turn into its holes
             { left: 0, right: 1, move: 1, whole, without: on?.copy.take ?? -1 },
             data.signature,
           )

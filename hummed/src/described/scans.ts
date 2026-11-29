@@ -1,52 +1,43 @@
-// A copy's scan under its holes: the photograph of the paper, fetched from the image server in
-// tiles (layers/scan.ts says which) and laid turned, so that the roll runs from left to right
-// with the bass at the bottom: a row of the scan is a place along the roll and so a time of the
-// page's clock, a column a track. A tile is turned once, when it has come, and drawn straight. Nothing is asked for until a stop with paper comes into reach;
-// then the whole roll very coarsely, a few tiles, so that there is paper everywhere at once, and
-// over it the stretch in sight at the size the zoom asks for. A tile that is still on its way
-// when the roll has been scrolled on is let go: its request is cancelled. A server that does not
-// answer leaves the stop without its paper: what is drawn says how much of it there is.
+// A copy's scan under its holes: fetched from the image server in tiles (layers/scan.ts chooses
+// them) and laid rotated, so the roll runs left to right with the bass at the bottom; a scan row is
+// a time on the page's clock, a column a track. Nothing is fetched until a stop with paper comes
+// into reach; then the whole roll coarsely, so there is paper everywhere at once, and over it the
+// stretch in view at the resolution the zoom needs. Tiles still loading when the view has moved on
+// are cancelled. If the server does not answer, the stop goes without its paper.
 import type { Ms } from '../shared/units.ts';
+import type { Band } from './holes.ts';
 import { axisAtRow, readInfo, tilesOver, trackAtColumn, type Piece, type ScanInfo } from './layers/scan.ts';
 import type { AxisMm, Track } from './layers/types.ts';
-import { Eased, GLIDE } from './motion.ts';
+import { Eased, glideTime } from './motion.ts';
 import type { ScannedCopy } from './paper.ts';
 import type { Sheet } from './sheet.ts';
 
-/** Where the roll's width lies on the canvas: a track's middle, and how tall a track is. */
-export interface Band {
-  readonly top: number;
-  readonly bottom: number;
-  readonly rowH: number;
-  y(track: Track): number;
-}
-
-/** The clock and the axis, each from the other. */
+/** The page's clock and the roll's axis, each from the other. */
 export interface OnTheClock {
   readonly msAt: (mm: AxisMm) => Ms;
   readonly mmAt: (ms: Ms) => AxisMm;
 }
 
-/** No more tiles than this are asked for over what is in sight: beyond it, coarser ones. */
+/** The most tiles requested over the view; beyond it, coarser ones. */
 const MOST = 10;
-/** A tile may be drawn this much larger than it is before a finer one is asked for. */
+/** How much a tile may be enlarged before a finer one is requested. */
 const STRETCHED = 1.18;
-/** A tile is drawn in strips no longer than this: along one the roll's speed is as good as even. */
+/** The longest strip a tile is drawn in: along one, the roll's speed is as good as constant. */
 const STRIP: Ms = 4000;
-/** How many images of a copy are kept. */
+/** How many tiles of a copy are kept. */
 const KEPT = 24;
-/** A scan that could not be had is asked for again after this long, if it is still wanted. */
+/** A scan that failed is requested again after this, if still wanted. */
 const AGAIN: Ms = 20000;
-/** The view has to ask for tiles of one size for this long before they are fetched. */
+/** How long the view must want one tile size before those tiles are fetched (not during a zoom). */
 const SETTLED: Ms = 160;
 
-/** An entity of the edition as the site names it: by the first eight of its id. */
+/** An entity of the edition as the site names it: by the first eight characters of its id. */
 export const entityIri = (id: string): string => `https://welte225.org/${id.slice(0, 8)}`;
 
 /**
- * Whose a copy's scan is, and where it is described. Stanford's image service names the object
- * it is of, which purl.stanford.edu describes; a scan Roll Desk serves is credited to the copy's
- * keeper, and described where the site has the copy.
+ * Whose a copy's scan is, and where it is described: Stanford's image service names the object,
+ * which purl.stanford.edu describes; a Roll Desk scan is credited to the copy's keeper and
+ * described at the copy's entity.
  */
 export function creditOf(copy: Pick<ScannedCopy, 'id' | 'keeper' | 'scan'>): {
   readonly holder: string;
@@ -61,10 +52,10 @@ export function creditOf(copy: Pick<ScannedCopy, 'id' | 'keeper' | 'scan'>): {
 }
 
 /**
- * Where a piece of a scan lies on the canvas, strip by strip along the roll: the rows of the piece
- * each strip is of, and its corners (the bass edge at the bottom).
+ * A scan piece's strips along the roll: the piece's rows each covers, and its corners on the canvas
+ * (the bass edge at the bottom).
  */
-export function stripsOf(
+function stripsOf(
   copy: ScannedCopy,
   piece: Pick<Piece, 'rows' | 'columns'>,
   { msAt }: Pick<OnTheClock, 'msAt'>,
@@ -76,7 +67,7 @@ export function stripsOf(
   const count = Math.max(1, Math.ceil(lasts / STRIP));
   return Array.from({ length: count }, (_, k) => {
     const rows = [first + ((last - first) * k) / count, first + ((last - first) * (k + 1)) / count] as const;
-    // the paper wanders a little sideways along the roll: a strip is laid by where its middle is
+    // the paper drifts sideways along the roll: a strip is placed by its middle
     const middle = axisAtRow(copy, (rows[0] + rows[1]) / 2);
     return {
       rows,
@@ -89,7 +80,7 @@ export function stripsOf(
 }
 
 interface Tile {
-  /** The request while it is on its way; then the picture, turned as it is laid. */
+  /** The request while loading; then the image, rotated as it is laid. */
   image: HTMLImageElement | null;
   turned: HTMLCanvasElement | null;
   state: 'coming' | 'there' | 'failed';
@@ -97,9 +88,8 @@ interface Tile {
 }
 
 /**
- * A tile turned as it is laid: the scan's rows along it, its columns down it. A picture turned as
- * it is drawn costs several times what one drawn straight does where the canvas is not the
- * graphics card's, and the paper is drawn anew with every frame of a scroll.
+ * A tile rotated once on arrival, so it is drawn unrotated: drawing a rotated image costs several
+ * times more on a software canvas, and the paper is redrawn every frame of a scroll.
  */
 function turned(image: HTMLImageElement): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -117,11 +107,11 @@ interface Kept {
   failed: number | null;
   /** The whole roll, coarsely. */
   whole: readonly Piece[];
-  /** How large the tiles are that the view asks for (rows of the scan to a tile), since when; and those that were asked for last. */
+  /** The tile size the view wants (scan rows per tile) and since when; and the pieces last wanted. */
   wanted: { readonly side: number; readonly since: number } | null;
   last: readonly Piece[];
   readonly tiles: Map<string, Tile>;
-  /** How much of the paper is there to be drawn: it comes in once the first of it has arrived. */
+  /** How much of the paper is shown: it fades in once the first tile has arrived. */
   readonly there: Eased;
 }
 
@@ -129,17 +119,14 @@ export class Scans {
   readonly #kept = new Map<string, Kept>();
   readonly #redraw: () => void;
   readonly #missing: () => void;
-  readonly #calm = window.matchMedia('(prefers-reduced-motion: reduce)');
-  /** How many requests were cancelled because the roll was scrolled on before they were answered. */
-  cancelled = 0;
 
-  /** `redraw` when something has come; `missing` when a scan turns out not to be had. */
+  /** `redraw` when a tile arrives; `missing` when a scan turns out unavailable. */
   constructor(redraw: () => void, missing: () => void) {
     this.#redraw = redraw;
     this.#missing = missing;
   }
 
-  /** Whether a copy's scan was asked for and could not be had. */
+  /** Whether a copy's scan was requested and failed. */
   failed(copy: ScannedCopy): boolean {
     return (this.#kept.get(copy.id)?.failed ?? null) !== null;
   }
@@ -176,11 +163,7 @@ export class Scans {
     return kept;
   }
 
-  /**
-   * The roll has been scrolled or zoomed on: the tiles that are still on their way and are no
-   * longer wanted are let go, and their requests cancelled (an image without an address is one
-   * the browser stops fetching).
-   */
+  /** Cancels tiles still loading that are no longer wanted (clearing an image's src stops its fetch). */
   #letGo(kept: Kept, wanted: readonly Piece[]): void {
     const keep = new Set([...wanted, ...kept.whole].map(({ url }) => url));
     for (const [url, tile] of kept.tiles) {
@@ -189,11 +172,10 @@ export class Scans {
       tile.image.onerror = null;
       tile.image.src = '';
       kept.tiles.delete(url);
-      this.cancelled += 1;
     }
   }
 
-  /** A tile's image: asked for where it is not there yet, unless only what is there is wanted. */
+  /** A piece's tile, requested if missing and `ask`; null where it is not requested. */
   #tile(kept: Kept, piece: Piece, now: number, ask: boolean): Tile | null {
     let tile = kept.tiles.get(piece.url);
     if (!tile && !ask) return null;
@@ -205,13 +187,13 @@ export class Scans {
         fresh.turned = turned(image);
         fresh.image = null;
         fresh.state = 'there';
-        kept.there.aim(1, performance.now(), this.#calm.matches ? 0 : GLIDE);
+        kept.there.aim(1, performance.now(), glideTime());
         this.#redraw();
       };
       image.onerror = () => {
         fresh.image = null;
         fresh.state = 'failed';
-        // without the roll as a whole there is no paper to speak of
+        // without the coarse whole roll there is no paper to speak of
         if (kept.whole.some(({ url }) => url === piece.url) && kept.there.target === 0) {
           kept.failed = performance.now();
           this.#missing();
@@ -234,10 +216,17 @@ export class Scans {
   }
 
   /**
-   * Draw a copy's scan within the band, `alpha` of it, and ask for what of it is missing. Returns
-   * how much paper is there to be seen (0 to 1): none while nothing has come, or if it cannot be had.
+   * Draws a copy's scan within the band at opacity `alpha`, requesting what is missing. Returns how
+   * much paper is shown (0 to 1): none until the first tile arrives, or if the scan is unavailable.
    */
-  paint(sheet: Sheet, band: Band, copy: ScannedCopy, clock: OnTheClock, alpha: number, now: number): number {
+  paint(
+    sheet: Sheet,
+    band: Pick<Band, 'top' | 'bottom' | 'rowH' | 'y'>,
+    copy: ScannedCopy,
+    clock: OnTheClock,
+    alpha: number,
+    now: number,
+  ): number {
     if (alpha <= 0.003) return 0;
     const kept = this.#ask(copy, now);
     const { info } = kept;
@@ -245,9 +234,8 @@ export class Scans {
     const { width } = sheet;
     const span = width / sheet.ppt;
     const from = (sheet.left - sheet.gutter) / sheet.ppt;
-    // what of the band is seen: under the ruler, down to the sheet's foot
     const [top, bottom] = [Math.max(band.top, sheet.top - 4), Math.min(band.bottom, sheet.height)];
-    // what is in sight, and a little on either side for what comes next: more ahead than behind
+    // the view, with some margin either side: more ahead than behind
     const [a, b] = [clock.mmAt(from - span / 8), clock.mmAt(from + span * 1.25)];
     const along = sheet.ppt * ((clock.msAt(b) - clock.msAt(a)) / Math.max(1e-6, b - a));
     const across = (band.rowH * copy.scan.pxPerMm) / copy.scan.separation;
@@ -257,8 +245,7 @@ export class Scans {
       shown /= 2;
       pieces = tilesOver(copy, info, a, b, shown);
     }
-    // while the zoom is on its way, tiles of every size in between would be asked for: only once
-    // it has asked for the same size for a moment are they
+    // during a zoom every intermediate tile size would be requested: wait until one size holds
     const side = pieces.length > 0 ? pieces[0].rows[1] - pieces[0].rows[0] : 0;
     if (kept.wanted?.side !== side) {
       kept.wanted = { side, since: kept.wanted ? now : -Infinity };
@@ -272,9 +259,8 @@ export class Scans {
     }
     const there = kept.there.at(now);
     const opaque = alpha * there >= 0.999;
-    // while it comes or goes it must not lie over itself, or it would show through itself there:
-    // then one set of tiles is laid, of it only the stretches that are all there, the whole roll's
-    // coarse tiles only between them, and every edge on a pixel, so that they meet without a seam
+    // while translucent, tiles must not overlap or the overlap would show: lay one set, only the
+    // stretches whose tiles are all there, the coarse tiles only between them, edges on whole pixels
     const sets = opaque ? [before, pieces] : [steady ? pieces : before];
     const ready = (piece: Piece, ask: boolean): Tile | null => {
       const tile = this.#tile(kept, piece, now, ask);
@@ -286,7 +272,7 @@ export class Scans {
       const missing = new Set(tiles.filter(({ tile }) => !tile).map(({ piece }) => piece.rows[0]));
       return tiles.filter(({ piece }) => !missing.has(piece.rows[0]));
     });
-    // what is not laid now is asked for all the same
+    // request what is not laid now all the same
     if (!opaque && steady) for (const piece of pieces) this.#tile(kept, piece, now, true);
     const ratio = sheet.c.canvas.width / Math.max(1, sheet.width);
     const snapped = (v: number): number => (opaque ? v : Math.round(v * ratio) / ratio);
@@ -302,8 +288,7 @@ export class Scans {
         const sx = ((rows[0] - piece.rows[0]) / (piece.rows[1] - piece.rows[0])) * long;
         const sw = ((rows[1] - rows[0]) / (piece.rows[1] - piece.rows[0])) * long;
         c.save();
-        // the scan's rows run along the canvas, its columns up it; where it is all there, half
-        // a pixel over the next strip and the next tile, so that no seam shows between them
+        // when opaque, overlap the next strip and tile by half a pixel so no seam shows
         const over = opaque ? 0.5 : 0;
         c.transform((xb - xa + over) / sw, 0, 0, (yb - ya + Math.sign(yb - ya) * over) / across, xa, ya);
         c.drawImage(picture, sx, 0, sw, across, 0, 0, sw, across);
@@ -314,14 +299,13 @@ export class Scans {
     c.beginPath();
     c.rect(0, top, width, bottom - top);
     c.clip();
-    // a tile is drawn a little larger than it is at the most, and across the roll no smaller
-    // than half: the plain way between neighbouring pixels looks as the costlier ones do there,
-    // and where the canvas is not the graphics card's it is several times as quick
+    // tiles are drawn at most a little enlarged and at least half size across: there the cheapest
+    // interpolation looks as good as the costlier ones, and is several times faster on a software canvas
     c.imageSmoothingQuality = 'low';
     c.globalAlpha = alpha * there;
     c.save();
     if (!opaque) {
-      // the coarse tiles, between the stretches the finer ones hold
+      // the coarse tiles only between the stretches the finer ones cover
       const held = fine
         .map(({ piece }) => [xOfRow(piece.rows[0]), xOfRow(piece.rows[1])] as const)
         .sort((p, q) => p[0] - q[0]);
@@ -334,8 +318,7 @@ export class Scans {
       if (from < width) c.rect(from, top, width - from, bottom - top);
       c.clip();
     }
-    // the whole roll's coarse tiles are asked for at once; where the finer ones are all there
-    // they would only be drawn to be covered
+    // the coarse tiles are always requested; where the fine ones all are there they would be hidden
     const covered = opaque && steady && fine.length > 0 && fine.every(({ tile }) => tile);
     for (const piece of kept.whole) {
       const tile = ready(piece, true);
