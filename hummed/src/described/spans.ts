@@ -41,6 +41,16 @@ export function reachOf(
   return { from, to, on };
 }
 
+/** What two reaches take together: from the earlier beginning to the later end, each staff as much as it is in either. */
+export function bothReaches(a: Reach | null, b: Reach | null): Reach | null {
+  if (!a || !b) return a ?? b;
+  return {
+    from: Math.min(a.from, b.from),
+    to: Math.max(a.to, b.to),
+    on: { treble: Math.max(a.on.treble, b.on.treble), bass: Math.max(a.on.bass, b.on.bass) },
+  };
+}
+
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** One reach on its way to another: where only one of them is, that one, as much as there is of it. */

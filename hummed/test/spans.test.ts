@@ -10,7 +10,7 @@ import { assemble } from '../src/described/assemble.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
 import { aside, within } from '../src/described/aside.ts';
 import { remarkSaid, rendered } from '../src/described/said.ts';
-import { mixReach, profile, reachOf, soft, spansOf } from '../src/described/spans.ts';
+import { bothReaches, mixReach, profile, reachOf, soft, spansOf } from '../src/described/spans.ts';
 import { INSTRUCTION_KINDS, readInstructions } from '../src/shared/instructions.ts';
 import { mpmElements } from '../src/shared/mpm.ts';
 import { ROOT } from '../tools/node-support.ts';
@@ -47,6 +47,10 @@ describe('what notes take of the roll', () => {
     assert.deepEqual(mixReach(a, b, 1), b);
     assert.deepEqual(mixReach(a, b, 0.25), { from: 1050, to: 1550, on: { treble: 0.75, bass: 0.25 } });
     assert.deepEqual(mixReach(a, null, 0.25)?.on, { treble: 0.75, bass: 0 });
+    // two together: from the earlier beginning to the later end, a staff as much as it is in either
+    assert.deepEqual(bothReaches(a, b), { from: 1000, to: 2000, on: { treble: 1, bass: 1 } });
+    assert.equal(bothReaches(a, null), a);
+    assert.equal(bothReaches(null, null), null);
     assert.deepEqual(mixReach(null, b, 0.25)?.on, { treble: 0, bass: 0.25 });
     assert.equal(mixReach(null, null, 0.5), null);
   });

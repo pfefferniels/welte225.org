@@ -8,9 +8,9 @@ import { describe, it } from 'node:test';
 import {
   imageLines,
   ink,
-  KEY_ROWS,
   partingFor,
   staffRows,
+  Sung,
   turning,
   type Frame,
 } from '../src/described/level-voice.ts';
@@ -92,11 +92,6 @@ describe('where a pitch lies on the staves', () => {
     assert.equal(d.rowOf(54), BASS[3]);
     assert.equal(d.rowOf(53), BASS[3] - 0.5);
     assert.equal(d.rowOf(61), 28 + SHIFT);
-  });
-
-  it('key by key has a row to a key', () => {
-    assert.equal(KEY_ROWS.rowOf(53.5), 53.5);
-    assert.deepEqual(KEY_ROWS.at(61.25), { pitch: 61.25, staff: 0 });
   });
 });
 
@@ -292,24 +287,6 @@ describe('the image of a voice', () => {
     assert.ok(Math.max(...second.slice(low - 8, low + 8)) > 60);
     assert.ok(Math.max(...second.slice(high - 8, high + 8)) > 60);
   });
-
-  it('key by key lays a tone in its key’s row', () => {
-    const keys: Frame = { from: 10000, perMs: 0.1, width: 200, top: 90, perRow: 6, height: 60 * 6 };
-    const byKey = imageLines(keys, voiceOf([]), KEY_ROWS, 88);
-    const pitches = Array.from({ length: 100 }, () => 53);
-    const pixels = new Uint8ClampedArray(keys.width * keys.height * 4);
-    ink(
-      pixels,
-      keys,
-      0,
-      keys.width,
-      voiceOf(pitches),
-      pitches.map((_, k) => 10000 + k * 20),
-      byKey,
-    );
-    const opacities = Array.from({ length: keys.height }, (_, y) => pixels[(y * keys.width + 100) * 4 + 3]);
-    assert.ok(Math.abs(darkest(opacities) - Math.round((90 - 53) * 6 - 0.5)) <= 2);
-  });
 });
 
 describe('the level a voice is laid on', () => {
@@ -317,6 +294,7 @@ describe('the level a voice is laid on', () => {
   const levelOf = (name: string): Level & { readonly name: string } => ({
     name,
     notes: [],
+    pedals: [],
     voice: [
       { key: 'a', date: 720, end: 1440, pitch: 53, staff: 'bass', step: 24, ms: 720, msEnd: 1440 },
       { key: 'b', date: 2880, end: 3600, pitch: 57, staff: 'bass', step: 26, ms: 2880, msEnd: 3600 },
@@ -376,6 +354,22 @@ describe('the level a voice is laid on', () => {
     });
     return { local, come, shown: () => ({ level, voice: sung?.voice ?? null, on: sung?.level ?? null }) };
   }
+
+  it('takes the roll from where its sound begins, on the staves that carry it', () => {
+    const level = levelOf('0');
+    // the passage begins before the first note that is written in it: the note before is still sung
+    const sung = new Sung(voiceOf(0), { ...level, voice: level.voice.slice(0, 1) }, level.voice);
+    assert.deepEqual(sung.reach, { from: 0, to: 2100, on: { treble: 1, bass: 1 } });
+    assert.ok(sung.reach.from < level.voice[0].ms);
+    // sung from middle C up, nothing of it stands on the bass staff; its partials are the treble's anyway
+    const high = level.voice.map((note) => ({ ...note, pitch: note.pitch + 12, staff: 'treble' as const }));
+    assert.deepEqual(new Sung(voiceOf(0), { ...level, voice: high }, high).reach?.on, { treble: 1, bass: 0 });
+    // none of it is there until whoever shows it has it come
+    assert.equal(sung.there.at(performance.now()), 0);
+    sung.there.aim(1, 1000, 280);
+    assert.ok(sung.there.at(1140) > 0 && sung.there.at(1140) < 1);
+    assert.equal(sung.there.at(1280), 1);
+  });
 
   it('is the level with the idea brought out as the passage was played, not the one shown until that has come', () => {
     const { local, come, shown } = page();
