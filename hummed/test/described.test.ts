@@ -1,10 +1,10 @@
-// The described page's material, from the files the site publishes: the piece as the roll shows it,
-// the MPM's rendering laid on the recording's clock, the remarks carried over from the segments.
+// The roll's material, from the files the site publishes: the piece as the roll shows it, the MPM's
+// rendering laid on the recording's clock, the remarks carried over from the segments.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { assemble, onsetDifference } from '../src/described/assemble.ts';
+import { assemble } from '../src/described/assemble.ts';
 import {
   callsOf,
   elementNames,
@@ -18,6 +18,7 @@ import { governing, lay, perform, placeTempos, temposOf } from '../src/described
 import { stretch, where } from '../src/described/piece.ts';
 import { carryOver, CarryError } from '../src/described/segments.ts';
 import { stepOf } from '../src/described/staff.ts';
+import type { RollNote } from '../src/described/types.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
@@ -28,6 +29,9 @@ const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; na
 const remarksFile = JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] };
 const described = assemble({ msm, mei, mpm, work, remarks: remarksFile });
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
+/** How far the rendering's onsets lie from the recording's, in the middle, in ms. */
+const onsetDifference = (notes: readonly RollNote[]): number =>
+  median(notes.map((note) => Math.abs(note.played.ms - note.mpm.ms)));
 
 describe('the piece as the roll shows it', () => {
   const { piece } = described;
@@ -209,7 +213,6 @@ describe('the remarks carried over from the segments', () => {
     }
   });
   it('are on the roll, each with notes it is about, an arrow between two of them', () => {
-    assert.equal(described.interim, true);
     assert.equal(described.marked.length, 109);
     for (const marked of described.marked) {
       assert.ok(marked.own.length > 0, marked.remark.text);
@@ -393,8 +396,6 @@ describe('remarks in a work file', () => {
       id: 'r1',
       text: 'steady',
       about: { kind: 'span', from: 0, to: 720, notes: [] },
-      model: 'claude',
-      date: '2026-11-27T12:00:00.000Z',
       calls: ['c1', 'c2', 'c3'],
     } satisfies Remark);
     assert.deepEqual(remarks[2].about.notes, ['n1']);
@@ -409,7 +410,6 @@ describe('remarks in a work file', () => {
       work: { provenance: [...work.provenance, file.provenance[4]] },
       remarks: remarksFile,
     });
-    assert.equal(own.interim, false);
     assert.deepEqual(
       own.marked.map((marked) => marked.remark.id),
       ['r2'],

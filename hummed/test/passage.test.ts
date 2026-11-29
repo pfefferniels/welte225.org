@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { canPlay, laneOf, LEAD, stretchOf } from '../src/described/passage.ts';
+import { canPlay, laneOf, LEAD, stretchOf } from '../src/described/passage-lane.ts';
 import type { AudioGraph } from '../src/playback/audio-graph.ts';
 import { mix } from '../src/playback/mix.ts';
 import type { PianoOutput } from '../src/playback/outputs.ts';

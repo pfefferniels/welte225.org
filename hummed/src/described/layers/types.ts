@@ -1,33 +1,34 @@
-// The layers under the piece, on the way back to the paper: what the reconstruction corrected in
-// what the roll was read as, every take's reading of each note with the choice between them, and
-// the roll itself, its versions in the order they came from one another and the copies that show
-// them. The first two are made in the page of the reconstruction's own texts, which it has
-// (layers.ts: `Layers`); the roll is made of the edition, which the page does not load, and kept
-// in data/rolls.json (tools/layers.ts writes it: `Rolls`).
+// The layers under the piece: the corrections of what the roll was read as, and every take's reading
+// of each note with the choice between them (`Layers`, made in the page by layers.ts); and the roll
+// itself, its versions and the copies that show them (`Rolls`, made of the edition by
+// tools/layers.ts into data/rolls.json).
 import type { Midi, Ms, Ticks } from '../../shared/units.ts';
 
 /**
- * A place along the roll on the edition's axis: millimetres of the reference copy's paper (St1's),
- * counted from where its scan begins. Every version and every copy is laid on it.
+ * A place along the roll on the edition's axis: mm of the reference copy's paper (St1's) from where
+ * its scan begins.
  */
 export type AxisMm = number;
-/** A place along one copy's own paper as it was read, in millimetres from where its scan begins. */
+/** A place along one copy's own paper, in mm from where its scan begins. */
 export type OwnMm = number;
-/** A track of the Welte T-100 tracker bar: 1 at the bass edge, 100 at the treble; a key is its pitch less 13. */
+/**
+ * A track of the Welte T-100 tracker bar: 1 at the bass edge, 100 at the treble; a key's is its
+ * pitch less 13.
+ */
 export type Track = number;
 /** A pixel of a scan at its full size: a column across the roll, a row along it. */
 export type Px = number;
 
-// ---- the takes, their readings, the choice, the corrections --------------------------------------
+// ---- the takes, their readings, the choice, the corrections ----
 
-/** One take's reading of a note: what the emulation of one version of the roll plays for it. */
+/** One take's reading of a note: what the emulation of a version of the roll plays for it. */
 export interface Reading {
   /** When it is struck, on the take's own clock (ms from where the emulated roll begins). */
   readonly ms: Ms;
   readonly duration: Ms;
-  /** The velocity the emulation gives it: the roll's, before anything is mapped or corrected. */
+  /** The roll's velocity, before anything is mapped or corrected. */
   readonly velocity: Midi;
-  /** The symbol of the edition the take says it is read from (`https://welte225.org/<id>`). */
+  /** The symbol of the edition it is read from (`https://welte225.org/<id>`). */
   readonly symbol: string;
 }
 
@@ -37,7 +38,7 @@ export interface PedalReading {
   /** When it goes down, on the take's own clock, and for how long it stays. */
   readonly ms: Ms;
   readonly duration: Ms;
-  /** The symbols it is read from: the hole that puts it down, the hole that lets it up. */
+  /** The symbols it is read from: the holes that put it down and let it up. */
   readonly symbols: readonly string[];
 }
 
@@ -49,37 +50,19 @@ export interface Take {
   readonly version: string;
   /** Whether the reconstruction prefers it where the takes differ (`MakeChoice`). */
   readonly preferred: boolean;
-  /** The call that aligned it with the score (`AlignSource`), by whom and how certain it is said to be. */
-  readonly aligned: {
-    readonly call: string;
-    readonly resp: string | null;
-    readonly certainty: string | null;
-  } | null;
-  /** How it was made of the roll, in the transcription's words: the emulation's parameters. */
-  readonly emulation: readonly string[];
-  /** Its first note, on its own clock: where the described page's clock begins for it. */
+  /** Its first note, on its own clock: where the roll's clock begins for it. */
   readonly zero: Ms;
-  /**
-   * When the take is at a date of the score: [date, ms on its own clock], the first note to sound
-   * of every date it plays, ascending in both (maps.ts reads it either way).
-   */
-  readonly dates: readonly (readonly [Ticks, Ms])[];
   readonly presses: readonly PedalReading[];
 }
 
 /**
- * Which reading of a note the base text has, and why: `agree`, every take reads it alike, from
- * the same hole, at the same time, as loud; `preferred`, the takes differ (`LayerNote.differs`
- * says in what) and it has the preferred take's, the other's is set aside; `only`, one take alone
- * plays it; `none`, no take plays it.
+ * Which reading of a note the base text has, and why: `agree`, every take reads it alike;
+ * `preferred`, the takes differ (`LayerNote.differs`) and the preferred take's is taken; `only`,
+ * one take alone plays it; `none`, no take does.
  */
 export type Choice = 'agree' | 'preferred' | 'only' | 'none';
 
-/**
- * In what the readings of a note differ: the hole read, when it is struck, how long it is held, how
- * loud. The takes' clocks run up to 2 ms apart over the same holes, which is the emulations' own
- * and no difference of reading.
- */
+/** In what the readings of a note differ: the hole read, when it is struck, how long it is held, how loud. */
 export type Difference = 'hole' | 'onset' | 'duration' | 'velocity';
 
 /** A note with everything said of it below the piece. */
@@ -97,27 +80,32 @@ export interface LayerNote {
   /** The take whose reading the base text has, as its place in `Layers.takes`; null where none plays it. */
   readonly base: number | null;
   /**
-   * For a note no take plays: the note of the same key on the same date that one does play. The
-   * score writes such a key twice, in two voices, and the roll has one hole for it.
+   * For a note no take plays: the note of the same key on the same date that one does (the score
+   * writes the key twice).
    */
   readonly double: string | null;
   /**
-   * The base text's velocity on its way through the corrections: as the roll was read, as the
-   * mapping has it, and as the shifts leave it, which is what everything is fitted to. Null where
-   * no take plays the note.
+   * The base text's velocity through the corrections: as read, as mapped, and as the shifts leave
+   * it, which is what the performance is fitted to. Null where no take plays the note.
    */
   readonly velocity: { readonly read: Midi; readonly mapped: number; readonly corrected: number } | null;
   /** The calls that corrected it, in the order they apply: the mapping first, then the shifts. */
   readonly calls: readonly string[];
 }
 
-/** Where a correction holds: over the whole piece, over a stretch of the score (both ends inclusive), or for the notes it names. */
+/**
+ * Where a correction holds: over the whole piece, over a stretch of the score (both ends
+ * inclusive), or for the notes it names.
+ */
 export type Reach =
   | { readonly kind: 'piece' }
   | { readonly kind: 'stretch'; readonly from: Ticks; readonly to: Ticks }
   | { readonly kind: 'named'; readonly ids: readonly string[] };
 
-/** A `Modify` that maps the velocities onto another scale: straight lines through its points, and on beyond. */
+/**
+ * A `Modify` that maps the velocities onto another scale: straight lines through its points, and on
+ * beyond.
+ */
 export interface Mapping {
   /** The call's id: `https://welte225.org/mpm/<id>` names it. */
   readonly call: string;
@@ -136,34 +124,26 @@ export interface Shift {
   readonly notes: readonly string[];
 }
 
-/** A correction of a press of a pedal (`CorrectPedal`): its line redrawn, a press added the roll lacks, or one removed. */
-export interface PedalCorrection {
-  readonly call: string;
-  /** The press it is about, as the work file names it (`sustain-36000`). */
-  readonly pedal: string;
-  readonly what: 'redrawn' | 'added' | 'removed';
-}
-
-/** What the reconstruction changed in what the roll was read as, before anything was fitted. */
+/** What the reconstruction changed in the velocities the roll was read with, before anything was fitted. */
 export interface Corrections {
   /** The choice between the takes: the call, and the take it prefers. */
   readonly choice: { readonly call: string; readonly prefer: string } | null;
-  /** Every mapping runs before every shift, whatever order the calls come in. */
+  /** Every mapping applies before every shift, whatever order the calls come in. */
   readonly mappings: readonly Mapping[];
   readonly shifts: readonly Shift[];
-  readonly pedals: readonly PedalCorrection[];
-  /** Corrections of the work file that are none of these, by their ids: nothing here applies them. */
-  readonly unread: readonly string[];
 }
 
 export interface Layers {
   readonly takes: readonly Take[];
-  /** Every note of the score, and after them the grace notes the takes play, each group in the score's order. */
+  /**
+   * Every note of the score, and after them the grace notes the takes play, each group in the
+   * score's order.
+   */
   readonly notes: readonly LayerNote[];
   readonly corrections: Corrections;
 }
 
-// ---- rolls.json: the versions, the copies, the symbols, the scans -------------------------------
+// ---- rolls.json: the versions, the copies, the symbols, the scans ----
 
 /** The format of the file; a reader that knows another refuses it. */
 export const FORMAT = 1;
@@ -179,8 +159,8 @@ export interface EditCount {
 export interface Version {
   readonly id: string;
   /**
-   * Its siglum as the stemma stands (README, "Sigla"): the letter the system, the number the
-   * generation, lowercase where no copy shows it at first hand. Identity rests in the id.
+   * Its siglum (README, "Sigla"): the letter the system, the number the generation, lowercase where
+   * no copy shows it at first hand. Identity rests in the id.
    */
   readonly siglum: string;
   /** The reproducing system it is coded for: `welte-t100`, `welte-licensee`, `welte-green`. */
@@ -191,7 +171,10 @@ export interface Version {
   readonly changes: EditCount;
   /** How many symbols its text has. */
   readonly size: number;
-  /** Whether `Rolls.symbols` and `Rolls.edits` give its text: they do for every version that came about within the line's system. */
+  /**
+   * Whether `Rolls.symbols` and `Rolls.edits` give its text: they do for every version that came
+   * about within the line's system.
+   */
   readonly given: boolean;
 }
 
@@ -204,13 +187,19 @@ export interface Dated {
 
 /** A copy's scan and where the roll lies in it. */
 export interface Scan {
-  /** The IIIF Image API service: `<service>/info.json` describes it, `<service>/<region>/<size>/<rotation>/default.jpg` is a piece of it. */
+  /**
+   * The IIIF Image API service: `<service>/info.json` describes it,
+   * `<service>/<region>/<size>/<rotation>/default.jpg` is a piece of it.
+   */
   readonly service: string;
   /** Along the roll: a row is `pxPerMm` × the copy's own mm. */
   readonly pxPerMm: number;
   /** The scan's rows: the length the edition gives the copy, in pixels. */
   readonly rows: Px;
-  /** Across the roll: the middle of a track is at column `separation × track + offset`, and `drift` on top. */
+  /**
+   * Across the roll: the middle of a track is at column `separation × track + offset`, and `drift`
+   * on top.
+   */
   readonly separation: Px;
   readonly offset: Px;
   /**
@@ -225,7 +214,10 @@ export interface Scan {
    * every hole; `calibration`, the edition's own measure of the tracks, as Roll Desk draws by it.
    */
   readonly from: 'depictions' | 'calibration';
-  /** For a fit, how well it rests: the holes, and how far their depictions lie from it (rows along, columns across). */
+  /**
+   * For a fit, how well it rests: the holes, and how far their depictions lie from it (rows along,
+   * columns across).
+   */
   readonly rests: {
     readonly holes: number;
     readonly along: Px;
@@ -242,7 +234,10 @@ export interface Copy {
   readonly system: string;
   /** When it was punched. */
   readonly date: Dated | null;
-  /** How it is known: `analysis` of a scan, a `reading` on a roll reader, an `emulation`, a `recording` of it played. */
+  /**
+   * How it is known: `analysis` of a scan, a `reading` on a roll reader, an `emulation`, a
+   * `recording` of it played.
+   */
   readonly known: string | null;
   /**
    * The version it shows at first hand, for a copy read hole by hole: the version whose text its
@@ -292,7 +287,10 @@ export interface RollSymbol {
   readonly kind: 'note' | 'expression';
   /** A note's pitch. */
   readonly pitch?: Midi;
-  /** What an expression hole does (`SlowCrescendoOn`, `SustainPedalOff` …), and for which half of the keyboard. */
+  /**
+   * What an expression hole does (`SlowCrescendoOn`, `SustainPedalOff` …), and for which half of
+   * the keyboard.
+   */
   readonly type?: string;
   readonly scope?: string;
   readonly track: Track;
@@ -343,12 +341,18 @@ export interface Rolls {
   readonly reference: string;
   /** Every version of the edition, a version after the one it is based on. */
   readonly versions: readonly Version[];
-  /** The line of descent the reconstruction's takes stand on, from the first version to the preferred take's. */
+  /**
+   * The line of descent the reconstruction's takes stand on, from the first version to the
+   * preferred take's.
+   */
   readonly line: readonly string[];
   readonly copies: readonly Copy[];
   /** The reasons given for edits, by their ids, in the edition's words. */
   readonly motivations: Readonly<Record<string, string>>;
-  /** The edits of the versions given, a version's in the edition's order. The first version's are its symbols and are left out. */
+  /**
+   * The edits of the versions given, a version's in the edition's order. The first version's are
+   * its symbols and are left out.
+   */
   readonly edits: readonly Edit[];
   /** The symbols of the versions given, in the order they lie on the axis. */
   readonly symbols: readonly RollSymbol[];

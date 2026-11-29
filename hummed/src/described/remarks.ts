@@ -1,8 +1,9 @@
-// The remarks: what a reader said of the playing in their own words, each about a place in the
-// score, with the calls of the reconstruction that came of it. In the list of a work file's steps a
-// remark is itself a step, MPM Desk's `Describe`, which changes nothing and names its calls.
+// The ideas as remarks: what was said of the playing, each about a place in the score, with the
+// calls of the reconstruction that came of it. In a work file a remark is a step of its own, MPM
+// Desk's `Describe`, which changes nothing and names its calls.
 import type { Ticks } from '../shared/units.ts';
 import type { Topic } from './context.ts';
+import { isObject, strings } from './parse.ts';
 
 /** What a remark is about: the whole piece, a passage, some notes, or a direction from a note to another. */
 export type AboutKind = 'piece' | 'span' | 'notes' | 'box' | 'arrow';
@@ -20,9 +21,6 @@ export interface Remark {
   readonly id: string;
   readonly text: string;
   readonly about: About;
-  /** Who turned the words into calls, and when; null where the calls were made by hand. */
-  readonly model: string | null;
-  readonly date: string | null;
   /** The ids of the calls that came of it. */
   readonly calls: readonly string[];
 }
@@ -34,6 +32,7 @@ export interface DescribeStep {
   readonly options: {
     readonly text: string;
     readonly about: About;
+    /** Who turned the words into calls, and when; null where the calls were made by hand. */
     readonly model: string | null;
     readonly date: string | null;
     readonly steps: readonly { readonly name: string; readonly options: unknown }[];
@@ -41,18 +40,11 @@ export interface DescribeStep {
   };
 }
 
-type Json = Readonly<Record<string, unknown>>;
-const isObject = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
-const strings = (x: unknown): string[] =>
-  Array.isArray(x)
-    ? (x as readonly unknown[]).filter((item): item is string => typeof item === 'string')
-    : [];
 const KINDS: readonly string[] = ['piece', 'span', 'notes', 'box', 'arrow'] satisfies readonly AboutKind[];
 
 /**
- * The remarks of a work file (or of a file that holds only remarks, as data/remarks.json
- * does): its `Describe` steps, in the order they stand in. One that says nothing, or of no place,
- * is left out.
+ * The remarks of a work file, or of data/remarks.json: its `Describe` steps in order, leaving out
+ * those that say nothing or are of no place.
  */
 export function readRemarks(work: unknown): Remark[] {
   const steps = isObject(work) && Array.isArray(work['provenance']) ? (work['provenance'] as unknown[]) : [];
@@ -70,10 +62,8 @@ export function readRemarks(work: unknown): Remark[] {
       {
         id: step['id'],
         text: options['text'],
-        about: { kind: kind as AboutKind, from, to, notes: strings(about['notes']) },
-        model: typeof options['model'] === 'string' ? options['model'] : null,
-        date: typeof options['date'] === 'string' ? options['date'] : null,
-        calls: strings(options['calls']),
+        about: { kind: kind as AboutKind, from, to, notes: strings(about['notes']) ?? [] },
+        calls: strings(options['calls']) ?? [],
       },
     ];
   });
@@ -97,8 +87,8 @@ export function callsOf(work: unknown): Map<string, CallRead> {
     const options = isObject(step['options']) ? step['options'] : {};
     calls.set(step['id'], {
       name: step['name'],
-      elements: strings(step['elements']),
-      notes: strings(options['noteIDs']),
+      elements: strings(step['elements']) ?? [],
+      notes: strings(options['noteIDs']) ?? [],
     });
   }
   return calls;
@@ -115,9 +105,8 @@ export function elementNames(mpm: string): Map<string, string> {
 }
 
 /**
- * What an instruction of the MPM is of, by its element's name, in the terms the context is chosen
- * by (context.ts). These are also the elements espressivo can bring out: each governs a dimension
- * of the performance.
+ * What an instruction of the MPM is of, by its element's name, in the terms of context.ts: the
+ * elements espressivo can bring out, each governing a dimension of the performance.
  */
 const TOPICS: Readonly<Record<string, Topic>> = {
   tempo: 'tempo',
@@ -140,8 +129,8 @@ export interface Written {
 }
 
 /**
- * What a remark wrote: the elements of its calls, as far as the MPM has them and they are
- * instructions (a definition in the header governs nothing by itself).
+ * What a remark wrote: the elements of its calls that the MPM has and that are instructions (a
+ * definition in the header governs nothing by itself).
  */
 export function writtenBy(
   remark: Remark,
@@ -162,7 +151,7 @@ export function writtenBy(
 }
 
 /** Whether a remark is about a stretch of the score rather than a set of notes it names. */
-export const passes = (about: About): boolean => about.kind === 'span' || about.kind === 'arrow';
+const passes = (about: About): boolean => about.kind === 'span' || about.kind === 'arrow';
 
 /** The notes a remark is about: those it names, or those that begin in its stretch; none for the piece. */
 export function notesOf<N extends { readonly id: string; readonly date: Ticks }>(

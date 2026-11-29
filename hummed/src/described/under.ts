@@ -1,10 +1,9 @@
-// What lies under the piece, as the page comes to have it: the layers under the reconstruction,
-// made in the page of the texts it has (in idle time once it has loaded, or the moment the fader
-// leaves the ideas, whichever is first); what the two stops after the ideas show of them
-// (base.ts); and the rolls' file, fetched when the fader first goes right of Corrections: for the
-// names of the versions the takes emulate, and for the paper of the copies at the ends of the
-// branches (paper.ts). None of it is waited for: a stop shows what there is. And what the page
-// says there: of the stop the fader is at, or of what is pointed at.
+// What the stops past the ideas show, as the page comes to have it, and what is said there. The
+// layers (layers/) are made of the texts the page has, when it is idle or the fader leaves the
+// ideas, whichever comes first; the rolls' file is fetched when the fader first goes past
+// Corrections, for the names of the takes' versions and for the copies' paper (paper.ts). Nothing
+// is waited for: a stop shows what there is.
+import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
 import {
   correctedNote,
@@ -18,6 +17,7 @@ import {
 } from './base-said.ts';
 import { baseOf, type Base } from './base.ts';
 import { COPIES, STOPS, type Shows } from './fader.ts';
+import { fetched } from './files.ts';
 import { layersOf } from './layers/layers.ts';
 import { rollsFrom } from './layers/read.ts';
 import type { LayerNote, Layers, Rolls } from './layers/types.ts';
@@ -29,14 +29,20 @@ import type { Said } from './said.ts';
 import { nameOf } from './staff.ts';
 import type { RollNote, Thing } from './types.ts';
 
-/** What is pointed at at a stop after the ideas: a note of the roll, or what else is drawn there. */
+/** What is pointed at past the ideas: a note of the roll, or something else drawn there. */
 export type Pointed = RollNote | Thing;
 
 const isThing = (pointed: Pointed): pointed is Thing => 'kind' in pointed;
 
-/** The rolls are asked for again this long after they could not be fetched, if they are still wanted. */
-const AGAIN = 15000;
+/** How long after a failed fetch the rolls are asked for again, if still wanted. */
+const AGAIN: Ms = 15000;
 const ROLLS = 'data/rolls.json';
+/**
+ * Idle time is waited for at most this long before the layers are made; without idle callbacks,
+ * this long.
+ */
+const IDLE_AT_MOST: Ms = 4000;
+const IDLE_GUESS: Ms = 1500;
 
 export class Under {
   readonly #view: Pick<RollView, 'base' | 'paper' | 'scanFailed'>;
@@ -54,8 +60,8 @@ export class Under {
   #failed = false;
 
   /**
-   * `changed` is called when something has come that changes what is said; `labelOf` is what the
-   * page calls a call of the reconstruction, where it has read it.
+   * `changed` is told when what is said may have changed; `labelOf` is a call's label, where the
+   * page has one.
    */
   constructor(
     view: Pick<RollView, 'base' | 'paper' | 'scanFailed'>,
@@ -67,7 +73,7 @@ export class Under {
     this.#labelOf = labelOf;
   }
 
-  /** The page has loaded: the layers are made of its texts when it next has nothing to do. */
+  /** The page has loaded: the layers are made of its texts once it is idle. */
   given(
     described: Described,
     texts: { readonly msm: string; readonly mei: string; readonly work: unknown },
@@ -77,11 +83,11 @@ export class Under {
     const make = (): void => {
       this.#wantLayers();
     };
-    if ('requestIdleCallback' in window) window.requestIdleCallback(make, { timeout: 4000 });
-    else setTimeout(make, 1500);
+    if ('requestIdleCallback' in window) window.requestIdleCallback(make, { timeout: IDLE_AT_MOST });
+    else setTimeout(make, IDLE_GUESS);
   }
 
-  /** The fader is at a place where a stop shows this: what it needs is made or asked for. */
+  /** The fader is on its way to a stop that shows this: what it needs is made or fetched. */
   want(shows: Shows): void {
     if (shows.the !== 'ideas' && shows.the !== 'inner') this.#wantLayers();
     if (shows.the === 'readings' || shows.the === 'copy') this.#wantRolls();
@@ -102,15 +108,14 @@ export class Under {
     }
   }
 
-  /** The rolls, fetched once: until they have come, and if they do not, the takes go without their versions' names. */
+  /** Fetch the rolls, once; until they have come the takes go without their versions' names. */
   #wantRolls(): void {
     const now = performance.now();
     if (this.#rolls || (this.#asked !== null && !(this.#failed && now - this.#asked > AGAIN))) return;
     this.#asked = now;
     this.#failed = false;
-    fetch(ROLLS)
+    fetched(ROLLS)
       .then(async (response) => {
-        if (!response.ok) throw new Error(`rolls.json: ${response.status}`);
         this.#rolls = rollsFrom(await response.json());
         this.#wantPaper();
         this.#changed();
@@ -122,7 +127,7 @@ export class Under {
       });
   }
 
-  /** The copies' paper, made once the rolls and the layers are there. */
+  /** Make the copies' paper, once the rolls and the layers are there. */
   #wantPaper(): void {
     const d = this.#described;
     if (this.#paper || !this.#rolls || !this.#layers || !d) return;
@@ -139,7 +144,7 @@ export class Under {
     this.#view.paper = all;
   }
 
-  /** Whose the scans under the copies' paper are, each as a button; none until the rolls are read. */
+  /** Whose the copies' scans are; none until the rolls are read. */
   get credits(): { readonly siglum: string; readonly label: string; readonly href: string }[] {
     return (this.#paper?.all.copies ?? []).map((copy) => {
       const { label, href } = creditButton(copy);
@@ -148,8 +153,8 @@ export class Under {
   }
 
   /**
-   * What is said at a stop after the ideas: of the stop, or of what is pointed at there; null at
-   * the ideas, and where nothing is said of what is pointed at.
+   * What is said at a stop past the ideas, of the stop or of what is pointed at there; null at the
+   * inner voice and the ideas, and where nothing is said of what is pointed at.
    */
   said(stop: number, pointed: Pointed | null): Said | null {
     const d = this.#described;

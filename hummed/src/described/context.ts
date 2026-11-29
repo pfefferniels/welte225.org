@@ -1,9 +1,10 @@
-// How much of the music around a passage has to be played for what is said of it to be heard. A
-// passage is never played bare: the time a note takes is only heard when the next one comes, a
-// pulse only against the beat before, a touch only against the neighbours in the same hand.
+// How much of the music around a passage is played for what is said of it to be heard: the time a
+// note takes is only heard when the next one comes, a pulse only against the beat before, a touch
+// only against the neighbours in the same hand.
 import type { Ms, Ticks } from '../shared/units.ts';
+import { TICKS_PER_QUARTER } from '../take/roll.ts';
 
-/** What a remark wrote, in the terms the rules are stated in. */
+/** What an idea wrote, in the terms the rules are stated in. */
 export type Topic = 'tempo' | 'rubato' | 'dynamics' | 'roll' | 'touch' | 'accent' | 'pedal';
 
 /** What the rules read of the score. A chord is every note on one date. */
@@ -17,7 +18,7 @@ export interface ContextScore {
   readonly notes: readonly { readonly id: string; readonly date: Ticks; readonly part: number }[];
 }
 
-/** What a remark is about, as the rules need it; `to` is exclusive. */
+/** What an idea is about, as the rules need it; `to` is exclusive. */
 export interface ContextScope {
   readonly kind: string;
   readonly from: Ticks;
@@ -28,12 +29,17 @@ export interface ContextScope {
 
 /** Never more context than this to either side, in beats. */
 const MOST_BEATS = 2;
-/** Nor further than this from the passage in time, however slow the music; the nearest chord is kept all the same. */
+/** After a pulse, the context goes on through a second chord, but at most this many beats. */
+const PULSE_AFTER = 1.5;
+/**
+ * Nor further than this from the passage in time, however slow the music; the nearest chord is kept
+ * all the same.
+ */
 export const REACH: Ms = 2600;
 
 /**
- * The stretch of the score to play for a passage, with what is needed around it to hear what a
- * remark says of it. Both ends are inclusive: the first and the last date to play.
+ * The stretch of the score to play for a passage, with what is needed around it to hear what an
+ * idea says of it. Both ends are inclusive: the first and the last date to play.
  *
  * - Always the chord before, to measure against, and the chord after.
  * - A pulse (tempo, rubato, a rolled chord against its beat) needs an interval before it began and
@@ -63,14 +69,14 @@ export function contextOf(
     grid.filter((mark) => mark <= date).at(-1) ?? grid.at(0) ?? date;
   const after = (grid: readonly Ticks[], date: Ticks): Ticks =>
     grid.find((mark) => mark > date) ?? grid.at(-1) ?? date;
-  const beat = (beats.at(1) ?? 720) - (beats.at(0) ?? 0);
+  const beat = (beats.at(1) ?? TICKS_PER_QUARTER) - (beats.at(0) ?? 0);
 
   let from = chordBefore(first);
   let to = chordAfter(last);
 
   if (about.has('tempo') || about.has('rubato') || about.has('roll')) {
     from = Math.min(from, atOrBefore(beats, atOrBefore(beats, first) - 1), chordBefore(first, 2));
-    to = Math.max(to, Math.min(chordAfter(last, 2), to + 1.5 * beat));
+    to = Math.max(to, Math.min(chordAfter(last, 2), to + PULSE_AFTER * beat));
   }
   const named = scope.kind === 'notes' || scope.kind === 'box';
   const own = new Set(touched.length > 0 ? touched : named ? (scope.ids ?? []) : []);
@@ -100,9 +106,9 @@ export function contextOf(
 }
 
 /**
- * The same stretch, kept within reach in time as well: in slow music two beats are a long while,
- * so of the context only what sounds within `REACH` of the passage is kept, and the nearest chord
- * either side whatever it takes. `msAt` is when a date sounds.
+ * The same stretch kept within reach in time: in slow music two beats are a long while, so only
+ * what sounds within `REACH` of the passage is kept, and the nearest chord either side whatever it
+ * takes. `msAt` is when a date sounds.
  */
 export function withinReach(
   dates: readonly Ticks[],

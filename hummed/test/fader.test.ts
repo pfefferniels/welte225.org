@@ -1,6 +1,5 @@
-// The described page's fader: its table of stops and of the ways between them; and a chosen idea's
-// own slider: the table that ties how strongly it is brought out to what its passage is played
-// as, and those settings as they are laid on the roll from the pictures the player makes of them.
+// The roll's fader: its table of stops and of the ways between them, and what is played along it;
+// an idea's passage; and levels as they are laid on the roll from the player's pictures.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +15,6 @@ import {
   INNER,
   nearest,
   PIECE as PLAYED_PIECE,
-  placeOf,
   placesOf,
   stageAt,
   STOPS,
@@ -28,7 +26,7 @@ import {
   layLevel,
   pair,
   standingTo,
-  voicedAt,
+  voicedOf,
   within,
   type Ground,
 } from '../src/described/levels.ts';
@@ -75,6 +73,9 @@ const pictureAt = (elaboration: number): Picture => {
   return picture;
 };
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
+/** Where a stop stands: its place along the way, and its branch past the fork. */
+const placeOf = (stop: number): { at: number; branch: number } =>
+  stop <= FORK ? { at: stop, branch: 0 } : { at: END, branch: STOPS[stop].branch ?? 0 };
 
 describe('the fader’s table', () => {
   it('goes from the inner voice by the ideas to what the reconstruction rests on, and forks there to the copies of the roll', () => {
@@ -100,9 +101,6 @@ describe('the fader’s table', () => {
     ]);
     assert.deepEqual([FORK, END], [3, 4]);
     assert.deepEqual([endOf(0), endOf(1)], [4, 5]);
-    assert.deepEqual(placeOf(2), { at: 2, branch: null });
-    assert.deepEqual(placeOf(4), { at: 4, branch: 0 });
-    assert.deepEqual(placeOf(5), { at: 4, branch: 1 });
   });
   it('has a way from each stop to the next along the way taken, the same out of the fork along either branch', () => {
     assert.equal(WAYS.length, END);
@@ -160,7 +158,6 @@ describe('what the roll shows along the fader, and what is played', () => {
     assert.deepEqual([stage.words, stage.roll, stage.right.amount], [1, 1, 0]);
     assert.equal(stage.left.stop, IDEAS);
     assert.equal(stage.played.elaboration, PLAYED_PIECE);
-    // the same setting as an idea's slider has written
     assert.equal(PLAYED_PIECE, PIECE);
     assert.equal(pianoPlays(PLAYED_PIECE), 'piece');
     assert.equal(stage.played.factor, 1.9);
@@ -169,7 +166,7 @@ describe('what the roll shows along the fader, and what is played', () => {
   it('is what a stop shows, whole, at that stop, from whichever side it is come to', () => {
     for (let stop = IDEAS + 1; stop < STOPS.length; stop++) {
       const { at, branch } = placeOf(stop);
-      const stage = stageAt(at, branch ?? 0);
+      const stage = stageAt(at, branch);
       assert.equal(stage.words, 0, `words at ${stop}`);
       assert.equal(stage.roll, 0, `the roll’s notes at ${stop}`);
       const whole = [stage.left, stage.right].filter(({ amount }) => amount === 1);
@@ -179,7 +176,7 @@ describe('what the roll shows along the fader, and what is played', () => {
         `stop ${stop}`,
       );
       // a hair to either side nothing has leapt
-      for (const near of [stageAt(at - 1e-6, branch ?? 0), stageAt(Math.min(at + 1e-6, END), branch ?? 0)]) {
+      for (const near of [stageAt(at - 1e-6, branch), stageAt(Math.min(at + 1e-6, END), branch)]) {
         const there = [near.left, near.right].find((side) => side.stop === stop);
         assert.ok(there && there.amount > 0.999, `beside stop ${stop}`);
         assert.ok(near.words < 1e-3 && near.roll < 1e-3);
@@ -266,11 +263,11 @@ describe('an idea’s passage', () => {
     assert.equal(pianoPlays(SIXTEENTHS), 'piece on sixteenths');
     assert.equal(BRING, 1.25);
   });
-  it('is drawn at settings of the elaboration table, with as much of the voice’s line as they have of the voice', () => {
+  it('has its voice’s line drawn as strongly as the fader has the voice hum', () => {
     assert.ok(ACCOMPANIMENT < SIXTEENTHS && SIXTEENTHS < PIECE);
-    assert.ok(voicedAt(ACCOMPANIMENT) > 0.8);
-    assert.ok(voicedAt(PIECE) < 0.1 && voicedAt(SIXTEENTHS) < 0.1);
-    assert.ok(voicedAt(0) <= 1);
+    assert.ok(voicedOf(stageAt(IDEAS).played.hum ?? 0) > 0.8);
+    assert.equal(voicedOf(0), 0);
+    assert.equal(voicedOf(4), 1);
   });
 });
 

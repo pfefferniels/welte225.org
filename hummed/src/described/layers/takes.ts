@@ -1,9 +1,9 @@
-// The takes as the transcription holds them (../mpm/transcription.mei): one <recording> each, the
-// emulation of one version of the roll, every note and every press of a pedal a <when> that names
-// the note of the score it plays and the symbols of the edition it is read from. The site's own
-// reader (take/roll.ts) reads one take against the score for its times and velocities; this reads
-// them all, on their own clocks, with the symbols.
+// The takes as the transcription holds them (../mpm/transcription.mei): a <recording> each, the
+// emulation of one version of the roll, every note and pedal a <when> that names the note of the
+// score it plays and the symbols of the edition it is read from. The site's own reader
+// (take/roll.ts) reads one take against the score; this reads them all, on their own clocks.
 import type { Ms } from '../../shared/units.ts';
+import { attribute } from '../parse.ts';
 
 /** The address the edition's identifiers are read against. */
 export const EDITION_BASE = 'https://welte225.org/';
@@ -27,25 +27,11 @@ export interface TakeRead {
   /** `take-<version id>`. */
   readonly id: string;
   readonly version: string;
-  /** The parameters of its emulation, as the transcription's header lists them. */
-  readonly emulation: readonly string[];
   readonly whens: readonly When[];
 }
 
-const attribute = (tag: string, name: string): string | null =>
-  new RegExp(`(?:^|\\s)${name.replace('.', '\\.')}="([^"]*)"`).exec(tag)?.[1] ?? null;
-
 /** The takes of the transcription, in its order. */
 export function readTakes(mei: string): TakeRead[] {
-  const described = new Map<string, string[]>();
-  for (const [, head, body] of mei.matchAll(/<manifestation\b([^>]*)>([\s\S]*?)<\/manifestation>/g)) {
-    const id = attribute(head, 'xml:id');
-    if (id?.startsWith('take-'))
-      described.set(
-        id,
-        [...body.matchAll(/<li>([^<]*)<\/li>/g)].map(([, item]) => item.trim()),
-      );
-  }
   return [...mei.matchAll(/<recording\b([^>]*)>([\s\S]*?)<\/recording>/g)].flatMap(([, head, body]) => {
     const id = attribute(head, 'source')?.replace(/^#/, '');
     if (!id?.startsWith('take-')) return [];
@@ -64,6 +50,6 @@ export function readTakes(mei: string): TakeRead[] {
           .map((iri) => (iri.startsWith(EDITION_BASE) ? iri.slice(EDITION_BASE.length) : iri)),
       };
     });
-    return [{ id, version: id.slice('take-'.length), emulation: described.get(id) ?? [], whens }];
+    return [{ id, version: id.slice('take-'.length), whens }];
   });
 }

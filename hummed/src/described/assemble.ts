@@ -1,6 +1,6 @@
-// The page's material, made from the texts the site publishes: the piece as the roll plays it, the
-// MPM's rendering laid on the recording's clock, and the remarks, each with the notes it is about
-// and what it wrote.
+// The roll's material, made of the texts the site publishes: the piece as the roll plays it, the
+// MPM's rendering laid on the recording's clock, and the ideas, each with the notes it is about and
+// what it wrote.
 import type { Ms, Ticks } from '../shared/units.ts';
 import { contextOf, withinReach } from './context.ts';
 import { readPiece, type Piece, type WorkFile } from './piece.ts';
@@ -34,13 +34,11 @@ export interface Described {
   readonly marked: readonly Marked[];
   /** What each remark wrote, by the remark's id. */
   readonly written: ReadonlyMap<string, Written>;
-  /** Whether the remarks are the stand-in's, not the work file's own. */
-  readonly interim: boolean;
 }
 
 /**
  * The stretch of the score played for a remark, `to` exclusive: its passage with what it takes
- * around it, by what the remark wrote, and no further than is within reach in the roll's time.
+ * around it by what it wrote (context.ts), within reach in the roll's time.
  */
 function heardFor(remark: Remark, written: Written, piece: Piece, laid: Laid): { from: Ticks; to: Ticks } {
   const { about } = remark;
@@ -61,9 +59,9 @@ function heardFor(remark: Remark, written: Written, piece: Piece, laid: Laid): {
 }
 
 /**
- * A remark with the notes of the roll it is about, and those played around them. An arrow goes
- * from the first note it names to the last; where the roll does not play one of them (a note of
- * the score the take has not), from or to the passage's own first or last note.
+ * A remark with the notes of the roll it is about, and those played around them. An arrow goes from
+ * the first note it names to the last, or where the roll does not play one, from or to the passage's
+ * own first or last note.
  */
 function mark(
   remark: Remark,
@@ -134,12 +132,5 @@ export function assemble({ msm, mei, mpm, work, remarks }: Texts): Described {
       ),
     ),
     written,
-    interim: own.length === 0,
   };
-}
-
-/** How far the rendering's onsets lie from the recording's, in the middle: the median, in ms. */
-export function onsetDifference(notes: readonly RollNote[]): Ms {
-  const apart = notes.map((note) => Math.abs(note.played.ms - note.mpm.ms)).sort((a, b) => a - b);
-  return apart.at(apart.length >> 1) ?? 0;
 }

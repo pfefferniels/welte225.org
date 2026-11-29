@@ -1,14 +1,13 @@
-// The layers made of the reconstruction's own texts, which the page has fetched already: every
-// note of the score with each take's reading of it, the choice between them and what the
-// corrections make of the base text's velocity; the takes with their pedals and their maps from
-// the score's dates to their clocks; the corrections as such. It takes some ten milliseconds, so
-// the page makes them itself when its fader comes to them, and no file holds them. The
-// performance's MPM is not read: nothing of these layers is in it, they are what it was fitted to.
+// The layers made of the texts the page has already fetched: every note of the score with each
+// take's reading of it, the choice between them and what the corrections make of its velocity; the
+// takes with their pedals; the corrections. Making them takes some ten milliseconds, so the page
+// makes them itself and no file holds them. The MPM is not read: these layers are what it was
+// fitted to.
 import { fixed } from '../../shared/math.ts';
 import type { Midi, Ms, Ticks } from '../../shared/units.ts';
+import { attribute } from '../parse.ts';
 import { readPiece, type WorkFile } from '../piece.ts';
-import { alignmentsOf, correctorOf, preferredAmong, readCorrections } from './corrections.ts';
-import { datesOf } from './maps.ts';
+import { correctorOf, preferredAmong, readCorrections } from './corrections.ts';
 import { LayersError } from './read.ts';
 import { readTakes, type TakeRead, type When } from './takes.ts';
 import type { Choice, Difference, LayerNote, Layers, PedalReading, Reading, Take } from './types.ts';
@@ -21,9 +20,6 @@ export interface Texts {
   /** ../mpm/work.json, parsed. */
   readonly work: unknown;
 }
-
-const attribute = (tag: string, name: string): string | null =>
-  new RegExp(`(?:^|\\s)${name.replace('.', '\\.')}="([^"]*)"`).exec(tag)?.[1] ?? null;
 
 /** The notes of the score, in its order: by date, and within one from the lowest up. */
 function writtenIn(msm: string): { id: string; date: Ticks; pitch: Midi }[] {
@@ -42,9 +38,8 @@ const readingOf = (when: When | undefined): Reading | null =>
     : null;
 
 /**
- * The takes' clocks run this far apart at most over the same holes (in the published takes r1's
- * falls a millisecond or two behind R4's from the middle of the roll on): readings no further
- * apart are at the same time.
+ * Readings this close are at the same time: the takes' clocks drift up to 2 ms apart over the same
+ * holes (r1's falls behind R4's from the middle of the roll on), which is no difference of reading.
  */
 const SAME_TIME: Ms = 2;
 
@@ -68,12 +63,11 @@ export function layersOf({ msm, mei, work }: Texts): Layers {
   if (read.length === 0) throw new LayersError('the transcription has no take');
   const preferred = preferredAmong(read, work);
   const written = writtenIn(msm);
-  const dated = new Map(written.map((note) => [note.id, note.date]));
   const playing = read.map(
     (take) => new Map(take.whens.flatMap((w) => (w.note === null ? [] : [[w.note, w]]))),
   );
   const readingsOf = (id: string): (Reading | null)[] => playing.map((whens) => readingOf(whens.get(id)));
-  /** The take whose reading the base text has: the preferred one's, or that of the first that plays the note. */
+  /** The take whose reading the base text has: the preferred one, or the first that plays the note. */
   const baseOf = (readings: readonly (Reading | null)[]): number | null => {
     if (readings[preferred]) return preferred;
     const other = readings.findIndex((reading) => reading !== null);
@@ -100,7 +94,7 @@ export function layersOf({ msm, mei, work }: Texts): Layers {
             : 'agree';
     const from = baseOf(readings);
     const taken = from === null ? null : readings[from];
-    // the corrections reach the notes of the score; a grace note stays as the roll was read
+    // a grace note stays as the roll was read: the corrections reach only the notes of the score
     const through = taken && date !== null ? correct(id, taken.velocity) : null;
     return {
       id,
@@ -120,24 +114,15 @@ export function layersOf({ msm, mei, work }: Texts): Layers {
     };
   };
 
-  // the grace notes, which only the takes have: spelled as the page spells them (piece.ts)
+  // the grace notes, which only the takes have, as the roll has them (piece.ts)
   const graces = readPiece(msm, mei, work as WorkFile).graces;
   const zero = (take: TakeRead): number =>
     Math.min(...take.whens.filter((when) => when.note !== null).map((when) => when.ms));
-  const aligned = alignmentsOf(work);
   const takes = read.map((take, k): Take => ({
     id: take.id,
     version: take.version,
     preferred: k === preferred,
-    aligned: aligned.get(take.id) ?? null,
-    emulation: take.emulation,
     zero: zero(take),
-    dates: datesOf(
-      take.whens.flatMap((when) => {
-        const date = when.note === null ? undefined : dated.get(when.note);
-        return date === undefined ? [] : [{ date, ms: when.ms }];
-      }),
-    ),
     presses: take.whens
       .flatMap((when): PedalReading[] =>
         when.note === null && (when.kind === 'sustain' || when.kind === 'soft')
