@@ -7,9 +7,9 @@ name: Check the hummed page
 on:
   push:
     branches: [main]
-    paths: ['hummed/**', 'take/**', 'described/**', 'mpm/**', '.github/workflows/hummed.yml']
+    paths: ['hummed/**', 'take/**', 'described/**', 'mpm/**', 'edition.jsonld', '.github/workflows/hummed.yml']
   pull_request:
-    paths: ['hummed/**', 'take/**', 'described/**', 'mpm/**', '.github/workflows/hummed.yml']
+    paths: ['hummed/**', 'take/**', 'described/**', 'mpm/**', 'edition.jsonld', '.github/workflows/hummed.yml']
   workflow_dispatch:
 
 permissions:
