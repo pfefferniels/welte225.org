@@ -262,9 +262,9 @@ describe('what the roll shows along the fader, and what is played', () => {
 });
 
 describe('an idea’s passage', () => {
-  it('is played struck again in sixteenths, its own instructions half as far again as everything', () => {
+  it('is played struck again in sixteenths, its own instructions a quarter as far again as everything', () => {
     assert.equal(pianoPlays(SIXTEENTHS), 'piece on sixteenths');
-    assert.equal(BRING, 1.5);
+    assert.equal(BRING, 1.25);
   });
   it('is drawn at settings of the front page’s table, with as much of the voice’s line as they have of the voice', () => {
     assert.ok(ACCOMPANIMENT < SIXTEENTHS && SIXTEENTHS < PIECE);

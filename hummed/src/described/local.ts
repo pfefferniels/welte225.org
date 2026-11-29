@@ -28,8 +28,11 @@ export const elaborationOf = (plays: Plays): number =>
 
 /** An idea's passage is played as written, its notes struck again in sixteenths. */
 export const SIXTEENTHS = elaborationOf('piece on sixteenths');
-/** How far the instructions an idea wrote are taken beyond everything, however far that is. */
-export const BRING = 1.5;
+/**
+ * How far the instructions an idea wrote are taken beyond everything, however far that is: a
+ * quarter again, so that at the ideas, where everything is ×1.9, they are ×2.38.
+ */
+export const BRING = 1.25;
 
 /** How many passages' voices are kept as they sounded (each some 0.2 MB, and its picture). */
 const VOICES_KEPT = 4;

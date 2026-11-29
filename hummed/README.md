@@ -1043,7 +1043,8 @@ passage, pointed at or chosen, is always played as written with its notes struck
 sixteenths (the front page's step of that name, `SIXTEENTHS`), on everything as exaggerated as the
 fader has the piece played there (the emphasis's base: ×1.9 at the ideas, less and less towards
 the corrections, ×1 from where the ideas give way), and with the instructions the idea wrote
-brought out a constant ×1.5 further on top (`BRING`), nothing held back (shared/emphasis.ts,
+brought out a constant ×1.25 further on top (`BRING`: ×2.38 at the ideas, ×1.81 half way, ×1.25
+where the piece is his), nothing held back (shared/emphasis.ts,
 worker/emphasis.ts: every dimension by the base, those of the instructions named by the base and
 the factor). So an idea is brought out relative to how exaggerated everything is where the fader
 stands, and is heard otherwise at the ideas than towards the corrections. The voice hums over it as
