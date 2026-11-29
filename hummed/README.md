@@ -946,27 +946,44 @@ reached by resting on its words. **Motion** is eased and takes 280 ms throughout
 moving, the notes coming and going, a step of the zoom by its buttons (the wheel's steps are small
 and taken at once). The fading with the zoom follows the zoom itself; where the zoom changes which
 line words stand on or how much room they have, they glide there. A reader whose system asks for
-reduced motion gets none: everything is where it goes at once. While the piece plays from the line
-with nothing chosen, the notes are in sight around the line, from 1.5 s behind it to 4.5 s ahead,
-and the words stay where they are.
+reduced motion gets none: everything is where it goes at once.
+
+**While the piece plays from the line** with nothing chosen, the notes are in sight around the
+line, from 1.5 s behind it to 4.5 s ahead, and only the remarks the line is in are there: each
+comes, its words and its arrow, as the line enters its passage, and goes as it leaves, eased as
+everything is; the others are hidden, not pale, until the playing stops or pauses, when they come
+back as the zoom has them. A remark the line is in is there whatever the zoom, a short passage's
+from afar as well. Their words keep out of the band the notes round the line take down the sheet
+(the two staves and a ledger line beyond them), all along the roll and not only round the line,
+so that where they stand does not depend on where the line is: each goes from where it stands at
+rest the shortest way over or under that band that is clear of the others (`aside.ts`), and one
+that has gone there stays where it went while the line is in its passage, those that come later
+keeping clear of it, so that none moves as its neighbours come and go. Where no line is free
+(there are some eight over the staves and six under them in a window 820 pixels tall, fewer in a
+lower one), words give way. Pointed at or clicked, a remark that is there behaves as ever:
+chosen, its passage plays instead. After the ideas nothing of this is seen, the other remarks'
+words being gone there anyway.
 
 **The page is arranged as the front page is** (`../described/index.html`, `main.ts`). The roll
 fills the window, as the spectrogram does there, and everything else lies over it where the front
-page has its counterpart: the title at the top left, in the row of the round button at the top
-right, which opens the info card; the fader in a panel at the bottom
+page has its counterpart: the round button at the top right, which opens the info card (the page
+has no title on it: the card has the reconstruction's); the fader in a panel at the bottom
 left; the play button, with a word of what goes on, in a panel at the bottom right; at 640 pixels
 and less the two panels one over the other, each as wide as the window. The page links the front
 page's stylesheet as it is (`style.css`: its colours, the panels and their translucency, the
 cards and their buttons, the play button, the sliders, the breakpoint) and adds only what is its
 own; the card is the same native popover, closed by Escape or a click elsewhere. Of the code
-it shares `page/dom.ts` (the elements, a slider's fill),
-`shared/mpm.ts` for the reconstruction's title and `shared/recordings.ts` for the piano's credit,
-which the info card says as the front page's does; the pills of the instructions are mirrored
+it shares `page/dom.ts` (the elements, a slider's fill), `page/cards.ts` for the reconstruction's
+title (`showMpmTitle`: the card's and the tab's, read from the MPM) and `shared/recordings.ts`
+for the piano's credit, which the info card says as the front page's does; the pills of the
+instructions are mirrored
 (the front page's rule is bound to its own panel). The zoom is small, in a corner of its own
 under the button, below the ruler; in a narrow window it stands in the title's row beside the
-button, so that the stop's panel has the width under the ruler to itself. **The info card** holds what the page is, how the roll
-is read (what the boxes, the line, the outlines and the bars are), that the remarks stand in,
-the reconstruction's title, the links and the credits. The page has no settings, and so no
+button, so that the stop's panel has the width under the ruler to itself. **The info card** is the reconstruction's own, as the front page's is: its title as the MPM gives
+it and its byline, what it is a reconstruction of and what it consists of (these ideas, each
+written out as instructions that open in MPM Desk, resting on what the fader leads to), how the
+roll is read, the links and the credits. That the ideas are for now the segments of 8 November
+carried over is recorded below, not on the page. The page has no settings, and so no
 settings' card and no button for one: the notes are always on the two staves, and the front
 page's choice of the piano is not offered, the passages being played by `passage.ts`, which takes
 a setting's recording where there is one and the sampled grand otherwise, and has no instrument

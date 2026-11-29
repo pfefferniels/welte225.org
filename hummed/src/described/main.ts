@@ -7,13 +7,14 @@
 // is still the piece. What plays is passage.ts: the front page's piano and its inner voice.
 //
 // The page is arranged as the front page is (../style.css is that page's stylesheet, as it is):
-// the roll fills the window, and over it lie the title and the button of the info card at the
-// top, the fader and the transport in their panels at the bottom, the zoom in a corner, and what
+// the roll fills the window, and over it lie the button of the info card at the top, the fader
+// and the transport in their panels at the bottom, the zoom in a corner, and what
 // is said: of the stop the fader is at, at the top left; of the idea that is chosen, in a panel
 // beside its place on the roll.
+import { showMpmTitle } from '../page/cards.ts';
 import { element, setFill } from '../page/dom.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
-import { mpmElements, mpmTitle } from '../shared/mpm.ts';
+import { mpmElements } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
@@ -87,9 +88,8 @@ const ui = {
   // the info card and what the page writes into it
   info: element('info', HTMLElement),
   infoButton: element('info-button', HTMLElement),
-  mpmTitle: element('mpm-title', HTMLElement),
   pianoCredit: element('piano-credit', HTMLElement),
-  interim: element('interim', HTMLElement),
+  infoTitle: element('info-title', HTMLElement),
 };
 
 const view = new RollView(ui.roll, ui.scroll, ui.spacer);
@@ -286,8 +286,8 @@ function showStatus(): void {
     ui.status.textContent = 'The reconstruction plays, not the roll.';
   else if (!begun && described)
     ui.status.textContent = TOUCH.matches
-      ? 'Tap a remark for its notes and to hear it.'
-      : 'Point at a remark for its notes; click it to hear it.';
+      ? 'Tap an idea for its notes and to hear it.'
+      : 'Point at an idea for its notes; click it to hear it.';
   else ui.status.textContent = '';
 }
 
@@ -932,10 +932,8 @@ async function load(): Promise<void> {
       .map((instruction) => [instruction.id, instruction]),
   );
 
-  ui.interim.hidden = !described.interim;
-  // the reconstruction's own title, from the MPM, as the front page has it
-  const title = mpmTitle(parsed);
-  if (title) ui.mpmTitle.textContent = title;
+  // the reconstruction's own title, from the MPM: the card's and the tab's, as on the front page
+  void showMpmTitle(ui.infoTitle, Promise.resolve(parsed));
   view.set(described.roll, described.marked);
   pictures.ground = {
     msAt: described.laid.msAt,
