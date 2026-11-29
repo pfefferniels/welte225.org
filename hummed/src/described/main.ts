@@ -7,11 +7,11 @@
 // is still the piece. What plays is passage.ts: the front page's piano and its inner voice.
 //
 // The page is arranged as the front page is (../style.css is that page's stylesheet, as it is):
-// the roll fills the window, and over it lie the title and the buttons of the two cards at the
+// the roll fills the window, and over it lie the title and the button of the info card at the
 // top, the fader and the transport in their panels at the bottom, the zoom in a corner, and what
 // is said: of the stop the fader is at, at the top left; of the idea that is chosen, in a panel
 // beside its place on the roll.
-import { element, recall, remember, setFill } from '../page/dom.ts';
+import { element, setFill } from '../page/dom.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
 import { mpmElements, mpmTitle } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
@@ -84,13 +84,12 @@ const ui = {
   zoomIn: element('zoom-in', HTMLButtonElement),
   zoomOut: element('zoom-out', HTMLButtonElement),
   fit: element('fit', HTMLButtonElement),
-  // the two cards and what the page writes into them
+  // the info card and what the page writes into it
   info: element('info', HTMLElement),
   infoButton: element('info-button', HTMLElement),
   mpmTitle: element('mpm-title', HTMLElement),
   pianoCredit: element('piano-credit', HTMLElement),
   interim: element('interim', HTMLElement),
-  staff: element('staff', HTMLInputElement),
 };
 
 const view = new RollView(ui.roll, ui.scroll, ui.spacer);
@@ -836,11 +835,6 @@ ui.bringRow.addEventListener('pointerleave', letGo);
 ui.bring.addEventListener('blur', letGo);
 
 ui.play.addEventListener('click', toggle);
-// a setting, in the settings' card as the front page's are: the two staves, or key by key
-ui.staff.addEventListener('change', () => {
-  view.staff = ui.staff.checked;
-  remember('described.staff', view.staff ? 'on' : 'off');
-});
 ui.zoomIn.addEventListener('click', () => {
   view.zoom(1.3);
 });
@@ -942,8 +936,6 @@ async function load(): Promise<void> {
   // the reconstruction's own title, from the MPM, as the front page has it
   const title = mpmTitle(parsed);
   if (title) ui.mpmTitle.textContent = title;
-  ui.staff.checked = recall('described.staff') !== 'off';
-  view.staff = ui.staff.checked;
   view.set(described.roll, described.marked);
   pictures.ground = {
     msAt: described.laid.msAt,

@@ -22,16 +22,6 @@ export const BASS: readonly number[] = [18, 20, 22, 24, 26];
 export const TREBLE: readonly number[] = [30, 32, 34, 36, 38];
 export const linesOf = (staff: StaffName): readonly number[] => (staff === 'treble' ? TREBLE : BASS);
 
-/** Where the accidentals of a key signature sit on the treble staff, in the order they are added. */
-const FLATS = {
-  letters: ['b', 'e', 'a', 'd', 'g', 'c', 'f'],
-  treble: [34, 37, 33, 36, 32, 35, 31],
-} as const;
-const SHARPS = {
-  letters: ['f', 'c', 'g', 'd', 'a', 'e', 'b'],
-  treble: [38, 35, 39, 36, 33, 37, 34],
-} as const;
-
 /**
  * Staff position of a spelled pitch, in diatonic steps: middle C is 28, and every line of the
  * grand staff, ledger lines included, is an even number.
@@ -59,21 +49,6 @@ export function signatureOf(spelled: readonly Pick<Spelled, 'letter' | 'alter'>[
     if (altered.length > alters.length * 0.6) signature.set(letter, Math.sign(altered[0]));
   }
   return signature;
-}
-
-/** The signature's accidentals as they are written on a staff, left to right: which, and where. */
-export function signatureMarks(
-  signature: Signature,
-  staff: StaffName,
-): { readonly alter: number; readonly step: number }[] {
-  const flats = [...signature.values()].some((alter) => alter < 0);
-  const { letters, treble } = flats ? FLATS : SHARPS;
-  const marks: { alter: number; step: number }[] = [];
-  for (const [index, letter] of letters.entries()) {
-    if (!signature.has(letter)) break;
-    marks.push({ alter: flats ? -1 : 1, step: treble[index] - (staff === 'bass' ? 14 : 0) });
-  }
-  return marks;
 }
 
 /** A spelling for a pitch that has none: a black key as a flat in a flat key, a sharp in a sharp one. */

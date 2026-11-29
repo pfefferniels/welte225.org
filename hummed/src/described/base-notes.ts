@@ -68,7 +68,7 @@ export function paintGraceNotes(
     const r = sheet.rect(grace, sounded);
     if (!sheet.seen(r.x - 14, r.x + r.w)) continue;
     const alpha = amount * strengthOf(standing, { id: grace.id, date, pitch: grace.pitch });
-    if (sheet.staff) paintLedgers(sheet, grace, r, alpha);
+    paintLedgers(sheet, grace, r, alpha);
     paintBox(sheet, grace, r, sheet.palette.grace, alpha, signature);
   }
   sheet.c.globalAlpha = 1;
@@ -90,10 +90,10 @@ function paintPresses(
   pedals: readonly (readonly [PedalKind, string])[],
   sets: readonly Pressed[],
 ): void {
-  const { c, gutter, width, floor } = sheet;
+  const { c, width, floor } = sheet;
   c.save();
   c.beginPath();
-  c.rect(gutter, floor, width - gutter, sheet.foot);
+  c.rect(0, floor, width, sheet.foot);
   c.clip();
   c.lineWidth = 1;
   for (const { presses, colour, alpha, from, to, dashed } of sets) {
@@ -241,7 +241,7 @@ export function paintReadings(
     }
     if (!sheet.seen(Math.min(xa, box.x) - 14, Math.max(xb, box.x + box.w))) return;
     const strength = strengthOf(standing, { id: note.id, date: note.date, pitch: written.pitch });
-    if (sheet.staff) paintLedgers(sheet, written, between(box, first, move), strength);
+    paintLedgers(sheet, written, between(box, first, move), strength);
     bars.forEach((bar, take) => {
       if (!bar) return;
       const r = between(box, bar, move);
@@ -258,7 +258,7 @@ export function paintReadings(
         aside.put(0.7 * right * strength, r);
       }
     });
-    if (sheet.staff && written.alter !== (signature.get(written.letter) ?? 0)) {
+    if (written.alter !== (signature.get(written.letter) ?? 0)) {
       c.globalAlpha = strength;
       c.strokeStyle = palette.ink;
       c.lineWidth = 1;
