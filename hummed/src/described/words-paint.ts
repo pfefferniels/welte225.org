@@ -1,7 +1,7 @@
 // Drawing the remarks as laid out by words.ts: arrows quiet at rest, braces and hulls while lit,
 // words on a pale ground, lit words last and in full above their mark; and the remarks about the
 // whole piece above the ruler. Returns what the pointer can find.
-import { hullOf, lerp, LEAST, smoothstep, type Point, type Rect } from './geometry.ts';
+import { hullOf, lerp, LEAST, smoothstep, type Rect } from './geometry.ts';
 import { arrow, brace, soft } from './marks.ts';
 import { LANE, type Sheet } from './sheet.ts';
 import type { Marked } from './types.ts';
@@ -39,20 +39,8 @@ export interface WordsLook {
   readonly unlit: number;
   /** How much the staff positions show: where a copy's paper replaces them, marks fade and lit words go to the top. */
   readonly staffed: number;
-  /** The chosen idea's panel: its words, which it does not repeat, stand clear of it. */
-  readonly panel: Rect | null;
-}
-
-/** Moves words centred at `at` and `w` wide off the panel: just above it, or below where the ruler leaves no room. */
-function clearOf(at: Point, w: number, panel: Rect | null, ceiling: number): Point {
-  if (
-    !panel ||
-    Math.abs(at.x - (panel.x + panel.w / 2)) >= (w + panel.w) / 2 ||
-    Math.abs(at.y - (panel.y + panel.h / 2)) >= (WORDS + panel.h) / 2
-  )
-    return at;
-  const over = panel.y - 3 - WORDS / 2;
-  return { x: at.x, y: over >= ceiling + WORDS / 2 ? over : panel.y + panel.h + 3 + WORDS / 2 };
+  /** Where the chosen idea's words stand lit: with its panel, which does not repeat them (places.ts). */
+  readonly chosenWords: Rect | null;
 }
 
 /** Words centred at (`cx`, `cy`) on a pale ground, underlined while lit. Returns their box. */
@@ -131,14 +119,13 @@ export function paintRemarks(
   look: WordsLook,
 ): Painted {
   const { view } = sheet;
-  const { any, pointed, chosen, unlit, staffed, panel } = look;
+  const { any, pointed, chosen, unlit, staffed, chosenWords } = look;
   const marks: Painted['marks'] = [];
   const holds: Painted['holds'] = [];
   const drawn: (readonly [Marked, Rect])[] = [];
   paintMarks(sheet, shown, look, marks);
 
   const later: (() => void)[] = [];
-  const ceiling = text.room.top;
   for (const { marked, xa, xb, lit, there, forward, gone, hidden, mark, words, extent, grip, cleared } of [
     ...shown,
   ].reverse()) {
@@ -148,13 +135,11 @@ export function paintRemarks(
     const { text: rest, w: restW, at, room } = text.atRest(marked, words);
     const said = lit > 0 ? text.fit(marked, font, lerp(Math.max(room, restW), view - 20, lit)) : rest;
     const w = said === null ? 0 : text.width(said, font);
-    const over = text.litAt(w, xa, xb, mark);
-    const out = clearOf(
-      { x: over.x, y: lerp(sheet.top + ON_PAPER + WORDS / 2, over.y, staffed) },
-      w,
-      marked === chosen ? panel : null,
-      ceiling,
-    );
+    const over =
+      marked === chosen && chosenWords
+        ? { x: chosenWords.x + chosenWords.w / 2, y: chosenWords.y + chosenWords.h / 2 }
+        : text.litAt(w, xa, xb, mark);
+    const out = { x: over.x, y: lerp(sheet.top + ON_PAPER + WORDS / 2, over.y, staffed) };
     if (held) {
       // the pointer stays on it over its notes, its words at rest, and where they were when lit
       const were = [

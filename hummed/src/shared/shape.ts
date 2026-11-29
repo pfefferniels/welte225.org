@@ -19,6 +19,12 @@ export type Plays = 'none' | Reduced | PieceVersion;
  */
 export type Follows = Reduced | 'piece' | 'melody';
 
+/**
+ * The octaves the voice sings the melody by, against the piano; the melodic reduction it hums
+ * otherwise (reduction/reduction.mei) is written as far under the melody.
+ */
+export const MELODY_OCTAVES = -2;
+
 export const isPiece = (plays: Plays): plays is PieceVersion => plays.startsWith('piece');
 
 /** The table's points, set by ear in the tuner. */

@@ -10,11 +10,18 @@
 // again; it is laid through the clock of the level as it is, from where the idea's passage begins,
 // so that what the bringing out moves is seen to move against the bars.
 import type { Picture, PictureClock } from '../shared/played.ts';
+import { MELODY_OCTAVES } from '../shared/shape.ts';
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
 import { along, clamp } from './geometry.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { spell, stepOf, type Signature, type Spelled } from './staff.ts';
 import type { Marked, RollNote } from './types.ts';
+
+/**
+ * How far over its sound the voice is drawn, in semitones: where the piano plays the melody it
+ * sings, or hums the reduction of, under it.
+ */
+export const VOICE_DRAWN_UP = -12 * MELODY_OCTAVES;
 
 /** How strongly the voice's line is drawn, 0 to 1, where it hums as loud as a gain. */
 export const voicedOf = (hum: number): number => clamp(1.25 * Math.sqrt(hum), 0, 1);
@@ -37,6 +44,7 @@ export interface LevelVoice {
   readonly key: string;
   readonly date: Ticks;
   readonly end: Ticks;
+  /** The pitch it sings, and the staff position it is drawn at, `VOICE_DRAWN_UP` over it. */
   readonly pitch: Midi;
   readonly step: number;
   readonly ms: Ms;
@@ -139,7 +147,7 @@ export function layLevel(
   const voice = picture.voice.map((note): LevelVoice => {
     const { date, end, pitch } = note;
     const key = keyed(`voice:${date}:${pitch}`);
-    const step = stepOf(spell(pitch, ground.signature));
+    const step = stepOf(spell(pitch + VOICE_DRAWN_UP, ground.signature));
     return { key, date, end, pitch, step, ms: laid(note.on), msEnd: laid(note.off) };
   });
 

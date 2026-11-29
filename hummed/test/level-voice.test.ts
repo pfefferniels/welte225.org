@@ -35,7 +35,7 @@ const [F3, A3, B_FLAT_4] = [24, 26, 34];
 const HIGHEST = 41;
 
 describe('pitch rows', () => {
-  const rows = pitchRows(F_MAJOR);
+  const rows = pitchRows(F_MAJOR, 0);
 
   it('put every pitch of the key on its written position', () => {
     for (let pitch = 24; pitch <= 96; pitch++)
@@ -72,12 +72,20 @@ describe('pitch rows', () => {
     assert.equal(rows.at(31), 65);
   });
 
+  it('draw a pitch as far over itself as asked: the voice two octaves up', () => {
+    const up = pitchRows(F_MAJOR, 24);
+    assert.equal(up.rowOf(53), written(77));
+    assert.equal(up.rowOf(54), written(77) + 0.5);
+    assert.equal(up.at(written(77)), 53);
+  });
+
   it('follow the key: in two sharps F sharp is on F', () => {
     const d = pitchRows(
       new Map([
         ['f', 1],
         ['c', 1],
       ]),
+      0,
     );
     assert.equal(d.rowOf(54), F3);
     assert.equal(d.rowOf(53), F3 - 0.5);
@@ -129,7 +137,7 @@ describe('a voice’s image', () => {
   /** An image of two seconds of the roll from 10 s on, 16 pixels to a row, from four rows over the sheet's highest down to row 10. */
   const top = HIGHEST + 4;
   const frame: Frame = { from: 10000, perMs: 0.1, width: 200, top, perRow: 16, height: (top - 10) * 16 };
-  const positions = pitchRows(F_MAJOR);
+  const positions = pitchRows(F_MAJOR, 0);
   const lines = imageLines(frame, voiceOf([]), positions, HIGHEST);
   /** The image's line in the middle of a row. */
   const lineOf = (row: number): number => Math.round((frame.top - row) * frame.perRow - 0.5);
@@ -405,8 +413,8 @@ describe('the level a voice is laid on', () => {
       notes: [],
       pedals: [],
       voice: [
-        { key: 'a', date: 720, end: 1440, pitch: 53, step: 24, ms: 720 * slower, msEnd: 1440 * slower },
-        { key: 'b', date: 2880, end: 3600, pitch: 57, step: 26, ms: 2880 * slower, msEnd: 3600 * slower },
+        { key: 'a', date: 720, end: 1440, pitch: 53, step: 38, ms: 720 * slower, msEnd: 1440 * slower },
+        { key: 'b', date: 2880, end: 3600, pitch: 57, step: 40, ms: 2880 * slower, msEnd: 3600 * slower },
       ],
       headAt: (tick) => tick * slower,
     };

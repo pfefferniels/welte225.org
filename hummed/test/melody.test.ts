@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { MELODY_OCTAVES } from '../src/shared/shape.ts';
 import { melodyLine, topVoiceIds } from '../src/worker/repeats.ts';
 import { loadMaterials, loadReduction, loadScore, ROOT } from '../tools/node-support.ts';
 
@@ -16,7 +17,7 @@ describe('the melody', () => {
 
   it('is one note at a time, each in the score, by octaves where it is sung', () => {
     const { msm } = loadScore();
-    const line = melodyLine(msm, new Set(ids), loadReduction().bars, -2);
+    const line = melodyLine(msm, new Set(ids), loadReduction().bars, MELODY_OCTAVES);
     const notes = line.events.flatMap((e) => (e.kind === 'note' ? [e] : []));
     assert.ok(notes.length > 150, String(notes.length));
     notes.forEach((n, i) => {
@@ -26,6 +27,21 @@ describe('the melody', () => {
       // below where the piano plays it: Träumerei's melody lies above C4
       assert.ok(n.pitch < 60, String(n.pitch));
     });
+  });
+
+  it('lies as far over the melodic reduction as over its singing: the roll draws the voice where the melody is', () => {
+    const reduction = loadReduction();
+    const melody = melodyLine(loadScore().msm, new Set(ids), reduction.bars, 0).events.flatMap((e) =>
+      e.kind === 'note' ? [e] : [],
+    );
+    // each of its notes, so moved, within a major third of what the melody spans within a bar of it
+    const BAR = 2880;
+    for (const n of reduction.events) {
+      if (n.kind !== 'note') continue;
+      const near = melody.filter((m) => m.end > n.start - BAR && m.start < n.end + BAR).map((m) => m.pitch);
+      const moved = n.pitch - 12 * MELODY_OCTAVES;
+      assert.ok(moved >= Math.min(...near) - 4 && moved <= Math.max(...near) + 4, `${n.id}: ${moved}`);
+    }
   });
 });
 

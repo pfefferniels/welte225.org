@@ -1,4 +1,4 @@
-// The panels over the roll: the chosen idea's, beside its place (the roll says where that is), and
+// The panels over the roll: the chosen idea's, over its words (the roll says where that is), and
 // the stop's, at the top left. Their buttons stand in one row, scrolled where there are more than
 // it has room for.
 import { GLIDE } from './motion.ts';

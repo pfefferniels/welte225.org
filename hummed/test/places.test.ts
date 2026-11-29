@@ -1,5 +1,5 @@
 // The time an idea's notes span (described/reach.ts), where other words move when an idea is lit
-// (aside.ts), and the chosen idea's panel line (said.ts).
+// (aside.ts), where the chosen idea's panel stands (places.ts), and its line (said.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,8 +8,11 @@ import { DOMParser } from '@xmldom/xmldom';
 import { assemble } from '../src/described/assemble.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
 import { aside, within } from '../src/described/aside.ts';
+import { panelBeside } from '../src/described/places.ts';
 import { remarkSaid, rendered } from '../src/described/said.ts';
 import { bothReaches, mixReach, reachOf } from '../src/described/reach.ts';
+import type { Marked } from '../src/described/types.ts';
+import type { Place } from '../src/described/words.ts';
 import { INSTRUCTION_KINDS, readInstructions } from '../src/shared/instructions.ts';
 import { mpmElements } from '../src/shared/mpm.ts';
 import { ROOT } from '../tools/node-support.ts';
@@ -76,6 +79,52 @@ describe('words in a lit idea’s place', () => {
     const narrow = { top: 190, bottom: 450, left: 150, right: 660 };
     assert.equal(aside(words(300, 300, 300), [place], [], narrow), null);
     assert.deepEqual(aside(words(480, 300, 40), [place], [], narrow), { dx: 126, dy: 0 });
+  });
+});
+
+describe('the chosen idea’s panel', () => {
+  // the roll from under the ruler to over the pedals
+  const sheet = { top: 70, floor: 650, width: 1280, gutter: 16 } as const;
+  const size = { w: 300, h: 46 };
+  const place = (top: number, bottom: number): Place => ({
+    marked: {} as Marked,
+    xa: 400,
+    xb: 800,
+    top,
+    bottom,
+  });
+  const words = (x: number, y: number) => ({ x, y, w: 200, h: 20 });
+  const panel = (x: number, y: number) => ({ x, y, ...size });
+
+  it('stands just above the idea’s words, centred on them, within the window', () => {
+    assert.deepEqual(panelBeside(sheet, place(300, 400), words(500, 270), size), {
+      panel: panel(450, 220),
+      words: words(500, 270),
+    });
+    assert.equal(panelBeside(sheet, place(300, 400), words(20, 270), size)?.panel.x, 24);
+    assert.equal(panelBeside(sheet, place(300, 400), words(1100, 270), size)?.panel.x, 964);
+    assert.equal(panelBeside(sheet, place(300, 400), null, size), null);
+  });
+  it('takes the words with it over what of the place reaches above them', () => {
+    assert.deepEqual(panelBeside(sheet, place(260, 400), words(500, 270), size), {
+      panel: panel(450, 190),
+      words: words(500, 240),
+    });
+  });
+  it('goes below the place near the ruler, else to the top or bottom, whichever hides less', () => {
+    assert.deepEqual(panelBeside(sheet, place(110, 400), words(500, 86), size), {
+      panel: panel(450, 404),
+      words: words(500, 86),
+    });
+    // at the top, the words right under it
+    assert.deepEqual(panelBeside(sheet, place(110, 620), words(500, 86), size), {
+      panel: panel(450, 74),
+      words: words(500, 124),
+    });
+    assert.deepEqual(panelBeside(sheet, place(90, 605), words(500, 74), size), {
+      panel: panel(450, 600),
+      words: words(500, 74),
+    });
   });
 });
 
