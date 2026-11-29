@@ -364,24 +364,6 @@ export function rowsOf(
 export const FARTHEST = 0.001;
 export const CLOSEST = 0.25;
 
-/**
- * The zoom the page opens at: some 22 s across the window, a few bars; in a narrow window less, or
- * a bar would be a finger wide.
- */
-export const opening = (view: number): number => clamp(view / 22000, 0.034, 0.09);
-
-/** From how much closer than the page opens the notes begin to come, and by what zoom they have: two steps before the closest. */
-const NOTES_FROM = 1.15;
-const NOTES_BY = CLOSEST / 1.3 ** 2;
-
-/**
- * How far the zoom has brought the notes into sight at rest, 0 to 1: the finest level of the map.
- * Nothing of them at the zoom the page opens at (`open`) and further out; closer, they come
- * continuously, every step of the zoom by ratio counting alike.
- */
-export const nearness = (ppt: number, open: number): number =>
-  smoothstep(0, 1, Math.log(ppt / (open * NOTES_FROM)) / Math.log(NOTES_BY / (open * NOTES_FROM)));
-
 /** The zoom that keeps a moment under the same pixel: the new scale, and where to scroll to. */
 export function zoomAbout(
   ppt: number,

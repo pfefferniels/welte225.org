@@ -128,7 +128,7 @@ function showFocus(): void {
     const count = described?.marked.length ?? 0;
     ui.said.textContent = '';
     ui.where.textContent = described
-      ? `${count} ${count === 1 ? 'remark' : 'remarks'} on the playing, those on the longer passages from afar, the others as you zoom in, the notes last. Point at a remark for its notes; rest on it, or click, to hear it.`
+      ? `${count} ${count === 1 ? 'remark' : 'remarks'} on the playing, those on the longer passages from afar, the others as you zoom in. Point at one for its notes; rest on it, or click, to hear it.`
       : '';
     ui.calls.replaceChildren();
     return;

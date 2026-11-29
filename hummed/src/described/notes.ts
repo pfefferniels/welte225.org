@@ -1,9 +1,7 @@
 // The notes on the roll, as far as they are in sight: a box where the MPM renders each, behind it
 // its shadow, gray and dashed, where it was played; the grace notes; under the keys the pedals.
-// At rest, from afar, none of them is seen; gone into closely, the notes are there faintly, the
-// finest level of the map, and what the MPM has of the pedals with them. They come into sight whole,
-// with their shadows, for the remark that is lit, around the line while the piece plays from it, or
-// all of them when that is asked for (`Light`).
+// At rest none of them is seen. They come into sight for the remark that is lit, around the line
+// while the piece plays from it, or all of them when that is asked for (`Light`).
 import type { Ms } from '../shared/units.ts';
 import { clamp, smoothstep } from './geometry.ts';
 import { accidental } from './glyphs.ts';
@@ -16,11 +14,6 @@ import type { RollData, RollNote } from './types.ts';
 /** How solid the notes played around a remark's own are beside them; and, with all notes shown, the rest. */
 const AROUND = 0.38;
 const ELSEWHERE = 0.22;
-/**
- * How solid the notes are at rest once the zoom has brought them in: as those that step back with
- * all notes shown, under any note that is asked for.
- */
-const NEAR = ELSEWHERE;
 /**
  * While the piece plays from the line, the notes are in sight from so long behind the line to so
  * long ahead of it, coming and going over the first and the last part of each.
@@ -42,17 +35,15 @@ export interface Lit {
   readonly heard: readonly [Ms, Ms];
 }
 
-/** How much of the notes is in sight: of a note and of its shadow, and of whatever else sounds at a time. */
+/** How much of the notes is in sight: of a note, and of whatever else sounds at a time. */
 export interface Light {
   readonly note: (note: RollNote) => number;
-  readonly shadow: (note: RollNote) => number;
   readonly at: (ms: Ms) => number;
-  /** What is in sight everywhere, whatever is lit: of the notes, and of what was played, their shadows. */
+  /** What is in sight everywhere, whatever is lit. */
   readonly rest: number;
-  readonly played: number;
   /** How lit the most lit remark is. */
   readonly any: number;
-  /** The stretches the pedals are in sight over, and how much. */
+  /** The stretches the pedals are in sight over, beyond what is in sight everywhere. */
   readonly stretches: readonly {
     readonly from: Ms;
     readonly to: Ms;
@@ -64,10 +55,8 @@ export interface Light {
 
 /**
  * What is in sight: the notes of the remarks that are lit (`whole`: of one about the whole
- * piece), all notes as far as `every` asks for them, those around the playhead as far as the
- * piece plays from it (`following`), and all of them faintly as far as the zoom has brought them
- * in (`near`). A note is as solid as the strongest of these makes it; the zoom alone brings no
- * shadows.
+ * piece), all notes as far as `every` asks for them, and those around the playhead as far as the
+ * piece plays from it (`following`).
  */
 export function lightOf(
   lit: readonly Lit[],
@@ -75,7 +64,6 @@ export function lightOf(
   every: number,
   following: number,
   head: Ms,
-  near: number,
 ): Light {
   const own = new Map<string, number>();
   let any = whole;
@@ -85,8 +73,7 @@ export function lightOf(
     for (const note of one.own) own.set(note.id, Math.max(own.get(note.id) ?? 0, one.lit));
   }
   // with all notes in sight, those that are no part of what is lit step back
-  const played = Math.max(whole, every * (1 - (1 - ELSEWHERE) * (any - whole)));
-  const rest = Math.max(played, NEAR * near);
+  const rest = Math.max(whole, every * (1 - (1 - ELSEWHERE) * (any - whole)));
   const lantern = (from: Ms, to: Ms): number => {
     if (following <= 0) return 0;
     const ahead = head < from ? from - head : 0;
@@ -95,14 +82,10 @@ export function lightOf(
       following * (1 - smoothstep(AHEAD[0], AHEAD[1], ahead)) * (1 - smoothstep(BEHIND[1], BEHIND[0], behind))
     );
   };
-  const asked = (note: RollNote): number =>
-    Math.max(own.get(note.id) ?? 0, lantern(note.mpm.ms, note.mpm.msEnd));
   return {
     any,
     rest,
-    played,
-    note: (note) => Math.max(rest, asked(note)),
-    shadow: (note) => Math.max(played, asked(note)),
+    note: (note) => Math.max(rest, own.get(note.id) ?? 0, lantern(note.mpm.ms, note.mpm.msEnd)),
     at: (ms) =>
       Math.max(
         rest,
@@ -116,14 +99,14 @@ export function lightOf(
         ),
       ),
     stretches: [
-      ...lit.map((one) => ({ from: one.heard[0], to: one.heard[1], alpha: one.lit, fade: null })),
+      ...lit.map((one) => ({ from: one.heard[0], to: one.heard[1], alpha: one.lit - rest, fade: null })),
       {
         from: head - BEHIND[0],
         to: head + AHEAD[1],
-        alpha: following,
+        alpha: following - rest,
         fade: [BEHIND[0] - BEHIND[1], AHEAD[1] - AHEAD[0]] as const,
       },
-    ].filter((stretch) => stretch.alpha > played + 0.01),
+    ].filter((stretch) => stretch.alpha > 0.01),
   };
 }
 
@@ -148,32 +131,32 @@ export function paintNotes(
   const shades: Drawn[] = [];
   const apart = (a: NoteRect, b: NoteRect): boolean =>
     Math.abs(a.x - b.x) >= 1.5 || Math.abs(a.h - b.h) >= 1 || Math.abs(a.x + a.w - b.x - b.w) >= 2.5;
-  const drawn: { note: RollNote; r: NoteRect; was: NoteRect; alpha: number; shadow: number }[] = [];
+  const drawn: { note: RollNote; r: NoteRect; was: NoteRect; alpha: number }[] = [];
   for (const note of loudFirst) {
     const alpha = light.note(note);
     if (alpha <= 0.01) continue;
     const r = sheet.rect(note, sounded(note));
     const was = sheet.rect(note, note.played);
     if (sheet.seen(r.x - 14, r.x + r.w) || sheet.seen(was.x, was.x + was.w))
-      drawn.push({ note, r, was, alpha, shadow: light.shadow(note) });
+      drawn.push({ note, r, was, alpha });
   }
 
   // shadows: the notes as recorded, only where they differ from the rendering to the eye
   c.lineWidth = 1;
   c.fillStyle = palette.ghost;
   c.strokeStyle = palette.ghost;
-  for (const { note, r, was, shadow } of drawn) {
-    if (shadow <= 0.01 || !apart(was, r)) continue;
+  for (const { note, r, was, alpha } of drawn) {
+    if (!apart(was, r)) continue;
     // a shadow stays fainter than any note, and within that the louder is the darker
-    c.globalAlpha = (0.08 + 0.48 * (was.ink - 0.3)) * shadow;
+    c.globalAlpha = (0.08 + 0.48 * (was.ink - 0.3)) * alpha;
     sheet.rounded(was.x, was.y, was.w, was.h, 2.5);
     c.fill();
     c.setLineDash([3, 2]);
-    c.globalAlpha = 0.7 * shadow;
+    c.globalAlpha = 0.7 * alpha;
     sheet.rounded(was.x + 0.5, was.y + 0.5, Math.max(1, was.w - 1), Math.max(1, was.h - 1), 2.5);
     c.stroke();
     c.setLineDash([]);
-    if (shadow >= POINTED_FROM) shades.push({ note, ...was });
+    if (alpha >= POINTED_FROM) shades.push({ note, ...was });
   }
 
   if (sheet.staff) {
@@ -247,8 +230,8 @@ export function paintGraces(sheet: Sheet, graces: readonly Grace[], light: Light
 
 /**
  * The pedals, where the notes are in sight: everywhere, or over the stretches that are played for
- * what is lit, coming and going at their ends. A press as it was recorded is a shadow, and in
- * sight as the notes' shadows are; how deep the MPM has the pedal is solid.
+ * what is lit, coming and going at their ends. A press as it was recorded is a shadow; how deep the
+ * MPM has the pedal is solid.
  */
 export function paintPedals(
   sheet: Sheet,
@@ -258,13 +241,10 @@ export function paintPedals(
 ): void {
   const { c, palette, gutter, width, floor } = sheet;
   type Ink = (colour: string) => string | CanvasGradient;
-  /**
-   * The rows from `xa` to `xb`: what the MPM moves as strong as `moved`, the presses as they were
-   * recorded as strong as `pressed`; `ink` is what a colour is drawn with there.
-   */
-  const rows = (xa: number, xb: number, moved: number, pressed: number, ink: Ink): void => {
+  /** The rows from `xa` to `xb`, as strong as `alpha`; `ink` is what a colour is drawn with there. */
+  const rows = (xa: number, xb: number, alpha: number, ink: Ink): void => {
     const [from, to] = [Math.max(xa, gutter), Math.min(xb, width)];
-    if (Math.max(moved, pressed) <= 0.01 || to <= from) return;
+    if (alpha <= 0.01 || to <= from) return;
     c.save();
     c.beginPath();
     c.rect(from, floor, to - from, sheet.foot);
@@ -275,21 +255,20 @@ export function paintPedals(
       c.strokeStyle = ink(palette.ghost);
       c.setLineDash([3, 2]);
       for (const press of data.presses) {
-        if (press.kind !== kind || pressed <= 0.01) continue;
+        if (press.kind !== kind) continue;
         const [pa, pb] = [sheet.x(press.ms), sheet.x(press.msEnd)];
         if (pb < from || pa > to) continue;
-        c.globalAlpha = 0.16 * pressed;
+        c.globalAlpha = 0.16 * alpha;
         c.fillRect(pa, y, pb - pa, PEDAL);
-        c.globalAlpha = 0.7 * pressed;
+        c.globalAlpha = 0.7 * alpha;
         c.strokeRect(pa + 0.5, y + 0.5, Math.max(1, pb - pa - 1), PEDAL - 1);
       }
       c.setLineDash([]);
-      if (moved <= 0.01) return;
       // one outline for all its moves: drawn move by move, a ramp would be striped where they meet
       const moves = data.moves.filter((move) => move.kind === kind);
       const low = y + PEDAL;
       c.fillStyle = ink(palette.muted);
-      c.globalAlpha = 0.85 * moved;
+      c.globalAlpha = 0.85 * alpha;
       c.beginPath();
       c.moveTo(sheet.x(moves.at(0)?.ms ?? 0), low);
       moves.forEach((move, i) => {
@@ -317,12 +296,11 @@ export function paintPedals(
       ink.addColorStop(1, sheet.clear(colour));
       return ink;
     };
-  // everywhere what is in sight everywhere, and over each stretch what it has beyond that
-  rows(gutter, width, light.rest, light.played, (colour) => colour);
+  rows(gutter, width, light.rest, (colour) => colour);
   for (const { from, to, alpha, fade } of light.stretches) {
     const [xa, xb] = [sheet.x(from), sheet.x(to)];
     const [rise, fall] = fade ? [fade[0] * sheet.ppt, fade[1] * sheet.ppt] : [PEDAL_FADE, PEDAL_FADE];
-    if (xb > xa) rows(xa, xb, alpha - light.rest, alpha - light.played, fading(xa, xb, rise, fall));
+    if (xb > xa) rows(xa, xb, alpha, fading(xa, xb, rise, fall));
   }
   c.globalAlpha = 1;
 }

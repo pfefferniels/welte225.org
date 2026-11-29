@@ -2,11 +2,11 @@
 // playing. It is read like a map. At rest it is the staves, the bars and the remarks: each one's
 // words where its notes are, and a bowed arrow for a direction; a remark is there by how wide its
 // passage is on the screen, so that from afar the long passages' remarks are read and the short
-// ones' come as one goes closer, and closest of all the notes, faintly. They come into sight whole
-// for the remark that is pointed at or chosen, with the brace over its passage or the hull round
-// its notes, and its words move out of their way: a box where the MPM renders each, on the staff it
-// is written on, the louder the taller and the more solid, and behind it, gray and dashed, its
-// shadow, the same note as it was played.
+// ones' come as one goes closer. The notes themselves come into sight for the remark that is
+// pointed at or chosen, with the brace over its passage or the hull round its notes, and its words
+// move out of their way: a box where the MPM renders each, on the staff it is written on, the
+// louder the taller and the more solid, and behind it, gray and dashed, its shadow, the same note
+// as it was played.
 //
 // This is the view: what is shown, how far it is zoomed and scrolled, and one frame after another.
 // What a frame is made of is drawn by staves.ts, notes.ts and words.ts on the sheet (sheet.ts);
@@ -18,8 +18,6 @@ import {
   keyRows,
   loudnessScale,
   MARGIN,
-  nearness,
-  opening,
   staffReach,
   staffRows,
   zoomAbout,
@@ -122,7 +120,9 @@ export class RollView {
         data.presses.some((press) => press.kind === kind) || data.moves.some((move) => move.kind === kind),
     );
     this.#resize();
-    sheet.ppt = opening(sheet.view);
+    // some 22 s across to begin with, a few bars; in a narrow window less, or a bar would be a
+    // finger wide
+    sheet.ppt = clamp(sheet.view / 22000, 0.034, 0.09);
     this.#layout();
     this.draw();
   }
@@ -392,9 +392,7 @@ export class RollView {
     const shown = this.#remarks.arrange(sheet, now, this.#fresh ? 0 : this.#glide, sounded);
     const { lit, whole } = this.#remarks.lit(shown, now);
     const { ms, playing } = this.#playhead;
-    // gone into more closely than the page opens, the notes come into sight by themselves
-    const near = nearness(sheet.ppt, opening(sheet.view));
-    const light = lightOf(lit, whole, this.#every.at(now), this.#following.at(now), ms, near);
+    const light = lightOf(lit, whole, this.#every.at(now), this.#following.at(now), ms);
     const notes = paintNotes(sheet, this.#loudFirst, light, data.signature, sounded, this.#pointedNote);
     paintPedals(sheet, data, this.#pedals, light);
     paintGraces(sheet, data.graces, light);

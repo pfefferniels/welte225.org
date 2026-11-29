@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble, onsetDifference } from '../src/described/assemble.ts';
-import { lightOf, type Lit } from '../src/described/notes.ts';
 import {
   callsOf,
   elementNames,
@@ -255,76 +254,6 @@ describe('the remarks carried over from the segments', () => {
       described.marked.flatMap((m) => [...(described.written.get(m.remark.id)?.topics ?? [])]),
     );
     assert.deepEqual([...topics].sort(), ['accent', 'dynamics', 'pedal', 'roll', 'rubato', 'tempo', 'touch']);
-  });
-});
-
-describe('what is in sight of the notes', () => {
-  const { roll } = described;
-  const marked = described.marked.find(({ remark }) => remark.text === 'Spannung aufbauen');
-  assert.ok(marked);
-  const { heard } = marked;
-  assert.ok(heard);
-  const lit = (by: number): Lit => ({
-    own: marked.own,
-    around: marked.around,
-    lit: by,
-    from: roll.msAt(marked.remark.about.from),
-    to: roll.msAt(marked.remark.about.to),
-    heard: [roll.msAt(heard.from), roll.msAt(heard.to)],
-  });
-  const own = marked.own[0];
-  const around = marked.around[0];
-  const elsewhere = roll.notes[roll.notes.length - 1];
-  const of = (light: ReturnType<typeof lightOf>): number[] =>
-    [own, around, elsewhere].flatMap((note) => [light.note(note), light.shadow(note)]);
-
-  it('is nothing at rest from afar', () => {
-    assert.deepEqual(of(lightOf([], 0, 0, 0, 0, 0)), [0, 0, 0, 0, 0, 0]);
-  });
-  it('is the notes faintly, without their shadows, once the zoom has brought them in', () => {
-    const [faint, shadow] = of(lightOf([], 0, 0, 0, 0, 1));
-    assert.ok(faint > 0.1 && faint < 0.3);
-    assert.equal(shadow, 0);
-    assert.deepEqual(of(lightOf([], 0, 0, 0, 0, 1)), [faint, 0, faint, 0, faint, 0]);
-    // on the way in, as much of that as the zoom has brought
-    assert.equal(lightOf([], 0, 0, 0, 0, 0.5).note(own), faint / 2);
-    const light = lightOf([], 0, 0, 0, 0, 1);
-    assert.equal(light.rest, faint);
-    assert.equal(light.played, 0);
-    assert.deepEqual(light.stretches, []);
-  });
-  it('is a lit remark’s own notes whole and those around it fainter, with their shadows, at any zoom', () => {
-    for (const near of [0, 1]) {
-      const light = lightOf([lit(1)], 0, 0, 0, 0, near);
-      const rest = lightOf([], 0, 0, 0, 0, near).note(elsewhere);
-      assert.deepEqual(of(light), [1, 1, 0.38, 0.38, rest, 0]);
-      // the notes the zoom brings stay under those that are played around the lit ones
-      assert.ok(rest < 0.38 * 0.7);
-      assert.equal(light.stretches.length, 1);
-      assert.equal(light.stretches[0].alpha, 1);
-    }
-  });
-  it('makes no note fainter by another reason to show it: the strongest counts', () => {
-    const head = own.mpm.ms;
-    for (const by of [0, 0.4, 1])
-      for (const every of [0, 0.5, 1])
-        for (const following of [0, 1]) {
-          const far = lightOf(by > 0 ? [lit(by)] : [], 0, every, following, head, 0);
-          const close = lightOf(by > 0 ? [lit(by)] : [], 0, every, following, head, 1);
-          for (const note of [own, around, elsewhere]) {
-            assert.ok(close.note(note) >= far.note(note));
-            assert.equal(close.shadow(note), far.shadow(note));
-            assert.ok(close.note(note) >= lightOf([], 0, 0, 0, 0, 1).note(note));
-          }
-        }
-    // all notes asked for: they are whole, and their shadows with them
-    assert.deepEqual(of(lightOf([], 0, 1, 0, 0, 1)), [1, 1, 1, 1, 1, 1]);
-    // played from the line: whole round it, and faint beyond only by the zoom
-    const playing = lightOf([], 0, 0, 1, head, 1);
-    assert.equal(playing.note(own), 1);
-    assert.equal(playing.shadow(own), 1);
-    assert.equal(playing.note(elsewhere), lightOf([], 0, 0, 0, 0, 1).note(elsewhere));
-    assert.equal(playing.shadow(elsewhere), 0);
   });
 });
 

@@ -14,8 +14,6 @@ import {
   loudness,
   loudnessScale,
   MARGIN,
-  nearness,
-  opening,
   placeWords,
   presence,
   rowsOf,
@@ -186,42 +184,6 @@ describe('zooming', () => {
     assert.equal(zoomAbout(0.2, 10, 100, 75, 0).ppt, CLOSEST);
     assert.equal(zoomAbout(0.003, 0.1, 100, 75, 0).ppt, FARTHEST);
     assert.equal(zoomAbout(0.03, 0.5, 700, 75, 0).scrollLeft, 0);
-  });
-});
-
-describe('the notes coming into sight with the zoom', () => {
-  it('opens some 22 s across, and in a narrow window or a very wide one at a zoom of its own', () => {
-    assert.ok(Math.abs(1285 / opening(1285) - 22000) < 1e-6);
-    assert.equal(opening(325), 0.034);
-    assert.equal(opening(3000), 0.09);
-  });
-  it('has nothing of them at the zoom the page opens at and further out, in any window', () => {
-    for (const view of [325, 800, 1285, 1845, 3000]) {
-      const open = opening(view);
-      assert.equal(nearness(open, open), 0);
-      assert.equal(nearness(open / 1.3, open), 0);
-      assert.equal(nearness(FARTHEST, open), 0);
-      assert.ok(nearness(open * 1.3, open) > 0, `one step closer, ${view} wide`);
-    }
-  });
-  it('has all it brings of them two steps before the closest, and from there on', () => {
-    for (const view of [325, 1285, 3000]) {
-      assert.equal(nearness(CLOSEST, opening(view)), 1);
-      assert.ok(Math.abs(nearness(CLOSEST / 1.69, opening(view)) - 1) < 1e-9);
-      assert.ok(nearness(CLOSEST / 1.3 ** 3, opening(view)) < 1);
-    }
-  });
-  it('comes continuously between, closer the more, a little at the first step and half by the second', () => {
-    const open = opening(1285);
-    for (let ppt = open * 1.02; ppt <= CLOSEST; ppt *= 1.02)
-      assert.ok(nearness(ppt, open) >= nearness(ppt / 1.02, open), `at ${ppt}`);
-    const steps = [1, 2, 3, 4].map((n) => nearness(open * 1.3 ** n, open));
-    assert.ok(steps[0] > 0.03 && steps[0] < 0.15);
-    assert.ok(steps[1] > 0.4 && steps[1] < 0.6);
-    assert.ok(steps[2] > 0.85 && steps[2] < 1);
-    assert.equal(steps[3], 1);
-    for (let ppt = open; ppt <= CLOSEST; ppt *= 1.01)
-      assert.ok(nearness(ppt * 1.01, open) - nearness(ppt, open) < 0.03, 'no leap');
   });
 });
 
