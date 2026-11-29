@@ -1,12 +1,10 @@
-// The voice is rendered by a few workers side by side. The first prepares a setting, with the
-// second's help, and answers with the plan; each then takes whole chunks of the voice, cut where it
-// is silent (early in a breath), in the order they will be heard from where playback is, and a
-// worker that is about to finish one is handed the next (shared/protocol.ts).
+// The voice workers side by side: the first prepares a setting with its helpers and answers with the
+// plan; then each is handed chunks in the order they are needed, the next shortly before it finishes
+// the one it is on (shared/protocol.ts).
 import type { Reduction } from '../reduction/types.ts';
 import { chunkOrder, type Chunk } from '../shared/chunks.ts';
 import {
   settingKey,
-  VOICE_WORKER,
   type AudioMessage,
   type FromWorker,
   type Plan,
@@ -17,9 +15,7 @@ import {
 import type { SpectrogramStyleName } from '../shared/spectrogram.ts';
 import { SAMPLE_RATE, STATE_STEP, type Seconds } from '../shared/units.ts';
 
-export { chunkOrder } from '../shared/chunks.ts';
-
-/** What the pool tells the player: the plan, the sound, a failure, and when a rendering is complete. */
+/** What the pool tells its listener: the plan, the sound, a failure, and that a rendering is complete. */
 export type VoiceEvent =
   | Plan
   | AudioMessage
@@ -34,33 +30,24 @@ export interface PoolWorker {
 }
 
 /**
- * A worker is handed its next chunk when it has this much sound left to render of the one it is on
- * (some 0.7 s of work), so that it need not wait for this thread, which is often busy drawing, to
- * hear that it has finished. No sooner, and not once there are fewer chunks left than workers:
- * until it is handed out, a chunk can go to whichever worker is free first.
+ * A worker is handed its next chunk when it has this much sound left of the one it is on (some 0.7 s
+ * of work), so that it need not wait for the page's busy thread. Not while fewer chunks are left
+ * than workers: those go to whichever worker is free first.
  */
 const HAND_AHEAD: Seconds = 2;
-/** How many workers help the first to prepare a setting: one with the tract states, one with the piano. */
+/** How many workers help the first to prepare a setting. */
 const HELPERS = 2;
+/** At most this many workers, and this many where the device has less than `SHORT_MEMORY` GB. */
+const MOST_WORKERS = 4;
+const MOST_WORKERS_SHORT = 2;
+const SHORT_MEMORY = 4;
 
-const deviceMemory = (): number | undefined =>
-  (navigator as Navigator & { readonly deviceMemory?: number }).deviceMemory;
-
-/** As many workers as there are cores to spare, at most four, at most two where memory is short. */
+/** As many workers as there are cores to spare, within the bounds. */
 export function workerCount(): number {
   const cores = navigator.hardwareConcurrency || 2;
-  const memory = deviceMemory();
-  const count = Math.max(1, Math.min(4, cores - 1));
-  return memory !== undefined && memory < 4 ? Math.min(count, 2) : count;
-}
-
-/**
- * How many prepared settings the planning worker keeps, some 27 MB each: going back to one of them
- * needs no preparation. The one playing and two before it; one before it where memory is short.
- */
-export function levelsKept(): number {
-  const memory = deviceMemory();
-  return memory !== undefined && memory < 4 ? 2 : 3;
+  const memory = (navigator as Navigator & { readonly deviceMemory?: number }).deviceMemory;
+  const count = Math.max(1, Math.min(MOST_WORKERS, cores - 1));
+  return memory !== undefined && memory < SHORT_MEMORY ? Math.min(count, MOST_WORKERS_SHORT) : count;
 }
 
 interface Job {
@@ -88,11 +75,8 @@ export class VoicePool {
   readonly #levels = new Map<PoolWorker, string>();
   #job: Job | null = null;
 
-  constructor(
-    count: number,
-    listener: (event: VoiceEvent) => void,
-    create: () => PoolWorker = () => new Worker('worker.js', { name: VOICE_WORKER }),
-  ) {
+  /** `create` makes a worker (named `VOICE_WORKER`). */
+  constructor(count: number, listener: (event: VoiceEvent) => void, create: () => PoolWorker) {
     this.#listener = listener;
     this.#workers = Array.from({ length: count }, () => {
       const worker = create();
@@ -108,14 +92,14 @@ export class VoicePool {
     return this.#workers.length;
   }
 
-  /** What every worker needs before it prepares anything; `keep`: how many prepared settings the first holds. */
-  setup(reduction: Reduction, spectrogram: SpectrogramStyleName, keep = levelsKept()): void {
+  /** What every worker needs before it prepares anything; `keep`: how many prepared settings the planner holds. */
+  setup(reduction: Reduction, spectrogram: SpectrogramStyleName, keep: number): void {
     for (const worker of this.#workers) worker.postMessage({ type: 'setup', reduction, spectrogram, keep });
   }
 
   /**
-   * Render a setting from a place; stops whatever was being rendered before. With `until`, a passage
-   * alone, up to there: the first worker renders it in one piece, and no other is handed its level.
+   * Render a setting from a place, instead of whatever was being rendered. With `until`, a passage
+   * alone up to there: the planner renders it in one chunk, and no other worker is handed its level.
    */
   request(id: number, setting: Setting, start: StartAt, until?: StartAt): void {
     const planner = this.#workers.at(0);
@@ -134,8 +118,7 @@ export class VoicePool {
       next: new Map(),
       waiting,
     };
-    // the first worker answers with the plan; the others stop, and leave it the processor meanwhile,
-    // but for the second, which the first asks to help
+    // the others stop, leaving the processor to the planner and the helpers it asks
     planner.postMessage({
       type: 'plan',
       id,
@@ -148,16 +131,13 @@ export class VoicePool {
     for (const worker of others) worker.postMessage({ type: 'stop', id });
   }
 
-  /**
-   * Stop whatever is being rendered, with nothing else to render: `id` is a new request's, which the
-   * workers give way to. What they have prepared they keep.
-   */
+  /** Stop whatever is being rendered: `id` is a new request's, which the workers give way to. They keep their levels. */
   stop(id: number): void {
     this.#job = null;
     for (const worker of this.#workers) worker.postMessage({ type: 'stop', id });
   }
 
-  /** The first worker prepares settings with the help of the next two: give them channels to each other. */
+  /** Give the planner and its helpers channels to each other. */
   #link(): void {
     const planner = this.#workers.at(0);
     const helpers = this.#workers.slice(1, 1 + HELPERS);
@@ -178,7 +158,7 @@ export class VoicePool {
         if (job?.id !== message.id) return;
         job.queue = chunkOrder(message);
         job.planned = true;
-        // the worker that planned has gone on to the first chunk by itself
+        // the planner has gone on to the first chunk by itself
         const first = job.queue.shift();
         if (first) job.busy.set(worker, first);
         this.#listener(message);
@@ -188,7 +168,7 @@ export class VoicePool {
       case 'audio': {
         this.#listener(message);
         if (job?.id !== message.id) return;
-        // nearly through its chunk: the one to go on with
+        // nearly through its chunk: hand it the next
         const chunk = job.busy.get(worker);
         if (!chunk || job.next.has(worker) || message.samples.length === 0) return;
         const left = chunk[1] * STATE_STEP - (message.start + message.samples.length);
@@ -198,7 +178,7 @@ export class VoicePool {
       }
       case 'chunkDone': {
         if (job?.id !== message.id) return;
-        // on to the chunk it was handed already, or the next there is
+        // on to the chunk it was handed already, or the next in the queue
         const next = job.next.get(worker);
         job.next.delete(worker);
         if (next) job.busy.set(worker, next);
@@ -208,7 +188,7 @@ export class VoicePool {
         return;
       }
       case 'level': {
-        // a copy of the level for a worker without it, and with it that worker's first chunk
+        // the planner's copy of the level, for a worker without it, and that worker's first chunk
         if (job?.id !== message.id) return;
         const next = [...job.waiting].at(0);
         if (!next) return;
@@ -225,7 +205,7 @@ export class VoicePool {
     }
   }
 
-  /** A worker that fails is let go; what it was doing goes to the others, unless none is left. */
+  /** Let a failed worker go; what it was doing goes to the others, unless none is left. */
   #failed(worker: PoolWorker, message: Extract<FromWorker, { readonly type: 'error' }>): void {
     const index = this.#workers.indexOf(worker);
     if (index < 0) return;
@@ -236,7 +216,7 @@ export class VoicePool {
       this.#listener(message);
       return;
     }
-    // one of those that prepare together: the first that are left do from now on
+    // the planner or a helper: the first workers left prepare together from now on
     if (index <= HELPERS) this.#link();
     const job = this.#job;
     if (!job) return;
@@ -245,19 +225,19 @@ export class VoicePool {
     job.next.delete(worker);
     job.waiting.delete(worker);
     if (!job.planned) {
-      // before the plan: without the planner, the next worker plans instead; without a helper
-      // (which may have been helping), the planner does the rest itself
+      // before the plan: without the planner, the next worker plans; without a helper, the planner
+      // does its part itself
       if (worker === job.planner) this.request(job.id, job.setting, job.start, job.until);
       else if (index <= HELPERS) job.planner.postMessage({ type: 'alone', id: job.id });
       return;
     }
     job.queue.unshift(...chunks);
-    // no copies of the level come from a planner that is gone: the others prepare it themselves
+    // a planner that is gone sends no copies of the level: the others prepare it themselves
     if (worker === job.planner) job.waiting.clear();
     for (const w of this.#workers) this.#assign(w, job);
   }
 
-  /** Hand a worker that is free the next chunk there is. */
+  /** Hand a free worker the next chunk. */
   #assign(worker: PoolWorker, job: Job): void {
     if (job.planned && !job.waiting.has(worker) && !job.busy.has(worker)) this.#hand(worker, job, job.busy);
   }

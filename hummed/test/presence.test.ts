@@ -6,8 +6,10 @@ import { readDynamics } from '../src/hummer/performance.ts';
 import { movement, presence, SURFACING, surfacings } from '../src/hummer/presence.ts';
 import { TONGUE_A, VELUM_SHUT } from '../src/hummer/articulators.ts';
 import { eventsOf, MOUTH, OPEN_SHAPE } from '../src/hummer/vocal-map.ts';
-import { THRESHOLD } from '../src/worker/levels.ts';
 import { loadStyle, voicePerformance, voiceSource } from '../tools/node-support.ts';
+
+/** A threshold of movement to measure the maps by: about what a setting needs for the voice to be heard. */
+const THRESHOLD = 0.6;
 
 const at = (elaboration?: number) => {
   const p = voicePerformance(elaboration);
@@ -80,7 +82,7 @@ describe('the maps’ movement', () => {
 
 describe('the voice that is heard', () => {
   it('is heard for more than half of what is sung, not for all of it', () => {
-    // at the bare end over the half notes, which the MPM's tempo and dynamics alone move; over the
+    // at elaboration 0 over the half notes, which the MPM's tempo and dynamics alone move; over the
     // piece struck again, where the threshold is low, almost wholly
     for (const x of [start, alone])
       assert.ok(share(x) > 0.5 && share(x) < 0.98, `${(100 * share(x)).toFixed(0)} %`);

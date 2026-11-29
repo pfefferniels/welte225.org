@@ -1,6 +1,5 @@
-// The piece as espressivo performs the MPM, note by note, for whoever draws it (worker/notes.ts):
-// every note of the score, each struck before it is let go, and at other times once a tempo is
-// brought out.
+// The score's notes as espressivo performs the MPM (worker/notes.ts): every note, each struck before
+// it is let go, and at other times with a tempo brought out.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { emphasised } from '../src/worker/emphasis.ts';
@@ -24,7 +23,7 @@ describe('the piece performed note by note', () => {
     assert.deepEqual(new Set(plain.map(([id]) => id)), new Set(written));
     assert.equal(plain.length, written.length);
     sound(plain);
-    // at the piece's own tempo: 2:41, as the MPM has it, where the top of the fader takes 2:43
+    // at the piece's own tempo: 2:41, as the MPM has it (the table's last point takes 2:43)
     const end = Math.max(...plain.map(([, note]) => note.off));
     assert.ok(end > 160_000 && end < 163_000, `${end}`);
   });

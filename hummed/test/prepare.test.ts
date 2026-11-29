@@ -1,6 +1,5 @@
-// A setting prepared by several workers, and rendered in chunks: whoever makes a part of it, and
-// whichever worker renders a chunk, the result is the same. And a passage of it alone: planned up to
-// where it ends, and rendered in one chunk and nothing past it.
+// A setting prepared by several workers and rendered in chunks comes out the same whoever makes each
+// part; and a passage alone is planned to its end and rendered in one chunk.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
@@ -10,7 +9,7 @@ import { interp } from '../src/shared/math.ts';
 import { SPECTROGRAM, SPECTROGRAM_STYLES } from '../src/shared/spectrogram.ts';
 import { SAMPLE_RATE, STATE_STEP } from '../src/shared/units.ts';
 import { chunkSpan, FIRST_SOUND, renderChunk, type ChunkPart } from '../src/worker/chunk.ts';
-import { DEFAULT_ELABORATION, shapeAt } from '../src/worker/levels.ts';
+import { DEFAULT_ELABORATION, shapeAt } from '../src/shared/shape.ts';
 import {
   copyLevel,
   hum,

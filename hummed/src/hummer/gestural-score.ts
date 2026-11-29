@@ -1,6 +1,6 @@
 // A gestural score as VocalTractLab reads it (its XML format), from the voice's tiers.
 import type { Ms } from '../shared/units.ts';
-import { TIME_CONSTANT_MS } from './gestures.ts';
+import { MAX_PRESSURE, TIME_CONSTANT_MS } from './gestures.ts';
 import type { Tier, Tiers } from './tiers.ts';
 
 interface Filled {
@@ -21,7 +21,7 @@ function fill(tier: Tier<string> | Tier<number>, start: Ms, end: Ms, neutral: st
     const b = Math.min(g.end, end);
     if (b <= t) continue;
     a = Math.max(a, t);
-    if (a > t + 0.5) out.push({ start: t, end: a, value: neutral, slope: 0, neutral: true });
+    if (a > t + LEAST_GAP) out.push({ start: t, end: a, value: neutral, slope: 0, neutral: true });
     out.push({
       start: a,
       end: b,
@@ -44,7 +44,7 @@ interface TierSpec {
   /** Whether VocalTractLab marks its gaps as neutral (no gesture), rather than as a target. */
   readonly marksNeutral: boolean;
   readonly tier: (tiers: Tiers, open: boolean) => Tier<string> | Tier<number>;
-  /** Set where the tier is another with the lips open. */
+  /** Set where the lips-open score has a tier of its own. */
   readonly mouth?: true;
 }
 
@@ -64,7 +64,8 @@ const SPECS: readonly (TierSpec | { readonly type: string; readonly empty: true 
     timeConstantMs: TIME_CONSTANT_MS.lip,
     neutral: '',
     marksNeutral: true,
-    tier: (t) => t.lip,
+    // the lips and the tongue tip move in the tract states instead (articulators.ts)
+    tier: () => [],
   },
   {
     type: 'tongue-tip-gestures',
@@ -72,7 +73,7 @@ const SPECS: readonly (TierSpec | { readonly type: string; readonly empty: true 
     timeConstantMs: TIME_CONSTANT_MS.tongueTip,
     neutral: '',
     marksNeutral: true,
-    tier: (t) => t.tongueTip,
+    tier: () => [],
   },
   { type: 'tongue-body-gestures', empty: true },
   {
@@ -114,8 +115,10 @@ const SPECS: readonly (TierSpec | { readonly type: string; readonly empty: true 
 
 /** Gestures shorter than this are merged into the one before. */
 const MIN_GESTURE: Ms = 3;
-const MAX_PRESSURE = 15000;
+/** The steepest f0 slope written (semitones a second). */
 const MAX_F0_SLOPE = 80;
+/** A gap shorter than this between two gestures is not filled with the neutral one. */
+const LEAST_GAP: Ms = 0.5;
 
 /** One tier of a score: lips closed (`open` false) or lips open. */
 function sequence(spec: (typeof SPECS)[number], tiers: Tiers, endMs: Ms, open: boolean): string {

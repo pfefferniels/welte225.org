@@ -1,5 +1,6 @@
 // The hummer: from a performance (espressivo) and the reduction to VocalTractLab's two gestural
-// scores, lips closed and lips open, and the opening that blends them.
+// scores, lips closed and lips open, and the opening that blends them: the line (melody.ts), where it
+// is heard (presence.ts), the decisions (vocal-map.ts), the tiers (gestures.ts), the scores.
 import type { PerformanceData } from 'espressivo';
 import type { Reduction } from '../reduction/types.ts';
 import { PAD_MS, type Ms, type Seconds } from '../shared/units.ts';
@@ -47,8 +48,8 @@ export interface VoiceInput {
   /** Where the MPM's dynamics and tempo turn back up (`turningPoints`): places to breathe. */
   readonly turns: Turns;
   /**
-   * How much the MPM's maps have to move for the voice to be heard wholly (`THRESHOLD` in the
-   * worker's levels, presence.ts). 0 or absent: all of it is heard, every sung stretch through.
+   * How much the MPM's maps have to move for the voice to be heard wholly (shared/shape.ts:
+   * `threshold`, presence.ts); 0 or absent: all of it is heard.
    */
   readonly threshold?: number;
 }
@@ -66,10 +67,7 @@ export interface Voice {
   /** Each bar's downbeat in the rendering, in seconds. */
   readonly bars: readonly (readonly [Seconds, string])[];
   readonly events: readonly VocalEvent[];
-  /**
-   * Where the voice is silent (the lungs have stopped pushing air a while ago): ms of the rendering
-   * where it may be cut and rendered in parts without a seam.
-   */
+  /** Where the voice is silent: ms of the rendering where it may be cut and rendered in parts without a seam. */
   readonly seams: readonly Ms[];
 }
 
@@ -93,7 +91,7 @@ export interface LineInput {
 
 /**
  * The reduction's notes with a breath at every rest and where the line gives most reason to
- * (`findBreaths`): among them where the voice is inward anyway, as it is heard before those breaths.
+ * (`findBreaths`), among them where the voice is inward anyway (as heard before those breaths).
  */
 export function sungLine({
   reduction,

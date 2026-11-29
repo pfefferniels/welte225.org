@@ -18,7 +18,7 @@ describe('mpmTitle', () => {
   it('is null without one', () => {
     assert.equal(mpmTitle(parse('<mpm xmlns="http://www.cemfi.de/mpm/ns/1.0"><metadata/></mpm>')), null);
   });
-  it('finds the published reconstruction’s, which the front page shows', () => {
+  it('finds the published reconstruction’s', () => {
     const doc = parse(readFileSync(join(ROOT, '../mpm/performance.mpm'), 'utf8'));
     const title = mpmTitle(doc);
     assert.ok(title?.includes('Grünfeld'));

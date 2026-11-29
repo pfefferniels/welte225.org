@@ -1,36 +1,19 @@
-// The harmonic reductions the barer end of the fader plays, and what the voice sings over them.
-//
-// Three are written: in half notes (reduction/halves.mei), running evenly, chord after chord on the
-// half note, as it was drafted; in quarter notes (reduction/quarters.mei), made by hand from the
-// accompaniment; and the accompaniment itself, every chord where the piece has it
-// (reduction/harmonies.mei). The half notes are struck again on every quarter, the quarters on every
-// eighth. The MPM's tempo and dynamics apply to them as they are; its rubato, accents, articulation
-// and pedalling do not, and of its arpeggios each chord is rolled as the piece rolls it where it
-// stands in the piece (found among the accompaniment's chords). The accompaniment, whose chords
-// stand where the piece has them, may keep the MPM's pedalling (`pedalled`: materials.ts says
-// where it does). Over each the voice sings one held note for each chord as written: what the
-// melodic reduction (reduction.mei) sings where that chord stands in the piece.
-import { Msm, type Element } from 'espressivo';
+// The harmonic reductions (reduction/: in half notes, in quarter notes, the accompaniment; the first
+// two also struck again), performed with the MPM's tempo and dynamics alone, each chord rolled as the
+// piece rolls it where it stands there; and the line the voice holds over them.
+import { Msm } from 'espressivo';
 import type { Reduction, SungNote } from '../reduction/types.ts';
+import { groupBy } from '../shared/math.ts';
 import type { Roll } from '../shared/protocol.ts';
 import type { Follows, Reduced as ReducedName } from '../shared/shape.ts';
-import type { Ticks } from '../shared/units.ts';
-import { GRACE } from './harmonies.ts';
+import { QUARTER, type Ticks } from '../shared/units.ts';
+import { isGrace } from './harmonies.ts';
+import { notesOf, restruck, type ScoreNote } from './msm.ts';
 import { gridRepeat } from './repeats.ts';
 
-const XML_NAMESPACE = 'http://www.w3.org/XML/1998/namespace';
-const QUARTER: Ticks = 720;
-const EIGHTH: Ticks = 360;
-/** How far from its place in the half notes a chord is looked for in the piece. */
-const REACH: Ticks = 2 * 2880;
-
-/** A note of a score, as the reductions read it. */
-interface ScoreNote {
-  readonly id: string;
-  readonly date: Ticks;
-  readonly duration: Ticks;
-  readonly pitch: number;
-}
+const EIGHTH: Ticks = QUARTER / 2;
+/** How far from its place in the half notes a chord is looked for in the piece: two bars. */
+const REACH: Ticks = 2 * 4 * QUARTER;
 
 /** A chord: the notes struck together at a date. */
 export interface Chord {
@@ -38,34 +21,15 @@ export interface Chord {
   readonly notes: readonly ScoreNote[];
 }
 
-const scoreOf = (part: Element): Element | null =>
-  part.getFirstChildElement('dated')?.getFirstChildElement('score') ?? null;
-
-function notesOf(part: Element): ScoreNote[] {
-  const score = scoreOf(part);
-  if (!score) return [];
-  return [...score.getChildElements('note')].map((n) => ({
-    id: n.getAttributeValue('id', XML_NAMESPACE) ?? '',
-    date: Number(n.getAttributeValue('date')),
-    duration: Number(n.getAttributeValue('duration')),
-    pitch: Number(n.getAttributeValue('midi.pitch')),
-  }));
-}
-
-/** A grace note, put back by harmonies.ts as a thirty-second off the quarter's pulse. */
-const grace = (n: ScoreNote): boolean => n.duration <= GRACE && n.date % QUARTER !== 0;
-
-/** The chords of a score, every part together, in order; grace notes are none. */
+/** The chords of a score, every part together, in order; grace notes are left out. */
 export function chordsOf(msm: string): Chord[] {
-  const notes = new Msm(msm).getPartsArray().flatMap(notesOf);
-  const byDate = new Map<Ticks, ScoreNote[]>();
-  for (const n of notes) {
-    if (grace(n)) continue;
-    const at = byDate.get(n.date);
-    if (at) at.push(n);
-    else byDate.set(n.date, [n]);
-  }
-  return [...byDate.entries()].sort((a, b) => a[0] - b[0]).map(([date, chord]) => ({ date, notes: chord }));
+  const notes = new Msm(msm)
+    .getPartsArray()
+    .flatMap(notesOf)
+    .filter((n) => !isGrace(n));
+  return [...groupBy(notes, (n) => n.date).entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([date, chord]) => ({ date, notes: chord }));
 }
 
 /** How alike two chords are: the share of their pitches they have in common. */
@@ -77,16 +41,16 @@ function likeness(a: Chord, b: Chord): number {
 }
 
 /**
- * Where each chord of the half notes stands in the piece: the chord of the harmonies most like it
- * (the same notes, or most of them: an appoggiatura is written out there) near its place, and no
- * earlier than where the chord before stands. A chord found nowhere stands where it is.
+ * Where each chord of a written reduction stands in the piece: the accompaniment's chord most like
+ * it within `REACH` (an appoggiatura is written out there), no earlier than where the chord before
+ * stands, the nearest of equals; a chord found nowhere stands where it is.
  */
-export function placesInPiece(halves: readonly Chord[], harmonies: readonly Chord[]): Map<Ticks, Ticks> {
+function placesInPiece(chords: readonly Chord[], accompaniment: readonly Chord[]): Map<Ticks, Ticks> {
   const places = new Map<Ticks, Ticks>();
   let after = -Infinity;
-  for (const chord of halves) {
+  for (const chord of chords) {
     let best: { readonly date: Ticks; readonly like: number } | null = null;
-    for (const other of harmonies) {
+    for (const other of accompaniment) {
       if (other.date < after || Math.abs(other.date - chord.date) > REACH) continue;
       const like = likeness(chord, other);
       if (
@@ -105,73 +69,52 @@ export function placesInPiece(halves: readonly Chord[], harmonies: readonly Chor
 }
 
 /**
- * The reduction in quarter notes: on every quarter, the whole harmony that sounds there in the half
- * notes, struck again (each note in its own part); grace notes as they are.
+ * The half notes struck again on every quarter from each note's own date (`<id>-q<k>`); grace notes
+ * as they are.
  */
-export function quartersScore(halvesMsm: string): string {
-  const msm = new Msm(halvesMsm);
-  for (const part of msm.getPartsArray()) {
-    const score = scoreOf(part);
-    if (!score) continue;
-    const notes = notesOf(part);
-    for (const n of [...score.getChildElements('note')]) score.removeChild(n);
+function quartersScore(halvesMsm: string): string {
+  return restruck(halvesMsm, (n) => {
+    if (isGrace(n)) return [n];
     const struck: ScoreNote[] = [];
-    for (const n of notes) {
-      if (grace(n)) {
-        struck.push(n);
-        continue;
-      }
-      for (let q = n.date, k = 0; q < n.date + n.duration; q += QUARTER, k++)
-        struck.push({
-          id: k === 0 ? n.id : `${n.id}-q${k}`,
-          date: q,
-          duration: Math.min(QUARTER, n.date + n.duration - q),
-          pitch: n.pitch,
-        });
-    }
-    struck.sort((a, b) => a.date - b.date || a.pitch - b.pitch);
-    for (const n of struck)
-      msm.addNote(part, { date: n.date, duration: n.duration, midiPitch: n.pitch, id: n.id });
-  }
-  return msm.toXML();
+    for (let q = n.date, k = 0; q < n.date + n.duration; q += QUARTER, k++)
+      struck.push({
+        id: k === 0 ? n.id : `${n.id}-q${k}`,
+        date: q,
+        duration: Math.min(QUARTER, n.date + n.duration - q),
+        pitch: n.pitch,
+      });
+    return struck;
+  });
 }
 
-/**
- * The maps of the MPM the reductions leave out: they keep to its tempo and dynamics alone; and the
- * pedals' moves, which a reduction played with the MPM's pedalling keeps.
- */
+/** The maps of the MPM the reductions leave out; and the pedals' moves, unless pedalled. */
 const LEFT_OUT = ['rubatoMap', 'articulationMap', 'metricalAccentuationMap'] as const;
 const PEDALLING = 'movementMap';
 
 /**
- * Where each chord the reductions strike is rolled from: for every strike, in half notes or in
- * quarters, the place in the piece of the chord of the half notes it belongs to. A chord struck
- * again on the quarter is rolled again, as the piece rolls it there; the MPM gives its arpeggios in
- * ticks, so a roll lasts as long as its stretch of the score takes where it is struck, and over a
- * ritardando the same roll comes slower.
+ * For each strike of a reduction struck again, the place in the piece whose arpeggio rolls it: that
+ * of the written chord it strikes again.
  */
-export function strikesInPiece(
-  halves: readonly Chord[],
-  quarters: readonly Chord[],
+function strikesInPiece(
+  written: readonly Chord[],
+  struck: readonly Chord[],
   places: ReadonlyMap<Ticks, Ticks>,
 ): Map<Ticks, Ticks> {
   const strikes = new Map(places);
   let i = -1;
-  for (const { date } of quarters) {
-    while (i + 1 < halves.length && halves[i + 1].date <= date) i++;
-    const chord = halves.at(i);
+  for (const { date } of struck) {
+    while (i + 1 < written.length && written[i + 1].date <= date) i++;
+    const chord = written.at(i);
     if (chord && !strikes.has(date)) strikes.set(date, places.get(chord.date) ?? chord.date);
   }
   return strikes;
 }
 
 /**
- * The MPM as the reductions are performed with: its tempo and dynamics as they are, no rubato,
- * accents or articulation, and its pedalling only where `pedalled` (the sustaining pedal and the
- * soft, as the MPM moves them: they are dated in the score, and a reduction keeps to the tempo); and
- * of its arpeggios, at each strike the one the piece has where the chord struck stands
- * (`strikesInPiece`; in ascending pitch where the piece names its notes). With it, where each is
- * rolled: at which strike, as which of the piece's arpeggios.
+ * The MPM a reduction is performed with: its tempo and dynamics, its pedalling only where `pedalled`,
+ * and at each strike the arpeggio the piece has where the chord stands (`strikes`: strike date to
+ * place in the piece; one naming its notes in ascending pitch instead). With it, where each chord is
+ * rolled and as which arpeggio.
  */
 export function reductionMpm(
   mpm: string,
@@ -213,7 +156,7 @@ export function reductionMpm(
   return { mpm: out, rolls };
 }
 
-/** The melodic reduction's note at a place in the piece; in a rest, the next before `until`, else the last. */
+/** The melodic reduction's note at a place in the piece; in a rest the next before `until`, else the last. */
 function sungAt(melodic: Reduction, place: Ticks, until: Ticks): SungNote | null {
   const notes = melodic.events.filter((e): e is SungNote => e.kind === 'note');
   return (
@@ -225,18 +168,18 @@ function sungAt(melodic: Reduction, place: Ticks, until: Ticks): SungNote | null
 }
 
 /**
- * What the voice sings over the reductions: for each chord of the half notes, held until the next,
- * the note the melodic reduction sings where that chord stands in the piece; the same note again,
- * held on. Each follows the lowest note of its chord, struck first where the chord is rolled.
+ * What the voice sings over a reduction: for each written chord, held until the next, the melodic
+ * reduction's note where it stands in the piece (the same note again is held on). Each follows the
+ * lowest note of its chord, which a roll strikes first.
  */
-export function harmonicLine(
-  halves: readonly Chord[],
+function harmonicLine(
+  chords: readonly Chord[],
   places: ReadonlyMap<Ticks, Ticks>,
   melodic: Reduction,
 ): Reduction {
   const events: SungNote[] = [];
-  halves.forEach((chord, i) => {
-    const next = halves.at(i + 1);
+  chords.forEach((chord, i) => {
+    const next = chords.at(i + 1);
     const end = next?.date ?? Math.max(...chord.notes.map((n) => n.date + n.duration));
     const place = places.get(chord.date) ?? chord.date;
     const nextPlace = next ? (places.get(next.date) ?? next.date) : Infinity;
@@ -274,11 +217,8 @@ export interface ReductionScores {
 }
 
 /**
- * The reductions, each made when first asked for: with an MPM of its own, rolled where it strikes
- * alone (an arpeggio dated where a score strikes nothing, espressivo gives to the next chord it
- * strikes); and what the voice sings over each, from the melodic reduction. `pedalled`: the
- * accompaniment keeps the MPM's pedalling (the half notes and the quarters never do: their chords
- * are not where the piece has them, nor is the pedal that changes with the piece's).
+ * The reductions, each with an MPM of its own; and what the voice sings over each, from the melodic
+ * reduction. Each made when first asked for.
  */
 export interface Reductions {
   readonly reduced: (name: ReducedName) => Reduced;
@@ -296,6 +236,10 @@ interface Written {
   readonly places: ReadonlyMap<Ticks, Ticks>;
 }
 
+/**
+ * `pedalled`: the accompaniment keeps the MPM's pedalling (the half notes and the quarters never do:
+ * their chords are not where the piece's pedal changes).
+ */
 export function reductions(scores: ReductionScores, mpm: string, pedalled = false): Reductions {
   const memo = <K, V>(make: (key: K) => V): ((key: K) => V) => {
     const made = new Map<K, V>();
@@ -306,7 +250,7 @@ export function reductions(scores: ReductionScores, mpm: string, pedalled = fals
   };
   let placed: readonly Chord[] | null = null;
   const accompaniment = (): readonly Chord[] => (placed ??= chordsOf(scores.accompaniment));
-  /** Each reduction is written as one of three; the others strike one of these again. */
+  // each reduction is one of the three written, or strikes one of them again
   const written = memo((name: 'halves' | 'quarters' | 'accompaniment'): Written => {
     const msm = scores[name];
     const chords = chordsOf(msm);
@@ -321,7 +265,7 @@ export function reductions(scores: ReductionScores, mpm: string, pedalled = fals
     const strikes = strikesInPiece(w.chords, chordsOf(again), w.places);
     return { msm: again, ...reductionMpm(mpm, strikes, pedal) };
   });
-  // the line over a reduction is the line over the one it is written as, for the melodic reduction last asked with
+  // a reduction struck again has the line of the one it is written as; kept for the melodic reduction last asked with
   let lines: { readonly of: Reduction; readonly made: Map<string, Reduction> } | null = null;
   return {
     reduced,
@@ -335,32 +279,24 @@ export function reductions(scores: ReductionScores, mpm: string, pedalled = fals
   };
 }
 
-/** The piece and the MPM, as the voice and the piano read them. */
+/** A score (MSM) and the MPM it is performed with, as texts. */
 export interface Score {
   readonly msm: string;
   readonly mpm: string;
 }
-
-/** The harmonies the piano has beside the piece: a reduction, and its MPM. */
-export const harmoniesAt = (name: ReducedName, r: () => Reductions): Reduced => r().reduced(name);
 
 /** Whether the voice follows the piece: humming the melodic reduction over it, or singing its melody. */
 const ofThePiece = (follows: Follows): follows is 'piece' | 'melody' =>
   follows === 'piece' || follows === 'melody';
 
 /**
- * What the voice follows: the piece, or a reduction the piano plays with the reductions' MPM, so
- * that it is rolled as the piano rolls it (a reduction struck again strikes held notes again, which
- * roll with the rest); the line's notes are the reduction's as written, which one struck again
- * strikes first by the same ids.
+ * What the voice follows: the piece, or a reduction with its MPM, rolled as the piano rolls it (the
+ * line's notes are the written reduction's, which one struck again strikes first by the same ids).
  */
 export const voiceScore = (follows: Follows, piece: Score, r: () => Reductions): Score =>
   ofThePiece(follows) ? piece : r().reduced(follows);
 
-/**
- * What the voice sings: over the piece the melodic reduction; the melody, the piece's top voice
- * (`melody`, by octaves where it is sung); over a reduction the line over it.
- */
+/** What the voice sings: over the piece the melodic reduction; the melody (`melody`); over a reduction its line. */
 export const sungReduction = (
   follows: Follows,
   melodic: Reduction,

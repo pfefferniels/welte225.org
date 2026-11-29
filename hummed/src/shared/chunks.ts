@@ -1,6 +1,5 @@
-// The voice is rendered in whole chunks, cut where it is silent (early in a breath), in the order
-// they will be heard from where playback is. The page hands them out; the worker that made the plan
-// takes the first without being handed it, so both work the order out from the plan.
+// A rendering's chunks: ranges of tract states cut where the voice is silent, in the order they are
+// needed. The pool and the planning worker (which renders the first unasked) both work it out from the plan.
 import type { Plan } from './protocol.ts';
 import { SPECTROGRAM } from './spectrogram.ts';
 import { SAMPLE_RATE, STATE_STEP } from './units.ts';
@@ -8,13 +7,13 @@ import { SAMPLE_RATE, STATE_STEP } from './units.ts';
 /** A range of tract states. */
 export type Chunk = readonly [from: number, to: number];
 
-/** Chunks shorter than this are joined to the one before: each costs a little settling. */
+/** Chunks shorter than this (1.5 s) are joined to the one before: each costs a little settling. */
 const MIN_CHUNK_STATES = Math.round((1.5 * SAMPLE_RATE) / STATE_STEP);
 
 /**
  * The chunks of a rendering in the order they are needed: from the start to the end, then from the
- * beginning up to the start. The start splits its chunk if it falls inside one. A passage alone
- * (a plan that ends) is one chunk, from its start to its end: nothing else of it is rendered.
+ * beginning up to the start, the start splitting the chunk it falls in. A plan with an end (a
+ * passage alone) is one chunk, from its start to its end.
  */
 export function chunkOrder(plan: Pick<Plan, 'stateCount' | 'seams' | 'startState' | 'endState'>): Chunk[] {
   if (plan.endState !== undefined) {
@@ -35,11 +34,7 @@ export function chunkOrder(plan: Pick<Plan, 'stateCount' | 'seams' | 'startState
   return [[start, to], ...chunks.slice(k + 1), ...chunks.slice(0, k), [from, start]];
 }
 
-/**
- * The spectrogram columns a chunk is sent with, `end` exclusive: those whose centres fall in its
- * samples. The worker draws these as it renders the chunk (worker/chunk.ts), and whoever keeps the
- * columns of a passage alone knows from its plan which are to come (described/passage.ts).
- */
+/** The spectrogram columns a chunk is sent with, [first, end): those whose centres fall in its samples. */
 export function chunkColumns([from, to]: Chunk, stateCount: number): readonly [first: number, end: number] {
   const { hop } = SPECTROGRAM;
   const last = Math.min(to * STATE_STEP, (stateCount - 1) * STATE_STEP);

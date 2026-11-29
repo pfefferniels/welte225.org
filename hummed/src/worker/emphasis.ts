@@ -1,12 +1,6 @@
-// The MPM with some of its instructions brought out (shared/emphasis.ts), as espressivo makes it:
-// `spotlightMpm` leaves the dimensions the named instructions govern as they are and damps every
-// other; `exaggerateMpm` then takes those dimensions further. With a base, every dimension is
-// taken that far first, and those of the instructions named as far again on top of it: what is
-// brought out stands out of what everything is, however exaggerated that is. What a dimension's
-// transitions are shaped like is left alone: exaggerated, a late ritardando is squeezed into its
-// last chord. The imprecision the MPM may have is not exaggerated. A setting's own exaggeration
-// (shared/shape.ts) comes on top of all this, as it does of the MPM as it is: the MPM brought out
-// takes its place before anything is made of it (materials.ts).
+// The MPM with an emphasis brought out (shared/emphasis.ts): `spotlightMpm` damps every dimension but
+// those the named instructions govern, and `exaggerateMpm` takes those further, on top of a base for
+// all. The shapes of transitions and the imprecision are left alone.
 import { EXPRESSION_DIMENSIONS, exaggerateMpm, spotlightMpm, type ExpressionDimension } from 'espressivo';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
 
@@ -26,10 +20,8 @@ export interface BroughtOut {
 const asItIs = (mpm: string): BroughtOut => ({ mpm, present: [], spared: [] });
 
 /**
- * Bring instructions out, on everything exaggerated by the base. What is named is left out where
- * the MPM has none of the instructions, and where espressivo refuses the selection: it brings out
- * all of it or nothing, and an id on what governs no dimension (a definition, a style) is refused.
- * The MPM stays as it is where there is nothing left to do.
+ * Bring an emphasis out. The ids are left out where the MPM has none of them, and all of them where
+ * espressivo refuses the selection (as it does an id of what governs no dimension, a style).
  */
 export function bringOut(mpm: string, asked: Emphasis | undefined): BroughtOut {
   const emphasis = emphasisOf(asked);

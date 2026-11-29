@@ -1,17 +1,17 @@
-// The voice rendered ahead (npm run voices): its manifest, that each setting's recording is of the
-// voice and the piano as they are now, and that `alignVoice` finds the rendering in the sound however
-// the decoder treats the encoder's delay. After a change to the voice, the reconstruction, the
-// harmonies or the table of points, render them again (npm run voices).
+// The voice rendered ahead: its manifest, that each recording is of the voice and the piano as they
+// are, and that `alignVoice` finds the rendering however the decoder treats the encoder's delay.
+// After a change to the voice, the reconstruction, the reductions or the table: npm run voices.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { RENDERED } from '../src/playback/mix.ts';
 import { chunkOrder, type Chunk } from '../src/shared/chunks.ts';
+import { ManifestError } from '../src/shared/json.ts';
 import { seededRandom } from '../src/shared/math.ts';
+import { RENDERED } from '../src/shared/mix.ts';
 import { fingerprint, midiEvents } from '../src/shared/piano.ts';
-import { ManifestError } from '../src/shared/recordings.ts';
+import { shapeAt } from '../src/shared/shape.ts';
 import { SAMPLE_RATE, STATE_STEP } from '../src/shared/units.ts';
 import {
   alignVoice,
@@ -24,7 +24,6 @@ import {
   VOICE_DIRECTORY,
   type RecordedVoice,
 } from '../src/shared/voice-recordings.ts';
-import { shapeAt } from '../src/worker/levels.ts';
 import { performPiano } from '../src/worker/piano.ts';
 import { planOf } from '../src/worker/prepare.ts';
 import {

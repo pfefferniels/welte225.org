@@ -1,5 +1,8 @@
+// The line the voice sings: each note of the reduction timed by the piano note it follows, the
+// breaths it takes, and how long it holds each note.
 import type { Reduction } from '../reduction/types.ts';
 import { clip } from '../shared/math.ts';
+import { PEDAL_DOWN } from '../shared/piano.ts';
 import type { Midi, Ms, Seconds, Ticks } from '../shared/units.ts';
 import type { Clock } from './clock.ts';
 import type { Note, PedalPoint, Turns } from './performance.ts';
@@ -21,17 +24,17 @@ export interface MelodyNote {
   readonly breathTaken: boolean;
 }
 
-export class MelodyError extends Error {
+class MelodyError extends Error {
   override name = 'MelodyError';
 }
 
 /**
- * The least a sung note lasts before the next starts. A chord rolled wide (at the bare end, where
- * its spread is exaggerated twice over against beats gone through twice as fast) can strike the
- * note the voice takes from it hardly after the note before, or even before it; the voice keeps its
- * line in order and takes such a note up this long after the one before.
+ * The least a sung note lasts before the next starts: a chord rolled wide (much exaggerated, gone
+ * through fast) can strike the note the voice takes hardly after the one before, or before it.
  */
-export const SUNG_AT_LEAST: Ms = 90;
+const SUNG_AT_LEAST: Ms = 90;
+/** The least a sung note lasts at all. */
+const SHORTEST: Ms = 40;
 
 /**
  * The hummed line: each sung note starts with its piano note, unless that comes less than
@@ -55,12 +58,12 @@ export function melodyOf(reduction: Reduction, notes: readonly Note[], clock: Cl
     // the voice's own copy of the note, where it takes it up later than it is struck
     const note = onset === struck.onMs ? struck : { ...struck, onMs: onset };
     const whole = !e.pedal && Math.abs(note.date + note.duration - e.end) < 1;
-    // a note held on to the next ends where that one is struck: the clock, which passes over rolled
-    // chords, may not know when that is (the last chord, rolled, came 2.6 s after it reckoned)
+    // a note held on to the next ends where that one is struck, which the clock (passing over rolled
+    // chords) may misjudge by seconds
     const after = reduction.events.at(i + 1);
     const next = after?.kind === 'note' && after.start === e.end ? byId.get(after.ref) : undefined;
     const written = next ? next.onMs : clock.toMs(e.end);
-    const off = Math.max(onset + 40, whole ? note.endMs : written);
+    const off = Math.max(onset + SHORTEST, whole ? note.endMs : written);
     melody.push({
       id: e.id,
       note,
@@ -87,12 +90,11 @@ export interface BreathCues {
 }
 
 /**
- * How a pianist humming along breathes in the line, as an amateur does: no sooner than `everyS`
- * after the last breath and, where it can, no later than `withinS`. A breath costs `cost`, and up
- * to `soon` more the sooner it comes after the last (nothing more at `withinS`). What speaks for
- * one weighs against that: the dynamics or the tempo turning back up within `turnTicks` before the
- * note, the voice inward anyway, the performance leaving room (a gap of `gapMs` before the key, or
- * the pedal lifted at the end of a note held `heldS` or more).
+ * How the voice breathes in the line: no sooner than `everyS` after the last breath and, where it
+ * can, no later than `withinS`. A breath costs `cost`, and up to `soon` more the sooner it comes
+ * after the last. Against that weigh the reasons for it: the dynamics or the tempo turning back up
+ * within `turnTicks` before the note, the voice inward anyway, the performance leaving room (a gap
+ * of `gapMs` before the key, or the pedal lifted after a note held `heldS` or more).
  */
 export const BREATHING = {
   everyS: 2.5,
@@ -107,26 +109,33 @@ export const BREATHING = {
   weights: { dynamics: 0.6, tempo: 0.4, quiet: 0.6, room: 0.4 },
 } as const;
 
+/** The pedal lifted about a note's onset: from this long before it to this long after. */
+const LIFTED = { beforeMs: 250, afterMs: 150 } as const;
+/** How inward the voice is, read this long before the note. */
+const QUIET_BEFORE: Ms = 100;
+
 /** How much speaks for a breath before note `k`, in `BREATHING.weights`. */
-export function breathReasons(melody: readonly MelodyNote[], k: number, cues: BreathCues): number {
+function breathReasons(melody: readonly MelodyNote[], k: number, cues: BreathCues): number {
   const { weights, turnTicks, gapMs, heldS } = BREATHING;
   const prev = melody[k - 1];
   const n = melody[k];
   const turned = (dates: readonly Ticks[]): boolean =>
     dates.some((d) => d > prev.date && d <= n.date && n.date - d <= turnTicks);
-  const lifted = cues.sustain.some((p) => p.ms >= n.onsetMs - 250 && p.ms <= n.onsetMs + 150 && p.value < 64);
+  const lifted = cues.sustain.some(
+    (p) => p.ms >= n.onsetMs - LIFTED.beforeMs && p.ms <= n.onsetMs + LIFTED.afterMs && p.value < PEDAL_DOWN,
+  );
   const room =
     n.onsetMs - prev.keyOffMs >= gapMs || ((prev.keyOffMs - prev.onsetMs) / 1000 >= heldS && lifted);
   return (
     (turned(cues.turns.dynamics) ? weights.dynamics : 0) +
     (turned(cues.turns.tempo) ? weights.tempo : 0) +
-    weights.quiet * cues.quiet(n.onsetMs - 100) +
+    weights.quiet * cues.quiet(n.onsetMs - QUIET_BEFORE) +
     (room ? weights.room : 0)
   );
 }
 
 /**
- * The breaths in the line, beyond those it has (before the first note, after rests and air): the
+ * The breaths in the line beyond those it has (before the first note, after rests and air): the
  * choice that gains most, by dynamic programming over where the last breath before each note was.
  */
 export function findBreaths(melody: readonly MelodyNote[], cues: BreathCues): MelodyNote[] {
@@ -172,9 +181,9 @@ export interface VoiceNote {
 }
 
 /**
- * Legato from note to note, except before a breath: after a rest the note before ends 120 ms early
- * at least, and before a breath in the line a quarter of its length early, 0.15 to 0.35 s; never
- * in less than half of the time it has before the next.
+ * Legato from note to note, except before a breath: the note before ends 0.12 s early before a rest,
+ * a quarter of its length early (0.15 to 0.35 s) before a breath in the line, but never by more than
+ * half of the time to the next.
  */
 export function voiceNotes(melody: readonly MelodyNote[]): VoiceNote[] {
   const voice = melody.map((n, k): VoiceNote => ({

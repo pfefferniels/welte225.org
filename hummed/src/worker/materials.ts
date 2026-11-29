@@ -1,6 +1,5 @@
 // What the piano plays and the voice follows at an elaboration (shared/shape.ts), made from the texts
-// the worker loads, and in the tools and tests the same: the reductions (reductions.ts), the piece
-// and its versions struck again on a grid (repeats.ts), and the melody the voice sings.
+// once and when first needed: the reductions, the piece and its versions struck again, the melody.
 import type { Reduction } from '../reduction/types.ts';
 import { harmoniesStage, pieceVersion, voiceFollows, type PieceVersion } from '../shared/shape.ts';
 import type { Ticks } from '../shared/units.ts';
@@ -15,7 +14,7 @@ import {
   type Reductions,
   type Score,
 } from './reductions.ts';
-import { gridRepeat, melodyLine, repeatedMpm } from './repeats.ts';
+import { gridRepeat, melodyLine, repeatedMpm, written } from './repeats.ts';
 
 /** The texts the materials are made from. */
 export interface Sources extends Score {
@@ -27,17 +26,13 @@ export interface Sources extends Score {
   readonly melody: readonly string[];
 }
 
-/** The octaves by which the voice sings the melody below where the piano plays it. */
-export const MELODY_OCTAVES = -2;
+/** The octaves the voice sings the melody by, against the piano. */
+const MELODY_OCTAVES = -2;
 
 /**
- * Where the accompaniment is played with the MPM's pedalling (reductions.ts). With instructions of
- * the MPM brought out it is: a remark on the pedal is heard in it as in the piece, and the pedal
- * that goes with any other remark's passage with it. As the table has the setting by itself it is
- * not: that is what the roll plays at the inner voice, from the plan rendered ahead with the voice
- * (voice/) and from the piano's recording, which would have to be made again for it to change (`npm
- * run voices -- --elaborations 0.15`, `npm run pianoteq`); the voice-recordings test holds the plans
- * to the piano as it plays here.
+ * Whether the accompaniment keeps the MPM's pedalling: with instructions brought out, so that a remark
+ * on the pedal is heard; not with the MPM as it is, as the voice and the piano were rendered ahead
+ * (changing that means rendering them again).
  */
 export const PEDALLED = { asItIs: false, broughtOut: true } as const;
 
@@ -58,18 +53,17 @@ export interface Materials {
     readonly score: PianoScore;
     readonly rolls: Reduced['rolls'];
   };
-  /** What the voice follows at an elaboration, and what it sings (over the melodic reduction given). */
+  /** What the voice follows at an elaboration, and what it sings there over the melodic reduction given. */
   readonly voiceScore: (elaboration: number) => Score;
   readonly sung: (elaboration: number, melodic: Reduction) => Reduction;
   /**
-   * The same with another MPM in the place of the piece's (one with instructions brought out,
-   * emphasis.ts). What the MPM has no part in is made once for both: the reductions' scores, the
-   * piece struck again, the melody.
+   * The same with another MPM (one with an emphasis brought out); what does not depend on the MPM
+   * (the reductions' scores, the piece struck again, the melody) is shared.
    */
   readonly withMpm: (mpm: string) => Materials;
 }
 
-/** The materials, each made when first asked for (converting the MEI, striking again, takes a while). */
+/** The materials, each made when first asked for (converting the MEI and striking again take a while). */
 export function materials(sources: Sources): Materials {
   let scores: ReductionScores | null = null;
   const scoresOf = (): ReductionScores =>
@@ -84,7 +78,7 @@ export function materials(sources: Sources): Materials {
     let msm = struck.get(version);
     if (msm === undefined) {
       const { unit, melody } = GRIDS[version];
-      msm = gridRepeat(sources.msm, unit, melody ? (id) => top.has(id.replace(/-rend2$/, '')) : undefined);
+      msm = gridRepeat(sources.msm, unit, melody ? (id) => top.has(written(id)) : undefined);
       struck.set(version, msm);
     }
     return msm;

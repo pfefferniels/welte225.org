@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { performMsmToData, type PerformanceData } from 'espressivo';
 import { readPerformance, repaired } from '../src/hummer/performance.ts';
 import { imprecise } from '../src/worker/imprecision.ts';
-import { IMPRECISION, shapeAt, type Shape } from '../src/worker/levels.ts';
+import { IMPRECISION, shapeAt, type Shape } from '../src/shared/shape.ts';
 import { performPiano, pianoMpm } from '../src/worker/piano.ts';
 import { loadPianoScore, loadReductions } from '../tools/node-support.ts';
 

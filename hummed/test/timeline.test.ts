@@ -1,7 +1,5 @@
-// Every sound keeps its place on its timeline: a source started where its place is far enough ahead
-// starts there; one whose place has passed, or is too close, starts a little later and as much
-// further into its sound, at the rate it plays at; one placed before its first sample starts where
-// that is placed.
+// A source starts at its place where that is far enough ahead; else later and as much further into
+// its sound, at its rate; one placed before its first sample starts where that is placed.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { marginOf, startOn, startPlace } from '../src/playback/timeline.ts';
@@ -58,7 +56,7 @@ describe('a sound on its timeline', () => {
     const late = startOn(s.node, 9.9, 4);
     assert.ok(late > 0.1);
     assert.ok(Math.abs(s.started[0].when - s.started[0].offset - (9.9 - 4)) < 1e-12);
-    // placed before its first sample (a crossfade beginning before a rendering's time 0)
+    // placed before its first sample (a fade in beginning before a rendering's time 0)
     s = source(10);
     startOn(s.node, 11, -0.5);
     assert.deepEqual(s.started, [{ when: 11.5, offset: 0 }]);

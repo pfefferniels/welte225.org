@@ -1,6 +1,8 @@
+// The chunks of a rendering, and the pool of voice workers that renders them.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { chunkOrder, VoicePool, type PoolWorker, type VoiceEvent } from '../src/playback/pool.ts';
+import { VoicePool, type PoolWorker, type VoiceEvent } from '../src/playback/pool.ts';
+import { chunkOrder } from '../src/shared/chunks.ts';
 import type { FromWorker, Plan, Setting, ToWorker } from '../src/shared/protocol.ts';
 import { STATE_STEP } from '../src/shared/units.ts';
 

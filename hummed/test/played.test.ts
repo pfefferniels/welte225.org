@@ -1,14 +1,11 @@
-// The picture of what is played at a setting (worker/played.ts, shared/played.ts), held against what
-// `play()` plays there: the plans of the voice rendered ahead (voice/), which a plain passage is
-// played from at the settings rendered ahead, and for instructions brought out the piano and the
-// humming as a worker prepares them.
-// And its tempo clock, against espressivo's own performance of the tempo alone.
+// The picture of what is played at a setting (worker/played.ts), held against the plans of the voice
+// rendered ahead and against what a worker prepares; and its tempo clock, against espressivo's own.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { performMsmToData } from 'espressivo';
-import { mix, RENDERED, voiceElaboration } from '../src/playback/mix.ts';
+import { mix, RENDERED, voiceElaboration } from '../src/shared/mix.ts';
 import type { Emphasis } from '../src/shared/emphasis.ts';
 import { interp } from '../src/shared/math.ts';
 import type { Key } from '../src/shared/piano.ts';
@@ -18,7 +15,7 @@ import { settingName } from '../src/shared/recordings.ts';
 import { ELABORATION } from '../src/shared/shape.ts';
 import { PAD_MS } from '../src/shared/units.ts';
 import { emphasised } from '../src/worker/emphasis.ts';
-import { shapeOf } from '../src/worker/levels.ts';
+import { shapeOf } from '../src/shared/shape.ts';
 import { performPiano, pianoMpm } from '../src/worker/piano.ts';
 import { pictureOf, pictureTexts, tempoAt, tempoClock } from '../src/worker/played.ts';
 import { hum, performDynamics, performNotes, voiceMpm } from '../src/worker/prepare.ts';

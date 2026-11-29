@@ -1,13 +1,10 @@
-// The elaboration table (shared/shape.ts) and what is heard along it: what the piano plays and what
-// the voice follows at each point, the values smooth between points and held across a step; and the
-// settings rendered ahead, those the roll plays with nothing brought out.
+// The elaboration table (shared/shape.ts) and what is heard along it (shared/mix.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { INNER, PIECE } from '../src/described/fader.ts';
 import { SIXTEENTHS } from '../src/described/local.ts';
-import { mix, RENDERED, voiceElaboration } from '../src/playback/mix.ts';
+import { mix, RENDERED, voiceElaboration } from '../src/shared/mix.ts';
 import {
-  atTempo,
   ELABORATION,
   harmoniesStage,
   isPiece,
@@ -17,11 +14,11 @@ import {
   pieceVersion,
   shapeAt,
   stepAt,
-  tempoFactor,
   voiceDb,
   voiceFollows,
   voiceLevel,
-} from '../src/worker/levels.ts';
+} from '../src/shared/shape.ts';
+import { atTempo } from '../src/worker/levels.ts';
 
 const positions = Array.from({ length: 101 }, (_, i) => i / 100);
 const close = (a: number, b: number, what = ''): void => {
@@ -80,7 +77,7 @@ describe('elaboration', () => {
       const k = points.findLastIndex((p) => p <= e);
       if (k === points.length - 1) continue;
       for (const [value, ys] of [
-        [tempoFactor(shapeAt(e)), piano.tempo],
+        [shapeAt(e).tempo, piano.tempo],
         [pianoLevel(shapeAt(e)), piano.exaggeration],
         [voiceLevel(shapeAt(e)), voice.exaggeration],
         [voiceDb(e), voice.db],
@@ -95,7 +92,7 @@ describe('elaboration', () => {
   it('plays Grünfeld’s performance at the top, at his tempo, exactly struck, the humming all but gone', () => {
     const top = shapeAt(1);
     assert.equal(pianoPlays(1), 'piece');
-    assert.equal(tempoFactor(top), 1);
+    assert.equal(top.tempo, 1);
     assert.equal(top.inexactMs, 0);
     close(pianoLevel(top), piano.exaggeration.at(-1) ?? 0);
     assert.ok(mix(1).hum < mix(0).hum);
@@ -124,7 +121,7 @@ describe('elaboration', () => {
     for (const e of RENDERED) assert.equal(voiceElaboration(e), e);
   });
 
-  it('sets a tempo faster where it starts and where it arrives, and nothing else', () => {
+  it('sets a tempo faster where it starts and where it arrives, nothing else', () => {
     const mpm =
       '<tempoMap><tempo date="0" bpm="60" transition.to="48.5" meanTempoAt="0.5" beatLength="0.25" />' +
       '<tempo date="720" bpm="andante" beatLength="0.25" /></tempoMap>' +

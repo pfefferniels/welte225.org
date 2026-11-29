@@ -1,8 +1,7 @@
-// A setting prepared for rendering, step by step: espressivo performs the voice's MPM, the hummer
-// turns the performance into two gestural scores, VocalTractLab turns those into tract states
-// (voice-states.ts); with the piano's two parts (piano.ts) that makes a level, what a worker renders
-// chunks from and answers plans with. The steps are apart so that two workers can share them out,
-// and so that the tools perform and hum exactly as the worker does.
+// Preparing a setting, step by step: espressivo performs the voice's MPM, the hummer makes its two
+// gestural scores, VocalTractLab their tract states (voice-states.ts); with the piano's parts that is
+// a level, which chunks are rendered from. The steps are apart so that workers can share them out,
+// and the tools take the same steps.
 import { exaggerateMpm, performMsmToData, type PerformanceData } from 'espressivo';
 import {
   renderVoice,
@@ -15,61 +14,53 @@ import {
 } from '../hummer/index.ts';
 import { interp } from '../shared/math.ts';
 import type { PianoPart } from '../shared/piano.ts';
-import type { LevelData, Plan, PlanBody, Roll, Setting, StartAt, Timings } from '../shared/protocol.ts';
-import { PAD_MS, SAMPLE_RATE, STATE_STEP, type Seconds } from '../shared/units.ts';
+import {
+  SLOTS_PER_SECOND,
+  type LevelData,
+  type Plan,
+  type PlanBody,
+  type Roll,
+  type Setting,
+  type StartAt,
+  type Timings,
+} from '../shared/protocol.ts';
+import { pianoLevel, shapeOf, threshold, voiceLevel, type Shape } from '../shared/shape.ts';
+import { MS_PER_STATE, PAD_MS, SAMPLE_RATE, STATE_STEP, type Seconds } from '../shared/units.ts';
 import type { Reduction } from '../reduction/types.ts';
 import type { StatePair } from '../vtl/engine.ts';
 import type { ChunkSource } from './chunk.ts';
 import { imprecise } from './imprecision.ts';
-import {
-  atTempo,
-  pianoLevel,
-  shapeOf,
-  tempoFactor,
-  threshold,
-  voiceFactors,
-  voiceLevel,
-  withSubNoteDynamics,
-  type Shape,
-} from './levels.ts';
+import { atTempo, voiceFactors, withSubNoteDynamics } from './levels.ts';
+import type { Score } from './reductions.ts';
 
-/** The piece and the reconstruction's MPM, as texts. */
-export interface Score {
-  readonly msm: string;
-  readonly mpm: string;
-}
-
-/** The voice's performance of the piece, and the same with sub-note dynamics, for the dynamics curve. */
+/** The voice's performance, and the same with sub-note dynamics, for the dynamics curve. */
 export interface VoicePerformance {
   readonly performance: PerformanceData;
   readonly dynamics: PerformanceData;
 }
 
-/**
- * The MPM as the voice performs it: a little more exaggerated than the piano's, but in time with
- * it, and as fast.
- */
+/** The MPM as the voice performs it: exaggerated as the piano's in timing, its own way otherwise, and as fast. */
 export const voiceMpm = (score: Score, shape: Shape): string =>
   atTempo(
     exaggerateMpm(score.mpm, { factors: voiceFactors(pianoLevel(shape), voiceLevel(shape)) }).mpm,
-    tempoFactor(shape),
+    shape.tempo,
   );
 
-/** The voice's performance: the notes it follows, struck as inexactly as the piano's. */
+/** The voice's performance of what it follows, struck as inexactly as the piano's. */
 export const performNotes = (score: Score, mpm: string, shape: Shape): PerformanceData =>
   imprecise(performMsmToData({ msm: score.msm, mpm }), shape);
 
-/** The same performance with sub-note dynamics: independent of the other, so another worker may make it. */
+/** The same with sub-note dynamics: independent of `performNotes`, so another worker may make it. */
 export const performDynamics = (score: Score, mpm: string): PerformanceData =>
   performMsmToData({ msm: score.msm, mpm: withSubNoteDynamics(mpm) });
 
-/** espressivo performs the MPM for the voice. */
+/** Both of the voice's performances. */
 export function performVoice(score: Score, shape: Shape): VoicePerformance {
   const mpm = voiceMpm(score, shape);
   return { performance: performNotes(score, mpm, shape), dynamics: performDynamics(score, mpm) };
 }
 
-/** What the hummer reads beside the performance and the reduction. */
+/** What the hummer reads beside the performance and the reduction, from the reconstruction's own MPM and the data. */
 export interface HumData {
   /** The MPM's own range of dynamics, against which the voice reads loudness. */
   readonly range: DynamicsRange;
@@ -79,10 +70,7 @@ export interface HumData {
   readonly calibration: Calibration;
 }
 
-/**
- * The hummer in a shape: how loosely the voice sings, and how much of it is heard. The dynamics come
- * as performed or, from another worker, as the curve already read of that.
- */
+/** The voice in a shape; the dynamics come performed, or as the curve another worker read of them. */
 export function hum(
   performed: Pick<VoiceInput, 'performance' | 'dynamics'>,
   reduction: Reduction,
@@ -105,7 +93,7 @@ export interface Piano {
   readonly rolls: readonly Roll[];
 }
 
-/** One setting, from the MPM to tract states, as a worker keeps it. */
+/** A prepared setting, as a worker keeps it. */
 export interface Level extends ChunkSource {
   readonly setting: Setting;
   readonly plan: PlanBody;
@@ -119,8 +107,8 @@ export function makeLevel(
   timings: Timings,
 ): Level {
   const count = states.closed.count;
-  const msPerState = (STATE_STEP / SAMPLE_RATE) * 1000;
-  const seams = voice.seams.map((ms) => Math.round(ms / msPerState)).filter((i) => i > 0 && i < count);
+  const seams = voice.seams.map((ms) => Math.round(ms / MS_PER_STATE)).filter((i) => i > 0 && i < count);
+  const shape = shapeOf(setting);
   return {
     setting,
     states,
@@ -129,8 +117,8 @@ export function makeLevel(
     plan: {
       type: 'plan',
       setting,
-      pianoLevel: pianoLevel(shapeOf(setting)),
-      voiceLevel: voiceLevel(shapeOf(setting)),
+      pianoLevel: pianoLevel(shape),
+      voiceLevel: voiceLevel(shape),
       // states i..j sound from i to j−1
       duration: ((count - 1) * STATE_STEP) / SAMPLE_RATE,
       bars: voice.bars,
@@ -145,30 +133,33 @@ export function makeLevel(
   };
 }
 
-/**
- * The plan of a level for a request: how long, where its bars and seams are, where the sound starts;
- * and for a passage alone (`until`), where it ends.
- */
+/** A level's plan for a request: where the sound starts, and for a passage alone (`until`) where it ends. */
 export function planOf(L: Level, id: number, start: StartAt, until?: StartAt): Plan {
   const seconds = (at: StartAt): Seconds =>
     'tick' in at ? interp(at.tick, L.plan.clock.ticks, L.plan.clock.ms) / 1000 + PAD_MS / 1000 : at.seconds;
   const startSeconds = seconds(start);
-  // the first state at or before the 10 ms slot of the start: the page counts sound per slot
-  const slot = SAMPLE_RATE / 100;
+  const slot = SAMPLE_RATE / SLOTS_PER_SECOND;
+  // the state at or before the start of the slot the start falls in
   const startState = Math.max(
     0,
-    Math.min(L.plan.stateCount - 1, Math.floor((Math.floor(startSeconds * 100) * slot) / STATE_STEP)),
+    Math.min(
+      L.plan.stateCount - 1,
+      Math.floor((Math.floor(startSeconds * SLOTS_PER_SECOND) * slot) / STATE_STEP),
+    ),
   );
   if (!until) return { ...L.plan, id, startSeconds, startState };
-  // and the first state past the slot the end falls in, a state after the start at the least
+  // the state past the end of the slot the end falls in, one after the start at the least
   const endState = Math.max(
     startState + 1,
-    Math.min(L.plan.stateCount, Math.ceil((Math.ceil(seconds(until) * 100) * slot) / STATE_STEP)),
+    Math.min(
+      L.plan.stateCount,
+      Math.ceil((Math.ceil(seconds(until) * SLOTS_PER_SECOND) * slot) / STATE_STEP),
+    ),
   );
   return { ...L.plan, id, startSeconds, startState, endState };
 }
 
-/** A copy of a level to hand to another worker, and its buffers, to transfer rather than copy again. */
+/** A copy of a level for another worker, and its buffers to transfer. */
 export function copyLevel(L: Level): { readonly data: LevelData; readonly transfer: ArrayBuffer[] } {
   const data = {
     plan: L.plan,
@@ -183,7 +174,7 @@ export function copyLevel(L: Level): { readonly data: LevelData; readonly transf
   };
 }
 
-/** The level another worker handed over. */
+/** A level from another worker's copy. */
 export function levelFrom(data: LevelData): Level {
   const count = data.plan.stateCount;
   return {

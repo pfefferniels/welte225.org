@@ -1,6 +1,7 @@
+// What is hummed, in score time: the sung notes, the rests, and air.
 import type { Midi, Ticks } from '../shared/units.ts';
 
-/** How a voiceless stream of air leaves the mouth: past the tongue tip (s) or the lower lip (f). */
+/** Where a voiceless stream of air is written to leave the mouth: past the tongue tip (s) or the lower lip (f). */
 export type AirPassage = 'teeth' | 'lips';
 
 /** A sung note: tied notes are one, timed and voiced by the transcription note it points to. */
@@ -24,6 +25,7 @@ export interface Rest {
   readonly end: Ticks;
 }
 
+/** Voiceless air, breathed out as a sigh. */
 export interface Air {
   readonly kind: 'air';
   readonly start: Ticks;

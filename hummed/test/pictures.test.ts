@@ -1,8 +1,5 @@
-// A setting rendered ahead has its voice drawn from its sound as a whole, by the worker that draws the
-// piano (picture.ts); one rendered as you listen, chunk by chunk with the sound, by the voice's
-// workers (chunk.ts). The two pictures are the same, column for column: a chunk is cut where the voice
-// is silent, and rendered on past its end for the columns whose window reaches beyond it. Here the
-// sound is made up (a hum with silences), and a stand-in engine hands it out as VocalTractLab would.
+// A voice drawn from its whole sound (worker/picture.ts) is the same, column for column, as drawn
+// chunk by chunk while it renders (worker/chunk.ts), here with a made-up hum and a stand-in engine.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { chunkOrder } from '../src/shared/chunks.ts';

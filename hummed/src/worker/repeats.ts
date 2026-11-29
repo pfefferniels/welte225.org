@@ -1,60 +1,30 @@
-// The piece and the reductions struck again on a grid (every eighth, every sixteenth), the MPM that
-// rolls the chords struck again, and the melody: the piece's top voice, as the voice sings it.
-//
-// A note struck again on the grid strikes at its own date, then at every multiple of the grid's unit
-// while it sounds. Where two notes or more are struck again together and the MPM rolls nothing there,
-// the chord is rolled between the chord rolled before and the one rolled after: as far from each as
-// it stands from it, its spread (offset, length, intensity) and the velocities across it morph from
-// the one into the other.
-import { Msm, type Element } from 'espressivo';
+// The piece and the reductions struck again on a grid, the MPM that rolls the chords struck again,
+// and the melody the voice sings: the piece's top voice.
+import { Msm } from 'espressivo';
 import type { Reduction, ReductionEvent } from '../reduction/types.ts';
 import type { Ticks } from '../shared/units.ts';
-import { GRACE } from './harmonies.ts';
-
-const XML_NAMESPACE = 'http://www.w3.org/XML/1998/namespace';
-const QUARTER: Ticks = 720;
+import { isGrace } from './harmonies.ts';
+import { notesOf, restruck } from './msm.ts';
 
 /**
  * A score with every note struck again on the grid of `unit` while it sounds: at its own date, then
- * at every multiple of `unit` after it, each strike as long as to the next or to the note's end. A
- * grace note, a note no longer than `unit`, and a note whose id `only` turns down, as they are. The
+ * at every multiple of `unit` after it, each strike lasting to the next or to the note's end. Grace
+ * notes, notes no longer than `unit` and notes whose id `only` turns down stay as they are. The
  * first strike keeps the note's id; the others are `<id>-r<k>`.
  */
 export function gridRepeat(text: string, unit: Ticks, only: (id: string) => boolean = () => true): string {
-  const msm = new Msm(text);
-  for (const part of msm.getPartsArray()) {
-    const score = part.getFirstChildElement('dated')?.getFirstChildElement('score') as Element | undefined;
-    if (!score) continue;
-    const notes = [...score.getChildElements('note')].map((n) => ({
-      id: n.getAttributeValue('id', XML_NAMESPACE) ?? '',
-      date: Number(n.getAttributeValue('date')),
-      duration: Number(n.getAttributeValue('duration')),
-      pitch: Number(n.getAttributeValue('midi.pitch')),
+  return restruck(text, (n) => {
+    if (isGrace(n) || n.duration <= unit || !only(n.id)) return [n];
+    const end = n.date + n.duration;
+    const at = [n.date];
+    for (let g = (Math.floor(n.date / unit) + 1) * unit; g < end; g += unit) at.push(g);
+    return at.map((date, k) => ({
+      id: k === 0 ? n.id : `${n.id}-r${k}`,
+      date,
+      duration: (at.at(k + 1) ?? end) - date,
+      pitch: n.pitch,
     }));
-    for (const n of [...score.getChildElements('note')]) score.removeChild(n);
-    const struck: typeof notes = [];
-    for (const n of notes) {
-      const end = n.date + n.duration;
-      if ((n.duration <= GRACE && n.date % QUARTER !== 0) || n.duration <= unit || !only(n.id)) {
-        struck.push(n);
-        continue;
-      }
-      const at = [n.date];
-      for (let g = (Math.floor(n.date / unit) + 1) * unit; g < end; g += unit) at.push(g);
-      at.forEach((date, k) => {
-        struck.push({
-          id: k === 0 ? n.id : `${n.id}-r${k}`,
-          date,
-          duration: (at.at(k + 1) ?? end) - date,
-          pitch: n.pitch,
-        });
-      });
-    }
-    struck.sort((a, b) => a.date - b.date || a.pitch - b.pitch);
-    for (const n of struck)
-      msm.addNote(part, { date: n.date, duration: n.duration, midiPitch: n.pitch, id: n.id });
-  }
-  return msm.toXML();
+  });
 }
 
 /** A chord's roll as the MPM has it: the spread over its notes, and the velocities across them. */
@@ -97,10 +67,10 @@ const ORNAMENT = /<ornament\b[^>]*\/>|<ornament\b[^>]*>[\s\S]*?<\/ornament>/g;
 const dateOf = (tag: string): Ticks => Number(/\sdate="([^"]+)"/.exec(tag)?.[1]);
 
 /**
- * The MPM for a piece struck again on a grid (`gridRepeat`): at every date where two notes or more
- * are struck again and the MPM rolls nothing, a roll morphed between the chord rolled before and the
- * one rolled after, in ascending pitch (the note ids the chords name are not struck there); after
- * the last chord rolled, its roll.
+ * The MPM for a piece struck again (`gridRepeat`): at every date where two or more notes are struck
+ * again and the MPM rolls nothing, a roll in ascending pitch whose spread and velocities are morphed
+ * between the chords rolled before and after, by how far it stands from each; after the last chord
+ * rolled, that chord's roll.
  */
 export function repeatedMpm(mpm: string, msm: string): string {
   const defs = new Map(
@@ -168,13 +138,13 @@ export function topVoiceIds(mei: string): string[] {
   return ids;
 }
 
-/** A score's id without the mark of the repeat written out (the MSM's `-rend2`). */
-const written = (id: string): string => id.replace(/-rend2$/, '');
+/** A score's id without the mark of a repeat written out (the MSM's `-rend2`). */
+export const written = (id: string): string => id.replace(/-rend2$/, '');
 
 /**
- * The melody as a line to sing: the piece's top voice (`top`, its ids), the highest note where it
- * strikes a chord; each note held to the next, following itself in the performance;
- * a rest wherever the melody has one. By `octaves` where the voice sings it.
+ * The melody as a line to sing: the piece's top voice (`top`, its ids), the highest note of a chord;
+ * each note held up to the next, which follows the note itself; a rest wherever the melody has one;
+ * moved by `octaves`.
  */
 export function melodyLine(
   msm: string,
@@ -183,18 +153,12 @@ export function melodyLine(
   octaves: number,
 ): Reduction {
   const byDate = new Map<Ticks, { id: string; date: Ticks; pitch: number; end: Ticks }>();
-  for (const part of new Msm(msm).getPartsArray()) {
-    const score = part.getFirstChildElement('dated')?.getFirstChildElement('score');
-    for (const n of score ? [...score.getChildElements('note')] : []) {
-      const id = n.getAttributeValue('id', XML_NAMESPACE) ?? '';
-      const date = Number(n.getAttributeValue('date'));
-      const duration = Number(n.getAttributeValue('duration'));
+  for (const part of new Msm(msm).getPartsArray())
+    for (const { id, date, duration, pitch } of notesOf(part)) {
       if (!top.has(written(id))) continue;
-      const note = { id, date, pitch: Number(n.getAttributeValue('midi.pitch')), end: date + duration };
       const there = byDate.get(date);
-      if (!there || note.pitch > there.pitch) byDate.set(date, note);
+      if (!there || pitch > there.pitch) byDate.set(date, { id, date, pitch, end: date + duration });
     }
-  }
   const line = [...byDate.values()].sort((a, b) => a.date - b.date);
   const events: ReductionEvent[] = [];
   line.forEach((n, i) => {
