@@ -1,5 +1,6 @@
 // What is played at a setting, note by note (shared/played.ts): the piano's keys with where they are
-// written, the line the voice hums with when it sings each note, and the clocks to lay them out by.
+// written, the line the voice hums with when it sings each note, the pedals' moves, and the clocks
+// to lay them out by.
 // It is made as a voice worker makes a setting it prepares: the same scores (materials.ts), the same
 // performances (piano.ts, prepare.ts), the same line (the hummer's `sungLine`), so that the picture
 // is of what `play()` plays there; it stops short of the voice's gestures and their sound.
@@ -11,7 +12,7 @@ import { Clock, readDynamics, readPerformance, repair, sungLine, turningPoints }
 import { mix, voiceElaboration } from '../page/mix.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
-import type { Picture, PictureClock, PictureNote, PictureVoice } from '../shared/played.ts';
+import type { Picture, PictureClock, PictureMove, PictureNote, PictureVoice } from '../shared/played.ts';
 import type { Setting } from '../shared/protocol.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { emphasised } from './emphasis.ts';
@@ -181,11 +182,13 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
   // the note under another date, struck early; it is written where the score has it.)
   const played = made.pianoScore(at).score;
   const performed = performedParts(played, shape);
+  const sounding = (['piece', 'harmonies'] as const)
+    .filter((part) => heard[part] > 0)
+    .map((part) => ({ part, performance: performed[part]() }));
   const again = /^(.*)-r(\d+)$/;
-  const piano = (['piece', 'harmonies'] as const).flatMap((part): PictureNote[] => {
-    if (!(heard[part] > 0)) return [];
+  const piano = sounding.flatMap(({ part, performance }): PictureNote[] => {
     const where = written(part === 'piece' ? played.msm : played.harmonies).dates;
-    return performed[part]().notes.map((n): PictureNote => {
+    return performance.notes.map((n): PictureNote => {
       const struck = again.exec(n.id);
       const id = score.dates.has(n.id) ? n.id : struck && score.dates.has(struck[1]) ? struck[1] : undefined;
       return {
@@ -202,6 +205,13 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
     });
   });
   piano.sort((a, b) => a.on - b.on);
+  // the pedals, as that part is played with them
+  const moves = (pedal: 'sustain' | 'soft'): PictureMove[] =>
+    sounding
+      .flatMap(({ performance }) =>
+        performance[pedal].map(({ date, ms, value }) => ({ date, at: ms, value })),
+      )
+      .sort((a, b) => a.at - b.at);
 
   // the voice: what it follows performed as for the humming, and the line the hummer sings of it
   const followed = made.voiceScore(at);
@@ -238,6 +248,7 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
     elaboration: at,
     piano,
     voice,
+    pedals: { sustain: moves('sustain'), soft: moves('soft') },
     clock: tempoClock(pianoMpm(piece.mpm, shape), 0, score.end, [
       ...piano.map((note) => note.date),
       ...voice.flatMap((note) => [note.date, note.end]),

@@ -133,6 +133,32 @@ describe('the picture of what is played', () => {
     }
   });
 
+  it('has the pedals as the part that sounds is played with them, move by move as the plan has them', () => {
+    for (const picture of pictures.values()) {
+      const plan = planAt(picture.elaboration);
+      const part = picture.piano[0].part;
+      for (const pedal of ['sustain', 'soft'] as const) {
+        const moves = picture.pedals[pedal];
+        const steps = plan[part][pedal];
+        assert.equal(moves.length, steps.length, `${picture.elaboration} ${part} ${pedal}`);
+        moves.forEach((move, k) => {
+          assert.equal(move.value, steps[k].value);
+          assert.ok(Math.abs(move.at / 1000 + PAD_MS / 1000 - steps[k].at) < 1e-9, `${pedal} ${k}`);
+        });
+        assert.ok(moves.every((move, k) => k === 0 || move.at >= moves[k - 1].at));
+      }
+      // where the piano plays the piece, the MPM's pedalling whole; under a reduction as it is, none
+      assert.equal(picture.pedals.sustain.length, part === 'piece' ? 1869 : 0, `${picture.elaboration}`);
+      assert.equal(picture.pedals.soft.length, part === 'piece' ? 23 : 0, `${picture.elaboration}`);
+      // a move is where the tempo has its date: the pedals keep to the tempo clock
+      const dates = picture.clock.map(([date]) => date);
+      const times = picture.clock.map(([, ms]) => ms);
+      const off = picture.pedals.sustain.map((move) => Math.abs(interp(move.date, dates, times) - move.at));
+      off.sort((a, b) => a - b);
+      if (off.length > 0) assert.ok(off[Math.floor(off.length * 0.95)] < 3, `${picture.elaboration}`);
+    }
+  });
+
   it('has the clock play() reckons the playhead by: the plan’s', () => {
     for (const picture of pictures.values()) {
       assert.deepEqual(picture.playhead, pairs(planAt(picture.elaboration).clock), `${picture.elaboration}`);
@@ -146,7 +172,7 @@ describe('the picture of what is played', () => {
       factor: 1.5,
       attenuation: 0.35,
     };
-    for (const point of [0.29, 0.86]) {
+    for (const point of [0.14, 0.29, 0.86]) {
       const picture = pictureOf(texts, point, emphasis);
       const setting = { elaboration: picture.elaboration, emphasis };
       const shape = shapeOf(setting);
@@ -156,6 +182,15 @@ describe('the picture of what is played', () => {
       const part = picture.piano[0].part;
       assert.equal(part, point < 0.5 ? 'harmonies' : 'piece');
       assertKeys(picture.piano, piano[part].keys, `${point} brought out`);
+      // and the pedals that part is played with: under the accompaniment too, where instructions
+      // are brought out; under the quarters none
+      for (const pedal of ['sustain', 'soft'] as const)
+        assert.deepEqual(
+          picture.pedals[pedal].map((move) => [move.value, Math.round(move.at * 1e6)]),
+          piano[part][pedal].map((step) => [step.value, Math.round((step.at * 1000 - PAD_MS) * 1e6)]),
+          `${point} ${pedal}`,
+        );
+      assert.equal(picture.pedals.sustain.length > 0, point !== 0.29, `${point}`);
       const followed = made.voiceScore(setting.elaboration);
       const mpm = voiceMpm(followed, shape);
       const voice = hum(

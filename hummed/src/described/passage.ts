@@ -17,6 +17,11 @@
 // For a page that shows what it plays, a worker of its own, which loads no VocalTractLab, performs
 // the piece note by note (`notes`) and makes the picture of what is played at a setting (`picture`,
 // shared/played.ts): asked for without a gesture, and without stopping anything that plays.
+//
+// And whoever listens is given the voice of the passage as it sounds (`onVoice`): the columns of the
+// spectrogram the front page shows of the humming, of the very samples that are played. The workers
+// that render a passage draw them as they render it; of a recording, the worker that performs the
+// piece draws the stretch that is played.
 import { createAudioGraph, type AudioGraph } from '../page/audio-graph.ts';
 import { Weight } from '../page/blend.ts';
 import { Lane } from '../page/lane.ts';
@@ -29,6 +34,7 @@ import { Rendering, renderingId, type PianoPartName } from '../page/rendering.ts
 import { marginOf } from '../page/timeline.ts';
 import { readReduction } from '../reduction/mei.ts';
 import type { Reduction } from '../reduction/types.ts';
+import { chunkColumns, chunkOrder } from '../shared/chunks.ts';
 import { emphasisKey, emphasisOf } from '../shared/emphasis.ts';
 import { clip } from '../shared/math.ts';
 import type { Picture } from '../shared/played.ts';
@@ -39,10 +45,14 @@ import {
   VOICE_WORKER,
   type NotesAnswer,
   type NotesRequest,
+  type PictureColumns,
+  type PictureRequest,
+  type PictureSamples,
   type PlayedAnswer,
   type PlayedRequest,
   type Setting,
 } from '../shared/protocol.ts';
+import { SPECTROGRAM, SPECTROGRAM_STYLES, type SpectrogramStyleName } from '../shared/spectrogram.ts';
 import type { Seconds, Ticks } from '../shared/units.ts';
 import {
   findLead,
@@ -75,6 +85,41 @@ export interface PassageListeners {
   /** Where the playhead is in the score, in every frame while the passage plays. */
   onTick?(tick: number): void;
   onState?(state: 'preparing' | 'playing' | 'stopped'): void;
+  /**
+   * The voice of the passage as it sounds, drawn: told once there is any of it, and again whenever
+   * more of it has come (a passage the workers render is drawn as its sound comes, before it plays
+   * and while it does; one played from a recording a moment after it has begun). It is the same one
+   * each time, further on; and the same again when the same passage is played once more.
+   */
+  onVoice?(voice: PassageVoice): void;
+}
+
+/**
+ * The voice of a passage as it sounds, drawn as the front page draws the humming: the columns of
+ * its spectrogram in the melodic range (shared/spectrogram.ts), of the very samples `play()` plays,
+ * made off the page's thread by the front page's own analysis (worker/spectrogram.ts). The columns
+ * come in order, from the passage's first on.
+ */
+export interface PassageVoice {
+  /** The passage and the setting it is the voice of, as `passageKey` names what `play()` is asked. */
+  readonly key: string;
+  /** Rows to a column, log-spaced from `fmax` (a column's first) down to `fmin` (its last), in Hz. */
+  readonly rows: number;
+  readonly fmin: number;
+  readonly fmax: number;
+  /** How many columns the passage has, a hundredth of a second of its sound apart; and how many have come. */
+  readonly columns: number;
+  readonly come: number;
+  /**
+   * Where in the score the middle of each column sounds, by the clock `onTick` says the playhead
+   * by: a column stands where the playhead is while it is heard.
+   */
+  readonly ticks: Float64Array;
+  /**
+   * The columns one after another, a byte to a row: 0 where the voice is as loud as the style
+   * draws at full ink, 255 where there is nothing of it (the front page's greys, black on white).
+   */
+  readonly greys: Uint8Array;
 }
 
 /** A note as espressivo performs it, in ms on the rendering's own clock. */
@@ -151,6 +196,83 @@ const NOTES_KEPT = 12;
 const PICTURES_KEPT = 8;
 /** The setting of the table's last point: the piece as Grünfeld plays it, which a page plays first. */
 const PIECE = voiceElaboration(ELABORATION.points[ELABORATION.points.length - 1]);
+/** How the voice is drawn: as the front page draws it, and as the workers that render are set up to. */
+const VOICE_STYLE: SpectrogramStyleName = 'melodic';
+/** A recording's sound is handed to the worker that draws it in pieces of two seconds, four to a task (page/piano-picture.ts). */
+const PIECE_HANDED: Seconds = 2;
+const PIECES_AT_ONCE = 4;
+
+/** What tells one passage as it is played from another: its setting, and its stretch of the score. */
+const keyOf = (setting: Setting, from: Ticks, to: Ticks): string => `${settingKey(setting)} ${from} ${to}`;
+
+/**
+ * The key of what `play()` plays when asked this: the setting as it takes it (the elaboration the
+ * voice is rendered for, the emphasis within its bounds) and the stretch. A voice (`PassageVoice`)
+ * is of the request whose key it has.
+ */
+export function passageKey({ from, to, elaboration, emphasis }: PassageRequest): string {
+  const at = voiceElaboration(elaboration);
+  const brought = emphasisOf(emphasis);
+  return keyOf(brought ? { elaboration: at, emphasis: brought } : { elaboration: at }, from, to);
+}
+
+/**
+ * A passage's voice as its columns come: those of a rendering from its column `first` up to `end`
+ * (columns are counted from the rendering's beginning, a hundredth of a second apart).
+ */
+class Voiced implements PassageVoice {
+  readonly key: string;
+  readonly rows = SPECTROGRAM.rows;
+  readonly fmin = SPECTROGRAM_STYLES[VOICE_STYLE].fmin;
+  readonly fmax = SPECTROGRAM_STYLES[VOICE_STYLE].fmax;
+  readonly first: number;
+  readonly columns: number;
+  readonly ticks: Float64Array;
+  readonly greys: Uint8Array;
+  #come = 0;
+
+  constructor(key: string, rendering: Pick<Rendering, 'toTick'>, first: number, end: number) {
+    this.key = key;
+    this.first = first;
+    this.columns = Math.max(0, end - first);
+    this.ticks = Float64Array.from({ length: this.columns }, (_, k) =>
+      rendering.toTick((first + k) / SPECTROGRAM.columnsPerSecond),
+    );
+    // nothing of the voice where no column has come
+    this.greys = new Uint8Array(this.columns * this.rows).fill(255);
+  }
+
+  get come(): number {
+    return this.#come;
+  }
+
+  /**
+   * Columns of the rendering from its `column` on, as a worker sends them. Whether any were taken:
+   * those of the passage, where they go on from what has come (they come in order).
+   */
+  take(column: number, count: number, pixels: Uint8Array): boolean {
+    const at = column - this.first;
+    const a = Math.max(0, at);
+    const b = Math.min(this.columns, at + count);
+    if (b <= a || a > this.#come) return false;
+    this.greys.set(pixels.subarray((a - at) * this.rows, (b - at) * this.rows), a * this.rows);
+    this.#come = Math.max(this.#come, b);
+    return true;
+  }
+}
+
+/** The samples [start, end) of a rendering that is whole, as it sounds; silence where it has none. */
+function excerpt(rendering: Rendering, start: number, end: number): Float32Array {
+  const samples = new Float32Array(Math.max(0, end - start));
+  const { whole, lead } = rendering;
+  if (!whole) return samples;
+  // the rendering's first sample lies `lead` into the decoded sound (before it, where that is negative)
+  const from = lead + start;
+  if (from >= 0) {
+    if (from < whole.length) whole.copyFromChannel(samples, 0, from);
+  } else if (end + lead > 0) whole.copyFromChannel(samples.subarray(-from), 0, 0);
+  return samples;
+}
 
 /** A passage in a rendering's time: where its sound begins, its first tick, and its end. */
 export interface Stretch {
@@ -307,8 +429,18 @@ interface Live {
   readonly key: string;
   readonly id: number;
   readonly voices: Voices;
-  /** The rendering, once the plan has come: its sound streams in. */
+  /** The rendering, once the plan has come: its sound streams in, and its voice's columns with it. */
   rendering: Rendering | null;
+  voice: Voiced | null;
+}
+
+/** The voice of a passage played from a recording, as the worker that performs the piece draws it: the last one asked for. */
+interface Drawn {
+  /** The worker's request for it. */
+  readonly id: number;
+  /** How many columns before the passage's first the sound handed over begins: room for the first one's window. */
+  readonly margin: number;
+  readonly voice: Voiced;
 }
 
 /** A passage that was asked for, until it is over. */
@@ -316,6 +448,8 @@ interface Playing {
   readonly from: Ticks;
   readonly to: Ticks;
   readonly setting: Setting;
+  /** The setting and the stretch. */
+  readonly key: string;
   readonly listeners: PassageListeners;
   state: State | null;
   /** Stopped, or over: nothing more is done for it. */
@@ -333,6 +467,7 @@ class Passages implements PassagePlayer {
   #manifest: Promise<VoiceManifest | null> | null = null;
   #recorded: Recorded | null = null;
   #live: Live | null = null;
+  #drawn: Drawn | null = null;
   #playing: Playing | null = null;
   /** Whether a stop has taken the room down with the passage: the next brings it back. */
   #hushed = false;
@@ -378,10 +513,12 @@ class Passages implements PassagePlayer {
     void stage.graph.context.resume();
     const elaboration = voiceElaboration(request.elaboration);
     const emphasis = emphasisOf(request.emphasis);
+    const setting: Setting = emphasis ? { elaboration, emphasis } : { elaboration };
     const playing: Playing = {
       from,
       to,
-      setting: emphasis ? { elaboration, emphasis } : { elaboration },
+      setting,
+      key: keyOf(setting, from, to),
       listeners,
       state: null,
       over: false,
@@ -391,7 +528,10 @@ class Passages implements PassagePlayer {
     this.#playing = playing;
     try {
       const rendering = await this.#prepared(playing, stage);
-      if (rendering) this.#start(playing, stage, rendering, stretchOf(rendering, from, to).begin);
+      if (!rendering) return;
+      // a recording's voice is drawn for whoever wants it shown; one the workers render they draw
+      if (rendering.whole && listeners.onVoice) this.#draw(playing, rendering);
+      this.#start(playing, stage, rendering, stretchOf(rendering, from, to).begin);
     } catch (error) {
       this.#over(playing);
       throw error;
@@ -535,11 +675,93 @@ class Passages implements PassagePlayer {
   #came(event: Exclude<VoiceEvent, { readonly type: 'error' }>): void {
     const live = this.#live;
     if (live?.id !== event.id) return;
-    if (event.type === 'plan') live.rendering = new Rendering(event);
-    // its picture is not drawn here
-    else if (event.type === 'audio') live.rendering?.receive({ ...event, spectrogram: null });
-    else if (live.rendering) live.rendering.done = true;
+    if (event.type === 'plan') {
+      live.rendering = new Rendering(event);
+      // the columns its one chunk will be sent with
+      const [chunk] = chunkOrder(event);
+      live.voice = new Voiced(live.key, live.rendering, ...chunkColumns(chunk, event.stateCount));
+    } else if (event.type === 'audio') {
+      // the rendering keeps no strip of its own here: the columns are kept as they come, for
+      // whoever lays them out (a page draws them on its staves, not in a strip)
+      live.rendering?.receive({ ...event, spectrogram: null });
+      const { spectrogram } = event;
+      if (spectrogram && live.voice?.take(spectrogram.column, spectrogram.count, spectrogram.pixels))
+        this.#voiced(live.voice);
+    } else if (live.rendering) live.rendering.done = true;
     this.#woken();
+  }
+
+  /** More of a passage's voice has come: whoever listens to that passage is told. */
+  #voiced(voice: Voiced): void {
+    const playing = this.#playing;
+    if (playing?.key === voice.key && !playing.over) playing.listeners.onVoice?.(voice);
+  }
+
+  /**
+   * Have the voice of a passage that is played from a recording drawn: the stretch of the decoded
+   * sound that is played, with what a column's window reaches of it on either side, handed to the
+   * worker that performs the piece (it draws pictures from sound as the front page's does,
+   * worker/picture.ts), which sends the columns back. Asked for once; the same passage played
+   * again has what has come.
+   */
+  #draw(playing: Playing, rendering: Rendering): void {
+    const { whole } = rendering;
+    if (!whole) return;
+    if (this.#drawn?.voice.key === playing.key) {
+      if (this.#drawn.voice.come > 0) this.#voiced(this.#drawn.voice);
+      return;
+    }
+    const style = SPECTROGRAM_STYLES[VOICE_STYLE];
+    const rate = whole.sampleRate;
+    const hop = rate / SPECTROGRAM.columnsPerSecond;
+    const stretch = stretchOf(rendering, playing.from, playing.to);
+    const first = Math.max(0, Math.floor(stretch.begin * SPECTROGRAM.columnsPerSecond));
+    const end = Math.max(first, Math.ceil(stretch.to * SPECTROGRAM.columnsPerSecond) + 1);
+    const margin = Math.ceil(style.window / 2 / hop) + 1;
+    const drawn: Drawn = {
+      id: ++this.#lastAsked,
+      margin,
+      voice: new Voiced(playing.key, rendering, first, end),
+    };
+    this.#drawn = drawn;
+    // the sound from `margin` columns before the passage's first to as many after its last: the
+    // worker's columns are then the rendering's own, counted from there
+    const start = Math.round((first - margin) * hop);
+    const length = Math.round((end - first + 2 * margin) * hop);
+    const request: PictureRequest = {
+      type: 'picture',
+      id: drawn.id,
+      length,
+      first: 0,
+      sampleRate: rate,
+      spectrogram: VOICE_STYLE,
+      scale: style.scale,
+      // the passage's columns first; those of the margins are not kept
+      from: margin,
+    };
+    const hand = async (): Promise<void> => {
+      const worker = this.#performerOf();
+      worker.postMessage(request);
+      const piece = Math.round(PIECE_HANDED * rate);
+      for (let at = 0, n = 1; at < length && this.#drawn === drawn; at += piece, n++) {
+        const samples = excerpt(rendering, start + at, start + Math.min(length, at + piece));
+        const message: PictureSamples = { type: 'picture-samples', id: drawn.id, start: at, samples };
+        worker.postMessage(message, [samples.buffer]);
+        if (n % PIECES_AT_ONCE === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    };
+    hand().catch((error: unknown) => {
+      // without its picture a passage is heard all the same
+      console.warn('The voice of the passage could not be drawn.', error);
+      if (this.#drawn === drawn) this.#drawn = null;
+    });
+  }
+
+  /** Columns of the recording's stretch, from the worker that draws it. */
+  #columns({ id, column, count, pixels }: PictureColumns): void {
+    const drawn = this.#drawn;
+    if (drawn?.id !== id) return;
+    if (drawn.voice.take(drawn.voice.first - drawn.margin + column, count, pixels)) this.#voiced(drawn.voice);
   }
 
   #woken(): void {
@@ -634,7 +856,7 @@ class Passages implements PassagePlayer {
   async #prepared(playing: Playing, stage: Stage): Promise<Rendering | null> {
     const { setting, from, to } = playing;
     const heard = heardIn(mixAt(setting.elaboration));
-    const key = `${settingKey(setting)} ${from} ${to}`;
+    const { key } = playing;
     const ready = (rendering: Rendering): boolean => {
       const stretch = stretchOf(rendering, from, to);
       if (!stage.known || !canPlay(rendering, stretch.begin, stretch.to)) return false;
@@ -650,6 +872,8 @@ class Passages implements PassagePlayer {
     // the same passage as the workers rendered last: what has come of it is there
     let live = this.#live?.key === key ? this.#live : null;
     if (!live) this.#abandon();
+    // and what has come of its voice's columns
+    else if (live.voice && live.voice.come > 0) this.#voiced(live.voice);
     const recorded = !live && plain(setting) ? this.#decoded(setting.elaboration) : null;
     let rendering = live?.rendering ?? recorded?.rendering ?? null;
     if (rendering && ready(rendering)) return rendering;
@@ -658,7 +882,7 @@ class Passages implements PassagePlayer {
     while (!playing.over) {
       // neither rendered ahead nor on its way: the workers render it, from a little before it
       if (!rendering && !live) {
-        live = { key, id: renderingId(), voices: this.#workers(), rendering: null };
+        live = { key, id: renderingId(), voices: this.#workers(), rendering: null, voice: null };
         this.#live = live;
         live.voices.pool.request(live.id, setting, { tick: from - LEAD }, { tick: to });
       }
@@ -854,12 +1078,18 @@ class Passages implements PassagePlayer {
 
   /**
    * The worker that performs the piece and makes the pictures: one that loads the texts alone (for
-   * the notes, the score and the MPM) and no VocalTractLab.
+   * the notes, the score and the MPM) and no VocalTractLab. It also draws the voice of a recording
+   * from its sound, which takes none of that.
    */
   #performerOf(): Worker {
     if (this.#performer) return this.#performer;
     const worker = new Worker(`${this.#base}worker.js`);
-    worker.onmessage = ({ data }: MessageEvent<NotesAnswer | PlayedAnswer>) => {
+    worker.onmessage = ({ data }: MessageEvent<NotesAnswer | PlayedAnswer | PictureColumns>) => {
+      // a picture's columns come beside what it is asked one at a time
+      if (data.type === 'columns') {
+        this.#columns(data);
+        return;
+      }
       const asked = this.#asked.get(data.id);
       this.#asked.delete(data.id);
       asked?.answer(data);

@@ -2,6 +2,7 @@
 // they will be heard from where playback is. The page hands them out; the worker that made the plan
 // takes the first without being handed it, so both work the order out from the plan.
 import type { Plan } from './protocol.ts';
+import { SPECTROGRAM } from './spectrogram.ts';
 import { SAMPLE_RATE, STATE_STEP } from './units.ts';
 
 /** A range of tract states. */
@@ -32,4 +33,15 @@ export function chunkOrder(plan: Pick<Plan, 'stateCount' | 'seams' | 'startState
   const [from, to] = chunks[k] ?? [0, plan.stateCount];
   if (start === from) return [...chunks.slice(k), ...chunks.slice(0, k)];
   return [[start, to], ...chunks.slice(k + 1), ...chunks.slice(0, k), [from, start]];
+}
+
+/**
+ * The spectrogram columns a chunk is sent with, `end` exclusive: those whose centres fall in its
+ * samples. The worker draws these as it renders the chunk (worker/chunk.ts), and whoever keeps the
+ * columns of a passage alone knows from its plan which are to come (described/passage.ts).
+ */
+export function chunkColumns([from, to]: Chunk, stateCount: number): readonly [first: number, end: number] {
+  const { hop } = SPECTROGRAM;
+  const last = Math.min(to * STATE_STEP, (stateCount - 1) * STATE_STEP);
+  return [Math.ceil((from * STATE_STEP) / hop), Math.ceil(last / hop)];
 }

@@ -34,6 +34,7 @@ import {
 } from './base-notes.ts';
 import { stageAt, STOPS, type Stage } from './fader.ts';
 import { between, paintLevels, type Between } from './level-notes.ts';
+import type { Sung } from './level-voice.ts';
 import type { Level, LevelNote, Standing } from './levels.ts';
 import { ease, Eased, GLIDE } from './motion.ts';
 import { AROUND, lightOf, paintGraces, paintNotes, paintPedals, type Light, type Lit } from './notes.ts';
@@ -85,6 +86,8 @@ export class RollView {
    */
   #local: { readonly level: Level | null; readonly voiced: number } = { level: null, voiced: 0 };
   #localWay: { readonly between: Between; readonly voiced: number; readonly start: number } | null = null;
+  /** The voice of the level shown as it sounds, and before it that of the level on its way out. */
+  #sounding: readonly Sung[] = [];
   readonly #reaches = new WeakMap<Level, Reach | null>();
   /** What the piece rests on, once it is made; the roll's notes by their ids; what the roll gave as a level. */
   #base: Base | null = null;
@@ -183,6 +186,21 @@ export class RollView {
       voiced: before.voiced,
       start: glide && this.#glide > 0 ? performance.now() : -Infinity,
     };
+    this.draw();
+  }
+
+  /**
+   * The voice of the level the chosen idea is shown at, as it sounds (level-voice.ts): drawn on
+   * that level in place of the voice's line, as far as its sound has come. Told again when more
+   * has; with null the line is all there is.
+   */
+  sung(sung: Sung | null): void {
+    const before = this.#sounding.at(0) ?? null;
+    if (sung !== before) {
+      // the one before stays for as long as its level is on its way out
+      const leaving = before && before.level !== this.#local.level ? [before] : [];
+      this.#sounding = sung ? [sung, ...leaving] : leaving;
+    }
     this.draw();
   }
 
@@ -511,6 +529,7 @@ export class RollView {
         },
         this.#standing,
         data.signature,
+        this.#sounding,
       );
     const under = this.#paintStops();
     const remarks = this.#remarks.paint(sheet, shown, any, this.#pointed, this.#chosen, stage.words);

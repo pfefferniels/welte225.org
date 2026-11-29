@@ -59,7 +59,7 @@ export function readPerformance(data: PerformanceData): Performance {
     data.parts[0]?.controlChanges
       .find((c) => c.controller === name)
       ?.points.map((p) => ({ date: p.date, ms: p.milliseconds, value: p.value })) ?? null;
-  // the harmonic reductions take no pedal (worker/reductions.ts)
+  // a harmonic reduction performed without the MPM's pedalling has none (worker/reductions.ts)
   return { notes, sustain: pedal('sustain') ?? [], soft: pedal('soft') ?? [] };
 }
 

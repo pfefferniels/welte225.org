@@ -389,10 +389,11 @@ async function start(
   mine: number,
   request: Parameters<PassagePlayer['play']>[0],
   heard: PassageListeners,
+  more: PassageListeners = {},
 ): Promise<void> {
   failed = null;
   try {
-    await player.play(request, heard);
+    await player.play(request, { ...heard, ...more });
   } catch {
     if (mine !== turn) return;
     state = 'stopped';
@@ -418,6 +419,9 @@ async function bring(marked: Marked, stillWanted: () => boolean = () => true): P
   showState();
   showFocus();
   const { from, to, emphasis } = rendering;
+  // where the roll shows the voice of the passage, it is told of the voice as it sounds (level-voice.ts)
+  const voiced: PassageListeners =
+    broughtAs(marked).stretch === WRITTEN ? {} : { onVoice: own.sung.bind(own) };
   await start(
     mine,
     {
@@ -434,6 +438,7 @@ async function bring(marked: Marked, stillWanted: () => boolean = () => true): P
       if (view.chosen === marked) view.reveal(marked);
       if (!kept()) rest();
     }),
+    voiced,
   );
 }
 

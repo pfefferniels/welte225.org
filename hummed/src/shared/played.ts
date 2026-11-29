@@ -1,6 +1,6 @@
 // What is played at a setting, note by note, for a page that shows it: the piano's keys and the line
-// the voice hums, each note where it is written and when it sounds, and the clocks to lay them out
-// by. The worker makes it (worker/played.ts: `pictureOf`, which a page may also call on its own
+// the voice hums, each note where it is written and when it sounds, the pedals as they are moved, and
+// the clocks to lay them out by. The worker makes it (worker/played.ts: `pictureOf`, which a page may also call on its own
 // thread); the passage player hands it out (described/passage.ts: `picture`).
 import type { Ms, Ticks } from './units.ts';
 
@@ -47,6 +47,22 @@ export interface PictureVoice {
   readonly off: Ms;
 }
 
+/**
+ * A move of a pedal: where it is from a time on, until its next move. The MPM's movements as
+ * espressivo performs them, a transition gone through in steps: what the piano is handed (it holds
+ * what sounds while the sustaining pedal is at 64 or further down; an instrument that is sent the
+ * moves takes every value), and how deep the pedal is at any time, which a press and its release
+ * alone would not say.
+ */
+export interface PictureMove {
+  /** Where in the score espressivo has the move. */
+  readonly date: Ticks;
+  /** When, in ms on the performance's own clock, as a key's `on`. */
+  readonly at: Ms;
+  /** How far down: 0 up, 127 down. */
+  readonly value: number;
+}
+
 /** A clock: score dates against ms of a performance, both ascending. */
 export type PictureClock = readonly (readonly [date: Ticks, ms: Ms])[];
 
@@ -60,6 +76,14 @@ export interface Picture {
   readonly piano: readonly PictureNote[];
   /** The line the voice hums, where the table has it sound at all; in the order it is sung. */
   readonly voice: readonly PictureVoice[];
+  /**
+   * The pedals as the piano's part that sounds is played with them: the sustaining pedal and the
+   * soft, each move by move in the order of time, as far as the MPM moves them there. Where the
+   * piano plays the piece, the MPM's pedalling whole; under a reduction none, but for the
+   * accompaniment where instructions are brought out (worker/materials.ts: `PEDALLED`). The pedals
+   * keep to the tempo: a move is at `clock`'s time of its date.
+   */
+  readonly pedals: { readonly sustain: readonly PictureMove[]; readonly soft: readonly PictureMove[] };
   /**
    * The performance's tempo, and nothing else of it: where the MPM's tempo map alone, as it is
    * performed at this setting (exaggerated, brought out, gone through faster), has each score date.

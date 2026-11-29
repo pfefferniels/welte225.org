@@ -1,8 +1,10 @@
 // What is played at a level, drawn on the roll (levels.ts): the piano's notes as boxes, as the
 // roll's own are (the piece's in the colours of the two hands, a reduction's in the piano's ink),
-// and over them the line the voice hums, in the humming's colour. On the way from one level to
+// and over them the line the voice hums, in the humming's colour; where the voice's sound has come,
+// that is laid in the line's place, as it sounds (level-voice.ts). On the way from one level to
 // another both are drawn: what both play once, on its way from the one's place to the other's, and
 // what only one of them plays as much as there is of it there.
+import type { Sung } from './level-voice.ts';
 import { pair, type Level, type LevelNote, type LevelVoice, type Paired, type Standing } from './levels.ts';
 import { AROUND, ELSEWHERE, paintBox, paintLedgers } from './notes.ts';
 import type { Sounded } from './rendering.ts';
@@ -57,7 +59,9 @@ export interface Amounts {
 
 /**
  * The levels at a place of the fader. `standing` says how a note stands to the idea that is
- * chosen (null where none is: the whole level is there alike).
+ * chosen (null where none is: the whole level is there alike). `sounding` are the voices of
+ * levels as they sound, as far as their sound has come: each is drawn on the level it is of, and
+ * that level's line only where the sound is still to come.
  */
 export function paintLevels(
   sheet: Sheet,
@@ -65,6 +69,7 @@ export function paintLevels(
   amounts: Amounts,
   standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null,
   signature: Signature,
+  sounding: readonly Sung[] = [],
 ): void {
   const { c, palette } = sheet;
   const strength = (note: LevelNote | LevelVoice): number =>
@@ -115,6 +120,15 @@ export function paintLevels(
   });
   const width = lerp(2, 5, amounts.voiced);
   const voiced = Math.min(1, 0.25 + amounts.voiced);
+  // a level's voice as it sounds (level-voice.ts), as strong as its line would be from note to
+  // note; of the line, only what the sound has not come to yet is then drawn. One for each line.
+  const still = sides.flatMap(({ level, amount }, side) => {
+    if (!level || (amount <= 0.01 && side === 0)) return [];
+    const sounds = amount > 0.01 ? sounding.find((one) => one.level === level) : undefined;
+    const strengths = level.voice.map((note) => ({ from: note.ms, value: strength(note) }));
+    const covered = sounds?.paint(sheet, signature, voiced * amount, strengths);
+    return [covered ? { from: covered.come, to: covered.to } : null];
+  });
   c.strokeStyle = palette.hum;
   c.lineCap = 'round';
   c.lineJoin = 'round';
@@ -123,7 +137,15 @@ export function paintLevels(
     [width, 0.9],
   ] as const) {
     c.lineWidth = wide;
-    for (const line of lines)
+    for (const [k, line] of lines.entries()) {
+      // where its sound has come, the line has given way to it
+      const rest = still[k];
+      if (rest) {
+        c.save();
+        c.beginPath();
+        c.rect(rest.from, 0, Math.max(0, rest.to - rest.from), sheet.height);
+        c.clip();
+      }
       line.forEach((one, i) => {
         const [xa, xb] = [sheet.x(one.ms), Math.max(sheet.x(one.msEnd) - width, sheet.x(one.ms) + 1)];
         const next = line.at(i + 1);
@@ -139,6 +161,8 @@ export function paintLevels(
           sheet.line(xb, y, sheet.x(on.ms), sheet.y(sheet.rowOf(on.note)));
         }
       });
+      if (rest) c.restore();
+    }
   }
   c.globalAlpha = 1;
   c.lineWidth = 1;
