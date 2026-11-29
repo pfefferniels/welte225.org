@@ -19,6 +19,12 @@ export function reachOf(notes: readonly { readonly ms: Ms; readonly msEnd: Ms }[
   return { from, to };
 }
 
+/** What two reaches take together: from the earlier beginning to the later end. */
+export function bothReaches(a: Reach | null, b: Reach | null): Reach | null {
+  if (!a || !b) return a ?? b;
+  return { from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) };
+}
+
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
 /** One reach on its way to another: where only one of them is, that one. */

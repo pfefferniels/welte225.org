@@ -6,7 +6,18 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble } from '../src/described/assemble.ts';
-import { nearest, placesOf, stageAt, STOPS, WAYS } from '../src/described/fader.ts';
+import {
+  COPIES,
+  END,
+  endOf,
+  FORK,
+  nearest,
+  placeOf,
+  placesOf,
+  stageAt,
+  STOPS,
+  WAYS,
+} from '../src/described/fader.ts';
 import {
   broughtOut,
   layLevel,
@@ -71,42 +82,54 @@ const pictureAt = (elaboration: number): Picture => {
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
 
 describe('the fader’s table', () => {
-  it('goes from the ideas to what the reconstruction rests on: the corrections, then the base text', () => {
+  it('goes from the ideas to what the reconstruction rests on, and forks there to the copies of the roll', () => {
     assert.deepEqual(
-      STOPS.map(({ label, key, group, shows }) => [label, key, group, shows.the]),
+      STOPS.map(({ label, key, group, shows, branch }) => [label, key, group, shows.the, branch]),
       [
-        ['Ideas', 'ideas', 'Ideas', 'ideas'],
-        ['Corrections', 'corrections', 'What it rests on', 'corrected'],
-        ['Base Text', 'base-text', 'What it rests on', 'readings'],
+        ['Ideas', 'ideas', 'Ideas', 'ideas', undefined],
+        ['Corrections', 'corrections', 'What it rests on', 'corrected', undefined],
+        ['Base Text', 'base-text', 'What it rests on', 'readings', undefined],
+        ['R4 · St2', 'st2', 'On paper', 'copy', 0],
+        ['r1 · Wi1', 'wi1', 'On paper', 'copy', 1],
       ],
     );
     assert.equal(new Set(STOPS.map(({ key }) => key)).size, STOPS.length);
     for (const { key } of STOPS) assert.match(key, /^[a-z][a-z0-9-]*$/);
   });
-  it('has a way from each stop to the next', () => {
-    assert.equal(WAYS.length, STOPS.length - 1);
+  it('keeps which copy stands on which branch as data: the version its paper shows, and the one it stands for', () => {
+    assert.deepEqual(COPIES, [
+      { copy: 'St2', shows: 'R4', for: 'R4' },
+      { copy: 'Wi1', shows: 'R1.1', for: 'r1' },
+    ]);
+    assert.deepEqual([FORK, END], [2, 3]);
+    assert.deepEqual([endOf(0), endOf(1)], [3, 4]);
+    assert.deepEqual(placeOf(1), { at: 1, branch: null });
+    assert.deepEqual(placeOf(3), { at: 3, branch: 0 });
+    assert.deepEqual(placeOf(4), { at: 3, branch: 1 });
   });
-  it('stands on the track from end to end, the groups a little apart, whatever is added on the right', () => {
+  it('has a way from each stop to the next along the way taken, the same out of the fork along either branch', () => {
+    assert.equal(WAYS.length, END);
+  });
+  it('stands on the track from end to end, the groups a little apart, the branches’ ends one over the other', () => {
     const places = placesOf(STOPS);
+    assert.equal(places.length, END + 1);
     assert.equal(places[0], 0);
     assert.ok(Math.abs(places[places.length - 1] - 1) < 1e-12);
     for (let i = 1; i < places.length; i++) assert.ok(places[i] > places[i - 1]);
     const [across, within] = [places[1] - places[0], places[2] - places[1]];
     assert.ok(across > within * 1.2);
-    // further stops to the right take their room from all alike
-    const more = placesOf([...STOPS, { group: 'rolls' }, { group: 'rolls' }]);
-    assert.equal(more.length, STOPS.length + 2);
-    assert.ok(Math.abs(more[more.length - 1] - 1) < 1e-12);
-    for (let i = 1; i < more.length; i++) assert.ok(more[i] > more[i - 1]);
-    assert.ok(Math.abs(more[2] / more[1] - places[2] / places[1]) < 1e-12);
-    assert.ok(Math.abs(more[4] - more[3] - (more[2] - more[1])) < 1e-12);
+    // the way out of the fork is as wide as the way into what the piece rests on
+    assert.ok(Math.abs(places[3] - places[2] - across) < 1e-12);
   });
-  it('knows the stop a place is nearest', () => {
+  it('knows the stop a place is nearest, on the branch taken', () => {
     assert.equal(nearest(0), 0);
     assert.equal(nearest(0.49), 0);
     assert.equal(nearest(0.51), 1);
     assert.equal(nearest(1.7), 2);
-    assert.equal(nearest(99), STOPS.length - 1);
+    assert.equal(nearest(2.4, 1), 2);
+    assert.equal(nearest(2.6, 0), 3);
+    assert.equal(nearest(2.6, 1), 4);
+    assert.equal(nearest(99, 1), 4);
     assert.equal(nearest(-3), 0);
   });
 });
@@ -121,7 +144,8 @@ describe('what the roll shows along the fader', () => {
   });
   it('is what a stop shows, whole, at that stop, from whichever side it is come to', () => {
     for (let stop = 1; stop < STOPS.length; stop++) {
-      const stage = stageAt(stop);
+      const { at, branch } = placeOf(stop);
+      const stage = stageAt(at, branch ?? 0);
       assert.equal(stage.words, 0, `words at ${stop}`);
       assert.equal(stage.roll, 0, `the roll’s notes at ${stop}`);
       const whole = [stage.left, stage.right].filter(({ amount }) => amount === 1);
@@ -131,12 +155,23 @@ describe('what the roll shows along the fader', () => {
         `stop ${stop}`,
       );
       // a hair to either side nothing has leapt
-      for (const near of [stageAt(stop - 1e-6), stageAt(Math.min(stop + 1e-6, STOPS.length - 1))]) {
+      for (const near of [stageAt(at - 1e-6, branch ?? 0), stageAt(Math.min(at + 1e-6, END), branch ?? 0)]) {
         const there = [near.left, near.right].find((side) => side.stop === stop);
         assert.ok(there && there.amount > 0.999, `beside stop ${stop}`);
         assert.ok(near.words < 1e-3 && near.roll < 1e-3);
       }
     }
+  });
+  it('leads out of the fork to the copy of the branch taken, the readings becoming its holes as far as the way is gone', () => {
+    for (const branch of [0, 1]) {
+      const half = stageAt(FORK + 0.5, branch);
+      assert.equal(half.left.stop, FORK);
+      assert.equal(half.right.stop, endOf(branch));
+      assert.deepEqual([half.left.amount, half.right.amount, half.move], [0.5, 0.5, 0.5]);
+      assert.equal(STOPS[half.right.stop].shows.the, 'copy');
+    }
+    // up to the fork the branch says nothing
+    assert.deepEqual(stageAt(1.3, 0), stageAt(1.3, 1));
   });
   it('lets the words give way first on the way from the ideas, and what the roll gave come in behind', () => {
     const [early, half, late] = [stageAt(0.2), stageAt(0.5), stageAt(0.8)];
@@ -168,7 +203,7 @@ describe('what the roll shows along the fader', () => {
       );
       return [words, roll, ...shown.slice(1)];
     };
-    for (let at = 0; at < STOPS.length - 1; at += 0.004) {
+    for (let at = 0; at < END; at += 0.004) {
       const [a, b] = [amounts(at), amounts(at + 0.004)];
       a.forEach((amount, k) => {
         assert.ok(Math.abs(b[k] - amount) < 0.03, `at ${at.toFixed(3)}, ${k}`);
@@ -239,7 +274,14 @@ describe('a level laid on the roll', () => {
         { pitch: 67, date: 720, on: 1100, off: 1500, velocity: 70, part: 'harmonies' },
       ],
       voice: [{ pitch: 48, date: 0, end: 1440, on: 0, off: 1500 }],
-      pedals: { sustain: [], soft: [] },
+      // the pedals keep to the tempo: down on the second beat, up again halfway through it
+      pedals: {
+        sustain: [
+          { date: 720, at: 1000, value: 127 },
+          { date: 1080, at: 1250, value: 0 },
+        ],
+        soft: [{ date: 0, at: 0, value: 64 }],
+      },
       clock: [
         [0, 0],
         [720, 1000],
@@ -261,6 +303,16 @@ describe('a level laid on the roll', () => {
     assert.ok(Math.abs(first.sounded.msEnd - ground.msAt(648)) < 1e-6);
     assert.ok(Math.abs(level.voice[0].msEnd - ground.msAt(1440)) < 1e-6);
     assert.ok(Math.abs(level.headAt(720) - ground.msAt(720)) < 1e-6);
+    // the pedals' moves stand where the roll has their places in the score, in the order of time
+    assert.deepEqual(
+      level.pedals.map(({ kind, date, value }) => [kind, date, value]),
+      [
+        ['soft', 0, 64],
+        ['sustain', 720, 127],
+        ['sustain', 1080, 0],
+      ],
+    );
+    for (const move of level.pedals) assert.ok(Math.abs(move.ms - ground.msAt(move.date)) < 1e-6);
     // a reduction's notes are the piano's own, spelled in the key, each at its position: E4, G4
     // and middle C, and the voice's C3 an octave of seven positions under that
     assert.deepEqual(
@@ -372,6 +424,23 @@ describe('an idea brought out', () => {
     // set together where the passage begins: the line starts where the level has that place
     assert.ok(Math.abs(level.headAt(heard.from) - plain.headAt(heard.from)) < 60);
     assert.equal(level.headAt(heard.to + 720), plain.headAt(heard.to + 720));
+    // the accompaniment is played without the pedals as it is, and with them where an idea is
+    // brought out: over the idea's stretch they are the picture's, from where the stretch begins
+    // as they are by then, and up again where it ends
+    assert.deepEqual(plain.pedals, []);
+    assert.ok(out.pedals.sustain.length > 0);
+    for (const kind of ['sustain', 'soft'] as const) {
+      const its = level.pedals.filter((move) => move.kind === kind);
+      const given = out.pedals[kind];
+      if (given.length === 0) continue;
+      const kept: unknown[] = given.filter((move) => move.date >= heard.from && move.date < heard.to);
+      assert.equal(its.length, kept.length + 2);
+      for (const move of its) assert.ok(move.date >= heard.from && move.date <= heard.to);
+      assert.equal(its[0].date, heard.from);
+      assert.equal(its[0].value, given.findLast((move) => move.date < heard.from)?.value ?? 0);
+      assert.deepEqual([its.at(-1)?.date, its.at(-1)?.value], [heard.to, 0]);
+      for (let k = 1; k < its.length; k++) assert.ok(its[k].ms >= its[k - 1].ms);
+    }
   });
   it('reaches no further than its passage and what is played around it: the rest of the roll stays as it is', () => {
     const plain = layLevel(pictureAt(ACCOMPANIMENT), ground);
@@ -388,6 +457,8 @@ describe('an idea brought out', () => {
     const standing = standingTo(marked);
     for (const note of cut.notes) assert.notEqual(standing(note), 'beside');
     assert.equal(cut.headAt(heard.from), plain.headAt(heard.from));
+    // the pedals are left whole: one that is down when the stretch begins was pressed before it
+    assert.equal(cut.pedals, plain.pedals);
   });
   it('is found by a click on its place: the most local remark first, then the next larger', () => {
     const date = about.from + 10;

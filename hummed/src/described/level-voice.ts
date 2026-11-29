@@ -21,7 +21,8 @@
 //
 // The picture is made once into an image, the roll's clock from left to right and the sheet's rows
 // from top to bottom, and that image is laid in every frame. It is made further as columns come,
-// and anew when the rows change (the window's height).
+// and anew when the rows change (the window's height). It comes as everything on the page does,
+// over the page's glide, also where all of it is there at once.
 //
 // A voice that was heard is also laid on a level it was not heard on, as a guess at what would
 // sound there (`Sung.on`): while an idea's slider moves, the passage as it was heard last stands
@@ -34,7 +35,9 @@ import { INKS } from '../shared/spectrogram.ts';
 import type { Ms } from '../shared/units.ts';
 import { along } from './geometry.ts';
 import type { Level } from './levels.ts';
+import { Eased } from './motion.ts';
 import type { PassageVoice } from './passage.ts';
+import type { Reach } from './reach.ts';
 import type { Sheet } from './sheet.ts';
 import { spell, stepOf, type Signature } from './staff.ts';
 
@@ -248,8 +251,9 @@ const SLICE = 2;
  * them now is to where the second is (`x`: where a time of the roll is on the sheet, on a whole
  * pixel of the canvas, so that the slices meet without a seam). So what lies between two columns
  * is stretched or pressed evenly, and the whole is shifted with them. Only what has come of the
- * voice, and what of it is seen from `left` to `right`; and after `after` on the roll's clock
- * alone, coming over the time before it in which a picture ends where it has come to.
+ * voice, and what of it is seen from `left` to `right`. Up to `after` on the roll's clock only
+ * `under` of it is laid (another picture lies there, and takes its place as it comes), all of it
+ * from there on, coming over the time before it in which a picture ends where it has come to.
  */
 export function slices(
   frame: Pick<Frame, 'from' | 'perMs' | 'width'>,
@@ -259,6 +263,7 @@ export function slices(
   x: (ms: Ms) => number,
   [left, right]: readonly [number, number],
   after: Ms = -Infinity,
+  under = 0,
 ): Slice[] {
   const cut: Slice[] = [];
   const last = Math.min(come, own.length, at.length) - 1;
@@ -270,7 +275,8 @@ export function slices(
     const to = x(at[k]);
     if (to - dx < SLICE && k < last) continue;
     const [sx, sw] = [sourceAt(from), sourceAt(k) - sourceAt(from)];
-    const share = Math.min(1, Math.max(0, ((at[from] + at[k]) / 2 - after) / FRONT + 1));
+    const beyond = Math.min(1, Math.max(0, ((at[from] + at[k]) / 2 - after) / FRONT + 1));
+    const share = under + (1 - under) * beyond;
     if (sw > 0 && to > dx && to >= left && dx <= right && share > 0)
       cut.push({ sx, sw, dx, dw: to - dx, share });
     from = k;
@@ -308,6 +314,13 @@ export interface Laid {
 export const GUESSED = 0.6;
 
 /**
+ * What a voice laid on a level takes of the roll, from its first column to its last: its sound
+ * begins before the first note that is written. Null where it has no columns.
+ */
+export const reachOfLaid = ({ at }: Pick<Laid, 'at'>): Reach | null =>
+  at.length < 2 ? null : { from: at[0], to: at[at.length - 1] };
+
+/**
  * A voice as it sounds, made into a picture on the level it was heard on: what `paintLevels` draws
  * in place of that level's line, and, moved to it, in place of another's.
  */
@@ -319,6 +332,8 @@ export class Sung {
   readonly at: Float64Array;
   /** The voice where it sounded. */
   readonly own: Laid;
+  /** How much of its picture is there (0 to 1): whoever shows it has it come, and the line under it go. */
+  readonly there = new Eased(0);
   #image: Image | null = null;
 
   constructor(voice: PassageVoice, level: Level) {
@@ -342,9 +357,9 @@ export class Sung {
    * Lay the voice on the sheet as far as it has come: `alpha` of it, and of that as much from when
    * to when as `strengths` say (on its own level's clock). Its columns lie at `at`: where it
    * sounded, or where another level has them, or on the way from the one to the other. Of a guess
-   * only what lies after `after` on the roll's clock is laid: up to there the voice it stands for
-   * has come. Returns where it stands, for the line to stay out of; null where there is nothing
-   * of it to lay.
+   * only `under` is laid up to `after` on the roll's clock: up to there the voice it stands for
+   * has come, and is there by as much as the guess is not. Returns where it stands, for the line
+   * to stay out of; null where there is nothing of it to lay.
    */
   paint(
     sheet: Sheet,
@@ -353,6 +368,7 @@ export class Sung {
     strengths: readonly From[],
     at: ArrayLike<Ms> = this.at,
     after: Ms = -Infinity,
+    under = 0,
   ): Covered | null {
     const { voice } = this;
     if (voice.columns < 2 || voice.come < 1) return null;
@@ -367,7 +383,7 @@ export class Sung {
     const [top, tall] = [sheet.y(frame.top), (frame.height / frame.perRow) * sheet.rows.rowH];
     const smooth = c.imageSmoothingEnabled;
     c.imageSmoothingEnabled = true;
-    if (at === this.at && after === -Infinity) {
+    if (at === this.at && (after === -Infinity || under >= 1)) {
       // where it sounded: as much of the image as has come, in one piece
       const wide = Math.min(frame.width, Math.ceil((at[voice.come - 1] - frame.from) * frame.perMs));
       if (wide >= 1) {
@@ -387,15 +403,8 @@ export class Sung {
     } else {
       const scale = Math.abs(c.getTransform().a) || 1;
       const x = (ms: Ms): number => Math.round(sheet.x(ms) * scale) / scale;
-      for (const { sx, sw, dx, dw, share } of slices(
-        frame,
-        this.at,
-        at,
-        voice.come,
-        x,
-        [0, sheet.width],
-        after,
-      )) {
+      const seen = [0, sheet.width] as const;
+      for (const { sx, sw, dx, dw, share } of slices(frame, this.at, at, voice.come, x, seen, after, under)) {
         c.globalAlpha = Math.min(1, alpha) * share;
         c.drawImage(canvas, sx, 0, sw, frame.height, dx, top, dw, tall);
       }

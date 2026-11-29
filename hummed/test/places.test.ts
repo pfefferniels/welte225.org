@@ -10,7 +10,7 @@ import { assemble } from '../src/described/assemble.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
 import { aside, within } from '../src/described/aside.ts';
 import { remarkSaid, rendered } from '../src/described/said.ts';
-import { mixReach, reachOf } from '../src/described/reach.ts';
+import { bothReaches, mixReach, reachOf } from '../src/described/reach.ts';
 import { INSTRUCTION_KINDS, readInstructions } from '../src/shared/instructions.ts';
 import { mpmElements } from '../src/shared/mpm.ts';
 import { ROOT } from '../tools/node-support.ts';
@@ -32,6 +32,10 @@ describe('what notes take of the roll', () => {
     assert.deepEqual(mixReach(a, b, 0.25), { from: 1050, to: 1550 });
     assert.deepEqual(mixReach(a, null, 0.25), a);
     assert.deepEqual(mixReach(null, b, 0.25), b);
+    // two together: from the earlier beginning to the later end
+    assert.deepEqual(bothReaches(a, b), { from: 1000, to: 2000 });
+    assert.equal(bothReaches(a, null), a);
+    assert.equal(bothReaches(null, null), null);
     assert.equal(mixReach(null, null, 0.5), null);
   });
 });

@@ -192,6 +192,68 @@ export function paintGraces(sheet: Sheet, graces: readonly Grace[], light: Light
   c.globalAlpha = 1;
 }
 
+/** A pedal's place from a moment on, on the roll's clock: 0 up, 127 down. */
+export interface PedalAt {
+  readonly kind: PedalKind;
+  readonly ms: Ms;
+  readonly value: number;
+}
+
+/**
+ * The pedals' rows over a stretch of the roll: how deep each pedal is, move by move in the order
+ * of time and from the last move to `end`, as strong as `alpha`; all of it from `from` to `to`,
+ * or, with `fade`, coming over so long at the stretch's beginning and going at its end (null:
+ * over a few pixels).
+ */
+export function paintPedalRows(
+  sheet: Sheet,
+  moves: readonly PedalAt[],
+  end: Ms,
+  pedals: readonly (readonly [PedalKind, string])[],
+  { from, to, alpha, fade }: { from: Ms; to: Ms; alpha: number; fade?: readonly [Ms, Ms] | null },
+): void {
+  const { c, palette, width, floor } = sheet;
+  const [xa, xb] = [sheet.x(from), sheet.x(to)];
+  const [left, right] = [Math.max(xa, 0), Math.min(xb, width)];
+  if (alpha <= 0.01 || right <= left) return;
+  let ink: string | CanvasGradient = palette.muted;
+  if (fade !== undefined) {
+    // the colour comes over the stretch's first pixels and goes over its last
+    const [rise, fall] = fade ? [fade[0] * sheet.ppt, fade[1] * sheet.ppt] : [PEDAL_FADE, PEDAL_FADE];
+    ink = c.createLinearGradient(xa, 0, xb, 0);
+    ink.addColorStop(0, sheet.clear(palette.muted));
+    ink.addColorStop(Math.min(0.5, rise / (xb - xa)), palette.muted);
+    ink.addColorStop(Math.max(0.5, 1 - fall / (xb - xa)), palette.muted);
+    ink.addColorStop(1, sheet.clear(palette.muted));
+  }
+  c.save();
+  c.beginPath();
+  c.rect(left, floor, right - left, sheet.foot);
+  c.clip();
+  c.fillStyle = ink;
+  c.globalAlpha = 0.85 * alpha;
+  pedals.forEach(([kind], row) => {
+    // one outline for all its moves: drawn move by move, a ramp would be striped where they meet
+    const its = moves.filter((move) => move.kind === kind);
+    const low = floor + 6 + row * (PEDAL + 4) + PEDAL;
+    c.beginPath();
+    c.moveTo(sheet.x(its.at(0)?.ms ?? 0), low);
+    its.forEach((move, i) => {
+      const [ma, mb] = [sheet.x(move.ms), sheet.x(its.at(i + 1)?.ms ?? end)];
+      if (mb < left || ma > right) return;
+      const depth = (move.value / 127) * PEDAL;
+      c.lineTo(ma, low);
+      c.lineTo(ma, low - depth);
+      c.lineTo(mb, low - depth);
+      c.lineTo(mb, low);
+    });
+    c.closePath();
+    c.fill();
+  });
+  c.restore();
+  c.globalAlpha = 1;
+}
+
 /**
  * The pedals, where the notes are in sight: everywhere, or over the stretches that are played for
  * what is lit, coming and going at their ends; how deep the MPM has each. How they were pressed
@@ -203,55 +265,6 @@ export function paintPedals(
   pedals: readonly (readonly [PedalKind, string])[],
   light: Light,
 ): void {
-  const { c, palette, width, floor } = sheet;
-  type Ink = (colour: string) => string | CanvasGradient;
-  /** The rows from `xa` to `xb`, as strong as `alpha`; `ink` is what a colour is drawn with there. */
-  const rows = (xa: number, xb: number, alpha: number, ink: Ink): void => {
-    const [from, to] = [Math.max(xa, 0), Math.min(xb, width)];
-    if (alpha <= 0.01 || to <= from) return;
-    c.save();
-    c.beginPath();
-    c.rect(from, floor, to - from, sheet.foot);
-    c.clip();
-    pedals.forEach(([kind], row) => {
-      const y = floor + 6 + row * (PEDAL + 4);
-      // one outline for all its moves: drawn move by move, a ramp would be striped where they meet
-      const moves = data.moves.filter((move) => move.kind === kind);
-      const low = y + PEDAL;
-      c.fillStyle = ink(palette.muted);
-      c.globalAlpha = 0.85 * alpha;
-      c.beginPath();
-      c.moveTo(sheet.x(moves.at(0)?.ms ?? 0), low);
-      moves.forEach((move, i) => {
-        const [ma, mb] = [sheet.x(move.ms), sheet.x(moves.at(i + 1)?.ms ?? data.total)];
-        if (mb < from || ma > to) return;
-        const depth = (move.value / 127) * PEDAL;
-        c.lineTo(ma, low);
-        c.lineTo(ma, low - depth);
-        c.lineTo(mb, low - depth);
-        c.lineTo(mb, low);
-      });
-      c.closePath();
-      c.fill();
-    });
-    c.restore();
-  };
-  /** A colour that comes over `rise` pixels from `xa` on and goes over `fall` before `xb`. */
-  const fading =
-    (xa: number, xb: number, rise: number, fall: number): Ink =>
-    (colour) => {
-      const ink = c.createLinearGradient(xa, 0, xb, 0);
-      ink.addColorStop(0, sheet.clear(colour));
-      ink.addColorStop(Math.min(0.5, rise / (xb - xa)), colour);
-      ink.addColorStop(Math.max(0.5, 1 - fall / (xb - xa)), colour);
-      ink.addColorStop(1, sheet.clear(colour));
-      return ink;
-    };
-  rows(0, width, light.rest, (colour) => colour);
-  for (const { from, to, alpha, fade } of light.stretches) {
-    const [xa, xb] = [sheet.x(from), sheet.x(to)];
-    const [rise, fall] = fade ? [fade[0] * sheet.ppt, fade[1] * sheet.ppt] : [PEDAL_FADE, PEDAL_FADE];
-    if (xb > xa) rows(xa, xb, alpha, fading(xa, xb, rise, fall));
-  }
-  c.globalAlpha = 1;
+  paintPedalRows(sheet, data.moves, data.total, pedals, { from: 0, to: data.total, alpha: light.rest });
+  for (const stretch of light.stretches) paintPedalRows(sheet, data.moves, data.total, pedals, stretch);
 }

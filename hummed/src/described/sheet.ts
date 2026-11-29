@@ -25,6 +25,15 @@ export interface Palette {
   readonly hum: string;
   /** The takes' colours, in their order, as MPM Desk has them. */
   readonly takes: readonly string[];
+  /**
+   * On a copy's paper: what is marked as come and as gone, each where no paper lies under it and
+   * over a scan; and what is drawn over a scan otherwise (an outline, the line of the playing).
+   */
+  readonly came: string;
+  readonly cameOnPaper: string;
+  readonly went: string;
+  readonly wentOnPaper: string;
+  readonly onPaper: string;
   readonly sans: string;
   readonly serif: string;
 }
@@ -59,9 +68,10 @@ export class Sheet {
   foot = 8;
   /** The rows: one to a staff position, in one system from the lowest to the highest (geometry.ts). */
   rows: Rows = { rowH: 8, unit: 8, lo: 13, hi: 41, pad: 0 };
-  /** Pixels per millisecond, and how far the roll is scrolled. */
+  /** Pixels per millisecond, and how far the roll is scrolled: along, and down where a copy's paper is taller than the sheet. */
   ppt = 0.03;
   left = 0;
+  down = 0;
   scale: LoudnessScale = { level: 1, perOctave: 1 };
 
   constructor(c: CanvasRenderingContext2D) {
@@ -86,6 +96,11 @@ export class Sheet {
       piano: get('--piano', '#344860'),
       hum: get('--hum', '#b81c2c'),
       takes: [get('--take-1', '#e6194b'), get('--take-2', '#3cb44b')],
+      came: get('--came', '#c2590a'),
+      cameOnPaper: get('--came-on-paper', '#ffd24a'),
+      went: get('--went', '#1565c0'),
+      wentOnPaper: get('--went-on-paper', '#8fe6ff'),
+      onPaper: get('--on-paper', '#ffffff'),
       sans: get('--sans', 'Helvetica, Arial, sans-serif'),
       serif: get('--serif', 'Georgia, serif'),
     };

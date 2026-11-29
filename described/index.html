@@ -48,6 +48,13 @@
         /* the takes of the roll, the preferred one first, as MPM Desk colours them */
         --take-1: #e6194b;
         --take-2: #3cb44b;
+        /* on a copy's paper: what has come and what is gone, drawn where there is no scan and
+           over one; and what else is drawn over a scan */
+        --came: #c2590a;
+        --came-on-paper: #ffd24a;
+        --went: #1565c0;
+        --went-on-paper: #8fe6ff;
+        --on-paper: #ffffff;
         --sans: Helvetica, Arial, sans-serif;
         --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
         /* set by the page: the ruler's lower edge, and how tall the roll's scrollbar is */
@@ -82,6 +89,13 @@
       .spacer {
         height: 1px;
         margin-top: -1px;
+      }
+      /* a copy's paper gone into is taller than the window: the roll is then scrolled down as well */
+      .scroll.tall {
+        overflow-y: auto;
+      }
+      .scroll.tall canvas {
+        touch-action: pan-x pan-y;
       }
       .loading {
         position: absolute;
@@ -177,7 +191,7 @@
       #fader {
         display: block;
         width: 100%;
-        height: 58px;
+        height: 76px;
         overflow: visible;
         cursor: pointer;
         touch-action: none;
@@ -197,9 +211,16 @@
       }
       #fader .rail,
       #fader .fill {
+        fill: none;
         stroke: var(--rule);
         stroke-width: 4;
         stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      /* after the fork, the branch that is not taken */
+      #fader .rail.off,
+      #fader .tick.off {
+        opacity: 0.45;
       }
       #fader .fill {
         stroke: var(--accent);
@@ -230,6 +251,51 @@
       }
       #fader:focus-visible .thumb {
         stroke-width: 3.5;
+      }
+
+      /* the branch as a choice, for those who do not drag on the track: seen when it is come to
+         with the keys */
+      .branches {
+        position: absolute;
+        right: 14px;
+        bottom: calc(100% + 6px);
+        display: flex;
+        gap: 4px;
+        padding: 4px;
+        border: 1px solid var(--rule);
+        border-radius: 10px;
+        background: var(--bg);
+      }
+      .branches:not(:focus-within) {
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        border: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      .branches button {
+        padding: 2px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--rule);
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .branches button[aria-checked="true"] {
+        border-color: var(--accent);
+        color: var(--fg);
+      }
+      .branches button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      /* a little wider than the front page's, for the names of the stops with the fork after them */
+      .mix {
+        position: relative;
+        flex-basis: 440px;
       }
 
       /* what is said over the roll: of the idea that is chosen, in a panel beside its place
@@ -380,7 +446,8 @@
       }
 
       @media (max-width: 640px) {
-        .transport {
+        .transport,
+        .mix {
           flex-basis: 100%;
         }
         #status {
@@ -408,7 +475,7 @@
           id="roll"
           tabindex="0"
           role="img"
-          aria-label="The reconstruction as a roll: its ideas, each where its notes are; an idea's notes come into sight when it is pointed at or chosen, each at its staff position, as the MPM renders them, and the other ideas' words go aside from them. A chosen idea's passage is shown and played as its slider brings it out: as the voice's line with the accompaniment, as the piece is written, or struck again in sixteenths. With the fader moved from the ideas, the roll shows what it gave as the reconstruction corrects it, and every take's reading of each note. The arrow keys go from one idea to the next and play its passage; Space plays and pauses."
+          aria-label="The reconstruction as a roll: its ideas, each where its notes are; an idea's notes come into sight when it is pointed at or chosen, each at its staff position, as the MPM renders them, and the other ideas' words go aside from them. A chosen idea's passage is shown and played as its slider brings it out: as the voice with the accompaniment (its line, and once it has been heard its sound), with the pedals under it, as the piece is written, or struck again in sixteenths. With the fader moved from the ideas, the roll shows what it gave as the reconstruction corrects it, and every take's reading of each note, and after the fork a copy of the roll: its scan, with the holes marked that the other take's version does not have. The arrow keys go from one idea to the next and play its passage; Space plays and pauses."
         ></canvas>
         <div class="spacer" id="spacer"></div>
       </div>
@@ -467,8 +534,14 @@
       <section class="panel mix" aria-label="What the roll shows">
         <svg
           id="fader"
-          aria-label="What the roll shows: the ideas, then what the reconstruction rests on, the roll as it was read and corrected and every take's reading of it. Left and right move it; Page Up and Page Down go to the next stop and the one before."
+          aria-label="What the roll shows: the ideas, then what the reconstruction rests on, the roll as it was read and corrected and every take's reading of it, and after a fork the copy of the roll each take's version is on: St2 on the upper branch, Wi1 on the lower. Left and right move it; up and down choose the branch; Page Up and Page Down go to the next stop and the one before."
         ></svg>
+        <div
+          class="branches"
+          id="branches"
+          role="radiogroup"
+          aria-label="The copy after the fork"
+        ></div>
       </section>
 
       <section class="panel transport" aria-label="Transport">
@@ -511,16 +584,19 @@
         A reconstruction of Alfred Grünfeld's playing of Schumann's Träumerei on
         Welte-Mignon roll 225 (1905). It consists of these ideas, each written
         out as instructions that open in MPM Desk, and rests on what the fader
-        leads to: the roll as it was read and corrected, and the base text of
-        its takes.
+        leads to: the roll as it was read and corrected, the base text of its
+        takes, and the copies of the roll their versions are on.
       </p>
       <p>
         Point at an idea for its notes; click it to hear its passage brought
         out, and to open its instructions. A box is a note as the MPM renders
-        it, the louder the taller (the piano, under the voice's line, where an
-        idea is played as voice and accompaniment); at Corrections a dotted
+        it, the louder the taller. Where an idea is played as voice and
+        accompaniment the boxes are the piano's, and the voice is the red line
+        over them until its passage has been heard: then it is the voice as it
+        sounded, as the front page draws the humming. At Corrections a dotted
         outline is a note as it was read, at Base Text a dashed bar the reading
-        set aside.
+        set aside. A copy is a photograph of its paper; a hole outlined in
+        colour on it is one the two takes' versions do not share.
       </p>
       <p class="links">
         <a href="/">To the roll</a> ·
@@ -536,6 +612,11 @@
           >Salamander Grand Piano by Alexander Holm (CC BY 3.0)</span
         >. Voice: VocalTractLab 2.4 (GPL-3.0). Accidentals:
         <a href="/described/fonts/OFL.txt">Bravura Text</a> (SIL OFL 1.1).
+        Scans:
+        <span id="scan-credits"
+          >St2, Stanford University Libraries; Wi1, Collection Marc Widuch, via
+          Roll Desk</span
+        >.
       </p>
     </section>
   </body>

@@ -11,6 +11,7 @@ import {
   imageLines,
   ink,
   pitchRows,
+  reachOfLaid,
   slices,
   Sung,
   turning,
@@ -330,6 +331,13 @@ describe('a voice’s image laid on another level', () => {
     }
     assert.equal(cut[cut.length - 1].dx + cut[cut.length - 1].dw, 400);
     assert.ok(cut[0].dx >= x(11900));
+    // while that voice is still coming into sight, as much of the guess stays under it as it is not there
+    const under = slices(frame, own, own, own.length, x, all, 12000, 0.4);
+    assert.deepEqual([under[0].sx, under[0].dx, under[0].share], [0, 200, 0.4]);
+    for (const { dx, dw, share } of under) {
+      const middle = 10000 + (dx + dw / 2 - 200) / 0.05;
+      assert.ok(middle >= 12000 ? share === 1 : share >= 0.4 && share < 1, `at ${dx}`);
+    }
   });
 });
 
@@ -365,6 +373,7 @@ describe('the level a voice is laid on', () => {
     return {
       name,
       notes: [],
+      pedals: [],
       voice: [
         { key: 'a', date: 720, end: 1440, pitch: 53, step: 24, ms: 720 * slower, msEnd: 1440 * slower },
         { key: 'b', date: 2880, end: 3600, pitch: 57, step: 26, ms: 2880 * slower, msEnd: 3600 * slower },
@@ -441,6 +450,23 @@ describe('the level a voice is laid on', () => {
     };
     return { local, come, shown, laid: () => laid };
   }
+
+  it('takes the roll from where its sound begins, and is not there until whoever shows it has it come', () => {
+    const level = levelOf('0');
+    // the passage begins before the first note that is written in it: the note before is still sung
+    const sung = new Sung(voiceOf(0), { ...level, voice: level.voice.slice(0, 1) });
+    assert.deepEqual(reachOfLaid(sung.own), { from: 0, to: 2100 });
+    assert.ok(sung.own.at[0] < level.voice[0].ms);
+    // laid on a level that goes slower, it takes what its columns take there
+    const there = reachOfLaid(sung.on(levelOf('0 2'), true));
+    assert.deepEqual(there, { from: 0, to: 4200 });
+    assert.equal(reachOfLaid({ at: Float64Array.of(1000) }), null);
+    // none of it is there until whoever shows it has it come
+    assert.equal(sung.there.at(performance.now()), 0);
+    sung.there.aim(1, 1000, 280);
+    assert.ok(sung.there.at(1140) > 0 && sung.there.at(1140) < 1);
+    assert.equal(sung.there.at(1280), 1);
+  });
 
   it('is the level with the idea brought out as the passage was played, not the one shown until that has come', () => {
     const { local, come, shown } = page();
