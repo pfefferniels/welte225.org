@@ -1,23 +1,18 @@
-// What the page reads the two files with: each as it is fetched, and a version's text, the way
-// from one version to another, out of the rolls. The maps between the score, the takes and the
-// roll are in maps.ts, a scan and the requests for its pieces in scan.ts.
-import { FORMAT, type Layers, type RollSymbol, type Rolls } from './types.ts';
+// What the page reads the rolls with: the file as it is fetched, and a version's text, its edits
+// along the roll, the way from one version to another. The maps between the score, the takes and
+// the roll are in maps.ts, a scan and the requests for its pieces in scan.ts.
+import { FORMAT, type AxisMm, type Edit, type RollSymbol, type Rolls } from './types.ts';
 
 export class LayersError extends Error {
   override name = 'LayersError';
 }
 
-/** A file as it was fetched and parsed, if it is of the format this code knows. */
-function known(json: unknown, name: string): object {
+/** ../described/rolls.json as it was fetched and parsed, if it is of the format this code knows. */
+export function rollsFrom(json: unknown): Rolls {
   if (typeof json !== 'object' || json === null || (json as { format?: unknown }).format !== FORMAT)
-    throw new LayersError(`${name} is not of format ${FORMAT}`);
-  return json;
+    throw new LayersError(`rolls.json is not of format ${FORMAT}`);
+  return json as Rolls;
 }
-
-/** ../described/layers.json, parsed. */
-export const layersFrom = (json: unknown): Layers => known(json, 'layers.json') as Layers;
-/** ../described/rolls.json, parsed. */
-export const rollsFrom = (json: unknown): Rolls => known(json, 'rolls.json') as Rolls;
 
 type Stemma = Pick<Rolls, 'versions'>;
 type Texts = Pick<Rolls, 'versions' | 'symbols'>;
@@ -60,6 +55,32 @@ export function changesBetween(
     gone: rolls.symbols.filter((symbol) => isIn(symbol, before) && !isIn(symbol, after)),
     come: rolls.symbols.filter((symbol) => !isIn(symbol, before) && isIn(symbol, after)),
   };
+}
+
+/** An edit with the stretch of the axis it lies in: from the first to the last of the symbols it inserts and deletes. */
+export interface PlacedEdit extends Edit {
+  readonly from: AxisMm;
+  readonly to: AxisMm;
+}
+
+/**
+ * A version's edits in the order they lie along the roll, each with its place: the steps from the
+ * text it is based on to its own. The first version has none, its text being where the others
+ * begin.
+ */
+export function editsOf(rolls: Pick<Rolls, 'edits' | 'symbols'>, version: string): PlacedEdit[] {
+  const symbols = new Map(rolls.symbols.map((symbol) => [symbol.id, symbol]));
+  return rolls.edits
+    .filter((edit) => edit.version === version)
+    .map((edit) => {
+      const changed = [...edit.inserts, ...edit.deletes].flatMap((id) => symbols.get(id) ?? []);
+      return {
+        ...edit,
+        from: Math.min(...changed.map((symbol) => symbol.from)),
+        to: Math.max(...changed.map((symbol) => symbol.to)),
+      };
+    })
+    .sort((a, b) => a.from - b.from);
 }
 
 /**

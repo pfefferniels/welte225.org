@@ -148,7 +148,7 @@ export interface ScanInfo {
   readonly scaleFactors: readonly number[];
   /**
    * The level of the IIIF Image API the service keeps to. At level 0 only its own tiles can be
-   * had, unrotated; from level 1 on any region at any size (Stanford's keeps to level 2).
+   * had, unrotated; at level 2 any region at any size, turned by quarters (Stanford's keeps to it).
    */
   readonly level: number;
 }
@@ -184,7 +184,10 @@ export interface Piece {
   /** The stretch of the axis those rows are. */
   readonly from: AxisMm;
   readonly to: AxisMm;
-  /** The image's own size as it comes: across the roll and along it, before any rotation. */
+  /**
+   * The image's size, across the roll and along it, whichever way it comes turned; to a pixel, a
+   * server rounding as it sees fit. It is laid over its rows and columns, not drawn by its size.
+   */
   readonly across: Px;
   readonly along: Px;
 }
@@ -232,8 +235,8 @@ export function tilesOver(copy: Scanned, info: ScanInfo, from: AxisMm, to: AxisM
 /**
  * One image of a stretch of the axis between two tracks, `along` pixels long; with `turned`, the
  * server turns it so that the roll runs from left to right, the bass at the bottom, as a piano
- * roll is read. Only a service from level 1 on has this (`ScanInfo.level`), and one image of a
- * long stretch is large: for a view that scrolls, the tiles.
+ * roll is read. Only a service of level 2 has this (`ScanInfo.level`), and one image of a long
+ * stretch is large: for a view that scrolls, the tiles.
  */
 export function stretchOf(
   copy: Scanned,

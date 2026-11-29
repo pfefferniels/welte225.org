@@ -1,28 +1,17 @@
-// The layers made of the texts the site publishes: every note of the score with each take's
-// reading of it, the choice between them and what the corrections make of the base text's
-// velocity; the takes with their pedals and their maps from the score's dates to their clocks; the
-// corrections as such; and the rolls (rolls.ts). The performance's MPM is not read: nothing of
-// these layers is in it, they are what it was fitted to.
+// The layers made of the reconstruction's own texts, which the page has fetched already: every
+// note of the score with each take's reading of it, the choice between them and what the
+// corrections make of the base text's velocity; the takes with their pedals and their maps from
+// the score's dates to their clocks; the corrections as such. It takes some ten milliseconds, so
+// the page makes them itself when its fader comes to them, and no file holds them. The
+// performance's MPM is not read: nothing of these layers is in it, they are what it was fitted to.
 import { fixed } from '../../shared/math.ts';
 import type { Midi, Ms, Ticks } from '../../shared/units.ts';
 import { readPiece, type WorkFile } from '../piece.ts';
-import { alignmentsOf, choiceOf, correctorOf, readCorrections } from './corrections.ts';
-import { readEdition } from './edition.ts';
+import { alignmentsOf, correctorOf, preferredAmong, readCorrections } from './corrections.ts';
 import { datesOf } from './maps.ts';
 import { LayersError } from './read.ts';
-import { rollsOf } from './rolls.ts';
 import { readTakes, type TakeRead, type When } from './takes.ts';
-import {
-  FORMAT,
-  type Choice,
-  type Difference,
-  type LayerNote,
-  type Layers,
-  type PedalReading,
-  type Reading,
-  type Rolls,
-  type Take,
-} from './types.ts';
+import type { Choice, Difference, LayerNote, Layers, PedalReading, Reading, Take } from './types.ts';
 
 /** The texts the layers are made of. */
 export interface Texts {
@@ -44,7 +33,7 @@ function writtenIn(msm: string): { id: string; date: Ticks; pitch: Midi }[] {
       const [date, pitch] = [Number(attribute(tag, 'date')), Number(attribute(tag, 'midi.pitch'))];
       return id !== null && Number.isFinite(date) && Number.isFinite(pitch) ? [{ id, date, pitch }] : [];
     })
-    .sort((a, b) => a.date - b.date || a.pitch - b.pitch || a.id.localeCompare(b.id));
+    .sort((a, b) => a.date - b.date || a.pitch - b.pitch || (a.id < b.id ? -1 : 1));
 }
 
 const readingOf = (when: When | undefined): Reading | null =>
@@ -53,8 +42,9 @@ const readingOf = (when: When | undefined): Reading | null =>
     : null;
 
 /**
- * Two emulations of one hole come out this far apart in time at most (the takes round to the
- * millisecond): readings no further apart are at the same time.
+ * The takes' clocks run this far apart at most over the same holes (in the published takes r1's
+ * falls a millisecond or two behind R4's from the middle of the roll on): readings no further
+ * apart are at the same time.
  */
 const SAME_TIME: Ms = 2;
 
@@ -72,16 +62,7 @@ function differences(readings: readonly (Reading | null)[]): Difference[] {
   ];
 }
 
-/** The index of the take the reconstruction prefers: the one its choice names, the first if it names none. */
-function preferredAmong(takes: readonly TakeRead[], work: unknown): number {
-  const prefer = choiceOf(work)?.prefer;
-  return Math.max(
-    0,
-    takes.findIndex((take) => take.id === prefer),
-  );
-}
-
-/** The layers that the reconstruction's own files give: the takes, the notes, the corrections. */
+/** The layers that the reconstruction's own texts give: the takes, the notes, the corrections. */
 export function layersOf({ msm, mei, work }: Texts): Layers {
   const read = readTakes(mei);
   if (read.length === 0) throw new LayersError('the transcription has no take');
@@ -167,7 +148,6 @@ export function layersOf({ msm, mei, work }: Texts): Layers {
   }));
 
   return {
-    format: FORMAT,
     takes,
     notes: [
       ...written.map(({ id, date, pitch }) => layer(id, date, pitch)),
@@ -176,31 +156,3 @@ export function layersOf({ msm, mei, work }: Texts): Layers {
     corrections,
   };
 }
-
-/** The rolls under those layers, which the edition gives (../edition.jsonld, parsed). */
-export function rollsUnder({ mei, work }: Pick<Texts, 'mei' | 'work'>, edition: unknown): Rolls {
-  const takes = readTakes(mei);
-  if (takes.length === 0) throw new LayersError('the transcription has no take');
-  return rollsOf(readEdition(edition), takes, takes[preferredAmong(takes, work)].version);
-}
-
-const isRecord = (value: unknown): value is object => typeof value === 'object' && value !== null;
-
-/** A value over several lines: a list of records one to a line, a record's entries likewise, two levels deep. */
-function lines(value: unknown, indent: string, depth: number): string {
-  if (Array.isArray(value) && value.length > 0 && value.every(isRecord))
-    return `[\n${value.map((entry) => `${indent} ${JSON.stringify(entry)}`).join(',\n')}\n${indent}]`;
-  if (isRecord(value) && !Array.isArray(value) && depth < 2) {
-    const entries = Object.entries(value).map(
-      ([key, entry]) => `${indent} ${JSON.stringify(key)}:${lines(entry, `${indent} `, depth + 1)}`,
-    );
-    return `{\n${entries.join(',\n')}\n${indent}}`;
-  }
-  return JSON.stringify(value);
-}
-
-/**
- * A file's text: one line for each note, symbol, edit or call, so that a change to the
- * reconstruction or the edition shows in the file as the lines it changes.
- */
-export const serialize = (file: Layers | Rolls): string => `${lines(file, '', 0)}\n`;

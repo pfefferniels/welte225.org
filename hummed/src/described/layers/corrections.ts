@@ -69,6 +69,13 @@ export function choiceOf(work: unknown): Corrections['choice'] {
   return null;
 }
 
+/** The place among the takes of the one the reconstruction prefers: the one its choice names, the first if it names none. */
+export const preferredAmong = (takes: readonly { readonly id: string }[], work: unknown): number =>
+  Math.max(
+    0,
+    takes.findIndex((take) => take.id === choiceOf(work)?.prefer),
+  );
+
 /** The work file's `AlignSource` calls, by the take each aligned. */
 export function alignmentsOf(
   work: unknown,

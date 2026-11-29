@@ -8,6 +8,7 @@ import {
   EditionError,
   lineOf,
   onAxis,
+  readEdition,
   shownBy,
   siglaOf,
   textOf,
@@ -15,9 +16,11 @@ import {
   type EditionCopy,
   type EditionSymbol,
 } from './edition.ts';
+import { preferredAmong } from './corrections.ts';
 import { fitLaw } from './maps.ts';
+import { LayersError } from './read.ts';
 import { scanOf } from './scan.ts';
-import type { TakeRead } from './takes.ts';
+import { readTakes, type TakeRead } from './takes.ts';
 import {
   FORMAT,
   type AxisMm,
@@ -70,8 +73,10 @@ export function rollsOf(edition: Edition, takes: readonly TakeRead[], preferred:
   };
   const placing = edition.copies.filter((copy) => copy.holes.length > 0).sort((a, b) => rank(a) - rank(b));
   const copyOf = new Map(edition.copies.map((copy) => [copy.id, copy]));
+  const scans = new Map(edition.copies.map((copy) => [copy.id, tidy(scanOf(copy))]));
+  /** The copies under whose scans the symbols can be laid: those of the system that have one. */
   const scanned = new Set(
-    edition.copies.filter((copy) => copy.system === system && scanOf(copy) !== null).map((copy) => copy.id),
+    edition.copies.filter((copy) => copy.system === system && scans.get(copy.id)).map((copy) => copy.id),
   );
 
   // the first version's edits are its symbols, one each, and name nothing a reader would look up
@@ -145,7 +150,7 @@ export function rollsOf(edition: Edition, takes: readonly TakeRead[], preferred:
         ),
       };
     })
-    .sort((a, b) => a.from - b.from || a.track - b.track || a.id.localeCompare(b.id));
+    .sort((a, b) => a.from - b.from || a.track - b.track || (a.id < b.id ? -1 : 1));
   const byId = new Map(placed.map((symbol) => [symbol.id, symbol]));
 
   const count = (ids: readonly string[]): { notes: number; expression: number } => {
@@ -185,7 +190,7 @@ export function rollsOf(edition: Edition, takes: readonly TakeRead[], preferred:
       matched: copy.alignment.matched,
       residual: fixed(copy.alignment.residual, 3),
     },
-    scan: tidy(scanOf(copy)),
+    scan: scans.get(copy.id) ?? null,
   }));
 
   const edits = given
@@ -278,3 +283,34 @@ function onRoll(
     replaced: named.filter((id) => !text.has(id)).map((symbol) => ({ symbol, by: standsFor(symbol) })),
   };
 }
+
+/**
+ * The rolls under the reconstruction's takes, from its transcription and work file (for the takes
+ * and which of them is preferred) and the edition (../edition.jsonld, parsed).
+ */
+export function rollsUnder(texts: { readonly mei: string; readonly work: unknown }, edition: unknown): Rolls {
+  const takes = readTakes(texts.mei);
+  if (takes.length === 0) throw new LayersError('the transcription has no take');
+  return rollsOf(readEdition(edition), takes, takes[preferredAmong(takes, texts.work)].version);
+}
+
+const isRecord = (value: unknown): value is object => typeof value === 'object' && value !== null;
+
+/** A value over several lines: a list of records one to a line, a record's entries likewise, two levels deep. */
+function lines(value: unknown, indent: string, depth: number): string {
+  if (Array.isArray(value) && value.length > 0 && value.every(isRecord))
+    return `[\n${value.map((entry) => `${indent} ${JSON.stringify(entry)}`).join(',\n')}\n${indent}]`;
+  if (isRecord(value) && !Array.isArray(value) && depth < 2) {
+    const entries = Object.entries(value).map(
+      ([key, entry]) => `${indent} ${JSON.stringify(key)}:${lines(entry, `${indent} `, depth + 1)}`,
+    );
+    return `{\n${entries.join(',\n')}\n${indent}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * The text of ../described/rolls.json: one line for each version, copy, edit and symbol, so that a
+ * change to the edition shows in the file as the lines it changes.
+ */
+export const serialize = (rolls: Rolls): string => `${lines(rolls, '', 0)}\n`;

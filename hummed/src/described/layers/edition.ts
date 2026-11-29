@@ -373,15 +373,16 @@ export function siglaOf(edition: Edition, shown: ReadonlySet<string>): Map<strin
       });
   };
   const depth = (version: EditionVersion): number => lineOf(edition, version.id).length;
-  const system = (id: string | null): string | null =>
+  const systemOf = (id: string | null): string | null =>
     edition.versions.find((v) => v.id === id)?.system ?? null;
-  const entering = edition.versions.filter((v) => system(v.basedOn) !== v.system);
-  for (const letter of new Set(entering.map((v) => v.system)))
+  // the versions that begin a system's count: the first of all, and every transfer
+  const entering = edition.versions.filter((v) => systemOf(v.basedOn) !== v.system);
+  for (const system of new Set(entering.map((v) => v.system)))
     entering
-      .filter((v) => v.system === letter)
+      .filter((v) => v.system === system)
       .sort((a, b) => depth(a) - depth(b))
       .forEach((version, k) => {
-        name(version, LETTERS[letter] ?? letter, k + 1);
+        name(version, LETTERS[system] ?? system, k + 1);
       });
   return sigla;
 }

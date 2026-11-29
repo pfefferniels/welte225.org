@@ -1,8 +1,9 @@
 // The layers under the piece, on the way back to the paper: what the reconstruction corrected in
 // what the roll was read as, every take's reading of each note with the choice between them, and
 // the roll itself, its versions in the order they came from one another and the copies that show
-// them. Two files hold them (tools/layers.ts writes both): ../described/layers.json, made of the
-// reconstruction's files alone, and ../described/rolls.json, made of the edition as well.
+// them. The first two are made in the page of the reconstruction's own texts, which it has
+// (layers.ts: `Layers`); the roll is made of the edition, which the page does not load, and kept
+// in ../described/rolls.json (tools/layers.ts writes it: `Rolls`).
 import type { Midi, Ms, Ticks } from '../../shared/units.ts';
 
 /**
@@ -17,10 +18,7 @@ export type Track = number;
 /** A pixel of a scan at its full size: a column across the roll, a row along it. */
 export type Px = number;
 
-/** The format of both files; a reader that knows another refuses them. */
-export const FORMAT = 1;
-
-// ---- layers.json: the takes, their readings, the choice, the corrections ------------------------
+// ---- the takes, their readings, the choice, the corrections --------------------------------------
 
 /** One take's reading of a note: what the emulation of one version of the roll plays for it. */
 export interface Reading {
@@ -79,8 +77,8 @@ export type Choice = 'agree' | 'preferred' | 'only' | 'none';
 
 /**
  * In what the readings of a note differ: the hole read, when it is struck, how long it is held, how
- * loud. Two emulations of one hole come out up to 2 ms apart, which is their rounding and no
- * difference.
+ * loud. The takes' clocks run up to 2 ms apart over the same holes, which is the emulations' own
+ * and no difference of reading.
  */
 export type Difference = 'hole' | 'onset' | 'duration' | 'velocity';
 
@@ -159,7 +157,6 @@ export interface Corrections {
 }
 
 export interface Layers {
-  readonly format: typeof FORMAT;
   readonly takes: readonly Take[];
   /** Every note of the score, and after them the grace notes the takes play, each group in the score's order. */
   readonly notes: readonly LayerNote[];
@@ -167,6 +164,9 @@ export interface Layers {
 }
 
 // ---- rolls.json: the versions, the copies, the symbols, the scans -------------------------------
+
+/** The format of the file; a reader that knows another refuses it. */
+export const FORMAT = 1;
 
 /** What a version's edits do to the text of the one it is based on. */
 export interface EditCount {
@@ -191,7 +191,7 @@ export interface Version {
   readonly changes: EditCount;
   /** How many symbols its text has. */
   readonly size: number;
-  /** Whether `Rolls.symbols` and `Rolls.edits` give its text: the line of descent and what branches off it within the system. */
+  /** Whether `Rolls.symbols` and `Rolls.edits` give its text: they do for every version that came about within the line's system. */
   readonly given: boolean;
 }
 
@@ -218,7 +218,7 @@ export interface Scan {
    * the points and held beyond them. Empty where it was not measured.
    */
   readonly drift: readonly (readonly [OwnMm, Px])[];
-  /** How wide a hole is. */
+  /** How wide a hole is: the middle width of the regions that show one; a whole track where none is shown. */
   readonly hole: Px;
   /**
    * Where this comes from: `depictions`, fitted to the regions of the scan the edition gives for
@@ -274,7 +274,11 @@ export interface Copy {
 export interface Edit {
   readonly id: string;
   readonly version: string;
-  /** Its reason: a key of `Rolls.motivations`; null for the first version's, which states none. */
+  /**
+   * Its reason: one the edition gives in its own words, by its id (a key of `Rolls.motivations`), or
+   * the vocabulary's IRI for a change said only to be musical or technical
+   * (`https://w3id.org/reo/type/motivation/…`).
+   */
   readonly motivation: string | null;
   /** The symbols it inserts and deletes, by their ids. */
   readonly inserts: readonly string[];

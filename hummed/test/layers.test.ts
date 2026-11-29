@@ -1,15 +1,15 @@
 // The layers under the piece on the described page (src/described/layers/): the takes' readings,
 // the choice and the corrections against the files the site publishes and its own reader of a
 // take, the roll's versions and copies against the edition, the scans' geometry against the
-// regions the edition gives for the holes, the maps between score, take and roll; and the two
-// data files against what the published files give.
+// regions the edition gives for the holes, the maps between score, take and roll; and the file
+// that holds the rolls against what the published files give.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { mapped } from '../src/described/layers/corrections.ts';
 import { lineOf, readEdition, shownBy, siglaOf, textOf } from '../src/described/layers/edition.ts';
-import { layersOf, rollsUnder, serialize } from '../src/described/layers/layers.ts';
+import { layersOf } from '../src/described/layers/layers.ts';
 import {
   dateAtMm,
   dateAtMs,
@@ -22,13 +22,14 @@ import {
 } from '../src/described/layers/maps.ts';
 import {
   changesBetween,
+  editsOf,
   isIn,
-  layersFrom,
   lineTo,
   rollsFrom,
   standsAs,
   textAt,
 } from '../src/described/layers/read.ts';
+import { rollsUnder, serialize } from '../src/described/layers/rolls.ts';
 import {
   axisAt,
   axisAtRow,
@@ -77,22 +78,21 @@ const copyOf = (siglum: string): Copy & { scan: Scan } => {
 const BAR_5 = 720 + 4 * 2880;
 const [R4, R1] = [0, 1];
 
-describe('the files the page fetches', () => {
-  it('are what the published files give (npm run layers writes them)', () => {
-    assert.equal(file('described/layers.json'), serialize(layers), 'described/layers.json is stale');
+describe('the file the page fetches', () => {
+  it('is what the published files give (npm run layers writes it)', () => {
     assert.equal(file('described/rolls.json'), serialize(rolls), 'described/rolls.json is stale');
   });
-  it('are read back as they were made', () => {
-    assert.deepEqual(layersFrom(JSON.parse(serialize(layers))), JSON.parse(JSON.stringify(layers)));
+  it('is read back as it was made', () => {
     assert.deepEqual(rollsFrom(JSON.parse(serialize(rolls))), JSON.parse(JSON.stringify(rolls)));
-    assert.throws(() => layersFrom({ format: 0 }), /format/);
+    assert.throws(() => rollsFrom({ format: 0 }), /format/);
     assert.throws(() => rollsFrom(null), /format/);
   });
-  it('hold a note, a symbol, an edit to a line', () => {
+  it('holds a version, a copy, an edit, a symbol to a line', () => {
     const lines = serialize(rolls).split('\n');
     for (const symbol of rolls.symbols.slice(0, 20))
       assert.equal(lines.filter((line) => line.includes(`{"id":"${symbol.id}"`)).length, 1);
-    assert.ok(lines.length > rolls.symbols.length + rolls.edits.length);
+    const records = rolls.versions.length + rolls.copies.length + rolls.edits.length + rolls.symbols.length;
+    assert.ok(lines.length > records && lines.length < records + 60);
   });
 });
 
@@ -514,6 +514,38 @@ describe('the versions of the roll', () => {
         assert.ok(symbol.deleted.filter((by) => line.includes(by.version)).length <= 1);
       assert.equal(isIn(symbol, rolls.line), textOf(edition, versionOf('R4')).has(symbol.id));
     }
+  });
+  it('are gone through edit by edit along the roll', () => {
+    assert.deepEqual(
+      ['r1', 'R2', 'r3', 'R4', 'R1.1'].map((siglum) => editsOf(rolls, versionOf(siglum)).length),
+      [0, 133, 9, 73, 9],
+    );
+    for (const id of rolls.line) {
+      const steps = editsOf(rolls, id);
+      for (const [k, step] of steps.entries()) {
+        assert.ok(step.to > step.from && (k === 0 || step.from >= steps[k - 1].from));
+        // an edit is of one place: what it deletes lies where it inserts
+        assert.ok(step.to - step.from < 400, `${step.id} is ${step.to - step.from} mm long`);
+      }
+    }
+    // the upbeat is accented twice over: R2 puts a swell of the bass before it, and R4 takes that
+    // out again for a forzando on the upbeat and a swell after it, each "Betonte Auftaktfigur"
+    const [inR2] = editsOf(rolls, versionOf('R2'));
+    const [inR4] = editsOf(rolls, versionOf('R4'));
+    const kinds = (ids: readonly string[]): unknown => ids.map((id) => symbolOf.get(id)?.type);
+    assert.deepEqual(kinds(inR2.inserts), ['SlowCrescendoOn', 'SlowCrescendoOff']);
+    assert.deepEqual(inR4.deletes, inR2.inserts);
+    assert.deepEqual(kinds(inR4.inserts), [
+      'ForzandoOn',
+      'ForzandoOff',
+      'SlowCrescendoOn',
+      'SlowCrescendoOff',
+    ]);
+    assert.deepEqual(
+      [inR2, inR4].map((edit) => rolls.motivations[edit.motivation ?? '']),
+      ['Betonte Auftaktfigur', 'Betonte Auftaktfigur'],
+    );
+    assert.ok(inR2.from < 1437.78 && inR2.to < 1445 && inR4.to > 1470);
   });
   it('lie on the axis, each symbol where one copy’s hole has it', () => {
     assert.equal(rolls.symbols.length, 716 + 172 + 16 + 125 + 12);
