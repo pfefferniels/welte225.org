@@ -1,6 +1,7 @@
 // One chunk of the voice as a worker renders it: which tract states (a little before the chunk, to
 // settle the voice, and a little past it, for the last spectrogram columns), which samples of them
 // are the chunk's, and which columns. The worker posts what this yields; the benchmark collects it.
+import { chunkColumns } from '../shared/chunks.ts';
 import type { AudioMessage } from '../shared/protocol.ts';
 import { SPECTROGRAM, type SpectrogramStyle } from '../shared/spectrogram.ts';
 import { SAMPLE_RATE, STATE_STEP, type Seconds } from '../shared/units.ts';
@@ -49,17 +50,15 @@ export function chunkSpan(
   seams: ReadonlySet<number>,
   style: SpectrogramStyle,
 ): ChunkSpan {
-  const { hop } = SPECTROGRAM;
   const settle = from === 0 ? 0 : seams.has(from) ? SETTLE_AT_SEAM : SETTLE;
-  const keep0 = from * STATE_STEP;
-  const keep1 = Math.min(to * STATE_STEP, (count - 1) * STATE_STEP);
+  const [firstColumn, lastColumn] = chunkColumns([from, to], count);
   return {
     a: Math.max(0, from - Math.round((settle * SAMPLE_RATE) / STATE_STEP)),
     b: Math.min(count, to + Math.ceil(style.window / 2 / STATE_STEP) + 1),
-    keep0,
-    keep1,
-    firstColumn: Math.ceil(keep0 / hop),
-    lastColumn: Math.ceil(keep1 / hop),
+    keep0: from * STATE_STEP,
+    keep1: Math.min(to * STATE_STEP, (count - 1) * STATE_STEP),
+    firstColumn,
+    lastColumn,
   };
 }
 

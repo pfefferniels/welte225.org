@@ -6,9 +6,10 @@
 // (reduction/harmonies.mei). The half notes are struck again on every quarter, the quarters on every
 // eighth. The MPM's tempo and dynamics apply to them as they are; its rubato, accents, articulation
 // and pedalling do not, and of its arpeggios each chord is rolled as the piece rolls it where it
-// stands in the piece (found among the accompaniment's chords). Over each the voice sings one held
-// note for each chord as written: what the melodic reduction (reduction.mei) sings where that chord
-// stands in the piece.
+// stands in the piece (found among the accompaniment's chords). The accompaniment, whose chords
+// stand where the piece has them, may keep the MPM's pedalling (`pedalled`: materials.ts says
+// where it does). Over each the voice sings one held note for each chord as written: what the
+// melodic reduction (reduction.mei) sings where that chord stands in the piece.
 import { Msm, type Element } from 'espressivo';
 import type { Reduction, SungNote } from '../reduction/types.ts';
 import type { Roll } from '../shared/protocol.ts';
@@ -135,8 +136,12 @@ export function quartersScore(halvesMsm: string): string {
   return msm.toXML();
 }
 
-/** The maps of the MPM the reductions leave out: they keep to its tempo and dynamics alone. */
-const LEFT_OUT = ['rubatoMap', 'articulationMap', 'metricalAccentuationMap', 'movementMap'] as const;
+/**
+ * The maps of the MPM the reductions leave out: they keep to its tempo and dynamics alone; and the
+ * pedals' moves, which a reduction played with the MPM's pedalling keeps.
+ */
+const LEFT_OUT = ['rubatoMap', 'articulationMap', 'metricalAccentuationMap'] as const;
+const PEDALLING = 'movementMap';
 
 /**
  * Where each chord the reductions strike is rolled from: for every strike, in half notes or in
@@ -162,16 +167,19 @@ export function strikesInPiece(
 
 /**
  * The MPM as the reductions are performed with: its tempo and dynamics as they are, no rubato,
- * accents, articulation or pedalling; and of its arpeggios, at each strike the one the piece has
- * where the chord struck stands (`strikesInPiece`; in ascending pitch where the piece names its
- * notes). With it, where each is rolled: at which strike, as which of the piece's arpeggios.
+ * accents or articulation, and its pedalling only where `pedalled` (the sustaining pedal and the
+ * soft, as the MPM moves them: they are dated in the score, and a reduction keeps to the tempo); and
+ * of its arpeggios, at each strike the one the piece has where the chord struck stands
+ * (`strikesInPiece`; in ascending pitch where the piece names its notes). With it, where each is
+ * rolled: at which strike, as which of the piece's arpeggios.
  */
 export function reductionMpm(
   mpm: string,
   strikes: ReadonlyMap<Ticks, Ticks>,
+  pedalled = false,
 ): { readonly mpm: string; readonly rolls: readonly Roll[] } {
   let out = mpm;
-  for (const name of LEFT_OUT)
+  for (const name of pedalled ? LEFT_OUT : [...LEFT_OUT, PEDALLING])
     out = out.replace(new RegExp(`<${name}\\b[^>]*/>|<${name}\\b[^>]*>[\\s\\S]*?</${name}>`, 'g'), '');
   const rolls: Roll[] = [];
   out = out.replace(
@@ -268,7 +276,9 @@ export interface ReductionScores {
 /**
  * The reductions, each made when first asked for: with an MPM of its own, rolled where it strikes
  * alone (an arpeggio dated where a score strikes nothing, espressivo gives to the next chord it
- * strikes); and what the voice sings over each, from the melodic reduction.
+ * strikes); and what the voice sings over each, from the melodic reduction. `pedalled`: the
+ * accompaniment keeps the MPM's pedalling (the half notes and the quarters never do: their chords
+ * are not where the piece has them, nor is the pedal that changes with the piece's).
  */
 export interface Reductions {
   readonly reduced: (name: ReducedName) => Reduced;
@@ -286,7 +296,7 @@ interface Written {
   readonly places: ReadonlyMap<Ticks, Ticks>;
 }
 
-export function reductions(scores: ReductionScores, mpm: string): Reductions {
+export function reductions(scores: ReductionScores, mpm: string, pedalled = false): Reductions {
   const memo = <K, V>(make: (key: K) => V): ((key: K) => V) => {
     const made = new Map<K, V>();
     return (key) => {
@@ -305,9 +315,11 @@ export function reductions(scores: ReductionScores, mpm: string): Reductions {
   const writtenOf = (name: ReducedName): Written => written(writtenName(name));
   const reduced = memo((name: ReducedName): Reduced => {
     const w = writtenOf(name);
-    if (!name.includes(' on ')) return { msm: w.msm, ...reductionMpm(mpm, w.places) };
+    const pedal = pedalled && writtenName(name) === 'accompaniment';
+    if (!name.includes(' on ')) return { msm: w.msm, ...reductionMpm(mpm, w.places, pedal) };
     const again = name === 'halves on quarters' ? quartersScore(w.msm) : gridRepeat(w.msm, EIGHTH);
-    return { msm: again, ...reductionMpm(mpm, strikesInPiece(w.chords, chordsOf(again), w.places)) };
+    const strikes = strikesInPiece(w.chords, chordsOf(again), w.places);
+    return { msm: again, ...reductionMpm(mpm, strikes, pedal) };
   });
   // the line over a reduction is the line over the one it is written as, for the melodic reduction last asked with
   let lines: { readonly of: Reduction; readonly made: Map<string, Reduction> } | null = null;

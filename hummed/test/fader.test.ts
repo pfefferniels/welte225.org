@@ -274,6 +274,7 @@ describe('a level laid on the roll', () => {
         { pitch: 67, date: 720, on: 1100, off: 1500, velocity: 70, part: 'harmonies' },
       ],
       voice: [{ pitch: 48, date: 0, end: 1440, on: 0, off: 1500 }],
+      pedals: { sustain: [], soft: [] },
       clock: [
         [0, 0],
         [720, 1000],

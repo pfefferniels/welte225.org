@@ -218,6 +218,13 @@ the table does not use them now.
 
 The reductions are the harmonic reduction. The MPM's tempo and dynamics apply to them as they are; its
 rubato, accents, articulation and pedalling do not (`reductionMpm`, `src/worker/reductions.ts`).
+One of them can keep the pedalling: the accompaniment, whose chords stand where the piece has
+them, is played with the MPM's sustaining and soft pedal, moved as in the piece (they keep to the
+tempo, as a reduction does), wherever instructions of the MPM are brought out, which is how the
+described page plays it (`PEDALLED`, `src/worker/materials.ts`). As the table has the setting by
+itself, which is what this page plays from the plans and recordings rendered ahead, it is not
+pedalled; `asItIs` there would make it so, and the plans of 0.15 to 0.25 and the piano's
+recordings would have to be made again.
 Each chord is rolled as Grünfeld rolls it where it stands in the piece: `reduction/harmonies.mei`
 has every chord where the piece sounds it (below), and each chord of the half notes, and of the
 quarters, is found there by its notes (`placesInPiece`: the most alike near its place, an appoggiatura written out there,
@@ -1044,7 +1051,10 @@ at a tempo of its own, as exaggerated and as inexactly struck as the table has i
 laid by score date: a time of its performance is taken back through its own tempo clock to the
 place in the score it has there, and that place is where the roll's clock has it (`roll.msAt`).
 The bars stay where they are whatever is played over them, and what a performance does between two
-points of its clock, a chord rolled or a note held back, keeps its share of the beat. The idea is
+points of its clock, a chord rolled or a note held back, keeps its share of the beat. The picture
+has the pedals too, move by move as the part that sounds is played with them (`Picture.pedals`):
+the accompaniment is played with the MPM's pedalling here, as the piece is, since an idea's
+passage is always played with its instructions brought out (above, `PEDALLED`). The idea is
 brought out in the picture too: its own notes solid (of the accompaniment, the chords within its
 passage; where the piece is struck again, the strikes of its notes), what is played around it at
 0.38, drawn where the picture with its instructions brought out has them. That performance goes by
@@ -1053,6 +1063,36 @@ the idea begins, so that what the bringing out moves is seen to move against the
 stretch to the next the picture passes over 280 ms: what both show would stay and move from the
 one's place to the other's (`pair`), and the rest goes and comes; as written is the roll's own
 notes, so there the picture and they give way to each other.
+
+**The voice as it sounds** (`level-voice.ts`; `passage.ts`: `onVoice`). The line of the voice's
+notes is what the roll shows of the humming until the passage has been heard. Then the humming
+itself takes its place: the front page's spectrogram of the voice, in the melodic range and in the
+humming's red, laid on the staves. It is of the very samples that are played. The workers that
+render a passage draw its columns as they render it, with the front page's own analysis
+(`worker/spectrogram.ts`), and the player hands them on as they come (`PassageVoice`: the columns
+as greys, and for each where in the score its middle sounds, by the clock the playhead goes by);
+of a passage played from a recording (`voice/`) the worker that performs the piece draws the
+stretch that is played, from the decoded sound. Nothing is fetched for it that the playing does
+not fetch, and nothing is rendered that is not heard: an idea that has not been played has the
+line, as has the page with `?silent`. A column is laid where the playhead is on the roll while it
+is heard (`Level.headAt`), so the picture of a note stands where its box would, and a frequency
+at the height its pitch has on the staves. A staff has a position for each letter, not for each
+pitch: the pitches of the key stand on their positions, as the page writes its notes, and what
+lies between two of them lies between the two positions in proportion, so a glide crosses the
+lines between its notes and the vibrato moves about the note's line or space; a pitch the key
+does not have sounds half a position off where the page writes it with its accidental. From
+middle C up the positions are the treble staff's, as the page writes a level's notes; between
+the two staves nothing is drawn. Where the staves part, between the B under middle C and middle
+C, is settled from note to note, so that a partial of the note that is sung (the octave of a C,
+the twelfth of an F) is never cut in two by it (`partingFor`). The voice's partials are there as
+the front page has them, the octave, the twelfth and those above, each at its own height, up to
+the treble staff's top line; over the four positions above it they thin out. The ink follows the table's voice
+level as the line does, and how the notes stand to the idea (its own, those around). The picture
+is made once into an image (a pixel to 10 ms of the roll, the canvas's pixels to a row; some 700
+by 640 pixels for a passage of six seconds) and that is laid in every frame; it grows as the
+columns come, the line going on from where it ends, and is made anew when the rows change. The
+voices of the last four passages heard are kept, so an idea heard at one strength has its
+picture again when the slider comes back to it.
 
 **The fader** (`fader.ts`, `track.ts`) lies in its panel over the roll, and all of the above is its left end:
 the ideas. From there it goes to what the reconstruction rests on, the roll as it was read and
@@ -1218,7 +1258,8 @@ ms in the median, over the published files), the remarks' file against today's w
 score, the carrying over, the rules, how much a remark is there at a width, where words are
 placed, the easing, the fader's table and what it has the roll show from end to end, the table of
 an idea's slider, its settings as they are laid on the roll from the player's pictures and cut to
-an idea's passage, what the two
+an idea's passage, where the voice's picture lies on the staves and on which level
+(`test/level-voice.test.ts`), what the two
 stops after the ideas show and say, against the layers and the published files, the fork and
 which copy stands on which branch, what each copy's paper shows, marks and says and where it lies
 on the sheet, where the staves
