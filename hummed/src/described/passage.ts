@@ -71,6 +71,7 @@ export interface Emphasis {
   ids: readonly string[];
   factor: number;
   attenuation: number;
+  base?: number;
 }
 
 /**

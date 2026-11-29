@@ -32,17 +32,7 @@ import {
   within,
   type Ground,
 } from '../src/described/levels.ts';
-import {
-  COARSE,
-  elaborationOf,
-  FINE,
-  positionOf,
-  settingAt,
-  START,
-  STRETCHES,
-  WRITTEN,
-  WRITTEN_STRENGTH,
-} from '../src/described/local.ts';
+import { BRING, elaborationOf, SIXTEENTHS } from '../src/described/local.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
 import type { Picture } from '../src/shared/played.ts';
 import { pianoPlays, voiceDb } from '../src/shared/shape.ts';
@@ -76,8 +66,8 @@ const texts = pictureTexts(
   },
   loadReduction(),
 );
-/** The settings a chosen idea's slider goes through: the voice with the accompaniment, the piece, the piece in sixteenths. */
-const [ACCOMPANIMENT, PIECE, SIXTEENTHS] = STRETCHES.map(elaborationOf);
+/** Settings of the front page's: the voice with the accompaniment, the piece; an idea is played in sixteenths. */
+const [ACCOMPANIMENT, PIECE] = (['accompaniment', 'piece'] as const).map(elaborationOf);
 const made = new Map<number, Picture>();
 const pictureAt = (elaboration: number): Picture => {
   const picture = made.get(elaboration) ?? pictureOf(texts, elaboration);
@@ -271,58 +261,12 @@ describe('what the roll shows along the fader, and what is played', () => {
   });
 });
 
-describe('a chosen idea’s slider', () => {
-  it('goes through three ways of playing its passage, by their names, the strength rising all the way', () => {
-    assert.deepEqual(
-      STRETCHES.map(({ name, plays }) => [name, plays]),
-      [
-        ['voice and accompaniment', 'accompaniment'],
-        ['as written', 'piece'],
-        ['as written, in sixteenths', 'piece on sixteenths'],
-      ],
-    );
-    assert.equal(STRETCHES.at(-1)?.to, 1);
-    STRETCHES.forEach(({ to, strength }, k) => {
-      const before = k === 0 ? null : STRETCHES[k - 1];
-      assert.ok(to > (before?.to ?? 0));
-      assert.ok(strength[1] > strength[0]);
-      // where one stretch ends the next begins, as strong
-      if (before) assert.equal(strength[0], before.strength[1]);
-    });
-    assert.equal(STRETCHES[WRITTEN].plays, 'piece');
-    const [, written] = STRETCHES;
-    assert.ok(WRITTEN_STRENGTH >= written.strength[0] && WRITTEN_STRENGTH <= written.strength[1]);
+describe('an idea’s passage', () => {
+  it('is played struck again in sixteenths, its own instructions half as far again as everything', () => {
+    assert.equal(pianoPlays(SIXTEENTHS), 'piece on sixteenths');
+    assert.equal(BRING, 1.5);
   });
-  it('starts in its middle, as written, from the voice with the accompaniment to its most in sixteenths', () => {
-    assert.deepEqual(settingAt(START), { stretch: 1, strength: 1.6 });
-    // as strongly as the fader exaggerates everything: where the strength is that, at the ends beyond them
-    assert.deepEqual([positionOf(1.3), positionOf(1.9)], [0, 1]);
-    assert.ok(Math.abs(positionOf(1.6) - 0.5) < 1e-12);
-    assert.deepEqual([positionOf(1), positionOf(2.5)], [0, 1]);
-    for (let k = 0; k <= 60; k++) {
-      const strength = Math.round((1.3 + k / 100) * 100) / 100;
-      assert.equal(settingAt(positionOf(strength)).strength, strength);
-    }
-    assert.deepEqual(settingAt(0), { stretch: 0, strength: 1.3 });
-    assert.deepEqual(settingAt(1), { stretch: 2, strength: 1.9 });
-    assert.deepEqual(settingAt(-1), settingAt(0));
-    assert.deepEqual(settingAt(7), settingAt(1));
-    // a place where two stretches meet is the beginning of the second
-    assert.deepEqual(settingAt(1 / 3), { stretch: 1, strength: 1.5 });
-    assert.deepEqual(settingAt(2 / 3), { stretch: 2, strength: 1.7 });
-    assert.equal(settingAt(1 / 3 - 1e-6).stretch, 0);
-    // it has no steps: along it the strength never falls, and rises by hundredths
-    const along = Array.from({ length: 601 }, (_, k) => settingAt(k / 600));
-    for (let k = 1; k < along.length; k++) {
-      assert.ok(along[k].strength >= along[k - 1].strength);
-      assert.ok(along[k].strength - along[k - 1].strength <= 0.011);
-      assert.ok(along[k].stretch >= along[k - 1].stretch);
-    }
-    assert.equal(new Set(along.map(({ strength }) => strength)).size, 61);
-    // the keys take it finely, and by a larger step
-    assert.deepEqual([FINE, COARSE], [0.01, 0.1]);
-  });
-  it('names settings of the front page’s table, with as much of the voice’s line as they have of the voice', () => {
+  it('is drawn at settings of the front page’s table, with as much of the voice’s line as they have of the voice', () => {
     assert.ok(ACCOMPANIMENT < SIXTEENTHS && SIXTEENTHS < PIECE);
     assert.ok(voicedAt(ACCOMPANIMENT) > 0.8);
     assert.ok(voicedAt(PIECE) < 0.1 && voicedAt(SIXTEENTHS) < 0.1);

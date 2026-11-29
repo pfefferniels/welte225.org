@@ -17,7 +17,9 @@ const KEPT = 12;
 const TICK: Ms = 30;
 
 const keyOf = (emphasis?: Emphasis): string =>
-  emphasis ? `${emphasis.ids.join(' ')} ${emphasis.factor} ${emphasis.attenuation}` : '';
+  emphasis
+    ? `${emphasis.ids.join(' ')} ${emphasis.factor} ${emphasis.attenuation} ${emphasis.base ?? 1}`
+    : '';
 
 /** The player; `sources` are the score and the MPM, once the page has loaded them. */
 export function silentPlayer(

@@ -1,10 +1,10 @@
 // The described page (../described/): the roll with the remarks on it, to be read and heard. A
 // remark that is clicked is chosen and its passage played, with what it takes around it to hear
-// what is said of it (context.ts), the instructions the remark wrote brought out. A chosen idea
-// has a slider of its own for how much, along which its passage is played, and shown, as the
-// voice with the accompaniment, as written, and struck again in sixteenths (local.ts). A fader
-// goes from the ideas to what the reconstruction rests on (fader.ts, under.ts); what sounds there
-// is still the piece. What plays is passage.ts: the front page's piano and its inner voice.
+// what is said of it (context.ts), the instructions the remark wrote brought out: its passage is
+// played, and shown, struck again in sixteenths, on everything as exaggerated as the fader has the
+// piece played, the idea's own a constant step further, hummed over as the fader has it hum
+// (local.ts). A fader goes from the inner voice by the ideas to what the reconstruction rests on
+// (fader.ts, under.ts); what sounds there is still the piece. What plays is passage.ts: the front page's piano and its inner voice.
 //
 // The page is arranged as the front page is (../style.css is that page's stylesheet, as it is):
 // the roll fills the window, and over it lie the button of the info card at the top, the fader
@@ -12,8 +12,9 @@
 // is said: of the stop the fader is at, at the top left; of the idea that is chosen, in a panel
 // beside its place on the roll.
 import { showMpmTitle } from '../page/cards.ts';
-import { element, setFill } from '../page/dom.ts';
+import { element } from '../page/dom.ts';
 import { HEARD_WORDS, voiceElaboration } from '../page/mix.ts';
+import { emphasisKey } from '../shared/emphasis.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
 import { mpmElements } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
@@ -38,18 +39,7 @@ import { along, clamp } from './geometry.ts';
 import { wantMusicFont } from './glyphs.ts';
 import { Sung, type Laid } from './level-voice.ts';
 import { layLevel, standingTo, type Ground, type Level } from './levels.ts';
-import {
-  COARSE,
-  elaborationOf,
-  FINE,
-  Local,
-  positionOf,
-  settingAt,
-  START,
-  STRETCHES,
-  WRITTEN,
-  WRITTEN_STRENGTH,
-} from './local.ts';
+import { BRING, Local, SIXTEENTHS } from './local.ts';
 import { GLIDE } from './motion.ts';
 import { putCredits } from './paper-said.ts';
 import { Pictures } from './pictures.ts';
@@ -63,14 +53,12 @@ import {
   type PassagePlayer,
   type PassageVoice,
 } from './passage.ts';
-import { elementNames, exaggerable } from './remarks.ts';
 import { silentPlayer } from './sound.ts';
 import { Track } from './track.ts';
 import type { Marked, RollNote } from './types.ts';
 import { Under, type Pointed } from './under.ts';
 
 /** How much the instructions a remark did not write are damped while its own are brought out. */
-const DAMPED = 0.35;
 /** The pointer rests this long on a remark before its passage plays, and it plays on this long after the pointer has left. */
 const DWELL: Ms = 500;
 const LINGER: Ms = 200;
@@ -93,10 +81,6 @@ const ui = {
   line: element('line', HTMLElement),
   said: element('said', HTMLElement),
   calls: element('calls', HTMLElement),
-  bringRow: element('bring-row', HTMLElement),
-  bring: element('bring', HTMLInputElement),
-  bringValue: element('bring-value', HTMLOutputElement),
-  bringNames: element('bring-names', HTMLElement),
   // the stop the fader is at, or a note pointed at there
   caption: element('caption', HTMLElement),
   noteSaid: element('note-said', HTMLElement),
@@ -162,12 +146,6 @@ view.scansChanged = () => {
 
 /** What was pointed at last at a stop after the ideas: the focus line stays with it. */
 let noted: Pointed | null = null;
-/** Where the chosen idea's slider stands, from 0 to 1: how it is brought out (local.ts). */
-let position = START;
-/** Whether the slider was moved by hand: it is then apart from the fader until that moves again. */
-let apart = false;
-/** Where the slider is to stand as the fader has it: as strongly as the fader has every instruction exaggerated. */
-const mirrored = (): number => positionOf(view.stage.played.factor);
 
 /* ---------- what is said over the roll ---------- */
 
@@ -198,9 +176,9 @@ const moreOfIdea = inOneRow(ui.calls);
 const moreOfNote = inOneRow(ui.noteCalls);
 
 /**
- * What is said: of the idea that is chosen, a button for each instruction it wrote, with its
- * slider where the roll shows the ideas, in a panel beside its place (its words, which the roll
- * shows, are there only for those who do not see it); and of the stop the
+ * What is said: of the idea that is chosen, a button for each instruction it wrote, in a panel
+ * beside its place (its words, which the roll shows, are there only for those who do not see
+ * it); and of the stop the
  * fader is at after the ideas, or of a note pointed at there, at the top left.
  */
 function showFocus(): void {
@@ -216,8 +194,6 @@ function showFocus(): void {
   }
   if (marked && described) {
     putSaid({ said: ui.said, calls: ui.calls }, remarkSaid(marked, described.piece.bars, instructions));
-    // the slider is a chosen idea's, where the roll shows the ideas
-    ui.bringRow.hidden = !atIdeas();
     moreOfIdea();
   }
   // a note that was pointed at is spoken of until another is or the fader goes on
@@ -300,8 +276,6 @@ let at: Ms = 0;
 let turn = 0;
 let unlocked = false;
 let hovering: ReturnType<typeof setTimeout> | undefined;
-/** Whether the pointer is on the slider: what is brought out stays while it is. */
-let sliding = false;
 /** While a remark is brought out: its rendering's clock on the roll's, for the playhead. */
 let clock: { readonly dates: readonly Ticks[]; readonly ms: readonly Ms[] } | null = null;
 let failed: string | null = null;
@@ -336,9 +310,15 @@ function showStatus(): void {
   else ui.status.textContent = '';
 }
 
+/**
+ * How an idea's passage is brought out: everything as exaggerated as the fader has the piece
+ * played, and the instructions the idea wrote `BRING` further on top; nothing held back.
+ */
 function emphasisOf(marked: Marked): Emphasis | undefined {
   const ids = described?.written.get(marked.remark.id)?.ids ?? [];
-  return ids.length > 0 ? { ids, factor: broughtAs(marked).strength, attenuation: DAMPED } : undefined;
+  const base = view.stage.played.factor;
+  if (ids.length === 0 && base <= 1) return undefined;
+  return { ids, factor: ids.length > 0 ? BRING : 1, attenuation: 1, base };
 }
 
 /**
@@ -439,14 +419,12 @@ function msNow(tick: Ticks): Ms {
 
 /* ---------- the piece as it is played from the line ---------- */
 
-/** The xml:ids of every instruction of the MPM that can be exaggerated, once it is read. */
-let everything: readonly string[] = [];
 /** What tells one playing from the line from another: its setting, how exaggerated, how loudly hummed over. */
 const playedKey = ({ elaboration, factor, hum }: Played): string =>
   `${voiceElaboration(elaboration)}×${factor}~${hum ?? ''}`;
-/** The emphasis that has every instruction exaggerated by a factor, nothing held back; none at ×1. */
+/** The emphasis that has everything exaggerated by a factor, nothing held back; none at ×1. */
 const exaggerated = (factor: number): Emphasis | undefined =>
-  factor > 1 && everything.length > 0 ? { ids: everything, factor, attenuation: 1 } : undefined;
+  factor > 1 ? { ids: [], factor: 1, attenuation: 1, base: factor } : undefined;
 /** How strongly the voice's line is drawn for the humming as loud as a gain, as for a setting of the front page's. */
 const voicedOf = (hum: number): number => clamp(1.25 * Math.sqrt(hum), 0, 1);
 
@@ -501,7 +479,7 @@ function showPlayed(glide: boolean, ask = false): void {
 /**
  * The piece as Grünfeld plays it, with the voice humming over it as it sounds, drawn for the whole
  * piece from its recording: moved to the notes of the piece as exaggerated as it is played (as an
- * idea's slider moves a passage heard to the level it now has), it is the voice drawn around the
+ * idea's passage heard is moved to the level the fader now has), it is the voice drawn around the
  * line until the playing's own has come, wherever the fader is.
  */
 const pieceLevel = new Pictures(player, [PIECE], () => {
@@ -573,27 +551,23 @@ function showInner(ask = false): void {
   if (lineKey?.startsWith(`${voiceElaboration(INNER)}×`)) lineLevel = { level, key: lineKey };
 }
 
-/* ---------- a chosen idea's own slider ---------- */
+/* ---------- an idea's passage ---------- */
 
-/** The pictures of the slider's stretches, laid on the roll; one that has come is shown if it is the chosen idea's. */
-const pictures = new Pictures(player, STRETCHES.map(elaborationOf), (_, glide) => {
+/** The picture of the piece in sixteenths, laid on the roll: the chosen idea's passage is shown at it. */
+const pictures = new Pictures(player, [SIXTEENTHS], (_, glide) => {
   showOwn(glide);
 });
 const own = new Local(pictures, view);
-/**
- * How a remark's passage is brought out: the chosen idea's as its slider has it, where the roll
- * shows the ideas; any other, and after the ideas, as written.
- */
-const broughtAs = (marked: Marked | null): { readonly stretch: number; readonly strength: number } =>
-  marked !== null && marked === view.chosen && atIdeas()
-    ? settingAt(position)
-    : { stretch: WRITTEN, strength: WRITTEN_STRENGTH };
+/** What an idea's passage was last played as: the same again is not played again when the fader comes to rest. */
+let broughtKey = '';
+const bringKey = (marked: Marked): string =>
+  `${marked.remark.id} ${emphasisKey(emphasisOf(marked) ?? { ids: [], factor: 1, attenuation: 1 })} ${view.stage.played.hum ?? ''}`;
 
-/** The chosen idea's passage as it is to be drawn now: as its slider's stretch has it, the idea brought out in it. */
+/** The chosen idea's passage as it is to be drawn now: in sixteenths, the idea brought out in it, hummed over as the fader has it. */
 function showOwn(glide: boolean): void {
   const marked = atIdeas() ? view.chosen : null;
   const emphasis = marked ? emphasisOf(marked) : undefined;
-  own.show(marked && { marked, ...(emphasis && { emphasis }) }, settingAt(position).stretch, glide);
+  own.show(marked && { marked, ...(emphasis && { emphasis }) }, voicedOf(view.stage.played.hum ?? 0), glide);
 }
 
 /** What the piece is played as from the line, in short and for assistive technology; null where the ideas have given way. */
@@ -631,8 +605,6 @@ function moved(place: number, branch: number): void {
   showHeard(stage);
   showPlayed(true);
   showInner();
-  // an idea's slider follows the fader again once that moves
-  apart = false;
   // the words are going: nothing of them is pointed at any more, and no idea is chosen. The stops
   // after the ideas are of other things than the ideas: what is followed through them is a note
   if (stage.words < 0.5) {
@@ -652,15 +624,15 @@ function moved(place: number, branch: number): void {
 function settled(next: number): void {
   const fromLine = (): boolean => state !== 'stopped' && !bringing;
   // rested on, what is played there is asked for, and the piece goes on as it; a chosen idea's
-  // slider follows, and its passage is played again as it then has it
+  // passage is shown, and played again, as it then is
   resting = setTimeout(() => {
     showPlayed(true, true);
     showInner(true);
     if (fromLine() && lineKey !== playedKey(view.stage.played)) void playOn(view.playheadMs);
     const marked = view.chosen;
-    if (marked && !apart && Math.abs(position - mirrored()) > 1e-6) {
-      slideTo(mirrored());
-      slid();
+    if (marked && atIdeas() && bringKey(marked) !== broughtKey) {
+      showOwn(true);
+      if (unlocked) void bring(marked);
     }
   }, RESTING);
   if (next === stop) return;
@@ -755,16 +727,19 @@ async function bring(marked: Marked, stillWanted: () => boolean = () => true): P
   showState();
   showFocus();
   const { from, to, emphasis } = rendering;
-  // where the roll shows the voice of the passage, it is told of the voice as it sounds (level-voice.ts)
-  const voiced: PassageListeners =
-    broughtAs(marked).stretch === WRITTEN ? {} : { onVoice: own.sung.bind(own) };
+  broughtKey = bringKey(marked);
+  // where the roll shows the voice of the chosen idea's passage, it is told of the voice as it
+  // sounds (level-voice.ts); one only pointed at is shown in its own notes
+  const voiced: PassageListeners = marked === view.chosen && atIdeas() ? { onVoice: own.sung.bind(own) } : {};
   await start(
     mine,
     {
       from,
       to,
-      elaboration: elaborationOf(STRETCHES[broughtAs(marked).stretch]),
+      elaboration: SIXTEENTHS,
       ...(emphasis && { emphasis }),
+      // as loud as the fader has the voice hum
+      hum: view.stage.played.hum ?? undefined,
     },
     listeners(mine, () => {
       // the passage is over: the line goes back to where it rests, and the roll to the passage,
@@ -779,12 +754,11 @@ async function bring(marked: Marked, stillWanted: () => boolean = () => true): P
 }
 
 /**
- * Whether what is brought out, or about to be, is to stay: the slider is in hand, or its remark is
- * chosen or pointed at.
+ * Whether what is brought out, or about to be, is to stay: its remark is chosen or pointed at.
  */
 function kept(): boolean {
   const remark = pending ?? bringing ?? view.brought;
-  return sliding || (remark !== null && (remark === view.chosen || remark === view.pointed));
+  return remark !== null && (remark === view.chosen || remark === view.pointed);
 }
 
 /** Stop what plays, whoever asked for it; the line goes back to where it rests. */
@@ -898,12 +872,6 @@ function choose(marked: Marked | null): void {
   view.choose(marked);
   // its notes stand out from the rest, at a level
   view.stand(marked ? standingTo(marked) : null);
-  // an idea's slider starts as the fader has it: as strongly as everything is exaggerated there
-  if (marked !== before) {
-    position = mirrored();
-    apart = false;
-    showStrength();
-  }
   if (marked) own.prepare();
   showOwn(true);
   showFocus();
@@ -912,33 +880,6 @@ function choose(marked: Marked | null): void {
     if (unlocked) void bring(marked);
     else showState();
   } else if (before && (view.brought === before || bringing === before || pending === before)) rest();
-}
-
-/**
- * The slider moved: the notes go to where the rendering now has them. One rendering is worked out
- * at a time, each for where the slider is when the one before has come, and each is shown as it
- * comes: the roll follows the slider as fast as that goes, and never shows an older one after a
- * newer. Between two the notes stay where the last has them.
- */
-let moves = 0;
-let strengthening = false;
-async function strengthen(): Promise<void> {
-  moves += 1;
-  if (strengthening) return;
-  strengthening = true;
-  for (let seen = -1; seen !== moves;) {
-    seen = moves;
-    const marked = view.chosen ?? view.brought;
-    if (!marked) break;
-    // what plays is of the slider's last place: it stops, and plays again once the slider is let go
-    halt();
-    const mine = turn;
-    showOwn(true);
-    const rendering = await render(marked);
-    if (rendering && mine === turn) show(rendering);
-  }
-  strengthening = false;
-  showState();
 }
 
 /* ---------- the pointer ---------- */
@@ -1081,73 +1022,6 @@ ui.roll.addEventListener(
 
 /* ---------- the controls ---------- */
 
-/** The slider as it stands: its place, the strength there, and which of its stretches it is in. */
-function showStrength(): void {
-  const { stretch, strength } = settingAt(position);
-  ui.bring.value = String(position);
-  ui.bring.setAttribute('aria-valuetext', `${STRETCHES[stretch].name}, × ${strength.toFixed(2)}`);
-  ui.bringValue.value = `× ${strength.toFixed(2)}`;
-  setFill(ui.bring, position);
-  [...ui.bringNames.children].forEach((name, index) => {
-    name.classList.toggle('now', index === stretch);
-  });
-}
-// the slider's stretches by their names, each as wide as it is on the slider
-ui.bringNames.replaceChildren(
-  ...STRETCHES.map(({ name, to }, index) => {
-    const part = document.createElement('span');
-    part.textContent = name;
-    part.style.flexGrow = String(to - (index === 0 ? 0 : STRETCHES[index - 1].to));
-    return part;
-  }),
-);
-/** The slider is at a place, anywhere along it: the strength and the roll follow it there. */
-function slideTo(to: number): void {
-  position = clamp(to, 0, 1);
-  showStrength();
-  void strengthen();
-}
-/** Let go of, the slider's idea is played as it now stands: not at every movement. */
-function slid(): void {
-  const marked = view.chosen ?? view.brought;
-  if (marked && unlocked) void bring(marked);
-}
-ui.bring.addEventListener('input', () => {
-  apart = true;
-  slideTo(Number(ui.bring.value));
-});
-ui.bring.addEventListener('change', slid);
-// with the keys it moves finely, by a larger step with Shift or the page keys, and to its ends
-const KEYS: Readonly<Record<string, number>> = {
-  ArrowRight: FINE,
-  ArrowUp: FINE,
-  ArrowLeft: -FINE,
-  ArrowDown: -FINE,
-  PageUp: COARSE,
-  PageDown: -COARSE,
-  Home: -1,
-  End: 1,
-};
-ui.bring.addEventListener('keydown', (event) => {
-  if (!(event.key in KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
-  event.preventDefault();
-  apart = true;
-  const by = KEYS[event.key];
-  slideTo(position + (event.shiftKey && Math.abs(by) === FINE ? Math.sign(by) * COARSE : by));
-});
-ui.bring.addEventListener('keyup', (event) => {
-  if (event.key in KEYS) slid();
-});
-ui.bringRow.addEventListener('pointerenter', () => {
-  sliding = true;
-});
-const letGo = (): void => {
-  sliding = false;
-  if (!kept() && !bringing) rest();
-};
-ui.bringRow.addEventListener('pointerleave', letGo);
-ui.bring.addEventListener('blur', letGo);
-
 ui.play.addEventListener('click', toggle);
 ui.zoomIn.addEventListener('click', () => {
   view.zoom(1.3);
@@ -1258,14 +1132,12 @@ async function load(): Promise<void> {
   pictures.ground = ground;
   innerLevel.ground = ground;
   pieceLevel.ground = ground;
-  everything = exaggerable(elementNames(mpm));
   showPlayed(false, true);
   showInner(true);
   askPieceVoice();
   ui.loading.hidden = true;
   ui.play.disabled = false;
   showInsets();
-  showStrength();
   goToHash(false);
   showFocus();
   showState();
@@ -1280,7 +1152,6 @@ window.addEventListener('hashchange', () => {
   goToHash(true);
 });
 
-showStrength();
 load().catch((error: unknown) => {
   console.error(error);
   ui.loading.hidden = false;

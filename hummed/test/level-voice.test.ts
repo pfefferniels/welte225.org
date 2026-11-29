@@ -20,7 +20,7 @@ import {
   type Laid,
 } from '../src/described/level-voice.ts';
 import type { Level } from '../src/described/levels.ts';
-import { elaborationOf, Local, nearest, STRETCHES, WRITTEN } from '../src/described/local.ts';
+import { Local, nearest, SIXTEENTHS } from '../src/described/local.ts';
 import { passageKey, type Emphasis, type PassageVoice } from '../src/described/passage.ts';
 import type { Pictures } from '../src/described/pictures.ts';
 import { spell, stepOf, type Signature } from '../src/described/staff.ts';
@@ -398,7 +398,7 @@ describe('the voice a guess is taken from', () => {
 describe('the level a voice is laid on', () => {
   /**
    * A level of a note or two of the voice. The roll's clock is the score's here; a level with the
-   * idea brought out goes as many times slower as it is brought out.
+   * idea brought out goes as many times slower as everything is exaggerated (`brought 1.3`).
    */
   const levelOf = (name: string): Level & { readonly name: string } => {
     const slower = Number(name.split(' ').at(1) ?? 1);
@@ -419,10 +419,11 @@ describe('the level a voice is laid on', () => {
     own: [],
     around: [],
   } as unknown as Marked;
-  const strength = (factor: number): Emphasis => ({ ids: ['tempo_720'], factor, attenuation: 0.35 });
-  /** A voice as the player tells of one: of the idea's passage at a stretch, brought out so. */
-  const voiceOf = (stretch: number, emphasis?: Emphasis): PassageVoice => ({
-    key: passageKey({ from: 0, to: 2160, elaboration: elaborationOf(STRETCHES[stretch]), emphasis }),
+  /** The idea brought out on everything exaggerated as far as the fader has it. */
+  const strength = (base: number): Emphasis => ({ ids: ['tempo_720'], factor: 1.5, attenuation: 1, base });
+  /** A voice as the player tells of one: of the idea's passage in sixteenths, brought out so. */
+  const voiceOf = (emphasis?: Emphasis): PassageVoice => ({
+    key: passageKey({ from: 0, to: 2160, elaboration: SIXTEENTHS, emphasis }),
     rows: 360,
     fmin: 40,
     fmax: 1500,
@@ -432,7 +433,7 @@ describe('the level a voice is laid on', () => {
     greys: new Uint8Array(4 * 360),
   });
 
-  /** A page as far as the slider knows it: the levels' pictures as they have come, and what the roll is told. */
+  /** A page as far as an idea's passage knows it: the levels' pictures as they have come, and what the roll is told. */
   function page(): {
     readonly local: Local;
     readonly come: Set<string>;
@@ -455,10 +456,8 @@ describe('the level a voice is laid on', () => {
     const pictures = {
       want: () => Promise.resolve(),
       // a level with the idea brought out once that picture has come; until then the level as it is
-      laid: (stretch: number, idea: { emphasis: Emphasis } | null) =>
-        idea && come.has(`${stretch} ${idea.emphasis.factor}`)
-          ? made(`${stretch} ${idea.emphasis.factor}`)
-          : made(`${stretch}`),
+      laid: (_: number, idea: { emphasis: Emphasis } | null) =>
+        idea && come.has(String(idea.emphasis.base)) ? made(`brought ${idea.emphasis.base}`) : made('plain'),
     } as unknown as Pictures;
     let level: Level | null = null;
     let laid: readonly Laid[] = [];
@@ -484,13 +483,13 @@ describe('the level a voice is laid on', () => {
   }
 
   it('takes the roll from where its sound begins, and is not there until whoever shows it has it come', () => {
-    const level = levelOf('0');
+    const level = levelOf('plain');
     // the passage begins before the first note that is written in it: the note before is still sung
-    const sung = new Sung(voiceOf(0), { ...level, voice: level.voice.slice(0, 1) });
+    const sung = new Sung(voiceOf(), { ...level, voice: level.voice.slice(0, 1) });
     assert.deepEqual(reachOfLaid(sung.own), { from: 0, to: 2100 });
     assert.ok(sung.own.at[0] < level.voice[0].ms);
     // laid on a level that goes slower, it takes what its columns take there
-    const there = reachOfLaid(sung.on(levelOf('0 2'), true));
+    const there = reachOfLaid(sung.on(levelOf('brought 2'), true));
     assert.deepEqual(there, { from: 0, to: 4200 });
     assert.equal(reachOfLaid({ at: Float64Array.of(1000) }), null);
     // none of it is there until whoever shows it has it come
@@ -502,38 +501,42 @@ describe('the level a voice is laid on', () => {
 
   it('is the level with the idea brought out as the passage was played, not the one shown until that has come', () => {
     const { local, come, shown } = page();
-    const heard = voiceOf(0, strength(1.3));
-    local.show({ marked, emphasis: strength(1.3) }, 0, false);
+    const heard = voiceOf(strength(1.3));
+    local.show({ marked, emphasis: strength(1.3) }, 1, false);
     local.sung(heard);
     // the level as it is stands in: the voice of the idea brought out is not laid on it
     assert.ok(shown().level);
     assert.equal(shown().voice, null);
-    come.add('0 1.3');
-    local.show({ marked, emphasis: strength(1.3) }, 0, false);
+    come.add('1.3');
+    local.show({ marked, emphasis: strength(1.3) }, 1, false);
     assert.equal(shown().voice, heard);
     // on the level as the roll shows it: what the idea's passage holds of it
     assert.equal(shown().on, shown().level);
     assert.equal(shown().level?.voice.length, 1);
   });
 
-  it('is the level of that very passage: of another strength, stretch or passage it is not', () => {
+  it('is the level of that very passage: of another exaggeration, setting or passage it is not', () => {
     const { local, come, shown } = page();
-    for (const key of ['0 1.3', '0 1.4', '2 1.8']) come.add(key);
-    local.show({ marked, emphasis: strength(1.3) }, 0, false);
-    local.sung(voiceOf(0, strength(1.4)));
-    local.sung(voiceOf(2, strength(1.3)));
-    local.sung({ ...voiceOf(0, strength(1.3)), key: passageKey({ from: 720, to: 2160, elaboration: 0.14 }) });
+    for (const key of ['1.3', '1.4']) come.add(key);
+    local.show({ marked, emphasis: strength(1.3) }, 1, false);
+    local.sung(voiceOf(strength(1.4)));
+    local.sung({
+      ...voiceOf(strength(1.3)),
+      key: passageKey({ from: 0, to: 2160, elaboration: 0.14, emphasis: strength(1.3) }),
+    });
+    local.sung({
+      ...voiceOf(strength(1.3)),
+      key: passageKey({ from: 720, to: 2160, elaboration: SIXTEENTHS }),
+    });
     assert.equal(shown().voice, null);
-    const heard = voiceOf(0, strength(1.3));
+    const heard = voiceOf(strength(1.3));
     local.sung(heard);
     assert.equal(shown().voice, heard);
-    // the slider moves on: the line again, until that strength has been heard
-    local.show({ marked, emphasis: strength(1.4) }, 0, true);
-    assert.equal(shown().voice?.key, voiceOf(0, strength(1.4)).key);
-    local.show({ marked, emphasis: strength(1.8) }, 2, true);
-    assert.equal(shown().voice, null);
+    // the fader moves on: the voice heard so
+    local.show({ marked, emphasis: strength(1.4) }, 1, true);
+    assert.equal(shown().voice?.key, voiceOf(strength(1.4)).key);
     // and back: what was heard there is kept, as it came
-    local.show({ marked, emphasis: strength(1.3) }, 0, true);
+    local.show({ marked, emphasis: strength(1.3) }, 1, true);
     assert.equal(shown().voice, heard);
     assert.equal(shown().on, shown().level);
     // more of it come, it is the same voice on the same level
@@ -542,58 +545,54 @@ describe('the level a voice is laid on', () => {
     assert.equal(shown().on, laid);
   });
 
-  it('is none as written, with no idea, and for an idea about the whole piece', () => {
+  it('is none with no idea, and for an idea about the whole piece', () => {
     const { local, come, shown } = page();
-    come.add('0 1.3');
-    const heard = voiceOf(0, strength(1.3));
+    come.add('1.3');
+    const heard = voiceOf(strength(1.3));
     local.sung(heard);
-    local.show({ marked, emphasis: strength(1.3) }, 0, false);
+    local.show({ marked, emphasis: strength(1.3) }, 1, false);
     assert.equal(shown().voice, heard);
-    local.show({ marked, emphasis: strength(1.5) }, WRITTEN, false);
-    assert.deepEqual([shown().level, shown().voice], [null, null]);
-    local.show({ marked, emphasis: strength(1.3) }, 0, false);
-    assert.equal(shown().voice, heard);
-    local.show(null, 0, false);
+    local.show(null, 1, false);
     assert.deepEqual([shown().level, shown().voice], [null, null]);
     // the passage of an idea about the whole piece is what is in view: no level is cut to it
-    local.show({ marked: { ...marked, heard: null }, emphasis: strength(1.3) }, 0, false);
+    local.show({ marked: { ...marked, heard: null }, emphasis: strength(1.3) }, 1, false);
     assert.ok(shown().level);
     assert.equal(shown().voice, null);
   });
 
   it('is the level as it is for an idea that wrote nothing to bring out', () => {
     const { local, shown } = page();
-    const heard = voiceOf(0);
-    local.show({ marked }, 0, false);
-    local.sung(voiceOf(0, strength(1.3)));
+    const heard = voiceOf();
+    local.show({ marked }, 1, false);
+    local.sung(voiceOf(strength(1.3)));
     assert.equal(shown().voice, null);
     local.sung(heard);
     assert.equal(shown().voice, heard);
   });
 
-  it('has the voice as it was heard go with the slider: a guess, each column where the level now shown has its place', () => {
+  it('has the voice as it was heard go with the fader: a guess, each column where the level now shown has its place', () => {
     const { local, come, shown, laid } = page();
     const at = (one: Laid): number[] => [...one.at].map((ms) => Math.round(ms * 1000) / 1000);
-    for (const key of ['0 1.3', '0 1.4', '0 1.5']) come.add(key);
-    const heard = voiceOf(0, strength(1.3));
-    local.show({ marked, emphasis: strength(1.3) }, 0, false);
+    for (const key of ['1.3', '1.4', '1.5']) come.add(key);
+    const heard = voiceOf(strength(1.3));
+    local.show({ marked, emphasis: strength(1.3) }, 1, false);
     local.sung(heard);
     assert.deepEqual([shown().voice, shown().guess], [heard, null]);
     assert.deepEqual(at(laid()[0]), [0, 910, 1820, 2730]);
-    // the slider moves: nothing is heard of the passage so, and what was heard stands for it
-    local.show({ marked, emphasis: strength(1.4) }, 0, true);
+    // the fader moves: nothing is heard of the passage so, and what was heard stands for it
+    local.show({ marked, emphasis: strength(1.4) }, 1, true);
     assert.deepEqual([shown().voice, shown().guess], [null, heard]);
     const [guess] = laid();
     assert.equal(guess.level, shown().level);
     assert.deepEqual(at(guess), [0, 980, 1960, 2940]);
     // its picture is the one that was made where it sounded, moved; and stays the same guess while nothing changes
-    local.show({ marked, emphasis: strength(1.4) }, 0, true);
+    local.show({ marked, emphasis: strength(1.4) }, 1, true);
     assert.equal(laid()[0], guess);
-    local.show({ marked, emphasis: strength(1.5) }, 0, true);
+    local.show({ marked, emphasis: strength(1.5) }, 1, true);
     assert.equal(laid()[0].sung, guess.sung);
     assert.deepEqual(at(laid()[0]), [0, 1050, 2100, 3150]);
     // back where it was heard, it is the voice as it sounded, in that same picture
-    local.show({ marked, emphasis: strength(1.3) }, 0, true);
+    local.show({ marked, emphasis: strength(1.3) }, 1, true);
     assert.deepEqual([shown().voice, shown().guess], [heard, null]);
     assert.equal(laid()[0].sung, guess.sung);
     assert.equal(laid()[0], guess.sung.own);
@@ -601,13 +600,13 @@ describe('the level a voice is laid on', () => {
 
   it('lets the guess give way to the passage’s own voice as that comes, and go when it has come', () => {
     const { local, come, shown, laid } = page();
-    for (const key of ['0 1.3', '0 1.4']) come.add(key);
-    const heard = voiceOf(0, strength(1.3));
-    local.show({ marked, emphasis: strength(1.3) }, 0, false);
+    for (const key of ['1.3', '1.4']) come.add(key);
+    const heard = voiceOf(strength(1.3));
+    local.show({ marked, emphasis: strength(1.3) }, 1, false);
     local.sung(heard);
-    local.show({ marked, emphasis: strength(1.4) }, 0, true);
-    // let go of, the passage is played: its voice comes, column by column
-    const coming = { ...voiceOf(0, strength(1.4)), come: 2 };
+    local.show({ marked, emphasis: strength(1.4) }, 1, true);
+    // the fader come to rest, the passage is played: its voice comes, column by column
+    const coming = { ...voiceOf(strength(1.4)), come: 2 };
     local.sung(coming);
     assert.deepEqual([shown().voice, shown().guess], [coming, heard]);
     assert.deepEqual(
@@ -617,50 +616,45 @@ describe('the level a voice is laid on', () => {
     const whole = { ...coming, come: 4 };
     local.sung(whole);
     assert.deepEqual([shown().voice, shown().guess], [whole, null]);
-    // and from then on it is what the slider guesses from where it is the nearer
-    for (const key of ['0 1.38', '0 1.32']) come.add(key);
-    local.show({ marked, emphasis: strength(1.38) }, 0, true);
+    // and from then on it is what is guessed from where it is the nearer
+    for (const key of ['1.38', '1.32']) come.add(key);
+    local.show({ marked, emphasis: strength(1.38) }, 1, true);
     assert.equal(shown().guess, whole);
-    local.show({ marked, emphasis: strength(1.32) }, 0, true);
+    local.show({ marked, emphasis: strength(1.32) }, 1, true);
     assert.equal(shown().guess, heard);
   });
 
-  it('guesses from the same idea’s passage at the same stretch alone, and on whatever level stands in', () => {
+  it('guesses from the same idea’s passage alone, and on whatever level stands in', () => {
     const { local, come, shown } = page();
-    for (const key of ['0 1.3', '2 1.8']) come.add(key);
-    const heard = voiceOf(0, strength(1.3));
-    local.show({ marked, emphasis: strength(1.3) }, 0, false);
+    come.add('1.3');
+    const heard = voiceOf(strength(1.3));
+    local.show({ marked, emphasis: strength(1.3) }, 1, false);
     local.sung(heard);
-    // another stretch is played otherwise: nothing heard there yet
-    local.show({ marked, emphasis: strength(1.8) }, 2, true);
-    assert.deepEqual([shown().voice, shown().guess], [null, null]);
     // another idea's passage, though it be the same stretch of the score: it brings out other instructions
     const other = { ...marked, remark: { id: 'r2' } } as unknown as Marked;
-    local.show({ marked: other, emphasis: { ...strength(1.35), ids: ['dynamics_720'] } }, 0, true);
+    local.show({ marked: other, emphasis: { ...strength(1.35), ids: ['dynamics_720'] } }, 1, true);
     assert.deepEqual([shown().voice, shown().guess], [null, null]);
-    // the picture of a strength has not come: the level that stands in has the guess
-    local.show({ marked, emphasis: strength(1.45) }, 0, true);
+    // the picture of an exaggeration has not come: the level that stands in has the guess
+    local.show({ marked, emphasis: strength(1.45) }, 1, true);
     assert.ok(shown().level);
     assert.deepEqual([shown().voice, shown().guess], [null, heard]);
-    // as written, and with no idea, there is none
-    local.show({ marked, emphasis: strength(1.5) }, WRITTEN, true);
-    assert.equal(shown().guess, null);
-    local.show(null, 0, true);
+    // with no idea there is none
+    local.show(null, 1, true);
     assert.equal(shown().guess, null);
   });
 
   it('keeps a voice’s picture for as long as the voice: on its level again, it is that picture', () => {
     const { local, come, laid } = page();
-    for (const key of ['0 1.3', '0 1.4']) come.add(key);
-    const [a, b] = [voiceOf(0, strength(1.3)), voiceOf(0, strength(1.4))];
-    local.show({ marked, emphasis: strength(1.3) }, 0, false);
+    for (const key of ['1.3', '1.4']) come.add(key);
+    const [a, b] = [voiceOf(strength(1.3)), voiceOf(strength(1.4))];
+    local.show({ marked, emphasis: strength(1.3) }, 1, false);
     local.sung(a);
     const first = laid()[0].sung;
     assert.ok(first instanceof Sung);
-    local.show({ marked, emphasis: strength(1.4) }, 0, true);
+    local.show({ marked, emphasis: strength(1.4) }, 1, true);
     local.sung(b);
     assert.notEqual(laid()[0].sung, first);
-    local.show({ marked, emphasis: strength(1.3) }, 0, true);
+    local.show({ marked, emphasis: strength(1.3) }, 1, true);
     assert.equal(laid()[0].sung, first);
   });
 });

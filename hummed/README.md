@@ -972,7 +972,7 @@ playing has them, the pedals, and the voice as it sounds, as strongly as it is h
 its line. That voice is the playing's own as the workers render it, as far as it has come (they
 render ahead of what plays); and where it has not, the voice of the piece as Grünfeld plays it,
 drawn whole from its recording once the page has loaded (`PassagePlayer.voice`), moved to the
-notes of the level as an idea's slider moves a passage heard to the level it now has: each
+notes of the level as an idea's passage heard is moved to the level the fader now has: each
 column where that level has the column's place in the score, the picture between two stretched or
 pressed to the room it has there (`Sung.on`), paler for being a guess. The voice the level hums
 there is the same melody, so the guess has the right notes, only not their timing to the
@@ -981,8 +981,8 @@ over the window around the line alone, coming and going at its ends as the notes
 never made anew for it (`Sung.paint`'s window); and the line goes by that level's clock. A picture is asked for where the thumb comes to rest (the last twelve are
 kept), and until it has come what was drawn before stays; from one to the next the notes glide as
 an idea's do. The ideas keep their own: in the passage of a remark
-that is lit the roll's own notes stay (what pointing at it plays), and a chosen idea's passage is
-as its own slider has it, whatever the fader plays the piece as.
+that is lit the roll's own notes stay (drawn where pointing at it has them played), and a chosen
+idea's passage is as it is played (below).
 
 **The page is arranged as the front page is** (`../described/index.html`, `main.ts`). The roll
 fills the window, as the spectrogram does there, and everything else lies over it where the front
@@ -1015,8 +1015,8 @@ its ruler stands under the title's row, and its notes, its words and its pedals 
 two panels at the bottom, whichever is the taller, across the whole width, so that nothing is
 under a panel at the roll's first bar or its last; only its ground runs on under them, and over
 its scrollbar the panels are lifted. **What is said** lies over the roll in two panels
-(`said.ts`). Of the idea that is chosen: a button for each instruction it wrote, and its
-slider, in a panel that comes when the idea is chosen and goes when it is let go. Its words it
+(`said.ts`). Of the idea that is chosen: a button for each instruction it wrote, in a panel
+that comes when the idea is chosen and goes when it is let go. Its words it
 does not say again: they are the idea's name on the roll, beside the panel, and the panel has
 them only for those who do not see the roll, unseen, so that a reader going from idea to idea
 with the arrow keys hears which is chosen. It stands beside the idea's place, under it at its
@@ -1038,39 +1038,25 @@ only that something is being prepared or has failed, that it is the reconstructi
 after the ideas, and, until something is pointed at or chosen, what to do. A note pointed at at
 the ideas says its name and what the MPM renders of it, nothing of how it was played.
 
-**An idea's own slider** (`local.ts`, `levels.ts`, `pictures.ts`, `level-notes.ts`). An idea that
-is chosen has a slider of its own in its panel, there only while it is chosen: how much it is
-brought out. It is one slider, and as it goes up the idea's passage is played, and shown, in three
-ways one after another, named under it: as the voice with the accompaniment; as
-written, in its middle, where it starts; and, at its most, as written with the notes struck again in sixteenths (the front page's
-table has these as its steps accompaniment, piece and piece on sixteenths: `shared/shape.ts`).
-The strength of the bringing out, by how much the instructions the idea wrote are exaggerated
-while everything else is held back to 0.35, rises along the whole of it, from ×1.3 to ×1.9. The
-tie between the two is one table (`STRETCHES`: a stretch of the slider, what is played there, the
-strength at its two ends). The slider has no steps: the thumb rests anywhere, the strength
-follows it to a hundredth, and what is played changes at the two places where the stretches
-meet. While it is dragged the roll follows as fast as pictures come: one is made at a time,
-each for where the slider is when the one before has come, and each is shown as it comes, eased,
-so that none is shown after a newer one; between two, the notes stay where the last one has them
-while the thumb and the figure of the strength go on (on a slow machine the notes so lag behind
-the thumb, and catch up when it rests). The voice's picture goes with the notes as a guess, and
-is heard anew only when the thumb is let go (_The voice's picture goes with the slider_, below).
-The passage is played again when the thumb is let go, or
-a key that moved it, not at every movement. The keys move it by a hundredth of its length, with
-Shift or the page keys by a tenth, and Home and End to its ends. It starts, and follows the
-fader, where it brings the idea out as strongly as the fader has every instruction exaggerated
-(`positionOf`, below): at the ideas ×1.9, at the slider's end, in sixteenths; half way along the
-fader's way from them ×1.45, as the voice with the accompaniment; and from ×1.3 down at its
-beginning. Moved by hand, it is set apart from the fader until that moves again, as the front
-page's details are. A remark that is only pointed at shows its notes as written, and is played
-so, ×1.5.
+**An idea's passage** (`local.ts`, `levels.ts`, `pictures.ts`, `level-notes.ts`). An idea's
+passage, pointed at or chosen, is always played as written with its notes struck again in
+sixteenths (the front page's step of that name, `SIXTEENTHS`), on everything as exaggerated as the
+fader has the piece played there (the emphasis's base: ×1.9 at the ideas, less and less towards
+the corrections, ×1 from where the ideas give way), and with the instructions the idea wrote
+brought out a constant ×1.5 further on top (`BRING`), nothing held back (shared/emphasis.ts,
+worker/emphasis.ts: every dimension by the base, those of the instructions named by the base and
+the factor). So an idea is brought out relative to how exaggerated everything is where the fader
+stands, and is heard otherwise at the ideas than towards the corrections. The voice hums over it as
+loud as the fader has the piece hummed over (`PassageRequest.hum`). It has no slider of its own:
+where the fader comes to rest while an idea is chosen, its passage is shown, and played again, as
+the fader then has it.
 
-As written, the roll shows its own notes, as described above. In the other two stretches it shows
-the player's picture of that setting (`PassagePlayer.picture`, made as a worker prepares what it
-plays; with `?silent` on the page's own thread; asked for when an idea is first chosen): the
-piano's notes as boxes, the piece's in the colours of the two hands, the accompaniment's in the
-piano's ink, and over them the line the voice hums, in the humming's colour, as wide and dark as
-the table has the voice there. It reaches no further than the passage and what is played around
+The roll shows the chosen idea's passage as the player's picture of that setting
+(`PassagePlayer.picture`, made as a worker prepares what it plays; with `?silent` on the page's own
+thread; asked for when an idea is first chosen): the piano's notes as boxes, the piece's in the
+colours of the two hands (a reduction's would be in the piano's ink), and over them the voice, in
+the humming's colour, as strong as the fader has it hum. An idea only pointed at shows its own
+notes, drawn where the playing with it brought out has them. It reaches no further than the passage and what is played around
 it (`within`); the rest of the roll stays the ideas. The settings do not share a clock: each goes
 at a tempo of its own, as exaggerated and as inexactly struck as the table has it. So a picture is
 laid by score date: a time of its performance is taken back through its own tempo clock to the
@@ -1089,9 +1075,8 @@ passage; where the piece is struck again, the strikes of its notes), what is pla
 0.38, drawn where the picture with its instructions brought out has them. That performance goes by
 another clock again, and is put on the clock of the picture as it is where the stretch played for
 the idea begins, so that what the bringing out moves is seen to move against the bars. From one
-stretch to the next the picture passes over 280 ms: what both show would stay and move from the
-one's place to the other's (`pair`), and the rest goes and comes; as written is the roll's own
-notes, so there the picture and they give way to each other.
+place of the fader to the next the picture passes over 280 ms: what both show stays and moves from
+the one's place to the other's (`pair`), and the rest goes and comes.
 
 **The voice as it sounds** (`level-voice.ts`; `passage.ts`: `onVoice`). The line of the voice's
 notes is what the roll shows of the humming until the passage has been heard. Then the humming
@@ -1128,32 +1113,31 @@ the whole of it is there at once (a passage played from a recording, or heard be
 passage begins in the middle of a note, so the voice sounds before the first note that is written
 in it: the idea's place, which the other ideas' words keep out of, reaches as far as the picture
 does, from where its sound begins (`reachOfLaid`).
-The voices of the last four passages heard are kept, each with its picture, so an idea heard at one
-strength has its picture again when the slider comes back to it.
+The voices of the last four passages heard are kept, each with its picture, so an idea heard with
+the fader at one place has its picture again when the fader comes back to it.
 
-**The voice's picture goes with the slider** (`local.ts`: `nearest`; `level-voice.ts`: `Sung.on`,
-`slices`). The voice is rendered when the slider is let go, not while it moves: a passage takes
+**The voice's picture goes with the fader** (`local.ts`: `nearest`; `level-voice.ts`: `Sung.on`,
+`slices`). The voice is rendered when the fader comes to rest, not while it moves: a passage takes
 seconds to hum. So while the thumb moves, the roll guesses, and with the picture alone. What was
-heard of the idea's passage at that stretch of the slider stands for what would be heard where
-the thumb now is: of the voices kept, one that came about as far as any (nine tenths; a voice cut
-short shows little), of those the one heard at the nearest strength, of those the latest. Nothing
+heard of the idea's passage stands for what would be heard where the thumb now is: of the voices
+kept, one that came about as far as any (nine tenths; a voice cut short shows little), of those the
+one heard with everything exaggerated the nearest, of those the latest. Nothing
 is worked out of its sound. Its image, made where it sounded, is cut into slices down its height,
 each the image between two of the voice's columns and at least two pixels wide on the sheet, and
 each slice is laid where the level now shown has those columns: a column heard at a place in the
 score stands where that level's line is at that place (`columnsOn`). So the picture is shifted
 with the notes, and stretched or pressed between them to the room they now have, a held note
 longer where the idea's tempo is drawn out further; the slices begin and end on whole pixels of
-the canvas and meet without a seam. From one place of the slider to the next the columns go from
+the canvas and meet without a seam. From one place of the fader to the next the columns go from
 where the one level has them to where the other does, with the notes and as they do, in the 280
 ms everything takes; it is one picture that moves, not two that pass into each other. The guess
 is drawn at six tenths of the ink (`GUESSED`): it has the passage's notes where they will be, and
-knows nothing of what the other strength does to the sound itself, how loud a note comes or how
-the line bends into it. Let go of, the passage is played and its own voice is drawn as it comes;
+knows nothing of what the other exaggeration does to the sound itself, how loud a note comes or how
+the line bends into it. The fader come to rest, the passage is played and its own voice is drawn as it comes;
 the guess gives way to it from the left, up to where the sound has come (over the 90 ms in which
 a picture ends there, and by as much as the voice's own picture has come into sight: the guess
-stays under it for those 280 ms, where the line would otherwise show), and is gone when all of it has. A guess is taken from the same idea at the
-same stretch only: at another stretch the voice is another, louder or under the piano, and until
-it has been heard there the line is all there is, as it is for an idea never heard.
+stays under it for those 280 ms, where the line would otherwise show), and is gone when all of it
+has. A guess is taken from the same idea only; until it has been heard the line is all there is.
 
 **The fader** (`fader.ts`, `track.ts`) lies in its panel over the roll, and all of the above is its
 second stop: the ideas, where the page opens. Before them, at its left end, is **the inner
@@ -1170,7 +1154,7 @@ ideas it goes over the first three quarters and the words come over the last thr
 is played is the inner voice's up to half way, the ideas' from there. From the ideas on (`Played`,
 `playedAt`) the piece is played as Grünfeld plays it at the front page's last point (0.86,
 `PIECE`), but with every instruction of the MPM that espressivo can bring out exaggerated, nothing
-held back (`exaggerable`; the emphasis an idea's slider brings its own out with), and with the
+held back (the emphasis's base, which an idea's passage is brought out on), and with the
 voice humming over it (the voice that setting renders, the humming's gain set apart from the
 setting's: `PassageRequest.hum`): at the ideas ×1.9 and as loud as the inner voice sings, both
 less and less in proportion along the way, until at `GIVING_WAY` (0.86 of it) the piece is his,
@@ -1319,12 +1303,11 @@ before the passage's first and on through a second chord; for touch, and for not
 the neighbours in the same hand; for an accent pattern its whole bar, for the pedal the beat
 either side; never more than two beats, nor what sounds further than 2.6 s from the passage, but
 the nearest chord whatever it takes. The passage is played by `passage.ts` (the front page's piano
-and inner voice): as written, or as the chosen idea's slider has it; and with the instructions the
-remark wrote brought out, by as much as that slider says, every other dimension held back to
-0.35. espressivo's exaggeration works on whole dimensions, not on single instructions; playing
-only the passage is what keeps it to the remark. While a remark is brought out the notes are drawn
+and inner voice): in sixteenths, with the instructions the remark wrote brought out on everything
+exaggerated as the fader has it (above). espressivo's exaggeration works on whole dimensions, not
+on single instructions; playing only the passage is what keeps it to the remark. While a remark is brought out the notes are drawn
 where that rendering has them (`PassagePlayer.notes`, laid on the roll where the passage's first
-chord stands), and they move as the slider does. With nothing chosen, Space plays the piece from
+chord stands), and they move as the fader does. With nothing chosen, Space plays the piece from
 the line a click on nothing leaves, as the fader's place has it (below): at the inner voice the
 melody sung over the accompaniment, from the ideas on the piece exaggerated and hummed over, after
 them the piece as Grünfeld plays it. Where the thumb comes to rest at another place, the piece
@@ -1339,9 +1322,9 @@ loud notes as a setting; and, at the ideas, the shadows of the notes as they wer
 `test/fader.test.ts`, `test/base.test.ts`, `test/paper.test.ts` and `test/places.test.ts` hold the material, the laying on the clock (under 25
 ms in the median, over the published files), the remarks' file against today's work file and the
 score, the carrying over, the rules, how much a remark is there at a width, where words are
-placed, the easing, the fader's table and what it has the roll show from end to end, the table of
-an idea's slider, its settings as they are laid on the roll from the player's pictures and cut to
-an idea's passage, where the voice's picture lies among the staff positions and on which level,
+placed, the easing, the fader's table and what it has the roll show from end to end, the setting
+an idea's passage is played at, the settings as they are laid on the roll from the player's
+pictures and cut to an idea's passage, where the voice's picture lies among the staff positions and on which level,
 how it is cut and laid on another, which voice a guess is taken from and when it gives way
 (`test/level-voice.test.ts`), what the two
 stops after the ideas show and say, against the layers and the published files, the fork and
@@ -1460,7 +1443,7 @@ Chromium, each sample for sample where a chunk rendered afresh lies.
 | `src/page/`                      | the page: audio graph and room, the elaboration mix and its details, the pianos (sampler, recordings, MIDI) and their settings, renderings, the library of ready settings, the workers' pool, transport and its lanes, the crossfade's alignment and weights, spectrogram view and when it is drawn (redraws, frame, glide), the readout, the pictures, the instructions |
 | `src/take/`                      | a take (above): the body and its sound, the inversion, the movements, the roll's data, the reading against it, and the page with its worker, capture, drawing and WAV files                                                                                                                                                                                              |
 | `take.js`, `take-worker.js`      | the take's bundles, committed as the others are                                                                                                                                                                                                                                                                                                                          |
-| `src/described/`                 | the described page (above): the piece as the roll shows it, the rendering laid on the recording's clock, the remarks and what they wrote, the context a passage is played with, the roll, its geometry, motion, staff, glyphs and marks, the fader, its copies, an idea's slider, the page; `passage.ts` plays a passage; `segments.ts` carries the old segments over    |
+| `src/described/`                 | the described page (above): the piece as the roll shows it, the rendering laid on the recording's clock, the remarks and what they wrote, the context a passage is played with, the roll, its geometry, motion, staff, glyphs and marks, the fader, its copies, an idea's passage, the page; `passage.ts` plays a passage; `segments.ts` carries the old segments over   |
 | `described.js`                   | the described page's bundle, committed as the others are                                                                                                                                                                                                                                                                                                                 |
 | `src/shared/`                    | what both sides use: units, maths, the table of points along the fader and the shape a setting gives (tempo, inexactness, exaggerations), the messages between them, the order of the chunks, the piano's parts and their MIDI messages, the recordings' manifests, the reconstruction's calls as instructions                                                           |
 | `data/`                          | the speaker (VocalTractLab's JD3 with 66 mouth shapes fitted to a recorded hum, mixes of three, the open shape `ah`, and glottis shapes from breathy to modal, `g00` to `g20`), the hum style measured from it, the calibration                                                                                                                                          |

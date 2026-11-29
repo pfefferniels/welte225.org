@@ -129,10 +129,6 @@ const TOPICS: Readonly<Record<string, Topic>> = {
   movement: 'pedal',
 };
 
-/** The xml:ids of every instruction of an MPM that espressivo can bring out, by the names of its elements (`elementNames`). */
-export const exaggerable = (names: ReadonlyMap<string, string>): string[] =>
-  [...names].flatMap(([id, name]) => (name in TOPICS ? [id] : []));
-
 /** What a remark wrote into the MPM. */
 export interface Written {
   /** The xml:ids of the instructions it wrote that the MPM has, each once. */
