@@ -875,12 +875,11 @@ down the roll but the line where the playing is: **the ruler** carries the bars,
 number for each and little ticks for the beats (where they are seven pixels apart and more), and
 thins out with the zoom. The louder note is taller and more solid,
 on a logarithmic scale (the recording's median velocity one row, its 98th percentile three). The
-notes are what the MPM renders; behind each, gray and dashed, stands its shadow, the same note as
-the roll played it (`../mpm/transcription.mei` read by the take's reader, `take/roll.ts`, with the
-work file's corrections of the velocities), drawn only where the two differ to the eye. The grace
-notes, which the score gives no date, are where they were played; under the keys the pedals, a
-press as it was recorded a shadow, what the MPM moves solid, their names in the gutter while any
-are in sight. The clefs and accidentals are glyphs of Bravura Text, the SMuFL font MPM Desk sets them in, which the
+notes are what the MPM renders, and at the ideas nothing is shown of where they were played: that
+is what Corrections shows (the same notes as the roll played them, `../mpm/transcription.mei` read
+by the take's reader, `take/roll.ts`). The grace notes, which the score gives no date and the MPM
+does not render, are where they were played; under the keys the pedals as the MPM moves them,
+their names in the gutter while any are in sight. The clefs and accidentals are glyphs of Bravura Text, the SMuFL font MPM Desk sets them in, which the
 site hosts beside the page, unmodified, with its licence (`../described/fonts/`: the SIL Open Font
 License 1.1 as the font's own distribution has it). The font's glyphs are registered against a
 staff: its bottom line is the baseline and one em is five staff spaces, so a clef set on a staff's
@@ -924,9 +923,24 @@ their beginning on, and go out when little of it is left. Remarks about the whol
 rows above the ruler.
 
 Pointed at or chosen, a remark is lit: its words move out of the way of its notes, to over its
-brace, hull or arrow, and say all they say; its notes come into sight on their staves, with their shadows, what is
+brace, hull or arrow, and say all they say; its notes come into sight on their staves, what is
 played around them fainter (it is what is heard with them), the pedals under them, fading at the
-two ends of the stretch; everything else goes pale. Left, it all goes back. On the remark, the
+two ends of the stretch; everything else goes pale. Left, it all goes back.
+
+**A lit remark has its place to itself** (`aside.ts`, `words.ts`). Its place is the stretch its
+staff lines run over, from above the upper staff (and the notes over it) to below the lower, and
+where its own words now stand. The words of the other remarks that stand there glide out of it,
+the longer passage's first, each the shortest way that leaves it clear of the place and of the
+other words: up or down by whole lines out of the staves' band, or sideways past the stretch's
+end as far as enough of it stays in sight (96 pixels, or all of it). Where there is no such place
+(a narrow window, a crowded stretch) the words give way, as the other remarks' arrows do within
+the place: an arrow stands on its notes and cannot move. All of it is eased as everything is, and
+goes back when the remark is let go; passing from one remark to a neighbour, the words go from
+where they are to where they now belong. Words that have gone aside are what they were for the
+pointer. Over a lit remark's place and the words that went aside for it the pointer stays with
+that remark, so that they are reached as words inside its passage are, by resting on them or by a
+click; and where the words of a remark stood when it was lit, nothing else comes to lie, so that
+the pointer that lit it there does not find itself on another's. On the remark, the
 pointer stays with it over its passage, though its words have gone from under it, and the pale
 words of other remarks that lie there do not take it by being crossed: they do once the pointer
 has rested on them for 300 ms (within 4 pixels), or at a click. So a remark inside the lit one is
@@ -946,8 +960,8 @@ instruction the idea wrote, as the front page has them where the music is
 tab of its own. They stand in one row; where an idea wrote more than have room (up to 13), the
 row fades at its end and is scrolled, by hand or with the wheel. Where the idea is, the roll
 shows, and its words say when pointed at. Beside the controls stands only what nothing else
-says: what the marks on the roll are, in a line (boxes and shadows; the piano and the voice; at
-the stops after the ideas, their boxes and outlines), that something is being prepared or has
+says: what the marks on the roll are, in a line (the boxes; the piano and the voice; at the stops
+after the ideas, their boxes and outlines), that something is being prepared or has
 failed, and, playing after the ideas, that it is the reconstruction that plays. At rest the
 focus line has one sentence, how many remarks there are and what to do with one.
 
@@ -1083,7 +1097,7 @@ time by itself (`sound.ts`).
 Of the prototype's own reading side, the page leaves out: hearing the roll as it was played, or
 both at once; the figure of how well the MPM matches the playing, and its four parts; the MPM as
 text; the reconstruction's dashed, assumed tempo (the published MPM assumes none); the height of
-loud notes as a setting, and the shadows as a switch. `test/described.test.ts`,
+loud notes as a setting; and, at the ideas, the shadows of the notes as they were played. `test/described.test.ts`,
 `test/staff.test.ts`, `test/geometry.test.ts`, `test/motion.test.ts`, `test/context.test.ts`,
 `test/fader.test.ts`, `test/base.test.ts` and `test/spans.test.ts` hold the material, the laying on the clock (under 25
 ms in the median, over the published files), the remarks' file against today's work file and the
@@ -1092,7 +1106,8 @@ placed, the easing, the fader's table and what it has the roll show from end to 
 an idea's slider, its settings as they are laid on the roll from the player's pictures and cut to
 an idea's passage, what the two
 stops after the ideas show and say, against the layers and the published files, where the staves
-stand and how close, an idea's buttons against the front page's names, and that the music font is
+stand and how close, where words go aside from an opened idea, an idea's buttons against the
+front page's names, and that the music font is
 the one MPM Desk ships, with its licence beside it.
 
 ## The piano

@@ -1,5 +1,6 @@
-// Where the staves stand on the described page's roll: only where notes stand on them; and what
-// the focus line says of an idea: its words, and a button for each instruction it wrote.
+// Where the staves stand on the described page's roll: only where notes stand on them; where the
+// other ideas' words go when one is opened; and what the focus line says of an idea: its words,
+// and a button for each instruction it wrote.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,6 +8,7 @@ import { describe, it } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { assemble } from '../src/described/assemble.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
+import { aside, within } from '../src/described/aside.ts';
 import { remarkSaid } from '../src/described/said.ts';
 import { mixReach, profile, reachOf, soft, spansOf } from '../src/described/spans.ts';
 import { INSTRUCTION_KINDS, readInstructions } from '../src/shared/instructions.ts';
@@ -100,6 +102,48 @@ describe('a staff’s lines along the roll', () => {
     const short = soft(300, 320, 20, 20, 1);
     assert.equal(short.comes + short.goes, 20);
     assert.equal(at(profile([short], 0, 100, 900), 310), 1);
+  });
+});
+
+describe('the words that stand in an opened idea’s place', () => {
+  // the place: its stretch, from above the upper staff to below the lower
+  const place = { x: 200, y: 200, w: 400, h: 240 };
+  const room = { top: 40, bottom: 560, left: 80, right: 1300 };
+  const words = (x: number, y: number, w = 150) => ({ x, y, w, h: 20 });
+  it('stay where they stand clear of it', () => {
+    assert.deepEqual(aside(words(700, 300), [place], [], room), { dx: 0, dy: 0 });
+    assert.deepEqual(aside(words(300, 150), [place], [], room), { dx: 0, dy: 0 });
+    assert.equal(within(words(300, 150), [place]), false);
+    assert.equal(within(words(300, 190), [place]), true);
+  });
+  it('go the shortest way out: up or down out of the band, or sideways past its end', () => {
+    assert.deepEqual(aside(words(300, 230), [place], [], room), { dx: 0, dy: -56 });
+    assert.deepEqual(aside(words(300, 400), [place], [], room), { dx: 0, dy: 46 });
+    assert.deepEqual(aside(words(540, 320), [place], [], room), { dx: 66, dy: 0 });
+    assert.deepEqual(aside(words(190, 320, 60), [place], [], room), { dx: -56, dy: 0 });
+  });
+  it('keep clear of the words that are there, by whole lines', () => {
+    const above = words(280, 174);
+    assert.deepEqual(aside(words(300, 230), [place], [above], room), { dx: 0, dy: -78 });
+    // and of one another: what has gone aside is in the way of what follows
+    const first = aside(words(300, 230), [place], [], room);
+    assert.ok(first);
+    const second = aside(words(310, 232), [place], [words(300, 230 + first.dy)], room);
+    assert.deepEqual(second, { dx: 0, dy: -80 });
+  });
+  it('go out of every place that is taken, not from one into another', () => {
+    const over = { x: 200, y: 100, w: 400, h: 94 };
+    const to = aside(words(300, 230), [place, over], [], room);
+    assert.ok(to);
+    assert.equal(within({ ...words(300, 230), x: 300 + to.dx, y: 230 + to.dy }, [place, over]), false);
+  });
+  it('stay in the room there is, enough of them in sight; and where there is none, have nowhere to go', () => {
+    // no room above: down, though it is further
+    assert.deepEqual(aside(words(300, 210), [place], [], { ...room, top: 190 }), { dx: 0, dy: 236 });
+    // sideways only as far as they can still be read
+    const narrow = { top: 190, bottom: 450, left: 150, right: 660 };
+    assert.equal(aside(words(300, 300, 300), [place], [], narrow), null);
+    assert.deepEqual(aside(words(480, 300, 40), [place], [], narrow), { dx: 126, dy: 0 });
   });
 });
 

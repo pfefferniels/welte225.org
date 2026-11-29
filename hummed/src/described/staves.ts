@@ -3,7 +3,7 @@
 // gutter with the clefs and the key of the staves that are there. Nothing runs down the roll but
 // the playhead: the ruler's ticks are all there is of the bars.
 import type { Ms } from '../shared/units.ts';
-import { clamp } from './geometry.ts';
+import { smoothstep } from './geometry.ts';
 import { accidental, clef } from './glyphs.ts';
 import type { Bar } from './piece.ts';
 import type { PedalKind } from './rendering.ts';
@@ -27,6 +27,20 @@ const TAIL = 6;
 /** Over how many pixels a staff's lines come and go at the ends of a stretch. */
 const SOFT = 22;
 const LINES = 0.55;
+
+/**
+ * From where to where on the sheet a staff's lines run for notes that sound from `from` to `to`,
+ * the clef at their head: their soft ends with them.
+ */
+export const stretchOf = (
+  sheet: Sheet,
+  from: Ms,
+  to: Ms,
+  signature: Signature,
+): { readonly xa: number; readonly xb: number } => ({
+  xa: sheet.x(from) - (sheet.staff ? leadOf(signature) : 8) - SOFT,
+  xb: sheet.x(to) + TAIL + SOFT,
+});
 
 const CLEF_OF = { treble: 'G', bass: 'F' } as const;
 const bottomOf = (sheet: Sheet, staff: StaffName): number =>
@@ -84,10 +98,16 @@ export function paintStaves(
   for (const staff of STAVES) {
     const mine = spans.filter((span) => span.staff === staff && span.alpha > 0.01);
     const stretches = mine.map((span) => {
-      const [xa, xb] = [sheet.x(span.from), sheet.x(span.to)];
-      return span.fade
-        ? soft(xa, xb, span.fade[0] * sheet.ppt, span.fade[1] * sheet.ppt, span.alpha)
-        : soft(xa - (span.clef === 'head' ? lead : 0) - SOFT, xb + TAIL + SOFT, SOFT, SOFT, span.alpha);
+      if (span.fade)
+        return soft(
+          sheet.x(span.from),
+          sheet.x(span.to),
+          span.fade[0] * sheet.ppt,
+          span.fade[1] * sheet.ppt,
+          span.alpha,
+        );
+      const { xa, xb } = stretchOf(sheet, span.from, span.to, signature);
+      return soft(xa, xb, SOFT, SOFT, span.alpha);
     });
     const along = profile(stretches, everywhere, gutter, width);
     if (along.some(({ alpha }) => alpha > 0.01)) {
@@ -110,17 +130,19 @@ export function paintStaves(
         inGutter[staff] = Math.max(inGutter[staff], span.alpha);
         return;
       }
-      // its clef at its head; as the head goes out of sight on the left, the gutter's comes for it
+      // its clef at its head; as the head goes behind the gutter, the gutter's comes for it, and
+      // soon: a clef cut by the gutter's edge is none
       const head = xa + comes;
-      const hidden = clamp((gutter - head) / lead, 0, 1);
+      const hidden = smoothstep(0, 0.3, (gutter - head) / lead);
       inGutter[staff] = Math.max(inGutter[staff], span.alpha * hidden);
       // none where the head lies on a staff that began before it and is there as much
       const within = stretches.some(
         (other, k) => k !== i && other.xa < xa && other.xb - other.goes > head && other.alpha >= span.alpha,
       );
       if (hidden >= 1 || head > width || within) return;
-      if (sheet.staff) paintClef(sheet, staff, signature, head, span.alpha * (1 - everywhere));
-      else paintCs(sheet, staff, xa - 3, 'right', span.alpha * (1 - everywhere));
+      const alpha = span.alpha * (1 - everywhere) * (1 - hidden);
+      if (sheet.staff) paintClef(sheet, staff, signature, head, alpha);
+      else paintCs(sheet, staff, xa - 3, 'right', alpha);
     });
   }
   return inGutter;
