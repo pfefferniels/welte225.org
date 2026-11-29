@@ -48,7 +48,9 @@ function writtenIn(msm: string): { id: string; date: Ticks; pitch: Midi }[] {
 }
 
 const readingOf = (when: When | undefined): Reading | null =>
-  when ? { ms: when.ms, duration: when.duration, velocity: when.velocity, symbol: when.symbols[0] ?? '' } : null;
+  when
+    ? { ms: when.ms, duration: when.duration, velocity: when.velocity, symbol: when.symbols[0] ?? '' }
+    : null;
 
 /**
  * Two emulations of one hole come out this far apart in time at most (the takes round to the
@@ -86,7 +88,9 @@ export function layersOf({ msm, mei, work }: Texts): Layers {
   const preferred = preferredAmong(read, work);
   const written = writtenIn(msm);
   const dated = new Map(written.map((note) => [note.id, note.date]));
-  const playing = read.map((take) => new Map(take.whens.flatMap((w) => (w.note === null ? [] : [[w.note, w]]))));
+  const playing = read.map(
+    (take) => new Map(take.whens.flatMap((w) => (w.note === null ? [] : [[w.note, w]]))),
+  );
   const readingsOf = (id: string): (Reading | null)[] => playing.map((whens) => readingOf(whens.get(id)));
   /** The take whose reading the base text has: the preferred one's, or that of the first that plays the note. */
   const baseOf = (readings: readonly (Reading | null)[]): number | null => {
@@ -106,7 +110,13 @@ export function layersOf({ msm, mei, work }: Texts): Layers {
     const differs = differences(readings);
     const played = readings.filter((reading) => reading !== null).length;
     const choice: Choice =
-      played === 0 ? 'none' : played === 1 && read.length > 1 ? 'only' : differs.length > 0 ? 'preferred' : 'agree';
+      played === 0
+        ? 'none'
+        : played === 1 && read.length > 1
+          ? 'only'
+          : differs.length > 0
+            ? 'preferred'
+            : 'agree';
     const from = baseOf(readings);
     const taken = from === null ? null : readings[from];
     // the corrections reach the notes of the score; a grace note stays as the roll was read

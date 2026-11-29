@@ -34,7 +34,8 @@ export const dateAtMs = (take: Pick<Take, 'dates'>, ms: Ms): Ticks => through(ta
 type Law = Pick<TakeOnRoll, 'x0' | 'v' | 'a'>;
 
 /** Where the roll is on the axis at a time of the take. */
-export const mmAtMs = ({ x0, v, a }: Law, ms: Ms): AxisMm => x0 + v * (ms / 1000) + (a * (ms / 1000) ** 2) / 2;
+export const mmAtMs = ({ x0, v, a }: Law, ms: Ms): AxisMm =>
+  x0 + v * (ms / 1000) + (a * (ms / 1000) ** 2) / 2;
 /** When the take is at a place on the axis. */
 export const msAtMm = ({ x0, v, a }: Law, mm: AxisMm): Ms =>
   1000 * (Math.abs(a) < 1e-12 ? (mm - x0) / v : (Math.sqrt(v * v + 2 * a * (mm - x0)) - v) / a);

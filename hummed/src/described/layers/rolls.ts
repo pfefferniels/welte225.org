@@ -68,9 +68,7 @@ export function rollsOf(edition: Edition, takes: readonly TakeRead[], preferred:
     const at = line.indexOf(shown.get(copy.id)?.version ?? '');
     return at < 0 ? line.length : line.length - 1 - at;
   };
-  const placing = edition.copies
-    .filter((copy) => copy.holes.length > 0)
-    .sort((a, b) => rank(a) - rank(b));
+  const placing = edition.copies.filter((copy) => copy.holes.length > 0).sort((a, b) => rank(a) - rank(b));
   const copyOf = new Map(edition.copies.map((copy) => [copy.id, copy]));
   const scanned = new Set(
     edition.copies.filter((copy) => copy.system === system && scanOf(copy) !== null).map((copy) => copy.id),
@@ -133,7 +131,9 @@ export function rollsOf(edition: Edition, takes: readonly TakeRead[], preferred:
       return {
         id: symbol.id,
         kind: symbol.kind,
-        ...(symbol.kind === 'note' ? { pitch: symbol.pitch ?? 0 } : { type: symbol.type ?? '', scope: symbol.scope ?? '' }),
+        ...(symbol.kind === 'note'
+          ? { pitch: symbol.pitch ?? 0 }
+          : { type: symbol.type ?? '', scope: symbol.scope ?? '' }),
         track,
         from,
         to,
@@ -235,7 +235,11 @@ function tidy(scan: Copy['scan']): Copy['scan'] {
 }
 
 /** Where a take's clock is on the roll, and what the take names that its version's text lacks. */
-function onRoll(take: TakeRead, symbols: ReadonlyMap<string, RollSymbol>, text: ReadonlySet<string>): TakeOnRoll {
+function onRoll(
+  take: TakeRead,
+  symbols: ReadonlyMap<string, RollSymbol>,
+  text: ReadonlySet<string>,
+): TakeOnRoll {
   const struck = take.whens.flatMap((when): [number, number][] => {
     const symbol = when.note === null ? undefined : symbols.get(when.symbols[0]);
     return symbol ? [[when.ms / 1000, symbol.from]] : [];
@@ -252,7 +256,10 @@ function onRoll(take: TakeRead, symbols: ReadonlyMap<string, RollSymbol>, text: 
     const near =
       symbol.kind === 'note'
         ? alike
-            .map((other) => ({ other, by: Math.min(other.to, symbol.to) - Math.max(other.from, symbol.from) }))
+            .map((other) => ({
+              other,
+              by: Math.min(other.to, symbol.to) - Math.max(other.from, symbol.from),
+            }))
             .filter(({ by }) => by > 0)
             .sort((p, q) => q.by - p.by)
         : alike

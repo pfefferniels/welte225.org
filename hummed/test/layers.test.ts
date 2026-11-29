@@ -165,7 +165,8 @@ describe('every note with its readings', () => {
     );
     for (const n of layers.notes) assert.equal(n.readings.length, layers.takes.length);
     // a grace note sounds the key the edition has for its hole
-    for (const grace of graces) assert.equal(symbolOf.get(grace.readings[R4]?.symbol ?? '')?.pitch, grace.pitch);
+    for (const grace of graces)
+      assert.equal(symbolOf.get(grace.readings[R4]?.symbol ?? '')?.pitch, grace.pitch);
   });
   it('names for each reading a symbol of the edition, of the key the note is on', () => {
     for (const n of layers.notes)
@@ -197,7 +198,8 @@ describe('every note with its readings', () => {
     // the emulations' rounding, a millisecond or two, is no difference of reading
     const sameHole = layers.notes.filter((n) => n.base !== null && !n.differs.includes('hole'));
     assert.ok(sameHole.some((n) => n.readings[R4]?.ms !== n.readings[R1]?.ms));
-    for (const n of sameHole) assert.ok(!n.differs.includes('onset') && !n.differs.includes('duration'), n.id);
+    for (const n of sameHole)
+      assert.ok(!n.differs.includes('onset') && !n.differs.includes('duration'), n.id);
   });
   it('agrees with the transcription where a note of the score names its reading', () => {
     const stated = [...mei.matchAll(/<note\b[^>]*\sxml:id="([^"]+)"[^>]*\scorresp="([^"]+)"/g)];
@@ -241,7 +243,13 @@ describe('the first four bars', () => {
       ['n1or9mhw', 'nw7mgns'],
     );
     assert.equal(read.length, 58);
-    assert.deepEqual(stretch.filter((n) => n.base === null).map((n) => n.id).sort(), ['n4f4ukk', 'nanro74', 'nyoi81f']);
+    assert.deepEqual(
+      stretch
+        .filter((n) => n.base === null)
+        .map((n) => n.id)
+        .sort(),
+      ['n4f4ukk', 'nanro74', 'nyoi81f'],
+    );
   });
   it('differ between the takes in the velocity of 40 of the 58, and in the hole of one', () => {
     assert.equal(read.filter((n) => n.differs.includes('velocity')).length, 40);
@@ -256,7 +264,10 @@ describe('the first four bars', () => {
     const [inR4, inR1] = note('nh1xkvc').readings.map((reading) => symbolOf.get(reading?.symbol ?? ''));
     assert.ok(inR4 && inR1);
     assert.equal(siglumOf(inR1.inserted.version), 'r1');
-    assert.deepEqual(inR1.deleted.map((by) => siglumOf(by.version)), ['R2']);
+    assert.deepEqual(
+      inR1.deleted.map((by) => siglumOf(by.version)),
+      ['R2'],
+    );
     assert.equal(siglumOf(inR4.inserted.version), 'R4');
     assert.deepEqual(inR4.deleted, []);
     // R4's edit deletes the hole R2 punched there and inserts its own
@@ -274,7 +285,9 @@ describe('the first four bars', () => {
     const holes = [...read, note('ndu2x6i')].map((n) => symbolOf.get(n.readings[R4]?.symbol ?? ''));
     const begins = holes.map((symbol) => symbol?.holes['St2']?.[0] ?? NaN);
     assert.ok(Math.abs(Math.min(...begins) - 1437.8) < 0.05, String(Math.min(...begins)));
-    assert.ok(Math.abs((symbolOf.get(note('ndu2x6i').readings[R4]?.symbol ?? '')?.from ?? NaN) - 2416.0) < 0.05);
+    assert.ok(
+      Math.abs((symbolOf.get(note('ndu2x6i').readings[R4]?.symbol ?? '')?.from ?? NaN) - 2416.0) < 0.05,
+    );
     assert.ok(begins.every((mm) => mm >= 1437.7 && mm <= 2416.1));
   });
 });
@@ -338,14 +351,20 @@ describe('the corrections', () => {
       if (n.date === null || n.base === null) {
         // a grace note stays as the roll was read
         assert.deepEqual(n.calls, []);
-        if (n.velocity) assert.deepEqual([n.velocity.mapped, n.velocity.corrected], [n.velocity.read, n.velocity.read]);
+        if (n.velocity)
+          assert.deepEqual([n.velocity.mapped, n.velocity.corrected], [n.velocity.read, n.velocity.read]);
         continue;
       }
       assert.equal(n.calls[0], mapping.call);
       const shifts = corrections.shifts.filter((shift) => shift.notes.includes(n.id));
-      assert.deepEqual(n.calls.slice(1), shifts.map((shift) => shift.call));
+      assert.deepEqual(
+        n.calls.slice(1),
+        shifts.map((shift) => shift.call),
+      );
       const sum = shifts.reduce((total, shift) => total + shift.change, 0);
-      assert.ok(Math.abs((n.velocity?.corrected ?? NaN) - Math.max(0, (n.velocity?.mapped ?? NaN) + sum)) < 1e-3);
+      assert.ok(
+        Math.abs((n.velocity?.corrected ?? NaN) - Math.max(0, (n.velocity?.mapped ?? NaN) + sum)) < 1e-3,
+      );
     }
     assert.equal(layers.notes.filter((n) => n.calls.length > 1).length, 83);
   });
@@ -374,8 +393,14 @@ describe('the corrections', () => {
     for (const shift of corrections.shifts) {
       if (shift.reach.kind !== 'stretch') continue;
       const { from, to } = shift.reach;
-      const within = layers.notes.filter((n) => n.date !== null && n.base !== null && n.date >= from && n.date <= to);
-      assert.deepEqual(shift.notes, within.map((n) => n.id), shift.call);
+      const within = layers.notes.filter(
+        (n) => n.date !== null && n.base !== null && n.date >= from && n.date <= to,
+      );
+      assert.deepEqual(
+        shift.notes,
+        within.map((n) => n.id),
+        shift.call,
+      );
       assert.ok(shift.notes.length > 0);
     }
   });
@@ -493,12 +518,18 @@ describe('the versions of the roll', () => {
   it('lie on the axis, each symbol where one copy’s hole has it', () => {
     assert.equal(rolls.symbols.length, 716 + 172 + 16 + 125 + 12);
     const begins = rolls.symbols.map((symbol) => symbol.from);
-    assert.deepEqual(begins, [...begins].sort((a, b) => a - b));
+    assert.deepEqual(
+      begins,
+      [...begins].sort((a, b) => a - b),
+    );
     for (const symbol of rolls.symbols) {
       assert.ok(symbol.to > symbol.from && symbol.from > 1300 && symbol.to < 10100, symbol.id);
       assert.ok(symbol.track >= 1 && symbol.track <= 100);
       if (symbol.kind === 'note') assert.equal(symbol.track, (symbol.pitch ?? NaN) - 13);
-      else assert.ok(symbol.track <= 10 === (symbol.scope === 'bass') && (symbol.track <= 10 || symbol.track >= 91));
+      else
+        assert.ok(
+          symbol.track <= 10 === (symbol.scope === 'bass') && (symbol.track <= 10 || symbol.track >= 91),
+        );
       const hole = symbol.holes[symbol.via];
       // two symbols of r3, which no red roll shows, lie where the Licensee copy Ne1 has them
       if (hole === undefined) assert.equal(symbol.via, 'Ne1');
@@ -510,7 +541,9 @@ describe('the versions of the roll', () => {
     assert.ok(text.every((symbol) => symbol.via === 'St2' && 'St2' in symbol.holes));
     // the copies agree on a hole's beginning to a millimetre or so
     const apart = rolls.symbols.flatMap((symbol) =>
-      symbol.holes['St1'] && symbol.holes['St2'] ? [Math.abs(symbol.holes['St1'][0] - symbol.holes['St2'][0])] : [],
+      symbol.holes['St1'] && symbol.holes['St2']
+        ? [Math.abs(symbol.holes['St1'][0] - symbol.holes['St2'][0])]
+        : [],
     );
     assert.ok(apart.length > 800);
     assert.ok(apart.sort((a, b) => a - b)[apart.length >> 1] < 1);
@@ -525,7 +558,13 @@ describe('the copies', () => {
   };
   it('show at first hand: St1 R2, St2 R4, Wi1 R1.1, and none r1 or r3', () => {
     assert.deepEqual(
-      rolls.copies.map((c) => [c.siglum, siglumOf(c.shows?.version), c.shows?.carried, c.shows?.of, c.shows?.beside]),
+      rolls.copies.map((c) => [
+        c.siglum,
+        siglumOf(c.shows?.version),
+        c.shows?.carried,
+        c.shows?.of,
+        c.shows?.beside,
+      ]),
       [
         ['St1', 'R2', 828, 829, 0],
         ['St2', 'R4', 953, 953, 0],
@@ -568,7 +607,11 @@ describe('the copies', () => {
   });
   it('have their dates and their scans', () => {
     assert.deepEqual(
-      rolls.copies.map((c) => [c.siglum, c.date?.within ?? (c.date?.after && `after ${c.date.after}`), c.date?.certainty]),
+      rolls.copies.map((c) => [
+        c.siglum,
+        c.date?.within ?? (c.date?.after && `after ${c.date.after}`),
+        c.date?.certainty,
+      ]),
       [
         ['St1', '1909-01-18', 'true'],
         ['St2', '1914-01-14', 'possible'],
@@ -584,8 +627,18 @@ describe('the copies', () => {
     assert.deepEqual(
       rolls.copies.filter((c) => c.scan).map((c) => [c.siglum, c.scan?.service, c.scan?.from, c.scan?.rows]),
       [
-        ['St1', 'https://stacks.stanford.edu/image/iiif/mf320jq4997%2Fmf320jq4997_0001', 'depictions', 128537],
-        ['St2', 'https://stacks.stanford.edu/image/iiif/wv912mm2332%2Fwv912mm2332_0001', 'depictions', 129480],
+        [
+          'St1',
+          'https://stacks.stanford.edu/image/iiif/mf320jq4997%2Fmf320jq4997_0001',
+          'depictions',
+          128537,
+        ],
+        [
+          'St2',
+          'https://stacks.stanford.edu/image/iiif/wv912mm2332%2Fwv912mm2332_0001',
+          'depictions',
+          129480,
+        ],
         ['Wi1', 'https://rolldesk.welte225.org/facsimiles/WR0225_02', 'calibration', 104024],
         ['Ch1', 'https://rolldesk.welte225.org/facsimiles/WelteLicensee_225', 'calibration', 90477],
         ['Bo1', 'https://rolldesk.welte225.org/facsimiles/WelteT98_225', 'calibration', 96038],
@@ -601,7 +654,9 @@ describe('a scan under the symbols', () => {
   const depicted = (siglum: string) => {
     const read = edition.copies.find((c) => c.siglum === siglum);
     assert.ok(read);
-    return read.holes.flatMap((hole) => (hole.depicted && hole.spans === 1 ? [{ ...hole, depicted: hole.depicted }] : []));
+    return read.holes.flatMap((hole) =>
+      hole.depicted && hole.spans === 1 ? [{ ...hole, depicted: hole.depicted }] : [],
+    );
   };
   it('is carried onto the axis and back', () => {
     const st2 = copyOf('St2');
@@ -634,7 +689,10 @@ describe('a scan under the symbols', () => {
       for (const hole of off) assert.ok(Math.abs(hole.top) < 1 && Math.abs(hole.bottom) < 1.1);
       assert.ok(copy.scan.rests.along < 0.05);
       const sorted = off.map((hole) => hole.across).sort((a, b) => a - b);
-      assert.ok(sorted[Math.floor(sorted.length * 0.95)] < across, `${sorted[Math.floor(sorted.length * 0.95)]}`);
+      assert.ok(
+        sorted[Math.floor(sorted.length * 0.95)] < across,
+        `${sorted[Math.floor(sorted.length * 0.95)]}`,
+      );
       // never as far off as the next track
       assert.ok(sorted[sorted.length - 1] < worst && worst < copy.scan.separation / 2);
       assert.ok(copy.scan.rests.across < across);
@@ -649,10 +707,16 @@ describe('a scan under the symbols', () => {
     const holes = depicted('St2');
     for (const symbol of textAt(rolls, versionOf('R4'))) {
       const [from, to] = symbol.holes['St2'] ?? [NaN, NaN];
-      const [top, bottom, column] = [rowAt(st2, from), rowAt(st2, to), columnAt(st2, symbol.track, (from + to) / 2)];
+      const [top, bottom, column] = [
+        rowAt(st2, from),
+        rowAt(st2, to),
+        columnAt(st2, symbol.track, (from + to) / 2),
+      ];
       const under = holes.filter(
         ({ depicted: [x, y, width, height] }) =>
-          Math.abs(y - top) < 1.5 && Math.abs(y + height - bottom) < 1.5 && Math.abs(x + width / 2 - column) < 4,
+          Math.abs(y - top) < 1.5 &&
+          Math.abs(y + height - bottom) < 1.5 &&
+          Math.abs(x + width / 2 - column) < 4,
       );
       assert.equal(under.length, 1, symbol.id);
       assert.equal(under[0].track, symbol.track);
@@ -718,7 +782,10 @@ describe('a scan under the symbols', () => {
     // Roll Desk's facsimiles are tiles only, at half size the finest
     const wi1 = copyOf('Wi1');
     const tiles = tilesOver(wi1, rollDesk, 1437.8, 2416, 8);
-    assert.equal(tiles[0].url, 'https://rolldesk.welte225.org/facsimiles/WR0225_02/0,0,2048,2048/1024,/0/default.jpg');
+    assert.equal(
+      tiles[0].url,
+      'https://rolldesk.welte225.org/facsimiles/WR0225_02/0,0,2048,2048/1024,/0/default.jpg',
+    );
     assert.ok(tiles.every((tile) => /\/(0|2048),\d+,2048,2048\/1024,\/0\/default\.jpg$/.test(tile.url)));
   });
 });
@@ -754,7 +821,9 @@ describe('the maps between score, take and roll', () => {
   it('are a take’s first note of each date', () => {
     layers.takes.forEach((take, k) => {
       for (const [date, ms] of take.dates) {
-        const sounding = layers.notes.flatMap((n) => (n.date === date && n.readings[k] ? [n.readings[k].ms] : []));
+        const sounding = layers.notes.flatMap((n) =>
+          n.date === date && n.readings[k] ? [n.readings[k].ms] : [],
+        );
         assert.equal(ms, Math.min(...sounding));
         assert.equal(msAtDate(take, date), ms);
         assert.equal(dateAtMs(take, ms), date);
@@ -784,7 +853,8 @@ describe('the maps between score, take and roll', () => {
       assert.ok(Math.abs(law.v - 50.22) < 0.01 && law.a > 0.0145 && law.a < 0.0155, JSON.stringify(law));
       assert.equal(law.rests.notes, 463);
       assert.ok(law.rests.rms < 0.6 && law.rests.worst < 3);
-      for (const ms of [0, 28618, 100_000, 189_000]) assert.ok(Math.abs(msAtMm(law, mmAtMs(law, ms)) - ms) < 1e-6);
+      for (const ms of [0, 28618, 100_000, 189_000])
+        assert.ok(Math.abs(msAtMm(law, mmAtMs(law, ms)) - ms) < 1e-6);
     }
     // each note's hole begins where the law has the roll when the take strikes it
     const [take] = layers.takes;
@@ -799,7 +869,9 @@ describe('the maps between score, take and roll', () => {
         assert.ok(Math.abs(dateAtMm(take, law, symbol.from) - n.date) < 60, n.id);
     }
     const exact = fitLaw([0, 1, 2, 3, 4].map((t) => [t, 7 + 50 * t + (0.02 * t * t) / 2] as const));
-    assert.ok(Math.abs(exact.x0 - 7) < 1e-9 && Math.abs(exact.v - 50) < 1e-9 && Math.abs(exact.a - 0.02) < 1e-9);
+    assert.ok(
+      Math.abs(exact.x0 - 7) < 1e-9 && Math.abs(exact.v - 50) < 1e-9 && Math.abs(exact.a - 0.02) < 1e-9,
+    );
     assert.ok(exact.rms < 1e-9);
   });
 });
@@ -812,9 +884,20 @@ describe('what the takes name that their version no longer has', () => {
       take.replaced.map(({ symbol }) => symbolOf.get(symbol)?.type ?? symbolOf.get(symbol)?.kind ?? 'gone');
     assert.deepEqual(
       kinds(r4).sort(),
-      [...Array<string>(6).fill('note'), ...Array<string>(4).fill('SustainPedalOn'), 'SustainPedalOff', 'gone'].sort(),
+      [
+        ...Array<string>(6).fill('note'),
+        ...Array<string>(4).fill('SustainPedalOn'),
+        'SustainPedalOff',
+        'gone',
+      ].sort(),
     );
-    assert.deepEqual(kinds(r1).sort(), ['SoftPedalOff', 'SoftPedalOff', 'SoftPedalOn', 'SoftPedalOn', 'SoftPedalOn']);
+    assert.deepEqual(kinds(r1).sort(), [
+      'SoftPedalOff',
+      'SoftPedalOff',
+      'SoftPedalOn',
+      'SoftPedalOn',
+      'SoftPedalOn',
+    ]);
     for (const [take, text, read] of [
       [r4, textAt(rolls, versionOf('R4')), taken[R4]],
       [r1, textAt(rolls, versionOf('r1')), taken[R1]],
@@ -839,7 +922,10 @@ describe('what the takes name that their version no longer has', () => {
     for (const { symbol, by } of r4.replaced) {
       const was = symbolOf.get(symbol);
       if (was?.kind !== 'note') continue;
-      assert.deepEqual([siglumOf(was.inserted.version), was.deleted.map((d) => siglumOf(d.version))], ['r1', ['R2']]);
+      assert.deepEqual(
+        [siglumOf(was.inserted.version), was.deleted.map((d) => siglumOf(d.version))],
+        ['r1', ['R2']],
+      );
       assert.equal(siglumOf(symbolOf.get(by ?? '')?.inserted.version), 'R2');
       const reads = layers.notes.find((n) => n.readings[R4]?.symbol === symbol);
       assert.ok(reads && !reads.differs.includes('hole'), symbol);

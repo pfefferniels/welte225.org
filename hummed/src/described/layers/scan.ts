@@ -84,9 +84,7 @@ export function scanOf(copy: EditionCopy): Scan | null {
   const pxPerMm = (copy.resolution ?? PIXELS_PER_INCH) / MM_PER_INCH;
   const rows = Math.round(copy.length * pxPerMm);
   // a hole across two tracks is no measure of where one lies
-  const depicted = copy.holes.filter(
-    (hole): hole is Depicted => hole.depicted !== null && hole.spans === 1,
-  );
+  const depicted = copy.holes.filter((hole): hole is Depicted => hole.depicted !== null && hole.spans === 1);
   if (depicted.length >= 2 * DRIFT_HOLES) {
     const { separation, offset, drift, across, worst } = fitted(depicted);
     return {

@@ -54,7 +54,11 @@ export interface EditionCopy {
   readonly siglum: string;
   readonly keeper: string | null;
   readonly system: string;
-  readonly date: { readonly within?: string; readonly after?: string; readonly certainty: string | null } | null;
+  readonly date: {
+    readonly within?: string;
+    readonly after?: string;
+    readonly certainty: string | null;
+  } | null;
   readonly known: string | null;
   /** The versions it is said to carry (a copy known from sound alone), the edition's first statement first. */
   readonly said: readonly { readonly version: string; readonly certainty: string | null }[];
@@ -333,7 +337,8 @@ export function shownBy(edition: Edition): Map<string, Shown> {
       if (best === null || apart < best.apart)
         best = { version: version.id, carried, of: text.size, beside, apart };
     }
-    if (best) shown.set(copy.id, { version: best.version, carried: best.carried, of: best.of, beside: best.beside });
+    if (best)
+      shown.set(copy.id, { version: best.version, carried: best.carried, of: best.of, beside: best.beside });
   }
   return shown;
 }
@@ -353,8 +358,7 @@ const LETTERS: Readonly<Record<string, string>> = {
  */
 export function siglaOf(edition: Edition, shown: ReadonlySet<string>): Map<string, string> {
   const children = (id: string): EditionVersion[] => edition.versions.filter((v) => v.basedOn === id);
-  const carries = (id: string): number =>
-    children(id).reduce((sum, child) => sum + 1 + carries(child.id), 0);
+  const carries = (id: string): number => children(id).reduce((sum, child) => sum + 1 + carries(child.id), 0);
   const sigla = new Map<string, string>();
   /** A version named `stem` + `count`, and those of its system that come from it. */
   const name = (version: EditionVersion, stem: string, count: number): void => {
