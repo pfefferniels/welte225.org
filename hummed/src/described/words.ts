@@ -715,6 +715,9 @@ export class Remarks {
    * What is lit is drawn last and whole, its brace or hull with it, its words out of the way of its
    * notes, over what marks it; beside it the others are pale. `any` is how lit the most lit is.
    * `unlit` is how much is left of what is not lit: all of it at the ideas, nothing after them.
+   * `staffed` is how much of the staves there is: where they have given way to a copy's paper, a
+   * brace, a hull or an arrow, which lie by the notes on the staves, go with them, and the lit
+   * remark's words stand at the top.
    * Returns what the pointer finds: the words and arrows, and where it stays with a lit remark.
    */
   paint(
@@ -724,6 +727,7 @@ export class Remarks {
     pointed: Marked | null,
     chosen: Marked | null,
     unlit: number,
+    staffed = 1,
   ): { marks: (Rect & { readonly marked: Marked })[]; holds: (Rect & { readonly marked: Marked })[] } {
     const { c, palette, gutter, width, view } = sheet;
     const marks: (Rect & { readonly marked: Marked })[] = [];
@@ -739,18 +743,18 @@ export class Remarks {
         // the line, that of a remark the line is not in
         const rest = unlit * (1 - yields) * (1 - hidden);
         const quiet = ARROW * forward * lerp(1, BESIDE.arrow, Math.max(0, any - lit)) * rest;
-        c.globalAlpha = there * lerp(quiet, 1, lit);
+        c.globalAlpha = there * lerp(quiet, 1, lit) * staffed;
         arrow(c, spot.from, spot.to, spot.apex);
         if (there * lerp(rest, 1, lit) >= FOUND)
           marks.push({ marked, x: spot.from.x, y: spot.apex - 6, w: spot.to.x - spot.from.x, h: 14 });
       } else if (lit > 0 && sheet.seen(spot.xa, spot.xb)) {
         // a brace or a hull comes with the notes
-        c.globalAlpha = lit;
+        c.globalAlpha = lit * staffed;
         if (spot.kind === 'brace') brace(c, spot.xa, spot.xb, spot.y);
         else {
           soft(c, hullOf(spot.rects, gutter - 60, width + 60));
           c.stroke();
-          c.globalAlpha = lit * 0.05;
+          c.globalAlpha = lit * 0.05 * staffed;
           c.fill();
         }
       }
@@ -771,7 +775,8 @@ export class Remarks {
       const text =
         lit > 0 ? this.#words(sheet, marked, font, lerp(Math.max(room, restW), view - 20, lit)) : rest;
       const w = text === null ? 0 : this.#widthOf(sheet, text, font);
-      const out = this.#out(sheet, w, xa, xb, spot);
+      const over = this.#out(sheet, w, xa, xb, spot);
+      const out = { x: over.x, y: lerp(sheet.top + 9 + WORDS / 2, over.y, staffed) };
       // on it, the pointer stays on it over its notes, and where its words were: at rest, and
       // when it was lit, if they had gone aside then
       if (held) {

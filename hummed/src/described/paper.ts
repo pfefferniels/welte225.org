@@ -50,6 +50,8 @@ export interface PaperCopy {
   readonly for: Version;
   /** The version it is held against: the one the other copy stands for. */
   readonly against: Version | null;
+  /** The versions its story is told of: those the three descend from, themselves with them. */
+  readonly lines: ReadonlySet<string>;
   /** The take that emulates the version it stands for, in the layers' order; −1 where none does. */
   readonly take: number;
   /** Its holes in the order they lie along the roll, and after them the places of those it lacks. */
@@ -129,7 +131,8 @@ export function paperOf(
     }
 
     const holeOf = (symbol: RollSymbol, lacking: boolean): Hole => {
-      const mm = (!lacking && symbol.holes[copy.siglum]) || ([symbol.from, symbol.to] as const);
+      const own = lacking ? undefined : symbol.holes[copy.siglum];
+      const mm = own ?? ([symbol.from, symbol.to] as const);
       const note = noteOf.get(symbol.id) ?? null;
       const [mine, theirs] = [isIn(symbol, stood), against === null || isIn(symbol, held)];
       return {
@@ -159,6 +162,7 @@ export function paperOf(
       shows,
       for: stands,
       against,
+      lines: new Set([...shown, ...stood, ...held]),
       take,
       holes,
       readFrom: new Map(

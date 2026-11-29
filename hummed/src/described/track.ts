@@ -37,9 +37,13 @@ const NAMES = 49;
 /** The lower branch: how far under the line it runs, and over how wide a kink it gets there. */
 const DROP = 20;
 const KINK = 14;
-/** Let go within this of a stop, the thumb goes to it; names stand this far apart at the least. */
+/**
+ * Let go within this of a stop, the thumb goes to it; a group's name keeps this far from the next
+ * group's, and the stops' names this far from one another at the least.
+ */
 const SNAP = 14;
 const APART = 14;
+const NEAR = 9;
 /** How far the arrow keys take the thumb, in stops: a step, and with Shift a larger one. */
 const STEP = 0.1;
 const STRIDE = 0.5;
@@ -81,6 +85,8 @@ export class Track {
     readonly tick: SVGCircleElement;
     readonly name: SVGTextElement;
     readonly wide: number;
+    /** Where its name begins, as wide as it gets. */
+    from: number;
   }[] = [];
 
   /**
@@ -378,8 +384,19 @@ export class Track {
       name.classList.add('on');
       const wide = name.getComputedTextLength();
       name.classList.remove('on');
-      return { stop: i, tick, name, wide };
+      const from = side === 'start' ? x - 4 : side === 'end' ? x + 4 - wide : x - wide / 2;
+      return { stop: i, tick, name, wide, from };
     });
+    // a name in the line's middle that would touch the next one stands a little to the left of
+    // its stop, as far as it still stands over it
+    for (let i = this.#trunk - 2; i > 0; i--) {
+      const [mark, next] = [this.#marks[i], this.#marks[i + 1]];
+      const short = mark.from + mark.wide + NEAR - next.from;
+      if (short <= 0) continue;
+      const aside = Math.min(short + 0.5, mark.wide / 2 - 8);
+      mark.from -= aside;
+      mark.name.setAttribute('x', String(this.#x(i) - aside));
+    }
     this.#thumb = make('circle', svg, { class: 'thumb', r: 7.5 });
     this.#paint();
   }
@@ -405,11 +422,8 @@ export class Track {
     const rank = (i: number): number =>
       i === near ? -2 : i === 0 || i === this.#trunk - 1 ? -1 : Math.abs(i - Math.min(near, this.#trunk));
     const shown = new Set<number>();
-    for (const { stop, wide, name } of [...line].sort((a, b) => rank(a.stop) - rank(b.stop))) {
-      const at = this.#x(stop);
-      const anchor = name.getAttribute('text-anchor');
-      const from = anchor === 'start' ? at - 4 : anchor === 'end' ? at + 4 - wide : at - wide / 2;
-      if (taken.some(([a, b]) => from < b + APART && from + wide > a - APART)) continue;
+    for (const { stop, wide, from } of [...line].sort((a, b) => rank(a.stop) - rank(b.stop))) {
+      if (taken.some(([a, b]) => from < b + NEAR && from + wide > a - NEAR)) continue;
       taken.push([from, from + wide]);
       shown.add(stop);
     }

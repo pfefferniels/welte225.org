@@ -9,8 +9,9 @@
 //
 // The band has the height it needs: the whole width of the paper in the sheet while that is the
 // taller, and from the zoom on at which a millimetre across would be less than a millimetre
-// along, as tall as that: the paper then keeps its shape as it is gone into, and is scrolled down
-// as well as along.
+// along, as tall as that: the paper then keeps its shape as it is gone into. It is scrolled down
+// as well as along, and a little beyond its edges, so that what lies under a panel can be drawn
+// clear of it.
 import { ASIDE, readingBar } from './base-notes.ts';
 import type { Base } from './base.ts';
 import { clamp, type Rect } from './geometry.ts';
@@ -44,25 +45,45 @@ export interface Band {
   readonly top: number;
   readonly bottom: number;
   readonly rowH: number;
-  /** How much taller it is than the sheet has room for: what it is scrolled down through. */
+  /** How far it can be scrolled down, and how far it is scrolled where it lies whole under the ruler. */
   readonly over: number;
+  readonly rest: number;
+  /** Whether it is taller than the sheet has room for. */
+  readonly tall: boolean;
   y(track: Track): number;
+  /** The track at a height of the sheet, with its fraction. */
+  trackAt(y: number): number;
 }
 
 /**
  * Where a copy's paper lies on the sheet: all of the sheet's height under the ruler, or, gone into
- * so far that a track would be flatter than it is on the paper, as tall as the paper is, and
- * scrolled down by `sheet.down`.
+ * so far that a track would be flatter than it is on the paper, as tall as the paper is. It is
+ * scrolled down by `sheet.down`, and can be drawn up and down until its edge is at the sheet's
+ * middle: the panels over the roll's corners hide no hole for good.
  */
-export function bandOf(sheet: Sheet, { copy }: PaperCopy, paper: Pick<Paper, 'speed'>): Band {
+export function bandOf(
+  sheet: Pick<Sheet, 'height' | 'top' | 'ppt' | 'down'>,
+  { copy }: Pick<PaperCopy, 'copy'>,
+  paper: Pick<Paper, 'speed'>,
+): Band {
   const room = sheet.height - 4 - (sheet.top + 2);
   const rows = LAST - FIRST;
   // a track is so many millimetres across, and a millimetre along the roll so many pixels
   const even = (sheet.ppt / paper.speed) * (copy.scan.separation / copy.scan.pxPerMm);
   const rowH = Math.max(room / rows, even);
-  const over = Math.max(0, rowH * rows - room);
-  const top = sheet.top + 2 - clamp(sheet.down, 0, over);
-  return { top, bottom: top + rowH * rows, rowH, over, y: (track) => top + (LAST - track) * rowH };
+  const rest = Math.max(0, room / 2);
+  const over = Math.max(0, rowH * rows - room) + 2 * rest;
+  const top = sheet.top + 2 + rest - clamp(sheet.down, 0, over);
+  return {
+    top,
+    bottom: top + rowH * rows,
+    rowH,
+    over,
+    rest,
+    tall: rowH * rows > room + 0.5,
+    y: (track) => top + (LAST - track) * rowH,
+    trackAt: (y) => LAST - (y - top) / rowH,
+  };
 }
 
 /** How an outline is drawn: whole, finely dashed as a reading set aside is, or dashed as the place of a hole that is not there. */

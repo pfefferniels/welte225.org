@@ -18,7 +18,8 @@ import { mpmElements } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
-import { placesOf, stageAt, STOPS } from './fader.ts';
+import { branchChoice } from './branches.ts';
+import { endOf, FORK, placesOf, stageAt, STOPS } from './fader.ts';
 import { along, clamp } from './geometry.ts';
 import { wantMusicFont } from './glyphs.ts';
 import { nextAt, remarksAt, standingTo } from './levels.ts';
@@ -34,6 +35,7 @@ import {
   WRITTEN_STRENGTH,
 } from './local.ts';
 import { GLIDE } from './motion.ts';
+import { putCredits } from './paper-said.ts';
 import { Pictures } from './pictures.ts';
 import { headOf, putSaid, putTip, remarkSaid, rendered } from './said.ts';
 import type { Sounded } from './rendering.ts';
@@ -79,6 +81,8 @@ const ui = {
   noteCalls: element('note-calls', HTMLElement),
   controls: element('controls', HTMLElement),
   fader: element('fader', SVGSVGElement),
+  branches: element('branches', HTMLElement),
+  scanCredits: element('scan-credits', HTMLElement),
   play: element('play', HTMLButtonElement),
   iconPlay: element('icon-play', SVGSVGElement),
   iconPause: element('icon-pause', SVGSVGElement),
@@ -120,9 +124,16 @@ const beneath = new Under(
   view,
   () => {
     showFocus();
+    // whose the copies' scans are, in the info card as at their stops
+    putCredits(ui.scanCredits, beneath.credits);
   },
   (call) => instructions.get(call)?.label,
 );
+// a scan that cannot be had: its stop says so
+view.scansChanged = () => {
+  showFocus();
+};
+
 /** What was pointed at last at a stop after the ideas: the focus line stays with it. */
 let noted: Pointed | null = null;
 /** Where the chosen idea's slider stands, from 0 to 1: how it is brought out (local.ts). */
@@ -180,6 +191,8 @@ function showFocus(): void {
   }
   // a note that was pointed at is spoken of until another is, an idea is chosen or the fader goes on
   const ofStop = (noted ? beneath.said(stop, noted) : null) ?? beneath.said(stop, null);
+  // the hole of a copy's paper that the panel speaks of stays outlined
+  view.hole = noted && 'kind' in noted && noted.kind === 'hole' ? noted.id : null;
   ui.caption.hidden = !ofStop;
   if (ofStop) {
     putSaid({ said: ui.noteSaid, where: ui.where, calls: ui.noteCalls }, ofStop);
@@ -413,13 +426,14 @@ function showOwn(glide: boolean): void {
   own.show(marked && { marked, ...(emphasis && { emphasis }) }, settingAt(position).stretch, glide);
 }
 
-/** The fader is at a place: the roll shows what it has there. */
-function moved(place: number): void {
-  const stage = stageAt(place);
+/** The fader is at a place, on a branch: the roll shows what it has there. */
+function moved(place: number, branch: number): void {
+  const stage = stageAt(place, branch);
   view.stage = stage;
   // what a stop shows is made or asked for once the fader is on its way there
-  for (const { stop: side } of [stage.left, stage.right])
-    if (side - place < 1) beneath.want(STOPS[side].shows);
+  beneath.want(STOPS[stage.left.stop].shows);
+  if (place > stage.left.stop) beneath.want(STOPS[stage.right.stop].shows);
+  showBranch(branch);
   // the words are going: nothing of them is pointed at any more
   if (stage.words < 0.5 && view.pointed) {
     settle(null);
@@ -443,6 +457,13 @@ function settled(next: number): void {
 }
 
 const track = new Track(ui.fader, STOPS, placesOf(STOPS), { onMove: moved, onSettle: settled });
+
+// the branch, for those who do not see the track or cannot drag on it
+const showBranch = branchChoice(ui.branches, STOPS, (branch) => {
+  if (track.at > FORK) track.toBranch(branch);
+  else track.go(endOf(branch));
+});
+showBranch(0);
 
 /** What a playing tells the page, as long as it is the latest: where it is, and when it is over. */
 function listeners(mine: number, over: () => void): PassageListeners {
@@ -755,7 +776,9 @@ ui.roll.addEventListener('pointermove', (event) => {
     const said = on ? beneath.said(stop, on) : null;
     if (d && on && said) {
       const head = note ? headOf(note, d.piece.bars) : { name: said.said, at: said.at ?? '' };
-      putTip(ui.tip, view, head, said.tip, x, y);
+      // a hole of the paper is spoken of in the stop's panel alone: nothing lies over the photograph
+      if (!note && thing?.kind === 'hole') ui.tip.hidden = true;
+      else putTip(ui.tip, view, head, said.tip, x, y);
       if (noted?.id !== on.id) {
         noted = on;
         showFocus();
@@ -979,7 +1002,7 @@ async function load(): Promise<void> {
 /** Go to the stop the page's address names, if it names one. */
 function goToHash(glide: boolean): void {
   const named = STOPS.findIndex(({ key }) => key === decodeURIComponent(location.hash.slice(1)));
-  if (named >= 0 && named !== track.at) track.go(named, glide);
+  if (named >= 0 && named !== track.stop) track.go(named, glide);
 }
 window.addEventListener('hashchange', () => {
   goToHash(true);

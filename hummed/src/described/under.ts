@@ -1,9 +1,10 @@
 // What lies under the piece, as the page comes to have it: the layers under the reconstruction,
 // made in the page of the texts it has (in idle time once it has loaded, or the moment the fader
 // leaves the ideas, whichever is first); what the two stops after the ideas show of them
-// (base.ts); and the rolls' file, fetched when the fader first goes right of Corrections, here for
-// the names of the versions the takes emulate. None of it is waited for: a stop shows what there
-// is. And what the page says there: of the stop the fader is at, or of what is pointed at.
+// (base.ts); and the rolls' file, fetched when the fader first goes right of Corrections: for the
+// names of the versions the takes emulate, and for the paper of the copies at the ends of the
+// branches (paper.ts). None of it is waited for: a stop shows what there is. And what the page
+// says there: of the stop the fader is at, or of what is pointed at.
 import type { Described } from './assemble.ts';
 import {
   correctedNote,
@@ -16,10 +17,12 @@ import {
   unplayedNote,
 } from './base-said.ts';
 import { baseOf, type Base } from './base.ts';
-import { STOPS, type Shows } from './fader.ts';
+import { COPIES, STOPS, type Shows } from './fader.ts';
 import { layersOf } from './layers/layers.ts';
 import { rollsFrom } from './layers/read.ts';
 import type { LayerNote, Layers, Rolls } from './layers/types.ts';
+import { copyIdle, creditButton, holeSaid } from './paper-said.ts';
+import { paperOf, type Hole, type Paper } from './paper.ts';
 import { where } from './piece.ts';
 import type { RollView } from './roll.ts';
 import type { Said } from './said.ts';
@@ -36,7 +39,7 @@ const AGAIN = 15000;
 const ROLLS = '../described/rolls.json';
 
 export class Under {
-  readonly #view: Pick<RollView, 'base'>;
+  readonly #view: Pick<RollView, 'base' | 'paper' | 'scanFailed'>;
   readonly #changed: () => void;
   readonly #labelOf: (call: string) => string | undefined;
   #described: Described | null = null;
@@ -44,6 +47,8 @@ export class Under {
   #layers: { readonly all: Layers; readonly notes: ReadonlyMap<string, LayerNote> } | null = null;
   #base: Base | null = null;
   #rolls: Rolls | null = null;
+  /** The copies' paper, and each copy's holes by their symbols' ids. */
+  #paper: { readonly all: Paper; readonly holes: readonly ReadonlyMap<string, Hole>[] } | null = null;
   /** When the rolls were asked for, and whether that failed. */
   #asked: number | null = null;
   #failed = false;
@@ -53,7 +58,7 @@ export class Under {
    * page calls a call of the reconstruction, where it has read it.
    */
   constructor(
-    view: Pick<RollView, 'base'>,
+    view: Pick<RollView, 'base' | 'paper' | 'scanFailed'>,
     changed: () => void,
     labelOf: (call: string) => string | undefined,
   ) {
@@ -78,8 +83,8 @@ export class Under {
 
   /** The fader is at a place where a stop shows this: what it needs is made or asked for. */
   want(shows: Shows): void {
-    if (shows.the === 'corrected' || shows.the === 'readings') this.#wantLayers();
-    if (shows.the === 'readings') this.#wantRolls();
+    if (shows.the !== 'ideas') this.#wantLayers();
+    if (shows.the === 'readings' || shows.the === 'copy') this.#wantRolls();
   }
 
   #wantLayers(): void {
@@ -90,6 +95,7 @@ export class Under {
       this.#layers = { all, notes: new Map(all.notes.map((note) => [note.id, note])) };
       this.#base = baseOf(d.roll, all, d.laid.dateAt);
       this.#view.base = this.#base;
+      this.#wantPaper();
     } catch (error) {
       console.warn('What the piece rests on could not be read.', error);
       this.#texts = null;
@@ -106,12 +112,39 @@ export class Under {
       .then(async (response) => {
         if (!response.ok) throw new Error(`rolls.json: ${response.status}`);
         this.#rolls = rollsFrom(await response.json());
+        this.#wantPaper();
         this.#changed();
       })
       .catch((error: unknown) => {
         console.warn('The rolls could not be fetched.', error);
         this.#failed = true;
+        this.#changed();
       });
+  }
+
+  /** The copies' paper, made once the rolls and the layers are there. */
+  #wantPaper(): void {
+    const d = this.#described;
+    if (this.#paper || !this.#rolls || !this.#layers || !d) return;
+    const all = paperOf(this.#rolls, this.#layers.all, COPIES, d.laid.dateAt);
+    if (!all) {
+      console.warn('The rolls do not have the versions and the copies the fader names.');
+      this.#failed = true;
+      return;
+    }
+    this.#paper = {
+      all,
+      holes: all.copies.map((copy) => new Map(copy.holes.map((hole) => [hole.symbol.id, hole]))),
+    };
+    this.#view.paper = all;
+  }
+
+  /** Whose the scans under the copies' paper are, each as a button; none until the rolls are read. */
+  get credits(): { readonly siglum: string; readonly label: string; readonly href: string }[] {
+    return (this.#paper?.all.copies ?? []).map((copy) => {
+      const { label, href } = creditButton(copy);
+      return { siglum: copy.copy.siglum, label: label.replace(/^Scan: /, ''), href };
+    });
   }
 
   /**
@@ -124,6 +157,20 @@ export class Under {
     const layers = this.#layers;
     if (!d || !layers || shows.the === 'ideas') return null;
     const { bars } = d.piece;
+    if (shows.the === 'copy') {
+      const branch = STOPS[stop].branch ?? 0;
+      const copy = this.#paper?.all.copies.at(branch);
+      if (!this.#paper || !copy) {
+        const waits = this.#failed
+          ? 'The rolls could not be fetched: the takes’ readings stay where the paper would be.'
+          : 'Reading the rolls …';
+        return pointed ? null : { said: STOPS[stop].label, where: waits, buttons: [], tip: [] };
+      }
+      if (!pointed) return copyIdle(copy, this.#view.scanFailed(stop));
+      const hole =
+        isThing(pointed) && pointed.kind === 'hole' ? this.#paper.holes[branch].get(pointed.id) : undefined;
+      return hole ? holeSaid(hole, copy, this.#paper.all, bars, d.roll.signature) : null;
+    }
     const names = takeNames(layers.all, this.#rolls);
     if (!pointed)
       return shows.the === 'corrected' ? correctionsIdle(layers.all) : readingsIdle(layers.all, names);
@@ -142,6 +189,7 @@ export class Under {
         ? correctedNote(of, layer, layers.all, bars, this.#labelOf)
         : readNote(of, layer, names);
     }
+    if (pointed.kind !== 'unplayed') return null;
     const unplayed = this.#base?.readings.unplayed.find((one) => one.id === pointed.id);
     if (!unplayed) return null;
     const twin = d.roll.notes.find((note) => note.id === unplayed.double);

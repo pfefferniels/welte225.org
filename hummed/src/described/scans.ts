@@ -1,7 +1,7 @@
 // A copy's scan under its holes: the photograph of the paper, fetched from the image server in
-// tiles (layers/scan.ts says which) and drawn turned, so that the roll runs from left to right
+// tiles (layers/scan.ts says which) and laid turned, so that the roll runs from left to right
 // with the bass at the bottom: a row of the scan is a place along the roll and so a time of the
-// page's clock, a column a track. Nothing is asked for until a stop with paper comes into reach;
+// page's clock, a column a track. A tile is turned once, when it has come, and drawn straight. Nothing is asked for until a stop with paper comes into reach;
 // then the whole roll very coarsely, a few tiles, so that there is paper everywhere at once, and
 // over it the stretch in sight at the size the zoom asks for. A tile that is still on its way
 // when the roll has been scrolled on is let go: its request is cancelled. A server that does not
@@ -57,7 +57,7 @@ export function creditOf(copy: Pick<ScannedCopy, 'id' | 'keeper' | 'scan'>): {
   )?.[1];
   return druid
     ? { holder: 'Stanford University Libraries', href: `https://purl.stanford.edu/${druid}` }
-    : { holder: `${copy.keeper ?? 'its keeper'}, served by Roll Desk`, href: entityIri(copy.id) };
+    : { holder: `${copy.keeper ?? 'its keeper'}, via Roll Desk`, href: entityIri(copy.id) };
 }
 
 /**
@@ -89,9 +89,26 @@ export function stripsOf(
 }
 
 interface Tile {
-  readonly image: HTMLImageElement;
+  /** The request while it is on its way; then the picture, turned as it is laid. */
+  image: HTMLImageElement | null;
+  turned: HTMLCanvasElement | null;
   state: 'coming' | 'there' | 'failed';
   used: number;
+}
+
+/**
+ * A tile turned as it is laid: the scan's rows along it, its columns down it. A picture turned as
+ * it is drawn costs several times what one drawn straight does where the canvas is not the
+ * graphics card's, and the paper is drawn anew with every frame of a scroll.
+ */
+function turned(image: HTMLImageElement): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalHeight;
+  canvas.height = image.naturalWidth;
+  const c = canvas.getContext('2d');
+  c?.setTransform(0, 1, 1, 0, 0, 0);
+  c?.drawImage(image, 0, 0);
+  return canvas;
 }
 
 interface Kept {
@@ -167,7 +184,7 @@ export class Scans {
   #letGo(kept: Kept, wanted: readonly Piece[]): void {
     const keep = new Set([...wanted, ...kept.whole].map(({ url }) => url));
     for (const [url, tile] of kept.tiles) {
-      if (tile.state !== 'coming' || keep.has(url)) continue;
+      if (tile.state !== 'coming' || !tile.image || keep.has(url)) continue;
       tile.image.onload = null;
       tile.image.onerror = null;
       tile.image.src = '';
@@ -182,14 +199,17 @@ export class Scans {
     if (!tile && !ask) return null;
     if (!tile) {
       const image = new Image();
-      const fresh: Tile = { image, state: 'coming', used: now };
+      const fresh: Tile = { image, turned: null, state: 'coming', used: now };
       image.decoding = 'async';
       image.onload = () => {
+        fresh.turned = turned(image);
+        fresh.image = null;
         fresh.state = 'there';
         kept.there.aim(1, performance.now(), this.#calm.matches ? 0 : GLIDE);
         this.#redraw();
       };
       image.onerror = () => {
+        fresh.image = null;
         fresh.state = 'failed';
         // without the roll as a whole there is no paper to speak of
         if (kept.whole.some(({ url }) => url === piece.url) && kept.there.target === 0) {
@@ -274,17 +294,19 @@ export class Scans {
     const y = (track: Track): number => snapped(band.y(track));
     const xOfRow = (row: number): number => x(clock.msAt(axisAtRow(copy, row)));
     const { c } = sheet;
-    const lay = (piece: Piece, tile: Tile): void => {
-      const { naturalWidth: w, naturalHeight: h } = tile.image;
+    const lay = (piece: Piece, { turned: picture }: Tile): void => {
+      if (!picture) return;
+      const { width: long, height: across } = picture;
       for (const { rows, xa, xb, ya, yb } of stripsOf(copy, piece, clock, x, y)) {
         if (!sheet.seen(xa, xb)) continue;
-        const sy = ((rows[0] - piece.rows[0]) / (piece.rows[1] - piece.rows[0])) * h;
-        const sh = ((rows[1] - rows[0]) / (piece.rows[1] - piece.rows[0])) * h;
+        const sx = ((rows[0] - piece.rows[0]) / (piece.rows[1] - piece.rows[0])) * long;
+        const sw = ((rows[1] - rows[0]) / (piece.rows[1] - piece.rows[0])) * long;
         c.save();
-        // turned: the image's rows run along the canvas, its columns up it; where it is all
-        // there, half a pixel over the next strip, so that no seam shows between them
-        c.transform(0, (yb - ya) / w, (xb - xa + (opaque ? 0.5 : 0)) / sh, 0, xa, ya);
-        c.drawImage(tile.image, 0, sy, w, sh, 0, 0, w, sh);
+        // the scan's rows run along the canvas, its columns up it; where it is all there, half
+        // a pixel over the next strip and the next tile, so that no seam shows between them
+        const over = opaque ? 0.5 : 0;
+        c.transform((xb - xa + over) / sw, 0, 0, (yb - ya + Math.sign(yb - ya) * over) / across, xa, ya);
+        c.drawImage(picture, sx, 0, sw, across, 0, 0, sw, across);
         c.restore();
       }
     };
@@ -292,7 +314,10 @@ export class Scans {
     c.beginPath();
     c.rect(0, top, width, bottom - top);
     c.clip();
-    c.imageSmoothingQuality = 'high';
+    // a tile is drawn a little larger than it is at the most, and across the roll no smaller
+    // than half: the plain way between neighbouring pixels looks as the costlier ones do there,
+    // and where the canvas is not the graphics card's it is several times as quick
+    c.imageSmoothingQuality = 'low';
     c.globalAlpha = alpha * there;
     c.save();
     if (!opaque) {
@@ -309,9 +334,12 @@ export class Scans {
       if (from < width) c.rect(from, top, width - from, bottom - top);
       c.clip();
     }
+    // the whole roll's coarse tiles are asked for at once; where the finer ones are all there
+    // they would only be drawn to be covered
+    const covered = opaque && steady && fine.length > 0 && fine.every(({ tile }) => tile);
     for (const piece of kept.whole) {
       const tile = ready(piece, true);
-      if (tile) lay(piece, tile);
+      if (tile && !covered) lay(piece, tile);
     }
     c.restore();
     for (const { piece, tile } of fine) if (tile) lay(piece, tile);
