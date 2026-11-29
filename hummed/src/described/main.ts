@@ -26,7 +26,7 @@ import {
   WRITTEN_STRENGTH,
 } from './local.ts';
 import { Pictures } from './pictures.ts';
-import { againstTheMpm, headOf, putSaid, putTip, remarkSaid } from './said.ts';
+import { againstTheMpm, headOf, putSaid, putTip, remarkSaid, type Said } from './said.ts';
 import type { Sounded } from './rendering.ts';
 import { RollView } from './roll.ts';
 import { createPassagePlayer, type Emphasis, type PassageListeners, type PassagePlayer } from './passage.ts';
@@ -96,9 +96,13 @@ let instructions = new Map<string, Instruction>();
 let stop = 0;
 const atIdeas = (): boolean => STOPS[stop].shows.the === 'ideas';
 /** What lies under the piece: the layers and the rolls, for the stops after the ideas (under.ts). */
-const beneath = new Under(view, () => {
-  showFocus();
-});
+const beneath = new Under(
+  view,
+  () => {
+    showFocus();
+  },
+  (call) => instructions.get(call)?.label,
+);
 /** What was pointed at last at a stop after the ideas: the focus line stays with it. */
 let noted: Pointed | null = null;
 /** Where the chosen idea's slider stands, from 0 to 1: how it is brought out (local.ts). */
@@ -106,11 +110,34 @@ let position = START;
 
 /* ---------- what is in focus ---------- */
 
-const shown = (text: string): string =>
-  text.length > 64 ? `${text.slice(0, 62)}…` : text.replace(/\s+/g, ' ');
-
 /** The remark the foot speaks of and the controls act on: the one pointed at, else the one chosen. */
 const inFocus = (): Marked | null => view.pointed ?? view.chosen;
+
+/**
+ * The buttons stand in one row. Where a remark wrote more calls than have room in it, the row
+ * fades out at its end and is scrolled: by hand, or with the wheel.
+ */
+function showMore(): void {
+  const { scrollLeft, scrollWidth, clientWidth } = ui.calls;
+  ui.calls.classList.toggle('more', scrollLeft + clientWidth < scrollWidth - 1);
+}
+ui.calls.addEventListener('scroll', showMore);
+ui.calls.addEventListener(
+  'wheel',
+  (event) => {
+    if (event.deltaX !== 0 || ui.calls.scrollWidth <= ui.calls.clientWidth) return;
+    ui.calls.scrollLeft += event.deltaY;
+    event.preventDefault();
+  },
+  { passive: false },
+);
+new ResizeObserver(showMore).observe(ui.calls);
+
+function say(said: Said): void {
+  putSaid(ui, said);
+  showMore();
+  showHint();
+}
 
 function showFocus(): void {
   const marked = inFocus();
@@ -119,25 +146,24 @@ function showFocus(): void {
   // after the ideas a note that was pointed at is spoken of, until an idea is chosen or the fader goes on
   const ofNote = noted ? beneath.said(stop, noted) : null;
   if (ofNote) {
-    putSaid(ui, ofNote);
+    say(ofNote);
     return;
   }
   if (!marked || !described) {
     const count = described?.marked.length ?? 0;
-    putSaid(
-      ui,
+    say(
       beneath.said(stop, null) ?? {
         said: '',
         where: described
-          ? `${count} ${count === 1 ? 'remark' : 'remarks'} on the playing, those on the longer passages from afar, the others as you zoom in. Point at one for its notes; rest on it, or click, to hear it.`
+          ? `${count} ${count === 1 ? 'remark' : 'remarks'} on the playing. Point at one for its notes; click it to hear it.`
           : '',
-        links: [],
+        buttons: [],
         tip: [],
       },
     );
     return;
   }
-  putSaid(ui, remarkSaid(marked, described.piece.bars, instructions));
+  say(remarkSaid(marked, described.piece.bars, instructions));
 }
 
 /* ---------- playing ---------- */
@@ -147,8 +173,6 @@ let state: 'preparing' | 'playing' | 'stopped' = 'stopped';
 let bringing: Marked | null = null;
 /** The remark whose rendering is being worked out, to be played once it is there. */
 let pending: Marked | null = null;
-/** Whether the passage that plays brings anything out. */
-let emphasised = false;
 /** Where the playhead rests, on the roll's clock. */
 let at: Ms = 0;
 /** Each asking for a rendering or a playing has a turn; only the latest counts. */
@@ -166,35 +190,33 @@ function showState(): void {
   ui.play.setAttribute('aria-pressed', String(on));
   ui.play.setAttribute('aria-label', on ? 'Pause' : 'Play');
   ui.playIcon.setAttribute('d', on ? 'M2 1.5h3v9H2zM7 1.5h3v9H7z' : 'M2.5 1v10l8.5-5z');
-  const the = STOPS[stop].shows.the;
-  const strength = (marked: Marked | null): string => `× ${broughtAs(marked).strength.toFixed(2)}`;
-  const as = (name: string): string => (name.startsWith('as ') ? name : `as ${name}`);
-  // after the ideas what sounds is still the reconstruction: the takes themselves are not played
-  const played = (marked: Marked | null): string =>
-    the === 'ideas'
-      ? as(STRETCHES[marked ? broughtAs(marked).stretch : WRITTEN].name)
-      : 'in the reconstruction (the roll itself is not played)';
-  const chosen = view.chosen;
-  if (failed) ui.hint.textContent = failed;
-  else if (bringing && state === 'preparing')
-    ui.hint.textContent = `Preparing “${shown(bringing.remark.text)}” …`;
-  else if (bringing && emphasised)
-    ui.hint.textContent = `Playing “${shown(bringing.remark.text)}” brought out ${strength(bringing)}, ${played(bringing)}.`;
-  else if (bringing) ui.hint.textContent = `Playing “${shown(bringing.remark.text)}” ${played(bringing)}.`;
-  else if (on) ui.hint.textContent = `Playing from the line, ${played(null)}.`;
-  else if (the === 'ideas' && chosen && broughtAs(chosen).stretch !== WRITTEN)
-    ui.hint.textContent = 'Boxes: what the piano plays. The line: what the voice hums. Space plays it.';
-  else if (view.brought && the === 'ideas')
-    ui.hint.textContent = `The notes show “${shown(view.brought.remark.text)}” brought out ${strength(view.brought)}.`;
-  else if (the === 'ideas')
-    ui.hint.textContent = 'Notes: what the MPM renders. Shadows: what was played. Space plays.';
-  else if (the === 'corrected')
-    ui.hint.textContent = `Boxes: what the roll gave, corrected. Dotted: as it was read. Point at a note for what was done to it. ${RECONSTRUCTED}`;
-  else
-    ui.hint.textContent = `Solid: the reading taken. Dashed: the one set aside. Point at a note for its readings. ${RECONSTRUCTED}`;
+  showHint();
 }
 
-const RECONSTRUCTED = 'Space plays the reconstruction.';
+/**
+ * Beside the controls, only what the page does not say otherwise: that something went wrong or is
+ * being worked out, what the marks on the roll are, and that it is not the roll that sounds.
+ */
+function showHint(): void {
+  const on = state !== 'stopped';
+  const the = STOPS[stop].shows.the;
+  const { chosen, pointed } = view;
+  // what is pointed at is shown as the roll has it, whatever the chosen idea's slider says
+  const levelled = chosen && (!pointed || pointed === chosen) && broughtAs(chosen).stretch !== WRITTEN;
+  if (failed) ui.hint.textContent = failed;
+  else if (bringing && state === 'preparing') ui.hint.textContent = 'Preparing …';
+  else if (the !== 'ideas')
+    ui.hint.textContent = on
+      ? 'The reconstruction plays, not the roll.'
+      : the === 'corrected'
+        ? 'Boxes: what the roll gave, corrected. Dotted: as it was read.'
+        : 'Solid: the reading taken. Dashed: the one set aside.';
+  else if (levelled) ui.hint.textContent = 'Boxes: the piano. The line: the voice.';
+  else if (view.brought) ui.hint.textContent = 'Boxes: the idea brought out. Shadows: what was played.';
+  else if (pointed ?? chosen ?? on)
+    ui.hint.textContent = 'Boxes: what the MPM renders. Shadows: what was played.';
+  else ui.hint.textContent = '';
+}
 
 function emphasisOf(marked: Marked): Emphasis | undefined {
   const ids = described?.written.get(marked.remark.id)?.ids ?? [];
@@ -392,7 +414,6 @@ async function bring(marked: Marked, stillWanted: () => boolean = () => true): P
   if (!rendering || !stillWanted()) return;
   show(rendering);
   bringing = marked;
-  emphasised = rendering.emphasis !== undefined;
   state = 'preparing';
   showState();
   showFocus();

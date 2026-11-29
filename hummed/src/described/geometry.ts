@@ -49,24 +49,42 @@ export const tallness = (scale: LoudnessScale, velocity: number, emphasis = 1): 
 export const solidity = (scale: LoudnessScale, velocity: number): number =>
   clamp(0.7 + 0.15 * loudness(scale, velocity), 0.3, 1);
 
-/** The staff positions each staff has to show: what is written on it, and its own five lines. */
+/**
+ * The staff positions each staff has to show: what is written on it, and its own five lines; and
+ * how far a note of the bass staff stands above one of the treble staff that sounds with it, at
+ * the most (in positions, as they are written; less than nothing where the hands never cross).
+ */
 export interface StaffReach {
   readonly treble: { readonly lo: number; readonly hi: number };
   readonly bass: { readonly lo: number; readonly hi: number };
+  readonly crossing: number;
 }
 
+/** Notes this near in time count as sounding together: they are drawn side by side. */
+const TOGETHER = 300;
+
 export function staffReach(
-  notes: readonly { readonly staff: 'treble' | 'bass'; readonly step: number }[],
+  notes: readonly {
+    readonly staff: 'treble' | 'bass';
+    readonly step: number;
+    /** When it sounds, where that is known: a note without is taken to sound with every other. */
+    readonly sounds?: { readonly ms: number; readonly msEnd: number };
+  }[],
 ): StaffReach {
+  const on = (staff: 'treble' | 'bass'): typeof notes => notes.filter((note) => note.staff === staff);
   const reach = (staff: 'treble' | 'bass', lines: readonly number[]): { lo: number; hi: number } => {
-    const steps = [
-      ...notes.filter((note) => note.staff === staff).map((note) => note.step),
-      lines[0] - 1,
-      lines[4] + 1,
-    ];
+    const steps = [...on(staff).map((note) => note.step), lines[0] - 1, lines[4] + 1];
     return { lo: Math.min(...steps), hi: Math.max(...steps) };
   };
-  return { treble: reach('treble', TREBLE), bass: reach('bass', BASS) };
+  let crossing = -Infinity;
+  for (const high of on('bass'))
+    for (const low of on('treble')) {
+      if (high.step - low.step <= crossing) continue;
+      const [a, b] = [high.sounds, low.sounds];
+      if (!a || !b || Math.min(a.msEnd, b.msEnd) - Math.max(a.ms, b.ms) > -TOGETHER)
+        crossing = high.step - low.step;
+    }
+  return { treble: reach('treble', TREBLE), bass: reach('bass', BASS), crossing };
 }
 
 /** How the rows are laid over the height there is. */
@@ -87,15 +105,20 @@ export interface Rows {
 /** A staff position is at most this tall, in pixels: a staff is eight of them. */
 export const STAFF_STEP = 8.5;
 
+/** Notes that sound together stay this many positions apart: a loud note is three tall. */
+const CLEAR = 3;
+
 /**
- * Two compact staves, the treble lifted clear of the bass: far enough that what hangs under the
- * one never meets what stands on the other, and further where there is room.
+ * Two compact staves, as close to each other as what is written between them allows. The treble
+ * is lifted above the bass by as little as keeps three things apart: two notes of the two staves
+ * that sound together; the highest note of the bass staff and the treble's bottom line, by a
+ * space, so that it is not read as a note of the treble staff; and likewise the lowest note of
+ * the treble staff and the bass's top line. Never nearer than an ordinary grand staff has them.
  */
-export function staffRows(room: number, { treble, bass }: StaffReach): Rows {
-  const least = Math.max(bass.hi - treble.lo + 3, 6);
-  const rows = (shift: number): number => treble.hi + shift - bass.lo + 1;
-  const rowH = clamp(room / rows(least), 3, STAFF_STEP);
-  const shift = least + Math.max(0, Math.min((room / rowH - rows(least)) * 0.6, 18));
+export function staffRows(room: number, { treble, bass, crossing }: StaffReach): Rows {
+  const shift = Math.max(0, crossing + CLEAR, bass.hi + 2 - TREBLE[0], BASS[4] + 2 - treble.lo);
+  const rows = treble.hi + shift - bass.lo + 1;
+  const rowH = clamp(room / rows, 3, STAFF_STEP);
   return {
     rowH,
     // a note at the level is a good half of a notehead, so a box on a line is told from one in a space
@@ -103,7 +126,7 @@ export function staffRows(room: number, { treble, bass }: StaffReach): Rows {
     shift,
     lo: bass.lo,
     hi: treble.hi + shift,
-    pad: Math.max(0, (room - rowH * rows(shift)) / 2),
+    pad: Math.max(0, (room - rowH * rows) / 2),
   };
 }
 

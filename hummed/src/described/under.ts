@@ -38,6 +38,7 @@ const ROLLS = '../described/rolls.json';
 export class Under {
   readonly #view: Pick<RollView, 'base'>;
   readonly #changed: () => void;
+  readonly #labelOf: (call: string) => string | undefined;
   #described: Described | null = null;
   #texts: { readonly msm: string; readonly mei: string; readonly work: unknown } | null = null;
   #layers: { readonly all: Layers; readonly notes: ReadonlyMap<string, LayerNote> } | null = null;
@@ -47,10 +48,18 @@ export class Under {
   #asked: number | null = null;
   #failed = false;
 
-  /** `changed` is called when something has come that changes what is said. */
-  constructor(view: Pick<RollView, 'base'>, changed: () => void) {
+  /**
+   * `changed` is called when something has come that changes what is said; `labelOf` is what the
+   * page calls a call of the reconstruction, where it has read it.
+   */
+  constructor(
+    view: Pick<RollView, 'base'>,
+    changed: () => void,
+    labelOf: (call: string) => string | undefined,
+  ) {
     this.#view = view;
     this.#changed = changed;
+    this.#labelOf = labelOf;
   }
 
   /** The page has loaded: the layers are made of its texts when it next has nothing to do. */
@@ -122,7 +131,7 @@ export class Under {
     if (!isThing(pointed)) {
       if (!layer) return null;
       return shows.the === 'corrected'
-        ? correctedNote(named(pointed, bars), layer, layers.all, bars)
+        ? correctedNote(named(pointed, bars), layer, layers.all, bars, this.#labelOf)
         : readNote(named(pointed, bars), layer, names);
     }
     if (pointed.kind === 'grace') {
@@ -130,7 +139,7 @@ export class Under {
       if (!grace || !layer) return null;
       const of = namedGrace(grace.grace, grace.date, bars);
       return shows.the === 'corrected'
-        ? correctedNote(of, layer, layers.all, bars)
+        ? correctedNote(of, layer, layers.all, bars, this.#labelOf)
         : readNote(of, layer, names);
     }
     const unplayed = this.#base?.readings.unplayed.find((one) => one.id === pointed.id);
