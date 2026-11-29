@@ -2,8 +2,9 @@
 // way from each stop to the next. It runs from the ideas, what was said of the playing, through the
 // reconstructed performance as it is built up, level by level of the front page's table
 // (shared/shape.ts), to the piece; then to what the piece rests on, the roll as it was read and
-// corrected and every take's reading of it (base.ts); and it is to go on to the paper rolls
-// themselves. A further stop is a row of `STOPS` and a row of `WAYS`; the track that is drawn of
+// corrected and every take's reading of it (base.ts); and on to the paper rolls themselves, the
+// versions of the roll in the order they came from one another, each over the copy that shows it
+// (paper.ts). A further stop is a row of `STOPS` and a row of `WAYS`; the track that is drawn of
 // them (track.ts) knows of neither what they show.
 import { ELABORATION, pianoPlays, voiceDb } from '../shared/shape.ts';
 import { clamp, smoothstep } from './geometry.ts';
@@ -29,13 +30,15 @@ export const PIECE = LEVELS.length - 1;
 /**
  * What a stop shows of its own: the ideas (the words on the roll, the roll's own notes); a level
  * of elaboration, which is also what is played there; what the roll gave, as the reconstruction
- * corrects it; every take's reading of each note.
+ * corrects it; every take's reading of each note; a version of the paper roll by its siglum, with
+ * the copy whose scan lies under it, where one shows that version.
  */
 export type Shows =
   | { readonly the: 'ideas' }
   | { readonly the: 'level'; readonly level: number }
   | { readonly the: 'corrected' }
-  | { readonly the: 'readings' };
+  | { readonly the: 'readings' }
+  | { readonly the: 'paper'; readonly version: string; readonly copy: string | null };
 
 export interface Stop {
   /** Its name in the page's address. */
@@ -47,6 +50,7 @@ export interface Stop {
 
 const PERFORMED = 'The performance, reconstructed';
 const RESTS_ON = 'What it rests on';
+const PAPER = 'The paper rolls';
 
 export const STOPS: readonly Stop[] = [
   { key: 'ideas', label: 'Ideas', group: 'Ideas', shows: { the: 'ideas' } },
@@ -58,7 +62,14 @@ export const STOPS: readonly Stop[] = [
   })),
   { key: 'corrections', label: 'Corrections', group: RESTS_ON, shows: { the: 'corrected' } },
   { key: 'base-text', label: 'Base Text', group: RESTS_ON, shows: { the: 'readings' } },
+  { key: 'r1', label: 'r1', group: PAPER, shows: { the: 'paper', version: 'r1', copy: null } },
+  { key: 'r2-st1', label: 'R2 · St1', group: PAPER, shows: { the: 'paper', version: 'R2', copy: 'St1' } },
+  { key: 'r4-st2', label: 'R4 · St2', group: PAPER, shows: { the: 'paper', version: 'R4', copy: 'St2' } },
 ];
+
+/** The stops on the paper, in their order: the first of them, and what each shows. */
+export const PAPER_FROM = STOPS.findIndex(({ shows }) => shows.the === 'paper');
+export const PAPER_STOPS = STOPS.flatMap(({ shows }) => (shows.the === 'paper' ? [shows] : []));
 
 /** The level of elaboration a stop shows and plays, if it is one. */
 export const levelAt = (stop: number): number | undefined => {
@@ -71,6 +82,8 @@ export interface Ramp {
   readonly from: number;
   readonly to: number;
   readonly over: readonly [number, number];
+  /** Whether it goes evenly, as the thumb does; otherwise slowly out of where it was and into where it goes. */
+  readonly evenly?: boolean;
 }
 
 /**
@@ -111,6 +124,15 @@ const ONE_TO_THE_NEXT: Way = {
   move: { from: 0, to: 1, over: ALL_THE_WAY },
 };
 
+/**
+ * To a stop on the paper and from one to the next: `move` is how far the way is gone, evenly, for
+ * the edits of the versions between them come in one after another along it (paper.ts).
+ */
+const ALONG_THE_PAPER: Way = {
+  ...ONE_TO_THE_NEXT,
+  move: { from: 0, to: 1, over: ALL_THE_WAY, evenly: true },
+};
+
 /** The ways, from each stop to the next: one fewer than there are stops. */
 export const WAYS: readonly Way[] = [
   FROM_IDEAS,
@@ -118,6 +140,8 @@ export const WAYS: readonly Way[] = [
   // the piece to what the roll gave, and that to the takes' readings
   ONE_TO_THE_NEXT,
   ONE_TO_THE_NEXT,
+  // the readings to the first version's holes; then from version to version
+  ...PAPER_STOPS.map(() => ALONG_THE_PAPER),
 ];
 
 /** The stop a place of the fader is nearest: places are counted in stops, 0 the first. */
@@ -134,8 +158,10 @@ export function placesOf(stops: readonly Pick<Stop, 'group'>[]): number[] {
   return stops.map((_, i) => (i === 0 ? 0 : (gone += ways[i - 1]) / whole));
 }
 
-const along = ({ from, to, over }: Ramp, way: number): number =>
-  from + (to - from) * smoothstep(over[0], over[1], way);
+const along = ({ from, to, over, evenly }: Ramp, way: number): number =>
+  from +
+  (to - from) *
+    (evenly ? clamp((way - over[0]) / (over[1] - over[0]), 0, 1) : smoothstep(over[0], over[1], way));
 
 /** What the roll shows at a place of the fader. */
 export interface Stage {

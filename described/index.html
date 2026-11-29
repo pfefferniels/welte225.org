@@ -35,6 +35,13 @@
         /* the takes of the roll, the preferred one first, as MPM Desk colours them */
         --take-1: #e6194b;
         --take-2: #3cb44b;
+        /* on the paper roll: what an edit inserted and what it deleted, where no paper lies under
+           them and over a scan's dark red paper; and a hole's outline over the paper */
+        --came: #c2590a;
+        --came-on-paper: #ffd24a;
+        --went: #1565c0;
+        --went-on-paper: #8fe6ff;
+        --on-paper: #ffffff;
         --sans: Helvetica, Arial, sans-serif;
         --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
       }
@@ -353,6 +360,9 @@
         text-overflow: ellipsis;
       }
 
+      #scans {
+        display: none;
+      }
       @media (max-width: 720px) {
         header {
           flex-direction: column;
@@ -394,6 +404,11 @@
         footer {
           white-space: normal;
         }
+        /* the scans' keeper is named on the scan and in the focus line; where that line is
+           short of room, here too */
+        #scans:not([hidden]) {
+          display: inline;
+        }
       }
     </style>
     <script src="described.js" defer></script>
@@ -405,7 +420,8 @@
         Alfred Grünfeld plays Schumann on Welte-Mignon roll 225 (1905): what was
         said of the playing, where it was said of, and for each remark its
         notes; and along the fader, from these ideas, how the reconstructed
-        performance is built up to the piece, and what the piece rests on.
+        performance is built up to the piece, and what the piece rests on, down
+        to the paper rolls.
       </p>
     </header>
 
@@ -415,7 +431,7 @@
           id="roll"
           tabindex="0"
           role="img"
-          aria-label="The recording as a roll over a grand staff, with what was said of the playing where the notes are it was said of; a remark's notes come into sight when it is pointed at or chosen: what the reconstruction's MPM renders, each with a gray shadow where it was played otherwise. With the fader under it at a level of elaboration, it shows what the piano plays there and the line the voice hums; right of the piece, what the roll gave as the reconstruction corrects it, and every take's reading of each note. The arrow keys go from one remark to the next and play its passage; Space plays and pauses."
+          aria-label="The recording as a roll over a grand staff, with what was said of the playing where the notes are it was said of; a remark's notes come into sight when it is pointed at or chosen: what the reconstruction's MPM renders, each with a gray shadow where it was played otherwise. With the fader under it at a level of elaboration, it shows what the piano plays there and the line the voice hums; right of the piece, what the roll gave as the reconstruction corrects it, and every take's reading of each note; and at its last stops the paper roll itself, version by version, the holes of its text over the scan of the copy that shows it. The arrow keys go from one remark to the next and play its passage; Space plays and pauses."
         ></canvas>
         <div class="spacer" id="spacer"></div>
       </div>
@@ -426,7 +442,7 @@
     <div class="fader">
       <svg
         id="fader"
-        aria-label="What the roll shows and plays: the ideas, then the levels of elaboration up to the piece, then what the piece rests on, the roll as it was read and corrected and every take's reading of it. Left and right move it; Page Up and Page Down go to the next stop and the one before."
+        aria-label="What the roll shows and plays: the ideas, then the levels of elaboration up to the piece, then what the piece rests on, the roll as it was read and corrected and every take's reading of it, then the paper rolls, from the first version to the copies that show the later ones. Left and right move it; Page Up and Page Down go to the next stop and the one before."
       ></svg>
     </div>
 
@@ -491,6 +507,7 @@
       <a href="https://github.com/pfefferniels/welte225.org/tree/main/hummed"
         >source</a
       >
+      <span id="scans" hidden></span>
     </footer>
   </body>
 </html>

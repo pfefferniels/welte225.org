@@ -15,17 +15,18 @@ export interface BarAt {
   readonly beats: readonly Ms[];
 }
 
-/** The two staves, or a line under every C. */
-export function paintStaves(sheet: Sheet): void {
+/** The two staves, or a line under every C; `amount` of them where they give way to the paper's tracks. */
+export function paintStaves(sheet: Sheet, amount = 1): void {
   const { c, palette, gutter, width, rows } = sheet;
+  if (amount <= 0.01) return;
   c.lineWidth = 1;
   if (sheet.staff) {
     c.strokeStyle = palette.faint;
-    c.globalAlpha = 0.55;
+    c.globalAlpha = 0.55 * amount;
     for (const row of sheet.staffRows()) sheet.staffLine(row, gutter, width);
   } else {
     c.strokeStyle = palette.grid;
-    c.globalAlpha = 0.7;
+    c.globalAlpha = 0.7 * amount;
     for (let pitch = rows.lo; pitch <= rows.hi; pitch++)
       if (pitch % 12 === 0) sheet.staffLine(pitch - 0.5, gutter, width);
   }
@@ -97,8 +98,16 @@ export function paintRuler(sheet: Sheet, bars: readonly BarAt[], total: Ms): voi
   }
 }
 
-/** The line where the playing is, or where it rests. */
-export function paintPlayhead(sheet: Sheet, ms: Ms, playing: boolean): void {
+/**
+ * The line where the playing is, or where it rests. Over a scan's dark paper (`paper`: from where
+ * to where down the sheet, and how much of it is there) it is light.
+ */
+export function paintPlayhead(
+  sheet: Sheet,
+  ms: Ms,
+  playing: boolean,
+  paper: { readonly top: number; readonly bottom: number; readonly amount: number } | null = null,
+): void {
   const { c, palette, gutter, width, top, floor } = sheet;
   const head = sheet.x(ms);
   if (!(playing || ms > 0) || head < gutter - 1 || head > width) return;
@@ -106,8 +115,14 @@ export function paintPlayhead(sheet: Sheet, ms: Ms, playing: boolean): void {
   c.strokeStyle = palette.ink;
   c.fillStyle = palette.ink;
   c.lineWidth = playing ? 1.5 : 1;
-  c.globalAlpha = playing ? 0.85 : 0.3;
-  sheet.line(hx, top - 6, hx, floor);
+  c.globalAlpha = (playing ? 0.85 : 0.3) * (1 - (paper?.amount ?? 0));
+  sheet.line(hx, top - 6, hx, paper ? Math.max(floor, paper.bottom) : floor);
+  if (paper && paper.amount > 0.01) {
+    c.strokeStyle = palette.onPaper;
+    c.globalAlpha = (playing ? 0.9 : 0.5) * paper.amount;
+    sheet.line(hx, paper.top, hx, paper.bottom);
+    c.strokeStyle = palette.ink;
+  }
   c.globalAlpha = playing ? 1 : 0.5;
   c.beginPath();
   c.moveTo(hx - 5, top - 14);
@@ -119,11 +134,20 @@ export function paintPlayhead(sheet: Sheet, ms: Ms, playing: boolean): void {
   c.lineWidth = 1;
 }
 
-/** The gutter: the staves' beginning, the clefs on their lines, the key; the pedals' names. */
+/**
+ * The gutter: the staves' beginning, the clefs on their lines, the key; the pedals' names. Where
+ * the staves give way to the paper's tracks (`staffed` of them left), the tracks' names come in
+ * their place: the Cs among the keys, and the expression's tracks at the two edges.
+ */
 export function paintGutter(
   sheet: Sheet,
   signature: Signature,
   pedals: readonly (readonly [PedalKind, string])[],
+  staffed = 1,
+  tracks: {
+    readonly keys: readonly (readonly [string, number])[];
+    readonly edges: readonly number[];
+  } | null = null,
 ): void {
   const { c, palette, gutter, height, rows, floor } = sheet;
   c.fillStyle = palette.ground;
@@ -131,11 +155,11 @@ export function paintGutter(
   c.strokeStyle = palette.rule;
   c.lineWidth = 1;
   sheet.line(gutter - 0.5, 0, gutter - 0.5, height);
-  if (sheet.staff) {
+  if (sheet.staff && staffed > 0.01) {
     c.strokeStyle = palette.faint;
-    c.globalAlpha = 0.55;
+    c.globalAlpha = 0.55 * staffed;
     for (const row of sheet.staffRows()) sheet.staffLine(row, 5, gutter);
-    c.globalAlpha = 1;
+    c.globalAlpha = staffed;
     c.strokeStyle = palette.muted;
     c.fillStyle = palette.muted;
     const space = rows.rowH * 2;
@@ -152,10 +176,18 @@ export function paintGutter(
   c.textBaseline = 'middle';
   c.textAlign = 'left';
   c.fillStyle = palette.faint;
+  c.globalAlpha = staffed;
   if (!sheet.staff)
     for (let pitch = rows.lo; pitch <= rows.hi; pitch++)
       if (pitch % 12 === 0) c.fillText(`C${Math.floor(pitch / 12) - 1}`, 7, sheet.y(pitch));
   pedals.forEach(([, label], row) => {
     c.fillText(label, 7, floor + 6 + row * (PEDAL + 4) + PEDAL / 2 + 0.5);
   });
+  if (tracks && staffed < 0.99) {
+    c.globalAlpha = 1 - staffed;
+    for (const [name, y] of tracks.keys) c.fillText(name, 7, y);
+    const word = gutter >= 64 ? 'expression' : 'expr.';
+    for (const y of tracks.edges) c.fillText(word, 7, y);
+  }
+  c.globalAlpha = 1;
 }

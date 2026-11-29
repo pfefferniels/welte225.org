@@ -4,29 +4,26 @@
 // takes around it to hear what is said of it (context.ts), the instructions the remark wrote
 // brought out; the notes are drawn where that rendering has them for as long. At the ideas it is
 // played as the piece; further along the fader, as the level there, and the roll shows what is
-// played at that level (levels.ts). What plays is passage.ts: the front page's piano and its
-// inner voice.
+// played at that level (levels.ts). Right of the piece the fader goes on to what the piece rests
+// on and to the paper rolls (under.ts); what sounds there is still the piece. What plays is
+// passage.ts: the front page's piano and its inner voice.
 import { element, recall, remember } from '../page/dom.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
 import { mpmElements } from '../shared/mpm.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
-import { baseOf } from './base.ts';
-import { correctedNote, correctionsIdle, readingsIdle, readNote, takeNames } from './base-said.ts';
 import { levelAt, LEVELS, PIECE, placesOf, stageAt, STOPS } from './fader.ts';
-import { layersOf } from './layers/layers.ts';
-import { rollsFrom } from './layers/read.ts';
-import type { LayerNote, Layers, Rolls } from './layers/types.ts';
 import { along, clamp } from './geometry.ts';
 import { nextAt, remarksAt, standingTo } from './levels.ts';
 import { Pictures } from './pictures.ts';
-import { againstTheMpm, putSaid, putTip, remarkSaid, type Said } from './said.ts';
+import { againstTheMpm, headOf, putSaid, putTip, remarkSaid } from './said.ts';
 import type { Sounded } from './rendering.ts';
 import { RollView } from './roll.ts';
 import { createPassagePlayer, type Emphasis, type PassageListeners, type PassagePlayer } from './passage.ts';
 import { silentPlayer } from './sound.ts';
 import { Track } from './track.ts';
 import type { Marked, RollNote } from './types.ts';
+import { Under, type Pointed } from './under.ts';
 
 /** How much the instructions a remark did not write are damped while its own are brought out. */
 const DAMPED = 0.35;
@@ -63,6 +60,7 @@ const ui = {
   zoomOut: element('zoom-out', HTMLButtonElement),
   fit: element('fit', HTMLButtonElement),
   interim: element('interim', HTMLElement),
+  scans: element('scans', HTMLElement),
 };
 
 const view = new RollView(ui.roll, ui.scroll, ui.spacer);
@@ -84,14 +82,18 @@ let instructions = new Map<string, Instruction>();
 let stop = 0;
 /** The level that is played: the stop's; at the ideas and right of the piece, the piece. */
 const levelNow = (): number => levelAt(stop) ?? PIECE;
-/** The reconstruction's own texts, kept for the layers under the piece, which are made when the fader comes to them. */
-let texts: { readonly msm: string; readonly mei: string; readonly work: unknown } | null = null;
-let layers: { readonly all: Layers; readonly notes: ReadonlyMap<string, LayerNote> } | null = null;
-/** The rolls (../described/rolls.json), once they are fetched: here for the names of the takes' versions. */
-let rolls: Rolls | null = null;
-let rollsAsked = false;
-/** The note that was pointed at last at a stop after the piece: the focus line stays with it. */
-let noted: RollNote | null = null;
+/** What lies under the piece: the layers, the rolls and the paper, for the stops right of it (under.ts). */
+const beneath = new Under(view, () => {
+  showFocus();
+  showState();
+  showCredits();
+});
+view.scansChanged = () => {
+  showFocus();
+  showState();
+};
+/** What was pointed at last at a stop right of the piece: the focus line stays with it. */
+let noted: Pointed | null = null;
 let factor = clamp(Number(recall('described.bring') ?? '1.5') || 1.5, 1, 1.9);
 
 /* ---------- what is in focus ---------- */
@@ -102,23 +104,29 @@ const shown = (text: string): string =>
 /** The remark the foot speaks of and the controls act on: the one pointed at, else the one chosen. */
 const inFocus = (): Marked | null => view.pointed ?? view.chosen;
 
-/** What is said of the stop the fader is at, right of the piece, or of the note pointed at there. */
-function saidOf(note: RollNote | null): Said | null {
-  const d = described;
-  const the = STOPS[stop].shows.the;
-  if (!d || !layers || (the !== 'corrected' && the !== 'readings')) return null;
-  const layer = note ? layers.notes.get(note.id) : undefined;
-  const names = takeNames(layers.all, rolls);
-  if (the === 'corrected')
-    return note && layer ? correctedNote(note, layer, layers.all, d.piece.bars) : correctionsIdle(layers.all);
-  return note && layer ? readNote(note, layer, names, d.piece.bars) : readingsIdle(layers.all, names);
+/** Whose the scans of the rolls are, at the foot of the page from when the rolls are read. */
+function showCredits(): void {
+  const { credits } = beneath;
+  if (credits.length === 0 || !ui.scans.hidden) return;
+  const holders = [...new Set(credits.map(({ holder }) => holder))];
+  ui.scans.replaceChildren(
+    ` · Scans of the rolls: ${holders.join(', ')} (`,
+    ...credits.flatMap(({ siglum, href }, i) => {
+      const link = document.createElement('a');
+      link.href = href;
+      link.textContent = siglum;
+      return i === 0 ? [link] : [', ', link];
+    }),
+    ')',
+  );
+  ui.scans.hidden = false;
 }
 
 function showFocus(): void {
   const marked = inFocus();
   ui.bring.disabled = !(view.chosen ?? view.brought);
   // right of the piece a note that was pointed at is spoken of, until an idea is chosen or the fader goes on
-  const ofNote = noted ? saidOf(noted) : null;
+  const ofNote = noted ? beneath.said(stop, noted) : null;
   if (ofNote) {
     putSaid(ui, ofNote);
     return;
@@ -126,7 +134,7 @@ function showFocus(): void {
   if (!marked || !described) {
     const count = described?.marked.length ?? 0;
     const level = levelAt(stop);
-    const idle = saidOf(null);
+    const idle = beneath.said(stop, null);
     if (idle) putSaid(ui, idle);
     else
       putSaid(ui, {
@@ -173,14 +181,14 @@ function showState(): void {
   const strength = `× ${factor.toFixed(1)}`;
   const the = STOPS[stop].shows.the;
   // right of the piece what sounds is still the reconstruction: the takes themselves are not played
-  const under = the === 'corrected' || the === 'readings';
-  const played = under
+  const beyond = the === 'corrected' || the === 'readings' || the === 'paper';
+  const played = beyond
     ? 'in the reconstruction (the roll itself is not played)'
     : `as ${LEVELS[levelNow()].name}`;
   if (failed) ui.hint.textContent = failed;
   else if (bringing && state === 'preparing')
     ui.hint.textContent = `Preparing “${shown(bringing.remark.text)}” …`;
-  else if (bringing && emphasised && under)
+  else if (bringing && emphasised && beyond)
     ui.hint.textContent = `Playing “${shown(bringing.remark.text)}” brought out ${strength}, ${played}.`;
   else if (bringing && emphasised)
     ui.hint.textContent = `Bringing out “${shown(bringing.remark.text)}”: what it wrote ${strength}, the rest held back, ${played}.`;
@@ -194,8 +202,10 @@ function showState(): void {
     ui.hint.textContent = 'Boxes: what the piano plays. The line: what the voice hums. Space plays.';
   else if (the === 'corrected')
     ui.hint.textContent = `Boxes: what the roll gave, corrected. Dotted: as it was read. Point at a note for what was done to it. ${RECONSTRUCTED}`;
-  else
+  // on the paper, as long as the rolls are not read, the readings stay
+  else if (the === 'readings' || beneath.hint(stop) === null)
     ui.hint.textContent = `Solid: the reading taken. Dashed: the one set aside. Point at a note for its readings. ${RECONSTRUCTED}`;
+  else ui.hint.textContent = `${beneath.hint(stop) ?? ''} ${RECONSTRUCTED}`;
 }
 
 const RECONSTRUCTED = 'Space plays the reconstruction.';
@@ -325,35 +335,6 @@ function showLevels(glide: boolean): void {
   }
 }
 
-/** The layers under the piece, made of the texts the page has when the fader first comes to them. */
-function wantBase(): void {
-  const d = described;
-  if (layers || !d || !texts) return;
-  try {
-    const all = layersOf(texts);
-    layers = { all, notes: new Map(all.notes.map((note) => [note.id, note])) };
-    view.base = baseOf(d.roll, all, d.laid.dateAt);
-  } catch (error) {
-    console.warn('What the piece rests on could not be read.', error);
-    texts = null;
-  }
-}
-
-/** The rolls, fetched once: until they have come, and if they do not, the takes go without their versions' names. */
-function wantRolls(): void {
-  if (rollsAsked) return;
-  rollsAsked = true;
-  fetch('../described/rolls.json')
-    .then(async (response) => {
-      if (!response.ok) throw new Error(`rolls.json: ${response.status}`);
-      rolls = rollsFrom(await response.json());
-      showFocus();
-    })
-    .catch((error: unknown) => {
-      console.warn('The rolls could not be fetched.', error);
-    });
-}
-
 /** The fader is at a place: the roll shows what it has there. */
 function moved(place: number): void {
   const stage = stageAt(place);
@@ -362,9 +343,7 @@ function moved(place: number): void {
     const { shows } = STOPS[side];
     // a level's picture takes a while and is asked for ahead; the rest once the fader is on its way there
     if (shows.the === 'level') void pictures.want(shows.level);
-    if (side - place >= 1) continue;
-    if (shows.the === 'corrected' || shows.the === 'readings') wantBase();
-    if (shows.the === 'readings') wantRolls();
+    if (side - place < 1) beneath.want(shows);
   }
   showLevels(false);
   // the words are going: nothing of them is pointed at any more
@@ -591,7 +570,7 @@ const local = (event: MouseEvent): { x: number; y: number } => {
 
 /** A note beside the pointer, with what is said of it there. */
 function showTip(note: RollNote, lines: readonly (readonly [string, string])[], x: number, y: number): void {
-  if (described) putTip(ui.tip, view, note, described.piece.bars, lines, x, y);
+  if (described) putTip(ui.tip, view, headOf(note, described.piece.bars), lines, x, y);
 }
 
 let pressed: { x: number; y: number } | null = null;
@@ -676,17 +655,20 @@ const wordsShown = (): boolean => view.stage.words >= 0.5;
 ui.roll.addEventListener('pointermove', (event) => {
   if (event.pointerType === 'touch') return;
   const { x, y } = local(event);
-  const { direct, held, note, above } = view.hit(x, y);
+  const { direct, held, note, thing, above } = view.hit(x, y);
   if (!wordsShown()) {
     const d = described;
     const there = d && !above && x >= view.gutter ? remarksAt(d.marked, d.laid.dateAt(view.msOf(x))) : [];
     ui.roll.style.cursor = there.length > 0 ? 'pointer' : 'default';
-    // right of the piece a note that is pointed at is spoken of, here and in the focus line
-    const said = note ? saidOf(note) : null;
-    if (note && said) {
-      showTip(note, said.tip, x, y);
-      if (noted !== note) {
-        noted = note;
+    // right of the piece what is pointed at is spoken of, here and in the focus line: a note, or
+    // what else is drawn there (a grace note, a note no take plays, a hole of the paper)
+    const on = note ?? thing;
+    const said = on ? beneath.said(stop, on) : null;
+    if (d && on && said) {
+      const head = note ? headOf(note, d.piece.bars) : { name: said.said, at: said.at ?? '' };
+      putTip(ui.tip, view, head, said.tip, x, y);
+      if (noted?.id !== on.id) {
+        noted = on;
         showFocus();
       }
     } else ui.tip.hidden = true;
@@ -838,7 +820,7 @@ async function load(): Promise<void> {
   const hasRemarks = /"name"\s*:\s*"Describe"/.test(workJson);
   const remarks = hasRemarks ? null : (JSON.parse(await get('../described/remarks.json')) as unknown);
   described = assemble({ msm, mei, mpm, work, remarks });
-  texts = { msm, mei, work };
+  beneath.given(described, { msm, mei, work });
   performable({ msm, mpm });
 
   const elements = mpmElements(new DOMParser().parseFromString(mpm, 'application/xml'));

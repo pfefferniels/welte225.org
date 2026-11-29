@@ -24,13 +24,23 @@ import {
   type StaffReach,
 } from './geometry.ts';
 import type { Base } from './base.ts';
-import { correctedRects, paintGraceNotes, paintPressed, paintReadings, paintWasRead } from './base-notes.ts';
-import { levelAt, stageAt, STOPS, voicedAt, type Stage } from './fader.ts';
+import {
+  correctedRects,
+  paintGraceNotes,
+  paintPressed,
+  paintReadings,
+  paintWasRead,
+  type Found,
+} from './base-notes.ts';
+import { levelAt, PAPER_FROM, stageAt, STOPS, voicedAt, type Stage } from './fader.ts';
+import { bandOf, KEY_OFFSET, KEYS, paintPaper, TRACKS, type PaperAt } from './holes.ts';
 import { between, paintLevels, type Between } from './level-notes.ts';
 import type { Level, LevelNote, Standing } from './levels.ts';
 import { ease, Eased, GLIDE } from './motion.ts';
-import { lightOf, paintGraces, paintNotes, paintPedals, type Drawn } from './notes.ts';
+import { lightOf, paintGraces, paintNotes, paintPedals } from './notes.ts';
+import type { Paper } from './paper.ts';
 import { hitAt, noTargets, type Targets } from './pointer.ts';
+import { Scans } from './scans.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { AFTER, LANE, PEDAL, RULER, Sheet } from './sheet.ts';
 import {
@@ -83,6 +93,19 @@ export class RollView {
   /** What the piece rests on, once the fader has come to it; and the roll's notes by their ids. */
   #base: Base | null = null;
   #byId: ReadonlyMap<string, RollNote> | null = null;
+  /** The paper rolls, once they are read; their scans, as they come; and how much paper lay under the last frame. */
+  #paper: Paper | null = null;
+  readonly #scans = new Scans(
+    () => {
+      this.draw();
+    },
+    () => {
+      this.scansChanged();
+    },
+  );
+  /** Called when a scan turns out not to be had: what is said of its stop changes. */
+  scansChanged: () => void = () => undefined;
+  #papered = 0;
   /** How a level's notes stand to the idea that is chosen. */
   #standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null = null;
   /** The levels laid anew, with where their notes stood before: they glide from there. */
@@ -188,6 +211,27 @@ export class RollView {
   set base(base: Base) {
     this.#base = base;
     this.draw();
+  }
+
+  /** The paper rolls (paper.ts), for the fader's last stops: given once they are read. */
+  set paper(paper: Paper) {
+    this.#paper = paper;
+    this.draw();
+  }
+
+  /** Whether a stop's copy has a scan that was asked for and could not be had. */
+  scanFailed(stop: number): boolean {
+    const copy = this.#paper?.stops.at(stop - PAPER_FROM)?.copy;
+    return copy ? this.#scans.failed(copy) : false;
+  }
+
+  /**
+   * Where the fader is on the paper: on the way to its first stop from the readings (−1), or from
+   * one of its stops to the next; null left of them.
+   */
+  get #onPaper(): PaperAt | null {
+    const { right, move } = this.#stage;
+    return STOPS[right.stop].shows.the === 'paper' ? { way: right.stop - PAPER_FROM - 1, gone: move } : null;
   }
 
   /** The level that is drawn for an index of the table, if it is there. */
@@ -454,7 +498,10 @@ export class RollView {
       this.#fresh = true;
       this.#layout();
     }
-    paintStaves(sheet);
+    // on the paper the staves have given way to the roll's tracks: on the way there, as far as it is gone
+    const on = this.#paper && this.#base ? this.#onPaper : null;
+    const staffed = !on ? 1 : on.way < 0 ? 1 - ease(on.gone) : 0;
+    paintStaves(sheet, staffed);
     paintBars(sheet, this.#bars, data.total);
 
     const sounded = (note: RollNote): Sounded => this.#tweened(note);
@@ -470,8 +517,17 @@ export class RollView {
     c.beginPath();
     c.rect(sheet.gutter, sheet.top - 4, sheet.view, sheet.height - sheet.top + 4);
     c.clip();
+    this.#papered = 0;
     const under = this.#paintStops(now);
-    const remarks = this.#remarks.paint(sheet, shown, light.any, this.#pointed, this.#chosen, stage.words);
+    const remarks = this.#remarks.paint(
+      sheet,
+      shown,
+      light.any,
+      this.#pointed,
+      this.#chosen,
+      stage.words,
+      staffed,
+    );
     c.restore();
 
     paintHeader(sheet);
@@ -481,14 +537,25 @@ export class RollView {
     const head = sheet.x(ms);
     if (playing && head > sheet.width - 36 && head < sheet.width + 260)
       this.#scroller.scrollLeft += head - sheet.gutter - 48;
-    paintPlayhead(sheet, ms, playing);
-    paintGutter(sheet, data.signature, this.#pedals);
+    const band = on ? bandOf(sheet) : null;
+    paintPlayhead(sheet, ms, playing, band && { ...band, amount: this.#papered });
+    paintGutter(
+      sheet,
+      data.signature,
+      this.#pedals,
+      staffed,
+      band && {
+        keys: [2, 3, 4, 5, 6, 7].map((octave) => [`C${octave}`, band.y(12 * (octave + 1) - KEY_OFFSET)]),
+        edges: [band.y((TRACKS[0] + KEYS[0]) / 2), band.y((KEYS[1] + 1 + TRACKS[1]) / 2)],
+      },
+    );
 
     this.#targets = {
-      rects: [...notes.rects, ...under],
+      rects: [...notes.rects, ...under.rects],
       shades: notes.shades,
       marks: [...remarks.marks, ...above],
       holds: remarks.holds,
+      things: under.things,
     };
     this.#fresh = false;
     // again while anything is on its way
@@ -505,17 +572,19 @@ export class RollView {
 
   /**
    * What the stops on either side of the fader's place show of their own, as far as it is there:
-   * two levels; the piece and what the roll gave; that and the takes' readings. Returns the notes
-   * of the roll that can be pointed at there.
+   * two levels; the piece and what the roll gave; that and the takes' readings; those and the
+   * paper. Returns what can be pointed at there.
    */
-  #paintStops(now: number): Drawn[] {
+  #paintStops(now: number): Found {
     const sheet = this.#sheet;
     const data = this.#data;
     const base = this.#base;
     const { left, right, move } = this.#stage;
     const [from, to] = [STOPS[left.stop].shows, STOPS[right.stop].shows];
+    const none: Found = { rects: [], things: [] };
     for (const [level, { start }] of this.#relaid) if (now - start >= GLIDE) this.#relaid.delete(level);
-    if (!data) return [];
+    if (!data) return none;
+    if (base && to.the === 'paper') return this.#paintPaper(data, base, now);
     if (base && from.the === 'corrected' && to.the === 'readings')
       return paintReadings(
         sheet,
@@ -532,7 +601,7 @@ export class RollView {
       return base && STOPS[stop].shows.the === 'corrected' ? base.corrected.level : null;
     });
     const [a, b] = laid;
-    if (!a && !b) return [];
+    if (!a && !b) return none;
     if (this.#between?.left !== a || this.#between.right !== b) this.#between = between(a, b);
     paintLevels(
       sheet,
@@ -542,13 +611,57 @@ export class RollView {
       (level, key, to) => this.#whereAt(level, key, to, now),
       data.signature,
     );
-    if (!base || to.the !== 'corrected') return [];
+    if (!base || to.the !== 'corrected') return none;
     // what belongs to the notes as the roll gave them comes with them
     paintWasRead(sheet, base.corrected, right.amount, this.#standing);
     paintGraceNotes(sheet, base.corrected, right.amount, this.#standing, data.signature);
     paintPressed(sheet, base.corrected.presses, this.#pedals, right.amount);
-    if (right.amount < 0.5) return [];
+    if (right.amount < 0.5) return none;
     this.#byId ??= new Map(data.notes.map((note) => [note.id, note]));
     return correctedRects(sheet, base.corrected, this.#byId);
+  }
+
+  /**
+   * The paper where the fader is, and on the way to it what is left of the takes' readings. Until
+   * the rolls are read, and if they cannot be, the readings stay.
+   */
+  #paintPaper(data: RollData, base: Base, now: number): Found {
+    const sheet = this.#sheet;
+    const paper = this.#paper;
+    const on = this.#onPaper;
+    const whole = !paper || !on ? 1 : on.way < 0 ? 1 - ease(on.gone) : 0;
+    const takes = base.readings.takes;
+    const readings: Found =
+      whole > 0.003
+        ? paintReadings(
+            sheet,
+            base,
+            this.#pedals,
+            {
+              left: 0,
+              right: 1,
+              move: 1,
+              whole,
+              // the readings of the first version's take are drawn as they become its holes
+              without: paper ? takes.findIndex(({ version }) => version === paper.stops[0].version.id) : -1,
+            },
+            this.#standing,
+            data.signature,
+          )
+        : { rects: [], things: [] };
+    if (!paper || !on) return readings;
+    const heard = this.#standing ? this.#chosen?.heard : null;
+    const drawn = paintPaper(sheet, bandOf(sheet), paper, {
+      at: on,
+      base,
+      scans: this.#scans,
+      bars: this.#bars,
+      total: data.total,
+      standing: this.#standing,
+      passage: heard ? { ms: data.msAt(heard.from), msEnd: data.msAt(heard.to) } : null,
+      now,
+    });
+    this.#papered = drawn.papered;
+    return { rects: readings.rects, things: [...readings.things, ...drawn.things] };
   }
 }

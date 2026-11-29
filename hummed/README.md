@@ -913,8 +913,8 @@ and the words stay where they are.
 the ideas. From there it goes through the reconstructed performance as it is built up, the seven
 levels of the front page's table (`shared/shape.ts`) by their names, from the harmonies in half
 notes to the piece; then to what the piece rests on, the roll as it was read and corrected and the
-takes' readings of it (below); and it is to go on to the paper rolls and their copies, which are
-not built yet. It is a table: `STOPS`, each stop with its name, its
+takes' readings of it; and on to the paper rolls themselves, version by version, each over the
+copy that shows it (both below). It is a table: `STOPS`, each stop with its name, its
 group and what is drawn and played there, and `WAYS`, for each way from a stop to the next how
 much there is, from where to where along it, of five things: the words and arrows of the remarks
 that are not chosen, the roll's own notes, what only the stop on the left shows, what only the one
@@ -966,7 +966,8 @@ place, and Escape lets go.
 **What the piece rests on** (`base.ts`, `base-notes.ts`, `base-said.ts`). Right of the piece the
 fader has two stops in a group of their own. What they show is made of the layers under the
 reconstruction (`layers/layers.ts`: `layersOf`, of the score, the transcription and the work file,
-which the page has; some 12 ms, when the fader first goes right of the piece). At **Corrections**
+which the page has; some 12 ms, in idle time once the page has loaded, or the moment the fader
+goes right of the piece if that comes first: `under.ts`). At **Corrections**
 the reconstruction's notes give way to what the roll gave: each note where the preferred take
 plays it, as long as it holds it and as loud as the corrections leave it (the page's own
 `played`), in the hands' colours. A note of both stays and moves from the one's place to the
@@ -980,7 +981,8 @@ Desk's describe roll draws a note that arrived otherwise. The focus line says wh
 come to: the mapping's points, how many notes are shifted in how many places, with the mapping and
 the choice of take to open in MPM Desk. A note pointed at says its own (read at, mapped to,
 shifted by), each of its calls to open, and stays in the line, so that its links can be reached,
-until another is pointed at, an idea is chosen, the fader comes to rest elsewhere, or Escape.
+until another is pointed at, an idea is chosen, the fader comes to rest elsewhere, or Escape. A
+grace note says that it was read and that no correction names it.
 
 At **Base Text** each note comes apart into its readings, one for each take, as MPM Desk's base
 text draws them: a bar each, half a row tall, one under the other; the reading taken solid, the
@@ -989,7 +991,8 @@ as strong as its velocity on the roll ((v + 40) / 127); a brace at their left wh
 the way there a note's box becomes the bar of the reading taken, the hand's colour giving way to
 the take's, and the reading set aside comes out from under it; the dotted outlines go, and each
 pedal's row parts in two, a take each. A note of the score that no take plays is a dotted place
-where the score has it. The focus line says how many notes the takes play, in how many they agree
+where the score has it; pointed at, it says why (mostly: the score writes its key twice there, in
+two voices, and the roll has one hole for it). The focus line says how many notes the takes play, in how many they agree
 and differ and in what, and how many the roll does not play; a note pointed at, how each take
 reads it and which reading is taken, with its hole to open on the site (both, where the takes read
 different holes). The takes are called by the sigla of the versions they emulate, which are in
@@ -1001,6 +1004,63 @@ what is played around it at 0.38, the rest at 0.22, its words out of the way. Th
 and the zoom work as everywhere, and a click on the roll chooses a remark as at a level. What
 sounds right of the piece is still the piece, the reconstruction as it is performed (the hint says
 so): the takes themselves are not played.
+
+**The paper rolls** (`paper.ts`, `holes.ts`, `scans.ts`, `paper-said.ts`). The fader's last three
+stops are the roll itself, in the order its versions came from one another: `r1`, the first
+version, which no copy shows at first hand; `R2 · St1`; and `R4 · St2`, the far right, the
+facsimile of the version the reconstruction prefers. (`r3`, between them, has no stop: its nine
+edits come in with R4's 73.) The versions, their texts, their edits and the copies are in
+`../described/rolls.json` (`layers/`); the fader's table names the stops by their sigla, and
+`paperOf` makes of the file what they show. A hole lies at its own millimetres of the roll's axis,
+and is taken to the page's clock through the law the preferred take moves the roll by
+(`layers/maps.ts`): so the bars stay where they are, and a hole stands where the note it sounds
+does (6 ms from it in the median; the law is a fit).
+
+On the way from Base Text the staves give way to the roll's tracks, the bass at the bottom: a key
+at its pitch less 13, the tracks of the expression and the pedals at the two edges, over all of the
+sheet's height under the ruler; the gutter names the Cs and the edges. The readings of r1's take,
+set aside until then, leave their notes, come forward and become r1's holes, each the hole its
+take reads it from; the other take's readings, the braces and the pedals' rows go, and the holes
+of the expression come in. Where no paper lies under them a note's hole is dark and the
+expression's gray.
+
+From r1 to R2 · St1, R2's 133 edits come in along the way, evenly as the thumb goes
+(`Ramp.evenly`), each in its turn: not in the order they lie along the roll, which would have a
+stretch that is looked at change all at once, but spread (by the golden section's turn), so that
+wherever the roll is scrolled to they come one after another the whole way. What an edit inserts
+appears in a marking colour; what it deletes empties to a dashed outline in another, and stays as
+a trace. Meanwhile St1's scan comes in under the holes, and they give up their filling for a light
+outline, laid round the hole in the paper where that copy has it (`symbol.holes`), so that the
+paper is what is seen. From there to R4 · St2 the marks of R2's edits go over the first quarter of
+the way, r3's nine edits come in and then R4's, and St2's scan comes over St1's. At a stop, what
+is marked is what changed since the stop before (`presenceOf`).
+
+The scans are Stanford's, from its image server (IIIF), and are drawn turned: a row of a scan is a
+place along the roll and so a time of the page's clock, a column a track; the tracks are straight
+on the page, and the paper wanders under them as it was measured to (`layers/scan.ts`). Nothing
+is asked for until a stop with paper comes into reach. Then come the service's `info.json`, the
+whole roll in its two coarsest tiles, so that there is paper everywhere at once, and over it the
+service's own tiles of the stretch in sight and a little beyond, at the size the zoom asks for:
+no more than ten of them, and only once a zoom has settled (`Scans`). A tile is laid in strips of
+at most four seconds, along which the roll's speed is as good as even. At the zoom the page opens
+with, a visit to a stop fetches seven tiles, 0.5 to 0.7 MB. The scan is credited where it is
+shown: in a corner of it, in the focus line with a link to the library's record of it (`creditOf`:
+the address of Stanford's service names the object), and at the foot of a narrow page. A server
+that does not answer leaves the stop without its paper, the holes drawn as at r1, and the page
+says so; it is asked again after twenty seconds if the paper is still wanted. The rolls' file
+likewise: until it has come, and if it does not, the readings stay where the paper would be.
+
+The focus line says of a stop how many holes its text has, how many came and went since the stop
+before and in how many edits, which copy shows it, who keeps that and when it was punched; of r1,
+that no copy shows it at first hand, and which versions that copies do show are based on it. A
+hole that is pointed at says what it is (its key, or what it does to the expression), its track
+and place, the version whose text it came into and the one it went out of, each edit with its
+motivation as the edition gives it (in its own words, or as musical or technical), with its symbol
+and the edits to open on the site (`/symbol_<first eight>`). An idea that is chosen stays brought
+out here too: the holes of its passage at full ink, the others pale, the paper beside the passage
+washed, its words at the top (a brace, a hull or an arrow lies by the notes on the staves and goes
+with them). The line where the playing is is light over the paper. What sounds is still the
+reconstruction.
 
 The page takes the remarks from `../mpm/work.json` where it has any. Until MPM Desk publishes
 some, it takes them from `../described/remarks.json`: **the reconstruction's 109 hand-made segments
@@ -1038,12 +1098,15 @@ both at once; the figure of how well the MPM matches the playing, and its four p
 text; the reconstruction's dashed, assumed tempo (the published MPM assumes none); the height of
 loud notes as a setting, and the shadows as a switch. `test/described.test.ts`,
 `test/staff.test.ts`, `test/geometry.test.ts`, `test/motion.test.ts`, `test/context.test.ts`,
-`test/fader.test.ts` and `test/base.test.ts` hold the material, the laying on the clock (under 25
-ms in the median, over the published files), the remarks' file against today's work file and the
-score, the carrying over, the rules, how much a remark is there at a width, where words are
-placed, the easing, the fader's table and what it has the roll show from end to end, the levels as
-they are laid on the roll from the player's pictures, and what the two stops after the piece show
-and say, against the layers and the published files.
+`test/fader.test.ts`, `test/base.test.ts` and `test/paper.test.ts` hold the material, the laying
+on the clock (under 25 ms in the median, over the published files), the remarks' file against
+today's work file and the score, the carrying over, the rules, how much a remark is there at a
+width, where words are placed, the easing, the fader's table and what it has the roll show from
+end to end, the levels as they are laid on the roll from the player's pictures, what the two
+stops after the piece show and say, against the layers and the published files, and the paper:
+the stops' texts and the edits between them against the rolls' file, the holes on the page's
+clock, how a hole is there and marked along a way, where a scan's tiles lie, what is said, and
+what the pointer finds.
 
 ## The piano
 

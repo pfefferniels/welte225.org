@@ -3,18 +3,19 @@
 // takes' readings, how far they agree and how each reads one note. Every call named opens in MPM
 // Desk, every hole on the site.
 import { instructionIri } from '../shared/instructions.ts';
+import type { Ticks } from '../shared/units.ts';
 import { correctionsSaid, readingsSaid } from './base.ts';
 import type { Difference, LayerNote, Layers, Reach, Reading, Rolls } from './layers/types.ts';
 import { where, type Bar } from './piece.ts';
 import type { Said } from './said.ts';
-import { nameOf } from './staff.ts';
+import { nameOf, type Spelled } from './staff.ts';
 import type { RollNote } from './types.ts';
 
 const CALL = 'Open this call in MPM Desk';
 const HOLE = 'Open this hole of the roll';
-/** A symbol of the edition, as the site names it: by the first eight of its id. */
+/** A symbol of the edition, as the site names it: by the first eight of its id's UUID. */
 export const symbolIri = (symbol: string): string =>
-  `https://welte225.org/${symbol.replace(/^(symbol_[0-9a-f]{8}).*$/, '$1')}`;
+  `https://welte225.org/${symbol.replace(/^((?:symbol_)?[0-9a-f]{8}).*$/, '$1')}`;
 
 const figure = (value: number): string => String(Math.round(value * 10) / 10);
 const signed = (value: number): string => (value < 0 ? `−${figure(-value)}` : `+${figure(value)}`);
@@ -61,21 +62,52 @@ export function correctionsIdle(layers: Layers): Said {
   };
 }
 
-const placeOf = (note: RollNote, bars: readonly Bar[]): string =>
-  `${where(bars, note.date)}, ${note.part === 1 ? 'right hand' : 'left hand'}`;
+/** What a note is called and where it is, as these lines say it. */
+export interface Named {
+  readonly name: string;
+  readonly place: string;
+}
+
+export const named = (note: RollNote, bars: readonly Bar[]): Named => ({
+  name: nameOf(note),
+  place: `${where(bars, note.date)}, ${note.part === 1 ? 'right hand' : 'left hand'}`,
+});
+/** A grace note, to which the score gives no date: where it is played. */
+export const namedGrace = (grace: Spelled, date: Ticks, bars: readonly Bar[]): Named => ({
+  name: nameOf(grace),
+  place: `${where(bars, date)}, a grace note`,
+});
 
 /** What was done to one note. */
-export function correctedNote(note: RollNote, layer: LayerNote, layers: Layers, bars: readonly Bar[]): Said {
+export function correctedNote(
+  { name, place }: Named,
+  layer: LayerNote,
+  layers: Layers,
+  bars: readonly Bar[],
+): Said {
   const { velocity } = layer;
   const { mappings, shifts } = layers.corrections;
   const its = shifts.filter(({ call }) => layer.calls.includes(call));
-  if (!velocity) return { said: nameOf(note), where: placeOf(note, bars), links: [], tip: [] };
+  if (!velocity) return { said: name, where: place, links: [], tip: [] };
+  // a grace note is none of the notes the corrections name
+  if (layer.calls.length === 0)
+    return {
+      said: name,
+      at: place,
+      where: `${place}: read at velocity ${figure(velocity.read)}. No correction names it, the score giving it no date; it is drawn on the mapping’s scale.`,
+      links: [],
+      tip: [
+        ['read', `velocity ${figure(velocity.read)}`],
+        ['corrected', 'not at all: no correction names it'],
+      ],
+    };
   const through = its.reduce((sum, { change }) => sum + change, 0);
   const shifted =
     its.length > 0 ? `shifted by ${signed(through)} to ${figure(velocity.corrected)}` : 'not shifted';
   return {
-    said: nameOf(note),
-    where: `${placeOf(note, bars)}: read at velocity ${figure(velocity.read)}, mapped to ${figure(velocity.mapped)}, ${shifted}.`,
+    said: name,
+    at: place,
+    where: `${place}: read at velocity ${figure(velocity.read)}, mapped to ${figure(velocity.mapped)}, ${shifted}.`,
     links: [
       ...mappings
         .filter(({ call }) => layer.calls.includes(call))
@@ -133,12 +165,7 @@ export function readingsIdle(layers: Layers, names: readonly string[]): Said {
 }
 
 /** How each take reads one note. */
-export function readNote(
-  note: RollNote,
-  layer: LayerNote,
-  names: readonly string[],
-  bars: readonly Bar[],
-): Said {
+export function readNote({ name, place }: Named, layer: LayerNote, names: readonly string[]): Said {
   const read = layer.readings.flatMap((reading, take) => (reading ? [{ reading, take }] : []));
   // where the takes read a note alike, none of the readings is set aside: the base text has them all
   const alike = read.length > 1 && layer.differs.length === 0;
@@ -157,10 +184,11 @@ export function readNote(
       : '';
   const takes = read.map(({ take }) => names[take]).join(' and ');
   return {
-    said: nameOf(note),
+    said: name,
+    at: place,
     where: alike
-      ? `${placeOf(note, bars)}: ${takes} read it alike, ${heard(read[0].reading)}.`
-      : `${placeOf(note, bars)}: ${each}.${differ}`,
+      ? `${place}: ${takes} read it alike, ${heard(read[0].reading)}.`
+      : `${place}: ${each}.${differ}`,
     links: read
       .filter(
         ({ reading }, k) =>
@@ -175,5 +203,21 @@ export function readNote(
       names[take],
       alike ? (k === 0 ? heard(reading) : 'the same') : `${heard(reading)} · ${standing(take)}`,
     ]),
+  };
+}
+
+/**
+ * A note of the score that no take plays: where the score writes a key twice at one place, in two
+ * voices, the roll has one hole for it, and the takes read that as the other note (`twin`).
+ */
+export function unplayedNote({ name, place }: Named, twin: Named | null): Said {
+  return {
+    said: name,
+    at: place,
+    where: twin
+      ? `${place}: no take plays it. The score writes this key twice here, in two voices; the roll has one hole for it, which the takes read as the other (${twin.place}).`
+      : `${place}: no take plays it, and the roll has no hole that is read as it.`,
+    links: [],
+    tip: [['played', twin ? 'by no take: its key sounds as the other voice’s note' : 'by no take']],
   };
 }

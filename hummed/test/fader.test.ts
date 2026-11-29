@@ -80,23 +80,26 @@ describe('the fader’s table', () => {
         'piece',
         'Corrections',
         'Base Text',
+        'r1',
+        'R2 · St1',
+        'R4 · St2',
       ],
     );
     assert.deepEqual(STOPS[0].shows, { the: 'ideas' });
     assert.deepEqual(
       STOPS.map((_, stop) => levelAt(stop)),
-      [undefined, 0, 1, 2, 3, 4, 5, 6, undefined, undefined],
+      [undefined, 0, 1, 2, 3, 4, 5, 6, undefined, undefined, undefined, undefined, undefined],
     );
     assert.equal(STOPS[PIECE + 1].label, 'piece');
     assert.equal(new Set(STOPS.map(({ key }) => key)).size, STOPS.length);
-    for (const { key } of STOPS) assert.match(key, /^[a-z-]+$/);
+    for (const { key } of STOPS) assert.match(key, /^[a-z][a-z0-9-]*$/);
     assert.deepEqual(
       [...new Set(STOPS.map(({ group }) => group))],
-      ['Ideas', 'The performance, reconstructed', 'What it rests on'],
+      ['Ideas', 'The performance, reconstructed', 'What it rests on', 'The paper rolls'],
     );
     assert.deepEqual(
       STOPS.slice(PIECE + 2).map(({ shows }) => shows.the),
-      ['corrected', 'readings'],
+      ['corrected', 'readings', 'paper', 'paper', 'paper'],
     );
   });
   it('has a way from each stop to the next', () => {
