@@ -3,7 +3,7 @@
 import type { Ms } from '../shared/units.ts';
 import { solidity, tallness, type LoudnessScale, type Rect, type Rows } from './geometry.ts';
 import type { Sounded } from './rendering.ts';
-import { BASS, TREBLE, type StaffName } from './staff.ts';
+import type { StaffName } from './staff.ts';
 
 export const LANE = 22; // a row of remarks about the whole piece
 export const RULER = 18;
@@ -41,7 +41,7 @@ export interface NoteRect extends Rect {
 export class Sheet {
   readonly c: CanvasRenderingContext2D;
   #palette: Palette | null = null;
-  readonly #clear = new Map<string, string>();
+  readonly #parts = new Map<string, string | null>();
   width = 0;
   height = 0;
   /** The gutter with the clefs on the left; the rows of the whole piece above; the ruler's lower edge. */
@@ -90,16 +90,24 @@ export class Sheet {
     return this.#palette;
   }
 
-  /** A colour with nothing of it, which a fade goes to: the canvas says what the colour is. */
-  clear(colour: string): string {
-    let clear = this.#clear.get(colour);
-    if (clear === undefined) {
+  /** A colour, so much of it: the canvas says what the colour is. */
+  tint(colour: string, alpha: number): string {
+    let parts = this.#parts.get(colour);
+    if (parts === undefined) {
       this.c.fillStyle = colour;
-      const parts = /^#(..)(..)(..)$/.exec(this.c.fillStyle)?.slice(1);
-      clear = parts ? `rgba(${parts.map((part) => parseInt(part, 16)).join(', ')}, 0)` : 'transparent';
-      this.#clear.set(colour, clear);
+      parts =
+        /^#(..)(..)(..)$/
+          .exec(this.c.fillStyle)
+          ?.slice(1)
+          .map((part) => parseInt(part, 16))
+          .join(', ') ?? null;
+      this.#parts.set(colour, parts);
     }
-    return clear;
+    return parts === null ? (alpha > 0.5 ? colour : 'transparent') : `rgba(${parts}, ${alpha.toFixed(3)})`;
+  }
+  /** A colour with nothing of it, which a fade goes to. */
+  clear(colour: string): string {
+    return this.tint(colour, 0);
   }
 
   /** The lower edge of the notes' part of the roll: under it, the pedals. */
@@ -130,11 +138,6 @@ export class Sheet {
   rowOf(note: { readonly staff: StaffName; readonly step: number; readonly pitch: number }): number {
     return this.staff ? note.step + this.lift(note.staff) : note.pitch;
   }
-  /** The rows of the ten lines of the two staves. */
-  staffRows(): number[] {
-    return [...BASS, ...TREBLE.map((step) => step + this.lift('treble'))];
-  }
-
   /** A note's box where it sounds: the louder the taller and the more solid. */
   rect(
     note: { readonly staff: StaffName; readonly step: number; readonly pitch: number },

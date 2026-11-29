@@ -1,30 +1,57 @@
-// What the page says under the roll and beside the pointer: of a remark, of a level, of a note.
-// Each is a name, a sentence and links (`Said`); here they are made for a remark and for a note of
-// the roll held against the MPM, and put into the page's focus line and its tip. What is said at
-// the stops after the ideas is made in base-said.ts.
-import { instructionIri, type Instruction } from '../shared/instructions.ts';
+// What the page says under the roll and beside the pointer: of a remark, of a note. Each is a
+// name, at most one sentence, and buttons (`Said`): one for each call of the reconstruction it
+// comes of, as the front page has them where the music is (page/instructions-view.ts), named by
+// what the call wrote and opening MPM Desk at it. Here they are made for a remark and for a note
+// of the roll held against the MPM, and put into the page's focus line and its tip. What is said
+// at the stops after the ideas is made in base-said.ts.
+import {
+  CORRECTIONS,
+  INSTRUCTION_KINDS,
+  instructionIri,
+  mpmDeskUrl,
+  type Instruction,
+  type InstructionKind,
+} from '../shared/instructions.ts';
 import { clamp } from './geometry.ts';
 import { stretch, where, type Bar } from './piece.ts';
 import { nameOf } from './staff.ts';
 import type { Marked, RollNote } from './types.ts';
 
-/** What is said: a name, a sentence, links, and the same in short for beside the pointer. */
+/** A button of the focus line: what it is listed under (a dimension of the performance, or nothing), its words, where it opens. */
+export interface Button {
+  readonly under: string;
+  readonly label: string;
+  readonly href: string;
+  readonly title: string;
+}
+
+/** What is said: a name, a sentence, buttons, and the same in short for beside the pointer. */
 export interface Said {
   readonly said: string;
   readonly where: string;
-  readonly links: readonly { readonly label: string; readonly href: string; readonly title: string }[];
+  readonly buttons: readonly Button[];
   /** Lines for beside the pointer: a label and what it is. */
   readonly tip: readonly (readonly [string, string])[];
   /** Where it is, in short, for beside the pointer; a note of the roll says its own. */
   readonly at?: string;
 }
 
-/** The calls whose labels do not say what they are of (a curve's two levels, a count of notes). */
-const UNNAMED: Partial<Record<Instruction['kind'], string>> = {
-  dynamics: 'Dynamics',
-  accentuation: 'Accents',
-  articulation: 'Articulation',
-};
+/** The dimensions the front page lists the calls under, in its order, the corrections last. */
+const ROWS: ReadonlyMap<InstructionKind, { readonly name: string; readonly order: number }> = new Map(
+  [...INSTRUCTION_KINDS, CORRECTIONS].map(([kind, name], order) => [kind, { name, order }]),
+);
+export const CORRECTIONS_ROW = CORRECTIONS[1];
+
+/**
+ * The button of a call: its words, and MPM Desk at that call behind it, as the front page's are.
+ * `more` is added to what it says when pointed at.
+ */
+export const callButton = (under: string, label: string, call: string, more = ''): Button => ({
+  under,
+  label,
+  href: mpmDeskUrl(call),
+  title: `${instructionIri(call.slice(0, 8))}: open in MPM Desk${more && ` · ${more}`}`,
+});
 
 /** Where a remark is about: its notes or its passage, in bars and beats. */
 function whereOf(marked: Marked, bars: readonly Bar[]): string {
@@ -42,33 +69,26 @@ function whereOf(marked: Marked, bars: readonly Bar[]): string {
 }
 
 /**
- * A remark: its words, its place, and what it became: its calls, each named by what it wrote and
- * opening in MPM Desk; those that say the same (a remark about the whole piece can have a
- * hundred) once, with how many.
+ * A remark: its words, and what it became: a button for each instruction it wrote, in the order
+ * and under the names the front page lists them. Where it is, the roll shows.
  */
 export function remarkSaid(
   marked: Marked,
   bars: readonly Bar[],
   instructions: ReadonlyMap<string, Instruction>,
 ): Said {
-  const same = new Map<string, { readonly id: string; count: number }>();
-  for (const id of marked.remark.calls) {
-    const instruction = instructions.get(id);
-    if (!instruction) continue;
-    const kind = UNNAMED[instruction.kind];
-    const label = kind ? `${kind}: ${instruction.label}` : instruction.label;
-    const before = same.get(label);
-    if (before) before.count += 1;
-    else same.set(label, { id, count: 1 });
-  }
+  const rowOf = ({ kind }: Instruction): { readonly name: string; readonly order: number } =>
+    ROWS.get(kind) ?? { name: '', order: ROWS.size };
+  const wrote = marked.remark.calls
+    .flatMap((id) => instructions.get(id) ?? [])
+    .sort((a, b) => rowOf(a).order - rowOf(b).order || a.from - b.from);
   return {
     said: marked.remark.text,
-    where: whereOf(marked, bars),
-    links: [...same].map(([label, { id, count }]) => ({
-      label: count > 1 ? `${label} × ${count}` : label,
-      href: instructionIri(id),
-      title: count > 1 ? 'Open the first of these calls in MPM Desk' : 'Open this call in MPM Desk',
-    })),
+    where: '',
+    at: whereOf(marked, bars),
+    buttons: wrote.map((instruction) =>
+      callButton(rowOf(instruction).name, instruction.label, instruction.id),
+    ),
     tip: [],
   };
 }
@@ -92,23 +112,43 @@ export function againstTheMpm(note: RollNote): [string, string][] {
   ];
 }
 
-/** Put what is said into the focus line: the name, the sentence, the links. */
+/**
+ * Put what is said into the focus line: the name, the sentence, and the buttons, those listed
+ * under one name together after it.
+ */
 export function putSaid(
   line: { readonly said: HTMLElement; readonly where: HTMLElement; readonly calls: HTMLElement },
-  { said, where: sentence, links }: Said,
+  { said, where: sentence, buttons, at }: Said,
 ): void {
   line.said.textContent = said;
-  line.said.title = said;
+  // where a remark is, its words say when asked: the roll shows it
+  line.said.title = at && sentence === '' ? `${said} (${at})` : said;
   line.where.textContent = sentence;
-  line.calls.replaceChildren(
-    ...links.map(({ label, href, title }) => {
-      const link = document.createElement('a');
-      link.href = href;
-      link.textContent = label;
-      link.title = title;
-      return link;
-    }),
-  );
+  const groups: HTMLElement[] = [];
+  let last: string | null = null;
+  for (const { under, label, href, title } of buttons) {
+    if (under !== last || groups.length === 0) {
+      const group = document.createElement('span');
+      group.className = 'group';
+      if (under !== '') {
+        const name = document.createElement('span');
+        name.className = 'under';
+        name.textContent = under;
+        group.append(name);
+      }
+      groups.push(group);
+      last = under;
+    }
+    const link = document.createElement('a');
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.textContent = label;
+    link.title = title;
+    groups[groups.length - 1].append(link);
+  }
+  line.calls.replaceChildren(...groups);
+  line.calls.scrollLeft = 0;
 }
 
 /** A note's name and its place in short, for beside the pointer. */

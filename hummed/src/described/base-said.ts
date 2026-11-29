@@ -1,21 +1,26 @@
 // What the page says at the fader's two stops after the ideas, in its focus line and beside a note
 // that is pointed at: of the corrections, what they come to and what was done to one note; of the
-// takes' readings, how far they agree and how each reads one note. Every call named opens in MPM
-// Desk, every hole on the site.
-import { instructionIri } from '../shared/instructions.ts';
+// takes' readings, how far they agree and how each reads one note. Every call named is a button
+// that opens MPM Desk at it, every hole one that opens it on the site.
 import type { Ticks } from '../shared/units.ts';
 import { correctionsSaid, readingsSaid } from './base.ts';
 import type { Difference, LayerNote, Layers, Reach, Reading, Rolls } from './layers/types.ts';
 import { where, type Bar } from './piece.ts';
-import type { Said } from './said.ts';
+import { callButton, CORRECTIONS_ROW, type Button, type Said } from './said.ts';
 import { nameOf, type Spelled } from './staff.ts';
 import type { RollNote } from './types.ts';
 
-const CALL = 'Open this call in MPM Desk';
-const HOLE = 'Open this hole of the roll';
 /** A symbol of the edition, as the site names it: by the first eight of its id's UUID. */
 export const symbolIri = (symbol: string): string =>
   `https://welte225.org/${symbol.replace(/^((?:symbol_)?[0-9a-f]{8}).*$/, '$1')}`;
+/** The button of a hole of the roll: it opens the hole on the site. */
+const holeButton = (label: string, symbol: string): Button => ({
+  under: '',
+  label,
+  href: symbolIri(symbol),
+  title: `${symbolIri(symbol)}: open this hole of the roll`,
+});
+const CHOICE = 'The choice of take';
 
 const figure = (value: number): string => String(Math.round(value * 10) / 10);
 const signed = (value: number): string => (value < 0 ? `−${figure(-value)}` : `+${figure(value)}`);
@@ -52,11 +57,9 @@ export function correctionsIdle(layers: Layers): Said {
   return {
     said: '',
     where: `The roll as it was read and corrected: ${mapped}, ${plural(shifted, 'note')} shifted in ${plural(shifts, 'place')}.`,
-    links: [
-      ...mappings.map(({ call }) => ({ label: 'The mapping', href: instructionIri(call), title: CALL })),
-      ...(layers.corrections.choice
-        ? [{ label: 'The choice of take', href: instructionIri(layers.corrections.choice.call), title: CALL }]
-        : []),
+    buttons: [
+      ...mappings.map(({ call }) => callButton('', 'The mapping', call)),
+      ...(layers.corrections.choice ? [callButton('', CHOICE, layers.corrections.choice.call)] : []),
     ],
     tip: [],
   };
@@ -78,24 +81,28 @@ export const namedGrace = (grace: Spelled, date: Ticks, bars: readonly Bar[]): N
   place: `${where(bars, date)}, a grace note`,
 });
 
-/** What was done to one note. */
+/**
+ * What was done to one note. A shift is named as the front page names it, where the page has
+ * read the call (`labelOf`); where it holds, its button says when pointed at.
+ */
 export function correctedNote(
   { name, place }: Named,
   layer: LayerNote,
   layers: Layers,
   bars: readonly Bar[],
+  labelOf: (call: string) => string | undefined = () => undefined,
 ): Said {
   const { velocity } = layer;
   const { mappings, shifts } = layers.corrections;
   const its = shifts.filter(({ call }) => layer.calls.includes(call));
-  if (!velocity) return { said: name, where: place, links: [], tip: [] };
+  if (!velocity) return { said: name, where: place, buttons: [], tip: [] };
   // a grace note is none of the notes the corrections name
   if (layer.calls.length === 0)
     return {
       said: name,
       at: place,
       where: `${place}: read at velocity ${figure(velocity.read)}. No correction names it, the score giving it no date; it is drawn on the mapping’s scale.`,
-      links: [],
+      buttons: [],
       tip: [
         ['read', `velocity ${figure(velocity.read)}`],
         ['corrected', 'not at all: no correction names it'],
@@ -108,19 +115,18 @@ export function correctedNote(
     said: name,
     at: place,
     where: `${place}: read at velocity ${figure(velocity.read)}, mapped to ${figure(velocity.mapped)}, ${shifted}.`,
-    links: [
+    buttons: [
       ...mappings
         .filter(({ call }) => layer.calls.includes(call))
-        .map(({ call, points }) => ({
-          label: `Mapping ${pointsOf(points)}`,
-          href: instructionIri(call),
-          title: CALL,
-        })),
-      ...its.map(({ call, change, reach }) => ({
-        label: `Shift ${signed(change)} (${reachOf(reach, bars)})`,
-        href: instructionIri(call),
-        title: CALL,
-      })),
+        .map(({ call, points }) => callButton(CORRECTIONS_ROW, `Mapping ${pointsOf(points)}`, call)),
+      ...its.map(({ call, change, reach }) =>
+        callButton(
+          CORRECTIONS_ROW,
+          labelOf(call) ?? `Velocity ${signed(change)}`,
+          call,
+          reachOf(reach, bars),
+        ),
+      ),
     ],
     tip: [
       ['read', `velocity ${figure(velocity.read)}`],
@@ -157,9 +163,7 @@ export function readingsIdle(layers: Layers, names: readonly string[]): Said {
   return {
     said: '',
     where: `${takes.charAt(0).toUpperCase()}${takes.slice(1)} read ${plural(played, 'note')}: ${agree} alike, ${differ} otherwise (${how})${none}.`,
-    links: layers.corrections.choice
-      ? [{ label: 'The choice of take', href: instructionIri(layers.corrections.choice.call), title: CALL }]
-      : [],
+    buttons: layers.corrections.choice ? [callButton('', CHOICE, layers.corrections.choice.call)] : [],
     tip: [],
   };
 }
@@ -189,16 +193,17 @@ export function readNote({ name, place }: Named, layer: LayerNote, names: readon
     where: alike
       ? `${place}: ${takes} read it alike, ${heard(read[0].reading)}.`
       : `${place}: ${each}.${differ}`,
-    links: read
+    buttons: read
       .filter(
         ({ reading }, k) =>
           reading.symbol !== '' && read.findIndex((other) => other.reading.symbol === reading.symbol) === k,
       )
-      .map(({ reading, take }) => ({
-        label: layer.differs.includes('hole') ? `The hole ${names[take]} reads` : 'Its hole',
-        href: symbolIri(reading.symbol),
-        title: HOLE,
-      })),
+      .map(({ reading, take }) =>
+        holeButton(
+          layer.differs.includes('hole') ? `The hole ${names[take]} reads` : 'Its hole',
+          reading.symbol,
+        ),
+      ),
     tip: read.map(({ reading, take }, k) => [
       names[take],
       alike ? (k === 0 ? heard(reading) : 'the same') : `${heard(reading)} · ${standing(take)}`,
@@ -217,7 +222,7 @@ export function unplayedNote({ name, place }: Named, twin: Named | null): Said {
     where: twin
       ? `${place}: no take plays it. The score writes this key twice here, in two voices; the roll has one hole for it, which the takes read as the other (${twin.place}).`
       : `${place}: no take plays it, and the roll has no hole that is read as it.`,
-    links: [],
+    buttons: [],
     tip: [['played', twin ? 'by no take: its key sounds as the other voice’s note' : 'by no take']],
   };
 }

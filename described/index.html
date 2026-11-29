@@ -240,14 +240,19 @@
         stroke: var(--accent);
         stroke-width: 3;
       }
+      /* the focus line: the idea's words, or a note and the one sentence about it, and a
+         button for each call of the reconstruction it comes of */
       .focus {
         display: flex;
-        align-items: baseline;
+        align-items: center;
         gap: 0 0.9rem;
         height: 2.1rem;
         padding-top: 0.2rem;
         white-space: nowrap;
         overflow: hidden;
+      }
+      .text {
+        display: contents;
       }
       .said {
         flex: 0 1 auto;
@@ -258,7 +263,7 @@
         font-weight: 600;
         font-size: 1.1rem;
       }
-      /* a long sentence gives way to the links after it, which keep some room */
+      /* a long sentence gives way to the buttons after it, which keep some room */
       .where {
         flex: 0 1 auto;
         min-width: 0;
@@ -266,18 +271,65 @@
         text-overflow: ellipsis;
         color: var(--muted);
       }
+      .where:empty {
+        display: none;
+      }
+      /* the buttons, as the front page has them for the instructions where the music is: in one
+         row, which is scrolled where there are more than have room */
       .calls {
         flex: 1 1 0;
         min-width: 9rem;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        font-size: 0.9rem;
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        padding: 3px 2px;
+        overflow-x: auto;
+        scrollbar-width: none;
+        font-size: 12px;
+        line-height: 1.3;
       }
-      .calls a + a::before {
-        content: "·";
+      .calls::-webkit-scrollbar {
+        display: none;
+      }
+      .calls.more {
+        -webkit-mask-image: linear-gradient(
+          to right,
+          #000 calc(100% - 2rem),
+          transparent
+        );
+        mask-image: linear-gradient(
+          to right,
+          #000 calc(100% - 2rem),
+          transparent
+        );
+      }
+      .calls .group {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 4px;
+        flex: none;
+      }
+      .calls .under {
+        margin-right: 2px;
         color: var(--muted);
-        margin: 0 0.45rem;
-        display: inline-block;
+      }
+      .calls a {
+        padding: 1px 7px;
+        border: 1px solid var(--rule);
+        border-radius: 9px;
+        background: var(--ground);
+        color: var(--ink);
+        text-decoration: none;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      .calls a:hover,
+      .calls a:focus-visible {
+        border-color: var(--accent);
+      }
+      .calls a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
       }
       .bar {
         display: flex;
@@ -409,19 +461,32 @@
           max-width: 100%;
           font-size: 0.85rem;
         }
+        /* the words over two lines, the buttons in a row under them */
         .focus {
           display: block;
-          height: 4.2rem;
+          height: 4.7rem;
         }
-        .said {
-          display: block;
-        }
-        .where,
-        .calls {
+        .text {
+          display: -webkit-box;
+          -webkit-box-orient: vertical;
+          -webkit-line-clamp: 2;
+          line-clamp: 2;
+          height: 2.75rem;
+          overflow: hidden;
           white-space: normal;
         }
-        .where::after {
+        .said::after {
           content: " ";
+        }
+        .said,
+        .where {
+          display: inline;
+        }
+        .where:empty {
+          display: none;
+        }
+        .said {
+          font-size: 1.05rem;
         }
         .bar {
           flex-wrap: wrap;
@@ -481,7 +546,7 @@
           id="roll"
           tabindex="0"
           role="img"
-          aria-label="The recording as a roll over a grand staff, with what was said of the playing where the notes are it was said of; a remark's notes come into sight when it is pointed at or chosen: what the reconstruction's MPM renders, each with a gray shadow where it was played otherwise. A chosen idea's passage is shown and played as its slider brings it out: as the voice's line with the accompaniment, as the piece is written, or struck again in sixteenths. With the fader under the roll moved from the ideas, it shows what the roll gave as the reconstruction corrects it, and every take's reading of each note. The arrow keys go from one remark to the next and play its passage; Space plays and pauses."
+          aria-label="The recording as a roll, with what was said of the playing where the notes are it was said of; a remark's notes come into sight on their staves when it is pointed at or chosen: what the reconstruction's MPM renders, each with a gray shadow where it was played otherwise. A chosen idea's passage is shown and played as its slider brings it out: as the voice's line with the accompaniment, as the piece is written, or struck again in sixteenths. With the fader under the roll moved from the ideas, it shows what the roll gave as the reconstruction corrects it, and every take's reading of each note. The arrow keys go from one remark to the next and play its passage; Space plays and pauses."
         ></canvas>
         <div class="spacer" id="spacer"></div>
       </div>
@@ -497,8 +562,10 @@
     </div>
 
     <section class="focus" aria-live="polite" aria-label="The remark in focus">
-      <span class="said" id="said"></span>
-      <span class="where" id="where"></span>
+      <span class="text"
+        ><span class="said" id="said"></span
+        ><span class="where" id="where"></span
+      ></span>
       <span class="calls" id="calls"></span>
     </section>
 

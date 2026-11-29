@@ -195,10 +195,10 @@ describe('what is said at the two stops', () => {
     const said = correctionsIdle(layers);
     assert.match(said.where, /every loudness mapped \(35 → 20, 54 → 46\), 83 notes shifted in 33 places/);
     assert.deepEqual(
-      said.links.map(({ label, href }) => [label, href]),
+      said.buttons.map(({ label, href }) => [label, href]),
       [
-        ['The mapping', `https://welte225.org/mpm/${layers.corrections.mappings[0].call}`],
-        ['The choice of take', `https://welte225.org/mpm/${layers.corrections.choice?.call}`],
+        ['The mapping', `https://mpmdesk.welte225.org/#${layers.corrections.mappings[0].call}`],
+        ['The choice of take', `https://mpmdesk.welte225.org/#${layers.corrections.choice?.call}`],
       ],
     );
   });
@@ -211,16 +211,24 @@ describe('what is said at the two stops', () => {
       assert.ok(layer?.velocity);
       const said = correctedNote(named(note, bars), layer, layers, bars);
       assert.match(said.where, /^bar \d+.*, (right|left) hand: read at velocity \d+, mapped to [\d.]+, /);
-      assert.equal(said.links.length, layer.calls.length);
-      for (const { href } of said.links) assert.match(href, /^https:\/\/welte225\.org\/mpm\/[0-9a-f-]{36}$/);
-      assert.equal(said.links[0].label, 'Mapping 35 → 20, 54 → 46');
+      assert.equal(said.buttons.length, layer.calls.length);
+      for (const { under, href, title } of said.buttons) {
+        assert.equal(under, 'Corrections');
+        assert.match(href, /^https:\/\/mpmdesk\.welte225\.org\/#[0-9a-f-]{36}$/);
+        assert.match(title, /^https:\/\/welte225\.org\/mpm\/[0-9a-f]{8}: open in MPM Desk/);
+      }
+      assert.equal(said.buttons[0].label, 'Mapping 35 → 20, 54 → 46');
       assert.equal(said.tip.length, 3);
     }
     const layer = layerOf.get(shifted.id);
     assert.ok(layer?.velocity);
     const said = correctedNote(named(shifted, bars), layer, layers, bars);
     assert.match(said.where, /shifted by [−+][\d.]+ to [\d.]+\.$/);
-    assert.match(said.links[1].label, /^Shift [−+]\d+ \(/);
+    // a shift is named as the front page names it where the page has read the call, else alike
+    assert.match(said.buttons[1].label, /^Velocity [−+]\d+$/);
+    assert.match(said.buttons[1].title, /: open in MPM Desk · (bar \d+|the whole piece|\d+ notes? named)/);
+    const asRead = correctedNote(named(shifted, bars), layer, layers, bars, () => 'Velocity −6');
+    assert.equal(asRead.buttons[1].label, 'Velocity −6');
     assert.match(correctedNote(named(plain, bars), layerAt(plain.id), layers, bars).where, /not shifted\.$/);
   });
   it('says how far the takes agree, and of a note how each reads it, its hole to open', () => {
@@ -249,8 +257,8 @@ describe('what is said at the two stops', () => {
     const same = readNote(named(alike, bars), layerAt(alike.id), names);
     assert.match(same.where, /: R4 and r1 read it alike, velocity \d+, \d+ ms long\.$/);
     assert.deepEqual(same.tip[1], ['r1', 'the same']);
-    assert.equal(readNote(named(alike, bars), layerAt(alike.id), names).links.length, 1);
-    const holes = readNote(named(twoHoles, bars), layerAt(twoHoles.id), names).links;
+    assert.equal(readNote(named(alike, bars), layerAt(alike.id), names).buttons.length, 1);
+    const holes = readNote(named(twoHoles, bars), layerAt(twoHoles.id), names).buttons;
     assert.deepEqual(
       holes.map(({ label }) => label),
       ['The hole R4 reads', 'The hole r1 reads'],
