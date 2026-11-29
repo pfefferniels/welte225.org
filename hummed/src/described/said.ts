@@ -1,9 +1,9 @@
-// What the page says under the roll and beside the pointer: of a remark, of a note. Each is a
+// What the page says over the roll and beside the pointer: of a remark, of a note. Each is a
 // name, at most one sentence, and buttons (`Said`): one for each call of the reconstruction it
 // comes of, as the front page has them where the music is (page/instructions-view.ts), named by
 // what the call wrote and opening MPM Desk at it. Here they are made for a remark and for a note
-// of the roll held against the MPM, and put into the page's focus line and its tip. What is said
-// at the stops after the ideas is made in base-said.ts.
+// of the roll as the MPM renders it, and put into the page's panels and its tip. What is said at
+// the stops after the ideas is made in base-said.ts.
 import {
   CORRECTIONS,
   INSTRUCTION_KINDS,
@@ -93,37 +93,26 @@ export function remarkSaid(
   };
 }
 
-/** How a note of the roll stands to what the MPM renders of it. */
-export function againstTheMpm(note: RollNote): [string, string][] {
-  const late = note.played.ms - note.mpm.ms;
-  const loud = note.played.velocity - note.mpm.velocity;
-  const long = note.played.msEnd - note.played.ms - (note.mpm.msEnd - note.mpm.ms);
-  const off = [
-    Math.abs(late) >= 8 ? `${Math.round(Math.abs(late))} ms ${late > 0 ? 'too early' : 'too late'}` : '',
-    Math.abs(loud) >= 1.5 ? `${Math.abs(loud).toFixed(1)} ${loud > 0 ? 'too soft' : 'too loud'}` : '',
-    Math.abs(long) >= 30 ? `${Math.round(Math.abs(long))} ms ${long > 0 ? 'too short' : 'too long'}` : '',
-  ].filter(Boolean);
-  return [
-    [
-      'played',
-      `velocity ${Math.round(note.played.velocity)}, ${Math.round(note.played.msEnd - note.played.ms)} ms long`,
-    ],
-    ['the MPM', off.length > 0 ? `has it ${off.join(', ')}` : 'has it as it was played'],
-  ];
-}
+/** A note of the roll as the MPM renders it, for beside the pointer at the ideas: nothing there of how it was played. */
+export const rendered = (note: RollNote): [string, string][] => [
+  [
+    'the MPM',
+    `velocity ${Math.round(note.mpm.velocity)}, ${Math.round(note.mpm.msEnd - note.mpm.ms)} ms long`,
+  ],
+];
 
 /**
- * Put what is said into the focus line: the name, the sentence, and the buttons, those listed
- * under one name together after it.
+ * Put what is said into a panel: the name, the sentence where the panel has room for one, and
+ * the buttons, those listed under one name together after it.
  */
 export function putSaid(
-  line: { readonly said: HTMLElement; readonly where: HTMLElement; readonly calls: HTMLElement },
+  line: { readonly said: HTMLElement; readonly where?: HTMLElement; readonly calls: HTMLElement },
   { said, where: sentence, buttons, at }: Said,
 ): void {
   line.said.textContent = said;
   // where a remark is, its words say when asked: the roll shows it
   line.said.title = at && sentence === '' ? `${said} (${at})` : said;
-  line.where.textContent = sentence;
+  if (line.where) line.where.textContent = sentence;
   const groups: HTMLElement[] = [];
   let last: string | null = null;
   for (const { under, label, href, title } of buttons) {

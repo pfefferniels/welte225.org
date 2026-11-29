@@ -42,6 +42,12 @@ export class Sheet {
   readonly #parts = new Map<string, string | null>();
   width = 0;
   height = 0;
+  /**
+   * What lies over the sheet at its top and its bottom, which it fills the window under: the
+   * title's row, and the panels of the controls. Nothing of the roll is drawn there but its ground.
+   */
+  over = 0;
+  under = 0;
   /** The gutter with the clefs on the left; the rows of the whole piece above; the ruler's lower edge. */
   gutter = 34;
   lanes = 0;
@@ -67,9 +73,9 @@ export class Sheet {
     const style = getComputedStyle(document.documentElement);
     const get = (name: string, fallback: string): string => style.getPropertyValue(name).trim() || fallback;
     this.#palette = {
-      ground: get('--ground', '#ffffff'),
+      ground: get('--bg', '#ffffff'),
       roll: get('--roll', '#fcfcfd'),
-      ink: get('--ink', '#16181d'),
+      ink: get('--fg', '#111111'),
       muted: get('--muted', '#5b6270'),
       faint: get('--faint', '#8a909c'),
       rule: get('--rule', '#e5e7eb'),

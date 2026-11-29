@@ -9,7 +9,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { assemble } from '../src/described/assemble.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
 import { aside, within } from '../src/described/aside.ts';
-import { remarkSaid } from '../src/described/said.ts';
+import { remarkSaid, rendered } from '../src/described/said.ts';
 import { mixReach, profile, reachOf, soft, spansOf } from '../src/described/spans.ts';
 import { INSTRUCTION_KINDS, readInstructions } from '../src/shared/instructions.ts';
 import { mpmElements } from '../src/shared/mpm.ts';
@@ -179,6 +179,18 @@ describe('what the focus line says of an idea', () => {
         [...marked.remark.calls].sort(),
       );
     }
+  });
+  it('says of a note pointed at there what the MPM renders, and nothing of how it was played', () => {
+    const note = described.roll.notes.find((one) => Math.abs(one.played.velocity - one.mpm.velocity) > 2);
+    assert.ok(note);
+    const lines = rendered(note);
+    assert.deepEqual(lines, [
+      [
+        'the MPM',
+        `velocity ${Math.round(note.mpm.velocity)}, ${Math.round(note.mpm.msEnd - note.mpm.ms)} ms long`,
+      ],
+    ]);
+    assert.doesNotMatch(JSON.stringify(lines), /played|early|late|too/);
   });
   it('names each as the front page does: by what the call wrote, under its dimension, in the page’s order', () => {
     const rows: string[] = INSTRUCTION_KINDS.map(([, name]) => name);
