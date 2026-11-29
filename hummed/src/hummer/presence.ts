@@ -1,7 +1,6 @@
-// Where the voice is heard. A pianist humming along sings the whole line inwardly; outwardly the
-// voice carries what the performance does. It is heard where one of the MPM's maps that govern it
-// moves significantly (the dynamics rising or falling, the tempo and rubato quickening or slowing, a
-// note accented against the dynamics) and sinks back towards silence where none of them moves.
+// Where the voice is heard: where one of the maps that govern it moves (the dynamics rising or
+// falling, the tempo quickening or slowing, a note accented against the dynamics); where none does,
+// it sinks back towards silence, sung inwardly.
 import { clip, interp } from '../shared/math.ts';
 import type { Ms, Seconds } from '../shared/units.ts';
 import type { Clock } from './clock.ts';
@@ -9,7 +8,7 @@ import type { MelodyNote, VoiceNote } from './melody.ts';
 import type { DynamicsCurve } from './performance.ts';
 
 /** How much of each map's movement counts as 1. */
-export const MOVING = {
+const MOVING = {
   /** The dynamics changing by this many units a second, either way. */
   dynamics: 6,
   /** The tempo (score time per second, rubato and all) changing by this share of itself a second. */
@@ -29,7 +28,7 @@ export const SURFACING = {
   from: 0.25,
   /** It begins to come this long before what calls for it. */
   leadMs: 200,
-  /** It comes and goes through two lags of these time constants: in over 0.8 s, out over 1.1 s. */
+  /** It comes and goes through two lags of these time constants (in over some 0.8 s, out over 1.1 s). */
   inMs: 240,
   outMs: 320,
   /** From here on the voice counts as heard (some 15 dB under its full level). */
@@ -80,9 +79,9 @@ export function movement(
 }
 
 /**
- * How much of the voice is heard, 0 (inward, silent) to 1 (the voice as it is), per 10 ms of the
- * performance: the movement against `threshold`, softly (nothing below a quarter of it, all from it
- * on), coming in and going out slowly. A threshold of 0 or less lets all of the voice be heard.
+ * How much of the voice is heard, 0 (inward) to 1, per 10 ms of the performance: the movement against
+ * `threshold` (nothing below `SURFACING.from` of it, all from it on), coming and going slowly. A
+ * threshold of 0 or less lets all of it be heard.
  */
 export function presence(moving: Float32Array, threshold: number): Float32Array {
   const p = new Float32Array(moving.length);

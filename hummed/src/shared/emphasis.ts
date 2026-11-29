@@ -1,36 +1,27 @@
-// Instructions of the MPM brought out: what they govern is played more than it is, and everything
-// else is held back, so that what a remark says of a passage is heard in it. The worker makes the
-// MPM that plays so (worker/emphasis.ts, with espressivo); this is what the page and the worker both
-// need of an emphasis: its bounds, and what tells one from another.
+// An emphasis: instructions of the MPM brought out, what they govern exaggerated and the rest held
+// back. Its bounds and its key; worker/emphasis.ts makes the MPM that plays it.
 import { clip } from './math.ts';
 
 export interface Emphasis {
   /** The instructions brought out, by their xml:ids in the MPM. */
   readonly ids: readonly string[];
-  /** How far what they govern is exaggerated, beyond what everything is: ×1 as it is. */
+  /** How far what they govern is exaggerated beyond everything else: ×1 as it is. */
   readonly factor: number;
   /** How much is left of everything else: 1 as it is. */
   readonly attenuation: number;
-  /**
-   * How far everything is exaggerated first, what is brought out and the rest alike, so that what
-   * is brought out stands out of that: ×1 (or none) as it is.
-   */
+  /** How far everything is exaggerated first, the named and the rest alike: ×1 (or none) as it is. */
   readonly base?: number;
 }
 
-/**
- * The bounds: what is brought out is never played less than everything is, nor twice as much again;
- * the rest is held back to a twentieth at the most (espressivo takes no attenuation of nothing);
- * and everything is never played less than it is, nor twice as much.
- */
+/** The bounds of each value (espressivo refuses an attenuation of 0). */
 export const EMPHASIS = { factor: [1, 1.9], attenuation: [0.05, 1], base: [1, 1.9] } as const;
 
 const within = (x: number, [lo, hi]: readonly [number, number]): number =>
   Number.isFinite(x) ? clip(x, lo, hi) : 1;
 
 /**
- * An emphasis as it is applied: within the bounds, each id once; nothing named where no instruction
- * is or it would change nothing. None where all of it would change nothing.
+ * An emphasis as it is applied: within the bounds, each id once, nothing named where naming changes
+ * nothing; undefined where none of it changes anything.
  */
 export function emphasisOf(emphasis: Emphasis | undefined): Emphasis | undefined {
   if (!emphasis) return undefined;
@@ -44,7 +35,7 @@ export function emphasisOf(emphasis: Emphasis | undefined): Emphasis | undefined
   return named ? { ids, factor, attenuation, ...all } : { ids: [], factor: 1, attenuation: 1, ...all };
 }
 
-/** What tells emphases apart: the same key, the same MPM (the order of the ids makes no difference). */
+/** What tells emphases apart: the same key, the same MPM, whatever the order of the ids. */
 export function emphasisKey(emphasis: Emphasis): string {
   const { ids, factor, attenuation, base } = emphasisOf(emphasis) ?? { ids: [], factor: 1, attenuation: 1 };
   return `${[...ids].sort().join(' ')}×${factor}÷${attenuation}${base === undefined ? '' : `^${base}`}`;

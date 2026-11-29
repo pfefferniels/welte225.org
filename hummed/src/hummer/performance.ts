@@ -1,3 +1,5 @@
+// What the hummer reads of espressivo's performances and of the MPM: the notes and pedals, the
+// dynamics curve, the MPM's range of dynamics and where it turns back up; and the strays put right.
 import type { Milliseconds, PerformanceData } from 'espressivo';
 import { groupBy } from '../shared/math.ts';
 import type { Midi, Ms, Seconds, Ticks } from '../shared/units.ts';
@@ -33,7 +35,7 @@ export interface Performance {
   readonly soft: readonly PedalPoint[];
 }
 
-export class PerformanceError extends Error {
+class PerformanceError extends Error {
   override name = 'PerformanceError';
 }
 
@@ -59,7 +61,7 @@ export function readPerformance(data: PerformanceData): Performance {
     data.parts[0]?.controlChanges
       .find((c) => c.controller === name)
       ?.points.map((p) => ({ date: p.date, ms: p.milliseconds, value: p.value })) ?? null;
-  // a harmonic reduction performed without the MPM's pedalling has none (worker/reductions.ts)
+  // a harmonic reduction performed without the MPM's pedalling has none
   return { notes, sustain: pedal('sustain') ?? [], soft: pedal('soft') ?? [] };
 }
 
@@ -127,8 +129,8 @@ const valleys = (map: readonly Step[]): Ticks[] =>
   });
 
 /**
- * Where the MPM turns back up: where a diminuendo or a ritardando gives way to a phrase that grows
- * or moves on again. Exaggerating the MPM moves no instruction, so the reconstruction's own will do.
+ * Where the MPM turns back up: a diminuendo or a ritardando giving way to a phrase that grows or moves
+ * on again. Exaggerating the MPM moves no instruction, so the reconstruction's own MPM will do.
  */
 export const turningPoints = (mpm: string): Turns => ({
   dynamics: valleys(steps(mpm, 'dynamics', 'volume')),
@@ -137,12 +139,14 @@ export const turningPoints = (mpm: string): Turns => ({
 
 /** How long a note ends up when espressivo lets it end before it starts. */
 const FALLBACK_LENGTH: Ms = 1793;
+/** A note this far from its chord's median onset is a stray; or this far, where its onset is its tick. */
+const STRAY_MS: Ms = 10000;
+const STRAY_AT_TICK_MS: Ms = 1000;
 
 /**
- * espressivo 0.11, strongly exaggerated (from about ×1.8), leaves a few arpeggiated notes with
- * impossible times: an onset equal to the note's tick position, or tens of seconds past the end,
- * or an end before the onset. Such a note is put back at the head of its chord and given a length.
- * Returns how many notes were corrected.
+ * Put espressivo's strays right, in place: strongly exaggerated (from about ×1.8), it leaves a few
+ * arpeggiated notes with an onset at the note's tick value, or seconds away, or an end before the
+ * onset. Such a note is put back at the head of its chord, or given a length. Returns how many.
  */
 export function repair(notes: readonly Note[]): number {
   let fixed = 0;
@@ -151,7 +155,7 @@ export function repair(notes: readonly Note[]): number {
     const median = onsets[onsets.length >> 1];
     const stray = (n: Note): boolean => {
       const off = Math.abs(n.onMs - median);
-      return off > 10000 || (off > 1000 && Math.abs(n.onMs - n.date) < 1e-6);
+      return off > STRAY_MS || (off > STRAY_AT_TICK_MS && Math.abs(n.onMs - n.date) < 1e-6);
     };
     const sane = chord
       .filter((n) => !stray(n))
@@ -175,8 +179,7 @@ export function repair(notes: readonly Note[]): number {
 
 /**
  * The performance with its strays put right (`repair`), for what moves its notes before the hummer
- * reads them (imprecision.ts): an onset at its tick, moved off it, is no longer known for a stray,
- * and was sung where it fell, seconds late, with a breath a bar long before it.
+ * reads them (worker/imprecision.ts), after which a stray is no longer recognised.
  */
 export function repaired(data: PerformanceData): PerformanceData {
   const notes = readNotes(data);

@@ -1,10 +1,10 @@
-// The piano's parts as the sampler holds them and as MIDI messages (as the Pianoteq renderings are
-// made from them), and the MIDI file they are rendered from.
+// The piano's parts as the sampler holds them, as MIDI messages and as the MIDI file the Pianoteq
+// recordings are rendered from; and as performed at an elaboration.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fingerprint, heldNotes, midiEvents, type PianoPart } from '../src/shared/piano.ts';
+import { shapeAt, voiceFollows } from '../src/shared/shape.ts';
 import { midiFile, readMidiFile, TICK_SECONDS } from '../tools/smf.ts';
-import { shapeAt, tempoFactor, voiceFollows } from '../src/worker/levels.ts';
 
 const part = (overrides: Partial<PianoPart> = {}): PianoPart => ({
   keys: [
@@ -141,7 +141,7 @@ describe('the piano at an elaboration', async () => {
     for (const [i, { piece }] of played.entries()) {
       // Grünfeld's length over the tempo, and longer by what the exaggeration slows (up to a fifth
       // over the quarters, exaggerated most)
-      const ratio = (lastStrike(piece) * tempoFactor(shapeAt(steps[i]))) / top;
+      const ratio = (lastStrike(piece) * shapeAt(steps[i]).tempo) / top;
       assert.ok(ratio > 1 - 1e-9 && ratio < 1.25, `${steps[i]}: ${ratio.toFixed(3)}`);
     }
   });

@@ -1,8 +1,6 @@
-// The hummed reduction is written in MEI (reduction/reduction.mei: one staff, one layer) and read
-// here into score positions; the harmonies (reduction/harmonies.mei) espressivo converts, grace
-// notes included. In the browser from a DOMParser document, in Node and in the worker from
-// @xmldom/xmldom's.
-import type { Midi, Ticks } from '../shared/units.ts';
+// Reading the hummed reduction (reduction/reduction.mei: one staff, one layer) into score time, from
+// a DOMParser document in the browser or an @xmldom/xmldom one in Node.
+import { QUARTER, type Midi, type Ticks } from '../shared/units.ts';
 import type { AirPassage, Bar, Reduction, ReductionEvent } from './types.ts';
 
 /** The part of the DOM this reader needs, so that both the browser's and xmldom's documents fit. */
@@ -16,14 +14,14 @@ export interface XmlElement extends XmlNode {
 }
 
 const ELEMENT_NODE = 1;
-const QUARTER: Ticks = 720;
+/** Note values (`@dur`) in ticks. */
 const DURATIONS: ReadonlyMap<string, Ticks> = new Map([
-  ['1', 2880],
-  ['2', 1440],
-  ['4', 720],
-  ['8', 360],
-  ['16', 180],
-  ['32', 90],
+  ['1', 4 * QUARTER],
+  ['2', 2 * QUARTER],
+  ['4', QUARTER],
+  ['8', QUARTER / 2],
+  ['16', QUARTER / 4],
+  ['32', QUARTER / 8],
 ]);
 const PITCH_CLASSES: ReadonlyMap<string, number> = new Map([
   ['c', 0],
@@ -43,7 +41,7 @@ const ACCIDENTALS: ReadonlyMap<string, number> = new Map([
 ]);
 const FLATS = ['b', 'e', 'a', 'd', 'g', 'c', 'f'] as const;
 const SHARPS = ['f', 'c', 'g', 'd', 'a', 'e', 'b'] as const;
-/** Elements that only group the events of a layer and do not change their time. */
+/** Elements that only group the events of a layer, and are looked through. */
 const TRANSPARENT = new Set(['beam']);
 
 export class ReductionError extends Error {

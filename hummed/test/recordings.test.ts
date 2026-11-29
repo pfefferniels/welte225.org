@@ -4,19 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { ManifestError } from '../src/shared/json.ts';
 import { seededRandom } from '../src/shared/math.ts';
 import { fingerprint, midiEvents } from '../src/shared/piano.ts';
-import {
-  elaborationSteps,
-  ManifestError,
-  parseManifest,
-  recordingOf,
-  settingName,
-} from '../src/shared/recordings.ts';
+import { parseManifest, recordingOf, settingName } from '../src/shared/recordings.ts';
+import { shapeAt } from '../src/shared/shape.ts';
 import { performPiano } from '../src/worker/piano.ts';
 import { findLag, lagDrift, loudness, onsetStrength } from '../tools/audio.ts';
 import { loadPianoScore, ROOT } from '../tools/node-support.ts';
-import { shapeAt } from '../src/worker/levels.ts';
 
 describe('the recordings’ manifest', () => {
   it('says nothing is rendered while it lists no settings', () => {
@@ -34,11 +29,9 @@ describe('the recordings’ manifest', () => {
     };
     assert.throws(() => parseManifest(manifest), ManifestError);
   });
-  it('names settings and lays out their steps', () => {
+  it('names settings', () => {
     assert.equal(settingName(1), 'e100');
     assert.equal(settingName(0.05), 'e005');
-    assert.deepEqual(elaborationSteps(0.25), [0, 0.25, 0.5, 0.75, 1]);
-    assert.equal(elaborationSteps(0.05).length, 21);
   });
 });
 

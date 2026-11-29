@@ -1,6 +1,8 @@
+// How the voice hums: measured from a recording of a pianist humming, as set by ear; and its
+// calibration.
 import type { Seconds } from '../shared/units.ts';
 
-/** How the hummer hums, measured from a recording of the pianist humming (data/hum-style.json). */
+/** How the hummer hums, measured from the recording (data/hum-style.json). */
 export interface HumStyle {
   /** Semitones each breath-led onset starts below its pitch, used in turn. */
   readonly scoops: readonly number[];
@@ -19,11 +21,10 @@ export interface Calibration {
 }
 
 /**
- * How the voice hums beyond what the recording measured, set by ear in the tuner: how much of each
- * measured scoop it takes (the whole sounded overdone), how far its pitch wobbles, and how long a
- * note fades before a breath.
+ * What is set by ear: how much of each measured scoop the voice takes (all of it sounded overdone),
+ * how far its pitch wobbles, and how long a note fades before a breath.
  */
-export const BY_EAR = { scoop: 0.35, wobbleCents: 20, releaseS: 0.455 } as const;
+const BY_EAR = { scoop: 0.35, wobbleCents: 20, releaseS: 0.455 } as const;
 
 /** The hum style the voice sings with: the recording's, as set by ear. */
 export const voiceStyle = (measured: HumStyle): HumStyle => ({

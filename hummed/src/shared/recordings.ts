@@ -1,75 +1,52 @@
-// The piano rendered ahead by Pianoteq (`npm run pianoteq`): for each setting rendered ahead
-// (playback/mix.ts: `RENDERED`), which sets how exaggerated the piano plays, one recording of
-// each of the piano's parts, listed in piano/pianoteq/manifest.json with what was rendered, so that
-// the page and the tests can tell a recording of the performance as it is now.
+// The Pianoteq recordings of the piano (`npm run pianoteq`): their manifest, piano/pianoteq/manifest.json,
+// and whether a recording is of the performance as it is now.
+import { field, isNumber, isObject, isString, ManifestError } from './json.ts';
 import { fingerprint, midiEvents, type PianoPart } from './piano.ts';
 
 /** One part of one setting, as it was rendered. */
 export interface RecordedPart {
   /** The MP3, beside the manifest. */
   readonly file: string;
-  /** How many keys the part had, and the fingerprint of its MIDI messages (see `fingerprint`). */
+  /** How many keys the part had, and the fingerprint of its MIDI messages. */
   readonly keys: number;
   readonly fingerprint: string;
   readonly seconds: number;
-  /**
-   * How late the renderer's sound came against the messages (ms), before it was moved into place,
-   * and how far that changed from the beginning to the end.
-   */
+  /** How late the renderer's sound came against the messages (ms) before it was moved into place, and how much that drifted. */
   readonly lagMs: number;
   readonly driftMs: number;
 }
 
 export interface RecordedSetting {
   readonly elaboration: number;
-  /** The piano's exaggeration at that elaboration, as it was rendered. */
+  /** The piano's exaggeration it was rendered at. */
   readonly pianoLevel: number;
   readonly piece: RecordedPart;
   readonly harmonies: RecordedPart;
 }
 
 export interface RecordingsManifest {
-  /** The instrument, as the page names it, and the credit line for it. */
+  /** The instrument as the page names it, and its credit line. */
   readonly instrument: string;
   readonly credit: string;
-  /** What rendered it (the program, its version, the preset), and on which day. */
+  /** The program, its version and preset; and the day it rendered. */
   readonly renderer: string;
   readonly rendered: string;
-  /** The steps of the elaboration rendered, and the one gain all recordings were given (dB). */
+  /** The elaboration step rendered, and the gain every recording was given (dB). */
   readonly step: number;
   readonly gainDb: number;
   readonly settings: readonly RecordedSetting[];
 }
 
 /**
- * Whether a recording is of a part as it is performed now: as many keys, and the same messages to
- * the millisecond. The keys alone do not tell: a performance at another tempo has them all.
+ * Whether a recording is of a part as it is performed now: the same number of keys and the same
+ * messages to the millisecond (the keys alone match a performance at another tempo too).
  */
 export const recordingOf = (recorded: RecordedPart, part: PianoPart): boolean =>
   recorded.keys === part.keys.length && recorded.fingerprint === fingerprint(midiEvents(part));
 
-export class ManifestError extends Error {
-  override name = 'ManifestError';
-}
-
-/** A setting's name in file names: the elaboration 0.65 is e065, 1 is e100. */
+/** A setting's name in file names: 0.65 is e065, 1 is e100. */
 export const settingName = (elaboration: number): string =>
   `e${String(Math.round(elaboration * 100)).padStart(3, '0')}`;
-
-/** The elaborations from 0 to 1 in steps. */
-export const elaborationSteps = (step: number): number[] =>
-  Array.from({ length: Math.round(1 / step) + 1 }, (_, i) => Number((i * step).toFixed(4)));
-
-type Json = Readonly<Record<string, unknown>>;
-const isObject = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
-
-function field<T>(o: Json, key: string, is: (x: unknown) => x is T, what: string): T {
-  const value = o[key];
-  if (!is(value)) throw new ManifestError(`${key} is not ${what}`);
-  return value;
-}
-const isString = (x: unknown): x is string => typeof x === 'string';
-const isNumber = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
 function part(x: unknown): RecordedPart {
   if (!isObject(x)) throw new ManifestError('a part is not an object');
@@ -83,7 +60,7 @@ function part(x: unknown): RecordedPart {
   };
 }
 
-/** The manifest as `npm run pianoteq` writes it; null while nothing is rendered (no settings). */
+/** The manifest as `npm run pianoteq` writes it; null while it lists no settings. */
 export function parseManifest(json: unknown): RecordingsManifest | null {
   if (!isObject(json)) throw new ManifestError('the manifest is not an object');
   const settings = field(json, 'settings', Array.isArray, 'a list');

@@ -1,16 +1,5 @@
-// The spectrum of a stretch of real sound under a window, as far up as it is wanted: a spectrogram
-// column reads only the lowest bins (280 of the 4097 up to half the sample rate in the melodic
-// range), and the transform is planned for those.
-//
-// The sound is real, so its samples go in pairs, one as the real and the next as the imaginary part,
-// through a complex FFT of half the size, and the spectrum is untangled from that one's bins k and
-// -k. The FFT is decimation in time, and it stops early: at blocks about as long as there are bins
-// wanted, each the transform of every eighth pair, say. The stages left would compute every bin of
-// ever longer blocks; instead each bin wanted is summed from the blocks directly. Up to there the
-// stages are radix 4, and windowing, the bit reversal and the first three stages are one pass over
-// the sound.
-//
-// Its bins differ from a plain FFT's in the last bits, as any two orders of the same sums do.
+// The spectrum of a windowed stretch of real sound, only as far up as it is wanted: a spectrogram
+// column reads the lowest bins alone (280 of 4097 in the melodic range).
 
 export interface Spectrum {
   /** The bins from 0 on; the arrays are used again by the next transform. */
@@ -34,6 +23,12 @@ function twiddlesOf(length: number, count: number, powers: number): Float64Array
  * The transform of `size` samples (a power of two, 16 at least) of which the first are weighted by
  * `window` and the rest count as zero, giving the bins below `bins` (at most size/2 + 1). It reads
  * `size` samples from `start` on, all of which must be there.
+ *
+ * The samples go in pairs, as real and imaginary parts, through a complex FFT of half the size, and
+ * the spectrum is untangled from its bins k and −k. The FFT (decimation in time, radix 4; windowing,
+ * bit reversal and the first three stages in one pass) stops at blocks about as long as the bins
+ * wanted, and each bin wanted is summed from the blocks directly. Its bins differ from a plain FFT's
+ * in the last bits, as any two orders of the same sums do.
  */
 export function makeSpectrum(
   size: number,

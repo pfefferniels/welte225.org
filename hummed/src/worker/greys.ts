@@ -1,5 +1,5 @@
-// From a level to its grey (255 white, 0 black) on a style's scale, and a table of the greys to
-// spare the power that every pixel would otherwise take.
+// From a level to its grey (255 white, 0 black) on a style's scale, and a table of greys that spares
+// most pixels the computation.
 import type { SpectrogramScale } from '../shared/spectrogram.ts';
 
 /** How light a level from 0 (quiet) to 1 (loud) is drawn, from 255 down to 0: its grey before rounding. */
@@ -18,11 +18,9 @@ export function shadeOf(scale: SpectrogramScale): Shade {
 export const CELLS = 1 << 16;
 
 /**
- * The grey of each cell of levels, or -1 where the shade itself has to decide: where the grey
- * changes within the cell, or the shade comes within a millionth of a grey level of rounding the
- * other way at either end. A shade only darkens as the level rises, so between two ends that round
- * alike, and by that margin (many times what the arithmetic can be off by), every level rounds as
- * they do: the table gives the grey that `Math.round(shade(level))` gives, never another.
+ * The grey of each cell of levels, or -1 where the shade has to decide: where the grey changes within
+ * the cell, or either end comes within a millionth of rounding the other way. A shade only darkens as
+ * the level rises, so the table never gives another grey than `Math.round(shade(level))`.
  */
 export function greysOf(shade: Shade): Int16Array {
   const greys = new Int16Array(CELLS + 1);

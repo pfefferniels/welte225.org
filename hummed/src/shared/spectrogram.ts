@@ -1,10 +1,8 @@
-// How the voice is drawn: 360 log-spaced rows, 100 columns per second, black on white, in one of
-// two styles. The melodic range (after Sonic Visualiser's "Melodic Range Spectrogram"), which the
-// page shows, covers 40 Hz to 1.5 kHz with a long window and in amplitude rather than decibels, so
-// the sung line and its first harmonics stand out; the full spectrogram (`npm run bench -- --spectrogram
-// full`) shows the hum's harmonics up to 4.5 kHz in decibels.
+// How sound is drawn: 360 log-spaced rows, 100 columns a second, in one of two styles. The melodic
+// range (after Sonic Visualiser's), which the page shows, covers 40 Hz to 1.5 kHz in amplitude, so
+// that the sung line stands out; the full one, up to 4.5 kHz in decibels, the tools.
 
-/** What the page and the worker share about every style. */
+/** What every style shares. */
 export const SPECTROGRAM = {
   rows: 360,
   columnsPerSecond: 100,
@@ -36,8 +34,7 @@ export const SPECTROGRAM_STYLES = {
     fftSize: 8192,
     scale: { kind: 'db', topDb: 33.09, rangeDb: 60 },
   },
-  // the voice's strongest partials (the 99th percentile of each column's peak) at full black, in
-  // linear amplitude as Sonic Visualiser draws it: the line and its octave, little else
+  // full black at the 99th percentile of each column's peak in the voice: the line and its octave
   melodic: {
     fmin: 40,
     fmax: 1500,
@@ -52,7 +49,7 @@ export type SpectrogramStyleName = keyof typeof SPECTROGRAM_STYLES;
 export const isSpectrogramStyleName = (name: string | null): name is SpectrogramStyleName =>
   name !== null && Object.hasOwn(SPECTROGRAM_STYLES, name);
 
-/** The inks: the humming in red, on white. */
+/** The humming's ink (RGB). */
 export const INKS = {
   hum: [184, 28, 44],
 } as const satisfies Record<string, readonly [number, number, number]>;

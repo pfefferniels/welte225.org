@@ -1,6 +1,6 @@
-// The piano's parts as the roll plays them, and what each way of sounding them needs: the notes the
-// sampler holds (a key held on by the sustain pedal), and the MIDI messages an instrument is sent
-// (the keys, the sustain pedal and the soft pedal), which the Pianoteq renderings are made from too.
+// The piano's parts, as keys and pedals; as the notes the sampler plays (held by the sustain pedal);
+// and as the MIDI messages the Pianoteq recordings are rendered from.
+import { groupBy } from './math.ts';
 import type { Midi, Seconds } from './units.ts';
 
 /** A key of the roll: pressed and released, the pedal aside. */
@@ -17,7 +17,7 @@ export interface PedalStep {
   readonly value: Midi;
 }
 
-/** One of the piano's parts as the roll plays it, in a rendering's time (the padding included). */
+/** One of the piano's parts, in a rendering's time (the padding included). */
 export interface PianoPart {
   /** In the order they are pressed. */
   readonly keys: readonly Key[];
@@ -25,6 +25,9 @@ export interface PianoPart {
   /** The soft pedal (una corda); empty where it is never used. */
   readonly soft: readonly PedalStep[];
 }
+
+/** A pedal holds from this position on. */
+export const PEDAL_DOWN: Midi = 64;
 
 /** A note as the sampler plays it: the key, held on by the sustain pedal. */
 export interface HeldNote {
@@ -38,7 +41,7 @@ export interface HeldNote {
 const MIN_HELD: Seconds = 0.3;
 const RING_ON: Seconds = 0.6;
 
-/** Every key as the sampler plays it: at least 0.3 s, and held while the sustain pedal is down. */
+/** Every key as the sampler plays it: at least `MIN_HELD`, and held while the sustain pedal is down. */
 export function heldNotes(part: PianoPart): HeldNote[] {
   const pedal = part.sustain;
   const lastOff = Math.max(...part.keys.map((k) => k.off));
@@ -47,9 +50,9 @@ export function heldNotes(part: PianoPart): HeldNote[] {
       let off = Math.max(k.off, k.on + MIN_HELD);
       let i = -1;
       while (i + 1 < pedal.length && pedal[i + 1].at <= off) i++;
-      if (i >= 0 && pedal[i].value >= 64) {
+      if (i >= 0 && pedal[i].value >= PEDAL_DOWN) {
         let j = i;
-        while (j < pedal.length && pedal[j].value >= 64) j++;
+        while (j < pedal.length && pedal[j].value >= PEDAL_DOWN) j++;
         off = j < pedal.length ? pedal[j].at : lastOff + RING_ON;
       }
       return { on: k.on, duration: off - k.on, pitch: k.pitch, velocity: k.velocity };
@@ -58,6 +61,8 @@ export function heldNotes(part: PianoPart): HeldNote[] {
 }
 
 const SUSTAIN_CC = 64;
+/** The velocity of a note-off: the default. */
+const RELEASE_VELOCITY = 64;
 const SOFT_CC = 67;
 const NOTE_OFF = 0x80;
 const NOTE_ON = 0x90;
@@ -84,14 +89,8 @@ const toMidi = (x: number, lo: number): number => Math.min(127, Math.max(lo, Mat
  */
 export function midiEvents(part: PianoPart, channel = 0): MidiEvent[] {
   const events: (MidiEvent & { readonly order: number })[] = [];
-  const byPitch = new Map<number, Key[]>();
-  for (const key of part.keys) {
-    const list = byPitch.get(key.pitch) ?? [];
-    list.push(key);
-    byPitch.set(key.pitch, list);
-  }
-  for (const [pitch, list] of byPitch) {
-    const keys = [...list].sort((a, b) => a.on - b.on);
+  for (const [pitch, list] of groupBy(part.keys, (key) => key.pitch)) {
+    const keys = list.sort((a, b) => a.on - b.on);
     const merged: { on: Seconds; off: Seconds; velocity: Midi }[] = [];
     for (const k of keys) {
       const last = merged.at(-1);
@@ -101,11 +100,11 @@ export function midiEvents(part: PianoPart, channel = 0): MidiEvent[] {
       } else merged.push({ on: k.on, off: k.off, velocity: k.velocity });
     }
     merged.forEach((k, i) => {
-      const next = merged[i + 1] as (typeof merged)[number] | undefined;
+      const next = merged.at(i + 1);
       let off = Math.max(k.off, k.on + MIN_KEY);
       if (next && next.on < off) off = next.on;
       events.push({ at: k.on, order: 2, data: [NOTE_ON | channel, pitch, toMidi(k.velocity, 1)] });
-      events.push({ at: off, order: 0, data: [NOTE_OFF | channel, pitch, 64] });
+      events.push({ at: off, order: 0, data: [NOTE_OFF | channel, pitch, RELEASE_VELOCITY] });
     });
   }
   for (const [cc, steps] of [
@@ -123,10 +122,7 @@ export function midiEvents(part: PianoPart, channel = 0): MidiEvent[] {
   return events.sort((a, b) => a.at - b.at || a.order - b.order).map(({ at, data }) => ({ at, data }));
 }
 
-/**
- * A fingerprint of a part's messages, to the millisecond: equal for the same performance, whatever
- * engine computed it. The renderings record it, and the tests compare it with the part as it is now.
- */
+/** A fingerprint of a part's messages, to the millisecond: the recordings keep it, to be told stale. */
 export function fingerprint(events: readonly MidiEvent[]): string {
   let a = 0x811c9dc5;
   let b = 0x01000193;

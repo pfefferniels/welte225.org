@@ -1,7 +1,6 @@
-// What the page reads from the MPM itself: its title, the comment in its metadata, and its elements
-// by their ids, for naming the calls that wrote them (instructions.ts).
+// Reading an MPM document (the browser's or xmldom's): its title, and its elements by xml:id.
 
-export const MPM_NAMESPACE = 'http://www.cemfi.de/mpm/ns/1.0';
+const MPM_NAMESPACE = 'http://www.cemfi.de/mpm/ns/1.0';
 
 /** The part of a DOM document this needs, so that both the browser's and xmldom's fit. */
 export interface MpmDocument {

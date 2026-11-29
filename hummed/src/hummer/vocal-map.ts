@@ -1,8 +1,9 @@
-// The voice's decisions about a performance: breaths, scoops and sags, the mouth's posture and its
-// rare opening, pulses, stops and consonants between notes, slides, the effort over each phrase, and
-// where the voice is heard.
-import type { Air, AirPassage } from '../reduction/types.ts';
+// The voice's decisions about a performance, as events in score time: breaths, scoops and falls, the
+// mouth's posture and its rare opening, pulses, stops and consonants between notes, slides and
+// breaks, the effort over each phrase, and where the voice is heard.
+import type { Air } from '../reduction/types.ts';
 import { clip, fixed, groupBy, interp, seededRandom } from '../shared/math.ts';
+import { PEDAL_DOWN } from '../shared/piano.ts';
 import type { Ms, Seconds, Ticks } from '../shared/units.ts';
 import type { Clock } from './clock.ts';
 import type { MelodyNote, VoiceNote } from './melody.ts';
@@ -13,24 +14,17 @@ import type { HumStyle } from './style.ts';
 /** The three humming shapes of the mouth, mixed in turn. */
 export const HUMS = ['hum1', 'hum2', 'hum3'] as const;
 export type Hum = (typeof HUMS)[number];
-/**
- * What the mouth opens to: the speaker's "a" with the lips barely parted. (The open shapes fitted to
- * the recorded hum went only half of the way from the hum's forward tongue to an "a", with the nose
- * open: a nasal vowel between "ö" and "ä", which bleated.)
- */
+/** What the mouth opens to: the speaker's "a" with the lips barely parted (not a nasal vowel, which bleats). */
 export const OPEN_SHAPE = 'ah';
 
 /** How far the lips part at the most. */
 export const OPEN_MAX = 0.3;
 /**
- * The mouth opens with the dynamics (smoothed, read against the roll's range) at the piece's very
- * loudest moments alone: where they pass `from`, as far (to OPEN_MAX) as their peak lies above it,
- * fully `span` above. It opens slowly, over `inMs` at least, so as to be open at the peak, and
- * closes as slowly once the dynamics have fallen back; both eased (gestures.ts), since a lip that
- * parts at an even pace is heard to part. Openings less than `least` are left out, and one that
- * could not close and open again in time joins the one before. (From 44, over 1 to 2 s and closing
- * with each phrase, the lips parted in 4 to 7 places and were heard to; from 37.5 they were open
- * for a third of the piece.)
+ * The mouth opens with the dynamics (smoothed, read against the roll's range) at the piece's loudest
+ * moments alone: where they pass `from`, as far (to OPEN_MAX) as their peak lies above it, fully
+ * `span` above. It opens over `inMs` to `inMost`, so as to be open at the peak, and closes over
+ * `outMs` once they have fallen back. Openings less than `least` are left out, and one too soon
+ * after the last to close and open again joins it.
  */
 export const MOUTH = {
   from: 46,
@@ -45,28 +39,23 @@ const LEGATO_WITHIN: Ms = 15;
 const STOP_FROM: Ms = 110;
 const SLUR_FROM: Ms = 30;
 /**
- * The furthest the voice goes from one note to the next while it sounds, in semitones: a fourth.
- * A wider step it breaks: silent for a moment before the note (where the line would go on, at most
- * `BREAK.most`, and at most `BREAK.share` of the note before), it reaches the new pitch in the
- * silence, fast (`TIME_CONSTANT_MS.leap`, gestures.ts), as it does in a rest, a breath or a detached
- * step, where it would otherwise be half way only when the note is heard. (Sliding, the pitch swept
- * an octave as the voice went on.)
+ * The furthest the voice slides from one note to the next, in semitones: a fourth. A wider step it
+ * breaks rather than sweep the pitch: silent before the note (at most `BREAK.most`, and `BREAK.share`
+ * of the note before), it reaches the new pitch fast in the silence (gestures.ts: `leap`).
  */
 const SLIDE_MOST = 5;
 const BREAK = { most: 90, share: 0.5 } as const;
 /**
  * Consonants that articulate a note as the piano's touch does: a detached note begins with a 'd',
- * the tongue closed this long before it (the lungs pushing again a little before, behind the
- * closure); a portato or a repeated note with an 'n', the tongue closed this long, the voice going on
- * through the nose. Only the tongue tip moves (articulators.ts): as VocalTractLab's consonant
- * gestures, which move the whole mouth, they sounded like an 'Ä'. Switched off, a detached note
- * begins after a stop, the lips closing before it where they were open, and a portato with a dip of
- * breath alone.
+ * the tongue closed up to `D_CLOSURE` before it and the lungs pushing behind it for `D_PRESS`; a
+ * portato or a repeated note with an 'n', the tongue closed `N_CLOSURE`, the voice going on through
+ * the nose. Only the tongue tip moves (articulators.ts).
  */
-export const ARTICULATION: { readonly consonants: boolean } = { consonants: true };
 const D_CLOSURE: Ms = 80;
 const D_PRESS: Ms = 50;
 const N_CLOSURE: Ms = 80;
+/** The shortest stop before a detached note. */
+const STOP_LEAST: Ms = 30;
 
 export type VocalEvent =
   | { readonly tag: 'breath'; readonly date: Ticks; readonly duration: Ticks; readonly depth: number }
@@ -120,7 +109,6 @@ export type VocalEvent =
       readonly depth: number;
       readonly durationMs: Ms;
     }
-  | { readonly tag: 'lips'; readonly date: Ticks; readonly durationMs: Ms }
   | {
       readonly tag: 'consonant';
       /** The note it begins, at whose onset the tongue lets go. */
@@ -144,21 +132,13 @@ export type VocalEvent =
       /** How much of it is heard at the most, up to 1. */
       readonly peak: number;
     }
-  | {
-      readonly tag: 'air';
-      readonly date: Ticks;
-      readonly durationTicks: Ticks;
-      readonly through: AirPassage;
-      readonly depth: number;
-    };
+  | { readonly tag: 'air'; readonly date: Ticks; readonly durationTicks: Ticks; readonly depth: number };
 
 export type VocalEventOf<T extends VocalEvent['tag']> = Extract<VocalEvent, { tag: T }>;
 
 /**
- * The roll's own middle range of dynamics (10th to 90th percentile), for which the thresholds below
- * (the mouth's opening, the depth of breaths and air) were set. The reconstruction's may lie
- * elsewhere (its pianissimo is softer): the voice reads the dynamics against the MPM's own range,
- * mapped onto this one, so that it opens and breathes as deeply in the piece's louder moments.
+ * The roll's own middle range of dynamics (10th to 90th percentile), which the thresholds here were
+ * set for: the voice reads the MPM's dynamics mapped from the MPM's own range onto this one.
  */
 const ROLL_RANGE: DynamicsRange = { low: 34, high: 44 };
 
@@ -188,9 +168,7 @@ export interface VocalMapInput {
   readonly style: HumStyle;
   /** The MPM's own range of dynamics, against which loudness is read here. */
   readonly range: DynamicsRange;
-  /**
-   * How much of the voice is heard, per 10 ms of the performance (presence.ts); null: all of it.
-   */
+  /** How much of the voice is heard, per 10 ms of the performance (presence.ts); null: all of it. */
   readonly presence: Float32Array | null;
 }
 
@@ -245,12 +223,13 @@ function openings(level: (t: Seconds) => number, end: Seconds, presence: Float32
   return out;
 }
 
+/** The voice's decisions over the line, in date order. */
 export function vocalMap(input: VocalMapInput): VocalEvent[] {
-  const { notes, sustain, melody: src, voice: vn, air, dynamics, clock, style, range, presence } = input;
+  const { notes, sustain, melody, voice, air, dynamics, clock, style, range, presence } = input;
   const byDate = groupBy(notes, (n) => n.date);
   const presses: Ticks[] = [];
   for (let i = 1; i < sustain.length; i++)
-    if (sustain[i].value >= 64 && sustain[i - 1].value < 64) presses.push(sustain[i].date);
+    if (sustain[i].value >= PEDAL_DOWN && sustain[i - 1].value < PEDAL_DOWN) presses.push(sustain[i].date);
   const events: VocalEvent[] = [];
   const add = (e: VocalEvent): void => {
     events.push(e);
@@ -261,21 +240,11 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
     ROLL_RANGE.low + ((v - range.low) / (range.high - range.low)) * (ROLL_RANGE.high - ROLL_RANGE.low);
   const level = (t: Seconds): number => relative(interp(t, macro.times, macro.values));
 
-  // the mouth: a few slow openings, and how far it is open at any time, as the lips' stops need it
-  const mouth = openings(level, Math.max(...vn.map((v) => v.off)), presence);
-  for (const o of mouth) {
+  // the mouth: a few slow openings
+  for (const o of openings(level, Math.max(...voice.map((v) => v.off)), presence)) {
     add({ tag: 'mouth', date: clock.toTicks(o.from), amount: o.amount, transitionMs: o.inMs });
     add({ tag: 'mouth', date: clock.toTicks(o.close), amount: 0, transitionMs: MOUTH.outMs });
   }
-  const openAt = (ms: Ms): number =>
-    mouth.reduce(
-      (a, o) =>
-        Math.max(
-          a,
-          o.amount * clip(Math.min((ms - o.from) / o.inMs, 1 - (ms - o.close) / MOUTH.outMs), 0, 1),
-        ),
-      0,
-    );
 
   let humIndex = 0;
   let hum: Hum = HUMS[0];
@@ -284,18 +253,18 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
     return HUMS[humIndex];
   };
 
-  vn.forEach((v, k) => {
-    const n = src[k];
+  voice.forEach((v, k) => {
+    const n = melody[k];
     const onMs = v.on * 1000;
     const offMs = v.off * 1000;
     const date = n.date;
-    const prev = k > 0 ? vn[k - 1] : undefined;
-    const leap = k > 0 && Math.abs(n.pitch - src[k - 1].pitch) > SLIDE_MOST;
+    const prev = k > 0 ? voice[k - 1] : undefined;
+    const leap = k > 0 && Math.abs(n.pitch - melody[k - 1].pitch) > SLIDE_MOST;
     let breakMs: Ms | undefined;
     // a break where the line would go on, and where the voice breathes: its sound dies away after
     // the note before, and would still be heard going over
     const breakBefore = (): Ms => {
-      const silent = Math.round(Math.min(BREAK.most, BREAK.share * (onMs - src[k - 1].onsetMs)));
+      const silent = Math.round(Math.min(BREAK.most, BREAK.share * (onMs - melody[k - 1].onsetMs)));
       add({
         tag: 'articulation',
         date: clock.toTicks(onMs - silent),
@@ -330,7 +299,7 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
     }
 
     // the humming shape: another with each phrase, at a pedal press and in a long note
-    const lastDate = k > 0 ? src[k - 1].date : -1;
+    const lastDate = k > 0 ? melody[k - 1].date : -1;
     const press = presses.some((p) => p > lastDate && p <= date);
     if (v.breathBefore || k === 0) {
       hum = nextHum();
@@ -358,26 +327,18 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
       portamento = n.onsetMs - first > 25;
     }
     if (k > 0 && !v.breathBefore) {
-      const before = src[k - 1];
+      const before = melody[k - 1];
       const gap = n.onsetMs - before.keyOffMs;
       const same = n.pitch === before.pitch;
       if (gap >= STOP_FROM) {
-        // detached: the lungs stop; with consonants they push again behind the tongue, which lets go
-        // with a 'd', else the lips close before the note where they were open
+        // detached: the lungs stop, then push again behind the tongue, which lets go with a 'd'
         add({
           tag: 'articulation',
           date: clock.toTicks(before.keyOffMs),
           type: 'stop',
-          durationMs: Math.round(ARTICULATION.consonants ? Math.max(30, gap - D_PRESS) : gap),
+          durationMs: Math.round(Math.max(STOP_LEAST, gap - D_PRESS)),
         });
-        if (ARTICULATION.consonants)
-          add({ tag: 'consonant', date, sound: 'd', durationMs: Math.round(Math.min(gap, D_CLOSURE)) });
-        else if (openAt(onMs) > 0.05)
-          add({
-            tag: 'lips',
-            date: clock.toTicks(onMs - Math.min(gap, 120)),
-            durationMs: Math.round(Math.min(gap, 120)),
-          });
+        add({ tag: 'consonant', date, sound: 'd', durationMs: Math.round(Math.min(gap, D_CLOSURE)) });
         if (leap) breakMs = Math.round(gap);
       } else if (leap) {
         // too wide to slide: the voice breaks before the note
@@ -394,7 +355,7 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
           depth: fixed(depth, 2),
           durationMs: Math.round(dur),
         });
-        if (ARTICULATION.consonants) add({ tag: 'consonant', date, sound: 'n', durationMs: N_CLOSURE });
+        add({ tag: 'consonant', date, sound: 'n', durationMs: N_CLOSURE });
       } else if (gap < -SLUR_FROM && !portamento) glideMs = Math.round(clip(-gap * 0.5, 30, 120));
     }
     add({
@@ -416,7 +377,7 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
         from: 0.5,
         transitionMs: Math.round(Math.min(400, 0.6 * (offMs - onMs))),
       });
-    const next = k + 1 < vn.length ? vn[k + 1] : undefined;
+    const next = k + 1 < voice.length ? voice[k + 1] : undefined;
     if (!next || next.breathBefore) {
       // the phrase lets go: the effort falls, the pitch drops a little
       const release = Math.max(onMs + 0.5 * (offMs - onMs), offMs - style.releaseS * 1000);
@@ -450,18 +411,13 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
   // voiceless air, as strong as the dynamics there
   for (const a of air) {
     const depth = clip((level(clock.toMs(a.start) / 1000) - 30) / 15, 0.4, 1.2);
-    add({
-      tag: 'air',
-      date: a.start,
-      durationTicks: a.end - a.start,
-      through: a.through,
-      depth: fixed(depth, 2),
-    });
+    add({ tag: 'air', date: a.start, durationTicks: a.end - a.start, depth: fixed(depth, 2) });
   }
   // by date; Array.prototype.sort is stable, so events at one date keep the order they were made in
   return events.sort((a, b) => a.date - b.date);
 }
 
+/** The events of one kind. */
 export function eventsOf<T extends VocalEvent['tag']>(
   events: readonly VocalEvent[],
   tag: T,

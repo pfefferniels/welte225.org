@@ -1,5 +1,6 @@
-// From the voice's decisions to gestural tiers: the pitch line, the mouth, the effort.
-import { clip, groupBy, interp, seededRandom } from '../shared/math.ts';
+// From the voice's decisions (vocal-map.ts) to gestural tiers: the pitch line, the mouth, the effort;
+// and the articulators to move in the tract states, the lips' opening, and the silences to cut at.
+import { clip, ease, groupBy, interp, seededRandom } from '../shared/math.ts';
 import { PAD_MS, type Ms } from '../shared/units.ts';
 import { TONGUE_A, TONGUE_TIP_CLOSURE, VELUM_SHUT, type ArticulatorMove } from './articulators.ts';
 import type { Calibration, HumStyle } from './style.ts';
@@ -19,9 +20,8 @@ export const TIME_CONSTANT_MS = {
   tongueTip: 12,
   velum: 15,
   /**
-   * The pitch across a step too wide to slide (vocal-map.ts), in the silence before the note: from
-   * a tenth of the way to nine tenths in 67 ms, where at the voice's own 30 to 40 ms it takes 170 to
-   * 220, longer than an eighth at the bare end; reached in the 70 ms before the note.
+   * The pitch across a step too wide to slide, in the silence before the note: a tenth to nine tenths
+   * of the way in 67 ms, where the voice's own 30 to 40 ms take 170 to 220.
    */
   leap: 12,
 } as const;
@@ -29,59 +29,45 @@ export const TIME_CONSTANT_MS = {
 /**
  * VocalTractLab moves each gesture towards its target as a fifth-order critically damped system: a
  * change is half done 4.67 time constants after the target changes (the median of an Erlang(5)).
- * Where a gesture must land on a moment (a pitch, a consonant, a dip of breath), its target changes
- * that much earlier.
+ * Where a gesture must land on a moment, its target changes that much earlier.
  */
 const MIDPOINT = 4.67;
-/** From 0 to 1 and still at both ends, over x from 0 to 1. */
-const easeIn = (x: number): number => 0.5 - 0.5 * Math.cos(Math.PI * clip(x, 0, 1));
 const lagOf = (timeConstantMs: Ms): Ms => MIDPOINT * timeConstantMs;
 /** The voice sounds this much before the piano note it follows. */
-export const LATENCY_MS: Ms = 15;
+const LATENCY_MS: Ms = 15;
 
 /** The voice's effort from the dynamics: pressure (dPa) and the glottis's closing. */
 const EFFORT = { vRef: 45, pRef: 7000, exponent: 1.5, breathyAt: 33, modalAt: 48, stepMs: 30 } as const;
-/** Voiceless air: the lung pressure at depth 1 for each passage (dPa), and what it fades to. */
-export const AIR = { teeth: 4000, lips: 8000, fade: 0.25 } as const;
+/** How the register sets the effort: dB at these pitches (Hz), in between by log pitch. */
+const REGISTER = { hz: [175, 260, 400], db: [-0.8, 0, -3.1] } as const;
+/** The most lung pressure the voice takes (dPa). */
+export const MAX_PRESSURE = 15000;
 /**
- * How the air written into the line is breathed out: 'hiss' through the passage it names (the
- * tongue tip or the lower lip at the teeth, the lips parted); 'nose', a sigh with the lips as they
- * are and the velum low; 'mouth', the same sigh with the lips parting a little.
+ * Air written into the line is breathed out as a sigh through the nose: the lungs push at `pressure`
+ * (dPa, at depth 1) and let go within `lengthMs`, however long the air is written.
  */
-export const AIR_OUT: {
-  sound: 'hiss' | 'nose' | 'mouth';
-  pressure: number;
-  lengthMs: Ms;
-  opening: number;
-} = {
-  sound: 'nose',
-  pressure: 2500,
-  lengthMs: 450,
-  opening: 0.6,
-};
+const SIGH = { pressure: 2500, lengthMs: 450 } as const;
 /**
  * How loud the voice is by how much of it is heard (presence.ts, 0 to 1): the lung pressure falls
- * evenly in decibels, by `depth` time constants (30 dB) from the voice as it is down to nothing, and
- * the sound with it. The glottis stays as the dynamics have it, so the voice keeps its own colour
- * however quiet. (With the folds swinging less while the lungs went on pushing, the voice came up
- * out of air: a flute, not a singer.)
+ * evenly in decibels, by `depth` time constants (30 dB), down to nothing. The glottis keeps the
+ * dynamics' shape, so that the voice keeps its colour however quiet (not a breathy flute).
  */
-export const FADE = { depth: 3.5 } as const;
+const FADE = { depth: 3.5 } as const;
 /**
- * Lung pressure while breathing in, at depth 1 (dPa). A breath before a phrase that stays inward is
- * drawn more quietly: `inward` of that, rising to all of it as the phrase's beginning is heard.
+ * Lung pressure while breathing in, at depth 1 (dPa): `inward` of it before a phrase that stays
+ * inward, rising to all of it as the phrase's beginning, within `aheadMs`, is heard.
  */
 const BREATH_PRESSURE = 1400;
 const BREATH = { inward: 0.4, aheadMs: 600 } as const;
 
-export interface PitchEvent {
+interface PitchEvent {
   /** The sung note's `xml:id` in the reduction. */
   readonly id: string;
   readonly on: Ms;
   /** The pitch in semitones above 1 Hz, as VocalTractLab counts. */
   readonly st: number;
   readonly glide: readonly [Ms, Ms] | null;
-  /** Where the voice falls silent before a step too wide to slide (vocal-map.ts), or null. */
+  /** Where the voice falls silent before a step too wide to slide, or null. */
   readonly silentFrom: Ms | null;
   readonly note: Note;
 }
@@ -99,8 +85,7 @@ export interface Gestures {
 
 /**
  * Where the lungs have pushed no air for `SILENT_AFTER` and push none for `SILENT_BEFORE` more:
- * places to cut the rendering. The voice dies away slowly once the lungs stop (the folds go on
- * vibrating, some 0.3 dB a millisecond): 250 ms after, it is some 100 dB down.
+ * places to cut the rendering. Once the lungs stop the voice dies away at some 0.3 dB a millisecond.
  */
 const SILENT_AFTER: Ms = 250;
 const SILENT_BEFORE: Ms = 30;
@@ -119,9 +104,9 @@ export function silences(pressure: Tier<number>): Ms[] {
   return out;
 }
 
-/** A sequence of keyed values at times, interpolated linearly, held after the last. */
+/** Values keyed at times, interpolated linearly, held after the last. */
 type Keys<V> = [Ms, V][];
-/** Interpolated linearly, multiplying before dividing: the effort's phrase factor has always been read so. */
+/** Interpolated as (v1 − v0)·(t − t0) / (t1 − t0), in that order: the rounding is part of the pinned voice. */
 function factorAt(keys: Keys<number>, t: Ms): number {
   let i = 0;
   while (i + 1 < keys.length && keys[i + 1][0] <= t) i++;
@@ -145,18 +130,17 @@ function vectorAt(keys: Keys<readonly number[]>, t: Ms): number[] {
 }
 
 /**
- * Air breathed out as a sigh: the glottis open, the lungs pushing gently once it is, then letting
- * go; the velum as the hum has it, low, so that the air goes out through the nose; for 'mouth' the
- * lips also part a little and close again.
+ * Air breathed out as a sigh from `s` to `end`: the glottis open, the lungs pushing gently once it
+ * is, then letting go; the lips and the velum as the hum has them, so that it goes out through the nose.
  */
-function sigh(tiers: Tiers, weight: Float32Array, s: Ms, end: Ms, depth: number): void {
-  // open by the time the lungs push again (its target early by its lag), else the sigh starts voiced
+function sigh(tiers: Tiers, s: Ms, end: Ms, depth: number): void {
+  // open by the time the lungs push (its target early by its lag), else the sigh starts voiced
   tiers.glottal = splice(tiers.glottal, s - lagOf(TIME_CONSTANT_MS.glottis), end, 'h');
   // a short push, gone well before the air's written end: a little breath out, not a stream
-  const p0 = AIR_OUT.pressure * depth;
+  const p0 = SIGH.pressure * depth;
   const a0 = s + 40;
   const a1 = Math.min(a0 + 60, end - 40);
-  const z = Math.min(a0 + AIR_OUT.lengthMs, end - 40);
+  const z = Math.min(a0 + SIGH.lengthMs, end - 40);
   tiers.pressure = splice(tiers.pressure, a0, a0 + (a1 - a0) / 2, Math.round(0.5 * p0));
   tiers.pressure = splice(tiers.pressure, a0 + (a1 - a0) / 2, a1, Math.round(p0));
   const steps = 8;
@@ -167,20 +151,11 @@ function sigh(tiers: Tiers, weight: Float32Array, s: Ms, end: Ms, depth: number)
       tiers.pressure = splice(tiers.pressure, x0, x1, Math.round(p0 * Math.pow(0.1, (k + 1) / steps)));
   }
   if (z < end) tiers.pressure = splice(tiers.pressure, z, end, 0);
-  if (AIR_OUT.sound !== 'mouth') return;
-  for (let i = Math.max(0, Math.floor(s)); i < Math.min(weight.length, Math.ceil(end + 120)); i++)
-    weight[i] = Math.max(
-      weight[i],
-      AIR_OUT.opening * clip(Math.min((i - s) / 150, (end + 120 - i) / 150), 0, 1),
-    );
 }
-
-/** Eased from 0 to 1: no speed at either end, so that a transition has no corner to be heard. */
-const ease = (x: number): number => 0.5 - 0.5 * Math.cos(Math.PI * clip(x, 0, 1));
 
 /**
  * How far the lips are open, per ms, 0 to 1 (of OPEN_MAX): each mouth event moves the opening from
- * where it is to its amount, eased over its transition.
+ * where it is to its amount, eased over its transition (so that it has no corner to be heard).
  */
 function opening(events: readonly [Ms, VocalEventOf<'mouth'>][], endMs: Ms): Float32Array {
   const weight = new Float32Array(Math.ceil(endMs));
@@ -202,10 +177,14 @@ function opening(events: readonly [Ms, VocalEventOf<'mouth'>][], endMs: Ms): Flo
 }
 
 /**
- * The mouth: base shapes (mixes of the three hums, in 10 % steps) as the lips-closed vowel tier; the
- * lips-open one holds the one open shape.
+ * The mouth: mixes of the three hums (in steps of a tenth, every `POSTURE_STEP`) as the lips-closed
+ * vowel tier; the lips-open one holds the open shape throughout.
  */
-function postures(events: readonly [Ms, VocalEventOf<'posture'>][], endMs: Ms) {
+const POSTURE_STEP: Ms = 60;
+function postures(
+  events: readonly [Ms, VocalEventOf<'posture'>][],
+  endMs: Ms,
+): Pick<Tiers, 'vowelClosed' | 'vowelOpen'> {
   let mix: Keys<readonly number[]> = [[0, [1, 0, 0]]];
   for (const [t, e] of [...events].sort((a, b) => a[0] - b[0])) {
     const target = HUMS.map((h) => (h === e.hum ? 1 : 0));
@@ -218,10 +197,9 @@ function postures(events: readonly [Ms, VocalEventOf<'posture'>][], endMs: Ms) {
       ]);
   }
 
-  const step = 60;
   const closed: string[] = [];
   const times: Ms[] = [];
-  for (let t = 0; t < endMs; t += step) {
+  for (let t = 0; t < endMs; t += POSTURE_STEP) {
     const q = vectorAt(mix, t).map((x) => Math.round(x * 10));
     const sum = q[0] + q[1] + q[2];
     q[q.indexOf(Math.max(...q))] += 10 - sum;
@@ -232,10 +210,9 @@ function postures(events: readonly [Ms, VocalEventOf<'posture'>][], endMs: Ms) {
 }
 
 /**
- * Before the lips part, the tongue goes to its "a" behind them, and it stays there until they have
- * closed again: `leadMs` before an opening begins it sets out, and is there when the lips are a
- * fifth of the way into their transition (hardly parted yet); it leaves when they are four fifths
- * of the way closed, over `backMs`.
+ * Before the lips part, the tongue goes to its "a" behind them, and stays until they have closed:
+ * it sets out `leadMs` before an opening, is there a fifth of the way into it, and leaves four fifths
+ * of the way through the closing, over `backMs`.
  */
 const TONGUE = { leadMs: 1200, there: 0.2, backMs: 1500 } as const;
 function tongueMoves(mouth: readonly [Ms, VocalEventOf<'mouth'>][]): ArticulatorMove[] {
@@ -258,9 +235,9 @@ function tongueMoves(mouth: readonly [Ms, VocalEventOf<'mouth'>][]): Articulator
 
 /**
  * The effort: lung pressure from the dynamics (each note offset by how its velocity stands to the
- * curve), shaped by the phrase factors and dipped at pulses and stops; and the glottis, breathy
- * when soft, closing toward modal voice when loud. Where the voice is not wholly heard (`presence`),
- * the lungs push less (FADE). Sampled every 30 ms and around articulations.
+ * curve), shaped by the phrase factors, dipped at pulses and stops, and faded where the voice is not
+ * wholly heard (`FADE`); and the glottis, breathy when soft, closing toward modal voice when loud.
+ * Sampled every `EFFORT.stepMs` and around articulations.
  */
 function effort(
   pressureEvents: readonly [Ms, VocalEventOf<'pressure'>][],
@@ -270,7 +247,7 @@ function effort(
   endMs: Ms,
   dynamics: DynamicsCurve,
   calibration: Calibration,
-) {
+): Pick<Tiers, 'pressure' | 'glottal'> {
   const n = Math.ceil(endMs);
   const offset = new Float64Array(n);
   const hz = new Float64Array(n).fill(130);
@@ -336,10 +313,8 @@ function effort(
   for (const t of fine) gridSet.add(clip(Math.round(t), 0, Math.floor(endMs) - 1));
   const grid = [...gridSet].sort((a, b) => a - b);
 
-  // the pressure and the glottis at the ms of each grid time: only there are they read, and every
-  // ms of the piece would be thirty times the work
-  const logHz = [Math.log2(175), Math.log2(260), Math.log2(400)];
-  const registerDb = [-0.8, 0, -3.1];
+  // the pressure and the glottis at each grid time only: every ms would be thirty times the work
+  const logHz = REGISTER.hz.map((hz) => Math.log2(hz));
   // pressure in steps of 0.5 %, so that runs of equal values make few gestures
   const quantum = Math.log(1.005);
   const pq: number[] = [];
@@ -350,9 +325,9 @@ function effort(
       1,
       interp((i - PAD_MS + LATENCY_MS) / 1000, dynamics.times, dynamics.values) + offsetS[i],
     );
-    const register = interp(Math.log2(hz[i]), logHz, registerDb);
+    const register = interp(Math.log2(hz[i]), logHz, REGISTER.db);
     const p = Math.min(
-      15000,
+      MAX_PRESSURE,
       EFFORT.pRef *
         Math.pow(v / EFFORT.vRef, EFFORT.exponent) *
         Math.pow(10, (calS[i] - register) / 20) *
@@ -368,12 +343,11 @@ function effort(
 }
 
 /**
- * The pitch line: for each sung note a target that holds still (a moving one would overshoot: the
- * pitch would go on at its speed past the next), taking over early enough that the pitch is half
- * way there when the note is heard, or in the middle of a slide. A breath-led note scoops up from
- * below; a note lands a little off its pitch and settles nearer it, never quite on it; the pitch
- * wobbles about it; a phrase's last note falls. How loose all this is, is `approximateness`:
- * from 0 (close, the wobble as measured) to 1 (later, further off, slower to settle, wider).
+ * The pitch line: for each sung note a target that holds still (a moving one would carry the pitch
+ * past the next), taking over so that the pitch is half way there when the note is heard, or in the
+ * middle of a slide. A breath-led note scoops up from below; a note lands a little off its pitch and
+ * settles nearer it; the pitch wobbles about it; a phrase's last note falls. `approximateness`, from
+ * 0 to 1, makes all of it later, further off, slower to settle and wider.
  */
 function pitchLine(
   pitches: readonly PitchEvent[],
@@ -398,8 +372,8 @@ function pitchLine(
   const fallScale = 0.75 + 0.5 * a;
 
   // when each note's target takes over, in order; across a step too wide to slide, fast and half way
-  // 35 ms before the note (or in the middle of a shorter silence), where the voice moves unheard (a
-  // scoop is still let go where the note would have taken over, so that it is heard)
+  // 35 ms before the note (or in the middle of a shorter silence), unheard; a scoop is still let go
+  // where the note would have taken over, so that it is heard
   const takeover: Ms[] = [];
   const letGo: Ms[] = [];
   for (const p of pitches) {
@@ -500,8 +474,7 @@ export function gestures(input: GesturesInput): Gestures {
   const tiers: Tiers = {
     f0: pitch.f0,
     f0TimeConstantMs: pitch.timeConstantMs,
-    lip: [],
-    tongueTip: [],
+
     vowelClosed: mouth.vowelClosed,
     vowelOpen: mouth.vowelOpen,
     velic: velum.map(([t, e], i) => segment(t, i + 1 < velum.length ? velum[i + 1][0] : endMs, e.value)),
@@ -510,7 +483,7 @@ export function gestures(input: GesturesInput): Gestures {
   };
   const weight = opening(timed('mouth'), endMs);
 
-  // breathing in: the glottis open, a little pressure toward the end
+  // breathing in: the glottis open, a little pressure toward the end, more before a phrase that is heard
   for (const e of eventsOf(events, 'breath')) {
     const s = T(e.date);
     const end = T(e.date + e.duration);
@@ -527,46 +500,13 @@ export function gestures(input: GesturesInput): Gestures {
     );
   }
 
-  // voiceless air: the glottis open, the velum closed, the tongue tip (s) or the lower lip (f) at
-  // the teeth, the lips parted; a breath out, not a held hiss: in over 120 ms, then fading
-  for (const e of eventsOf(events, 'air')) {
-    const s = T(e.date);
-    const end = T(e.date + e.durationTicks);
-    if (AIR_OUT.sound !== 'hiss') {
-      sigh(tiers, weight, s, end, e.depth);
-      continue;
-    }
-    tiers.glottal = splice(tiers.glottal, s, end, 'voiceless-fricative');
-    tiers.velic = splice(tiers.velic, s - 30, end, 0);
-    const p0 = AIR[e.through] * e.depth;
-    const a0 = s + 30;
-    const a1 = Math.min(a0 + 120, end - 40);
-    tiers.pressure = splice(tiers.pressure, a0, a0 + (a1 - a0) / 2, Math.round(0.5 * p0));
-    tiers.pressure = splice(tiers.pressure, a0 + (a1 - a0) / 2, a1, Math.round(p0));
-    const steps = 10;
-    for (let k = 0; k < steps; k++) {
-      const x0 = a1 + ((end - 40 - a1) * k) / steps;
-      const x1 = a1 + ((end - 40 - a1) * (k + 1)) / steps;
-      if (x1 > x0)
-        tiers.pressure = splice(tiers.pressure, x0, x1, Math.round(p0 * Math.pow(AIR.fade, (k + 1) / steps)));
-    }
-    if (e.through === 'lips') tiers.lip.push(segment(s, end, 'll-dental-fricative'));
-    else tiers.tongueTip.push(segment(s, end, 'tt-alveolar-fricative'));
-    for (let i = Math.max(0, Math.floor(s - 80)); i < Math.min(weight.length, Math.ceil(end + 80)); i++)
-      weight[i] = Math.max(weight[i], Math.min(1, (i - (s - 80)) / 80, (end + 80 - i) / 80));
-  }
-
-  // the lips close between notes where the mouth was open and the voice stops
-  for (const e of eventsOf(events, 'lips')) {
-    const s = T(e.date);
-    tiers.lip.push(segment(s, s + e.durationMs, 'll-labial-closure'));
-  }
+  for (const e of eventsOf(events, 'air')) sigh(tiers, T(e.date), T(e.date + e.durationTicks), e.depth);
 
   // consonants: the tongue tip closes at the ridge behind the teeth and lets go as the note begins,
-  // moved in the tract states (articulators.ts), not as a gesture. For an 'n' the velum stays low
-  // and the voice goes on through the nose; for a 'd' the velum closes (its target early by its lag),
-  // so that the air pressed behind the tongue bursts out as it lets go. The lips stay as they are.
-  // the tongue's way to the "a" first, so that a consonant's tongue tip still closes on top of it
+  // moved in the tract states (articulators.ts). For an 'n' the velum stays low and the voice goes on
+  // through the nose; for a 'd' the velum closes (its target early by its lag), so that the air
+  // pressed behind the tongue bursts out as it lets go. The tongue's way to the "a" comes first, so
+  // that a consonant's tongue tip still closes on top of it.
   const moves: ArticulatorMove[] = tongueMoves(timed('mouth'));
   for (const e of eventsOf(events, 'consonant')) {
     const on = T(e.date);
@@ -577,17 +517,16 @@ export function gestures(input: GesturesInput): Gestures {
     tiers.velic = splice(tiers.velic, close - 20 - velum, on + 15 - velum, 0);
   }
 
-  // a break before a step too wide to slide (vocal-map.ts): the velum shut behind the closed lips
-  // until the note begins, so that the pitch goes over in silence; where the mouth is open, the lips
-  // close as well, the open tube given up for the closed one as fast (the lips' gestures, 12 ms, took
-  // some 80 ms to close them)
+  // a break before a step too wide to slide: the velum shut behind the closed lips until the note
+  // begins, so that the pitch goes over in silence; where the mouth is open, the open tube is given up
+  // for the closed one as fast (the lips' own gestures took some 80 ms to close)
   for (const e of eventsOf(events, 'articulation')) {
     if (e.type !== 'stop' || !e.breaks) continue;
     const s = T(e.date);
     const until = s + e.durationMs;
     moves.push({ to: VELUM_SHUT, from: s, until });
     for (let t = Math.max(0, Math.floor(s - 25)); t < Math.min(weight.length, Math.ceil(until + 25)); t++)
-      weight[t] *= 1 - Math.min(easeIn((t - (s - 25)) / 25), easeIn((until + 25 - t) / 30));
+      weight[t] *= 1 - Math.min(ease((t - (s - 25)) / 25), ease((until + 25 - t) / 30));
   }
   return { tiers, moves, weight, endMs, silences: silences(tiers.pressure) };
 }

@@ -1,8 +1,5 @@
-// Instructions of the MPM brought out: the bounds an emphasis is kept within and what tells one
-// from another (shared/emphasis.ts), a setting with one (shared/protocol.ts), and what espressivo
-// makes of the reconstruction's MPM (worker/emphasis.ts): the dimensions of the instructions named
-// exaggerated but for their shapes, every other dimension damped, and the MPM left as it is where
-// there is nothing to bring out.
+// An emphasis: its bounds and its key (shared/emphasis.ts), a setting with one (shared/protocol.ts),
+// and the MPM espressivo makes of it (worker/emphasis.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { canonicalMpm } from 'espressivo';

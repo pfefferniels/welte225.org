@@ -1,5 +1,5 @@
-// What espressivo is told at a shape (shared/shape.ts, which this passes on): the factors by which the
-// MPM is exaggerated for the piano and for the voice, and the MPM at another tempo.
+// What espressivo is told at a shape (shared/shape.ts): the factors the MPM is exaggerated by for the
+// piano and for the voice, and the MPM at another tempo.
 import {
   EXPRESSION_DIMENSIONS,
   type ExaggerationFactors,
@@ -7,8 +7,10 @@ import {
   weightedFactors,
 } from 'espressivo';
 
+// for the tools, which import the table from here
 export * from '../shared/shape.ts';
 
+/** The dimensions that move notes in time, which the voice takes as far as the piano. */
 const TIMING: ReadonlySet<ExpressionDimension> = new Set<ExpressionDimension>([
   'tempo',
   'tempoShape',
@@ -30,10 +32,8 @@ export function voiceFactors(timing: number, level: number): ExaggerationFactors
 }
 
 /**
- * The same MPM with every tempo ×`factor`: what it starts at and what it moves to, in beats a
- * minute. Whatever is counted in ticks (rubato, a ritardando's course, how far a chord is rolled)
- * is as it was, only sooner over; what the MPM gives in milliseconds (its grace notes) stays as
- * long as it is.
+ * The MPM with every tempo ×`factor` (`bpm` and `transition.to`). What is counted in ticks goes by
+ * as much sooner; what the MPM gives in milliseconds (its grace notes) stays as long.
  */
 export const atTempo = (mpm: string, factor: number): string =>
   factor === 1
@@ -45,6 +45,6 @@ export const atTempo = (mpm: string, factor: number): string =>
         ),
       );
 
-/** The same MPM with every dynamics map rendered within notes too, for the voice's effort curve. */
+/** The MPM with every dynamics map rendered within notes too, for the voice's effort curve. */
 export const withSubNoteDynamics = (mpm: string): string =>
   mpm.replace(/<dynamics /g, '<dynamics subNoteDynamics="true" ');

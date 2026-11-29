@@ -1,17 +1,19 @@
-// One rendering of the voice: as it streams in from the workers, its sound, which 10 ms slots of it
-// have arrived, and its place in the score; or whole, as it was rendered ahead (voice/), its sound
-// decoded.
+// One rendering of the voice and its piano: streaming in from the workers (its sound, and which
+// slots of it have come), or whole, rendered ahead (voice/) and decoded; and its clock to the score.
 import { interp } from '../shared/math.ts';
 import { heldNotes, type HeldNote, type PianoPart } from '../shared/piano.ts';
-import type { AudioMessage, Plan, Setting } from '../shared/protocol.ts';
+import { SLOTS_PER_SECOND, type AudioMessage, type Plan, type Setting } from '../shared/protocol.ts';
 import { PAD_MS, SAMPLE_RATE, STATE_STEP, type Seconds, type Ticks } from '../shared/units.ts';
 
-const SLOT = SAMPLE_RATE / 100;
+/** Samples in a slot. */
+const SLOT = SAMPLE_RATE / SLOTS_PER_SECOND;
+/** The step `aheadOf` counts in. */
+const AHEAD_STEP: Seconds = 0.1;
 
 let lastId = 0;
 /**
- * A new rendering's id: the workers' requests and the renderings made from the voice rendered ahead
- * share them, and a request's is always newer than the last (a worker stops the work for an older).
+ * A new rendering's id, for the workers' requests and the renderings rendered ahead alike: always
+ * newer than the last, since a worker stops the work for an older one.
  */
 export const renderingId = (): number => ++lastId;
 
@@ -20,25 +22,20 @@ export class Rendering {
   readonly id: number;
   readonly setting: Setting;
   readonly duration: Seconds;
-  /** The piano's two parts as the roll plays them. */
   readonly parts: { readonly piece: PianoPart; readonly harmonies: PianoPart };
   readonly audio: Float32Array;
-  /**
-   * The whole sound as one buffer, where it was rendered ahead: played from where it is wanted by
-   * one source. A rendering that streams in is played in short buffers as it comes.
-   */
+  /** The whole sound as one buffer, where it was rendered ahead; null while it streams in. */
   readonly whole: AudioBuffer | null;
   /**
-   * Where the rendering's first sample lies in `whole`, in samples: the sound decoded as it came,
-   * with the decoder's own lead (negative where it cut silence from the beginning). It is played
-   * from there, rather than copied out.
+   * Where the rendering's first sample lies in `whole` (samples): the decoder's lead, negative where it
+   * cut silence from the beginning. It is played from there rather than copied out.
    */
   readonly lead: number;
   readonly #clock: Plan['clock'];
   readonly #held = new Map<PianoPartName, readonly HeldNote[]>();
-  /** Samples arrived per 10 ms slot. */
+  /** Samples that have come, per slot. */
   readonly #have: Uint16Array;
-  /** How far slots come at all, counted from the first: not to the end where a passage alone is rendered. */
+  /** The slots that will come at all: short of the end for a passage alone. */
   readonly #slots: number;
   readonly #began = performance.now();
   #samples = 0;
@@ -56,7 +53,7 @@ export class Rendering {
     this.audio = whole
       ? whole.getChannelData(0).subarray(Math.max(0, lead))
       : new Float32Array(Math.ceil(plan.duration * SAMPLE_RATE));
-    this.#have = new Uint16Array(Math.ceil(plan.duration * 100) + 1);
+    this.#have = new Uint16Array(Math.ceil(plan.duration * SLOTS_PER_SECOND) + 1);
     this.#slots = plan.endState === undefined ? Infinity : Math.floor((plan.endState * STATE_STEP) / SLOT);
     if (whole) {
       for (let c = 0; c < this.#have.length; c++)
@@ -75,11 +72,11 @@ export class Rendering {
     this.#samples += message.samples.length;
   }
 
-  /** Whether the sound from t0 to t1 has all arrived: of a passage alone, as far as any is to come. */
+  /** Whether the sound from t0 to t1 has all come (of a passage alone, as far as any will). */
   rendered(t0: Seconds, t1: Seconds): boolean {
     if (this.whole) return true;
-    const a = Math.max(0, Math.floor(t0 * 100));
-    const b = Math.min(this.#have.length - 1, this.#slots, Math.ceil(t1 * 100));
+    const a = Math.max(0, Math.floor(t0 * SLOTS_PER_SECOND));
+    const b = Math.min(this.#have.length - 1, this.#slots, Math.ceil(t1 * SLOTS_PER_SECOND));
     for (let c = a; c < b; c++)
       if (this.#have[c] < Math.min(SLOT, this.audio.length - c * SLOT)) return false;
     return true;
@@ -95,14 +92,14 @@ export class Rendering {
     return notes;
   }
 
-  /** How far ahead of `t` the sound has arrived without a gap. */
+  /** How far ahead of `t` the sound has come without a gap, in steps of `AHEAD_STEP`. */
   aheadOf(t: Seconds): Seconds {
     let x = t;
-    while (x < this.duration && this.rendered(x, x + 0.1)) x += 0.1;
+    while (x < this.duration && this.rendered(x, x + AHEAD_STEP)) x += AHEAD_STEP;
     return x - t;
   }
 
-  /** How fast the sound is coming, against real time. */
+  /** How fast the sound has been coming, against real time. */
   speed(): number {
     return this.#samples / SAMPLE_RATE / ((performance.now() - this.#began) / 1000);
   }

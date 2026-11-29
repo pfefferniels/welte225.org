@@ -1,43 +1,39 @@
-// What a setting that sounds weighs: a course of gains in context time, piecewise linear, as an
-// AudioParam plays a series of linear ramps, so that the page knows what is heard without asking
-// the audio thread. It comes in as a sine and goes out as a cosine, an equal-power crossfade's two
-// halves, from wherever it is.
+// A lane's weight: its gain over context time as the linear ramps its AudioParam plays, so that the
+// page knows what is heard without asking the audio thread. It fades in along a sine and out along a
+// cosine (equal power), from wherever it is.
 
-/** A gain at a time: where a ramp ends, and the next one begins. */
+/** A gain at a time: where one ramp ends and the next begins. */
 export interface Point {
   readonly time: number;
   readonly value: number;
 }
 
-/** The longest stretch a ramp covers within a fade: the cosine is drawn straight between its points. */
+/** The longest ramp within a fade (s): the curve is straight between its points. */
 export const FADE_STEP = 0.004;
 /** The fewest ramps a fade has. */
 const FEWEST = 8;
 
-/** The times of a fade's points after its start: evenly over its length, no further apart than a step. */
+/** The times of a fade's points after its start: evenly over its length, at most `FADE_STEP` apart. */
 function steps(start: number, length: number): number[] {
   const n = Math.max(FEWEST, Math.ceil(length / FADE_STEP));
   return Array.from({ length: n }, (_, i) => start + (length * (i + 1)) / n);
 }
 
-/** An equal-power crossfade's gains: the one going out, and the one coming in, at a phase from 0 to 1. */
+/** An equal-power fade's gains going out and coming in, at a phase from 0 to 1. */
 const fadeOutGain = (phase: number): number => Math.cos((Math.PI / 2) * Math.min(1, Math.max(0, phase)));
 const fadeInGain = (phase: number): number => Math.sin((Math.PI / 2) * Math.min(1, Math.max(0, phase)));
 
 export class Weight {
   /** The course, in time order: held before the first point and after the last. */
   readonly #points: Point[];
-  /**
-   * When it has faded out for good, once it has been faded out: kept apart from the course, which
-   * forgets its points as the audio thread plays them.
-   */
+  /** When it has faded out for good (kept apart from the course, which forgets what has played). */
   #end: number | null = null;
 
   constructor(time: number, value: number) {
     this.#points = [{ time, value }];
   }
 
-  /** A setting that comes in from nothing over `length` from `time`. */
+  /** A weight that comes in from nothing over `length` from `time`. */
   static fadingIn(time: number, length: number): Weight {
     const weight = new Weight(time, 0);
     for (const t of steps(time, length))
@@ -49,7 +45,7 @@ export class Weight {
     return this.#points;
   }
 
-  /** When it has gone for good: the end of a fade out, or null while it still sounds on. */
+  /** The end of its fade out; null while it sounds on. */
   get end(): number | null {
     return this.#end;
   }
@@ -73,10 +69,8 @@ export class Weight {
   }
 
   /**
-   * Fade out from wherever it is at `time`, over `length`: the course is kept up to then and ends
-   * there, at its gain then, and goes on from there to nothing. Returns the points that come after
-   * `time`; the first of all is the point at `time` itself, which an AudioParam reaches by a ramp
-   * along the course it was on.
+   * Fade out from its gain at `time`, over `length`. Returns the points added: first the point at
+   * `time` itself (unless the course has one there), which an AudioParam reaches along its course.
    */
   fadeOut(time: number, length: number): readonly Point[] {
     const from = this.at(time);
@@ -85,7 +79,7 @@ export class Weight {
     if (kept[kept.length - 1]?.time !== time) added.push({ time, value: from });
     for (const t of steps(time, length))
       added.push({ time: t, value: from * fadeOutGain((t - time) / length) });
-    // the last at nothing exactly; one gone already by then stays gone from when it went
+    // the last exactly at nothing; one already gone by `time` stays gone from when it went
     added[added.length - 1] = { time: time + length, value: 0 };
     this.#points.length = 0;
     this.#points.push(...kept, ...added);
@@ -94,7 +88,7 @@ export class Weight {
     return added;
   }
 
-  /** Forget the course before `time`, as the audio thread has: only what is still to come is kept. */
+  /** Forget the course before `time`, which the audio thread has played. */
   forget(time: number): void {
     const points = this.#points;
     let k = 0;

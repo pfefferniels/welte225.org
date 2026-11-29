@@ -1,33 +1,29 @@
-// The inexactness of a shape (levels.ts) strikes the notes less exactly: each date of the score a
-// little early or late, each note a little louder or softer, as far as the elaboration has it. espressivo performs the
-// MPM's own imprecision maps, but not reproducibly where notes share a date (its PARITY.md, §4), and
-// the piano, its harmonies and the voice have to be off by the same amounts, in every worker and at
-// every render, or the voice would leave the piano. So it is done here, to the performance, from the
-// score: a date is off by the same wherever a key is struck or let go there (a chord stays together,
-// the harmonies with the piece, and two notes legato stay legato), a note by the same in every part
-// that plays it.
+// A shape's inexactness, applied to a performance: each score date a little early or late, each note
+// a little louder or softer, seeded by the score so that the piano's parts and the voice are off by
+// the same in every worker (espressivo's own imprecision is not reproducible where notes share a
+// date). A date moves alike wherever a key is struck or let go there: chords stay together, legato legato.
 import type { Midi7Bit, Milliseconds, PerformanceData } from 'espressivo';
 import { repaired } from '../hummer/performance.ts';
 import { seededRandom } from '../shared/math.ts';
-import { IMPRECISION, type Shape } from './levels.ts';
+import { IMPRECISION, type Shape } from '../shared/shape.ts';
 
 /** A standard normal number for a key: the same every time. */
 const normal = (...key: number[]): number =>
   seededRandom(key.reduce((h, k) => Math.imul(h ^ k, 0x9e3779b1) >>> 0, 0x2545f491)).normal(0, 1);
 
-/** Where the key keeps timing apart from loudness. */
+/** The first part of a key, which keeps timing apart from loudness. */
 const TIMING = 1;
 const LOUDNESS = 2;
 /** The least of its length a note keeps when its key is let go early and struck late. */
 const LEAST_LENGTH = 0.5;
 
-/** The performance struck as inexactly as the shape has it; as it is where it is exact. */
+/** The performance struck as inexactly as the shape has it. */
 export function imprecise(data: PerformanceData, shape: Pick<Shape, 'inexactMs'>): PerformanceData {
   const f = shape.inexactMs / IMPRECISION.timingMs;
   if (f === 0) return data;
   const timing = IMPRECISION.timingMs * f;
   const dynamics = IMPRECISION.dynamics * f;
-  // espressivo's strays first: moved off its tick, such an onset is no longer known for one
+  // espressivo's strays first: moved off its tick, a stray is no longer recognised
   const exact = repaired(data);
   return {
     ...exact,
@@ -37,7 +33,7 @@ export function imprecise(data: PerformanceData, shape: Pick<Shape, 'inexactMs'>
         const on = n.milliseconds.date;
         const end = n.milliseconds.end;
         const shift = Math.max(0 - on, timing * normal(TIMING, n.date));
-        // let go as inexactly as the date it is let go at, where the next note may be struck
+        // let go as inexactly as the date it ends at, where the next note may be struck
         const release = timing * normal(TIMING, n.date + n.duration);
         const velocity = n.velocity * (1 + dynamics * normal(LOUDNESS, n.date, n.pitch));
         return {

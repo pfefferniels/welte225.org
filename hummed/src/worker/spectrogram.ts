@@ -1,14 +1,13 @@
-// Spectrogram columns of the voice, black on white, as grey levels (0 black, 255 white).
+// Spectrogram columns, as greys (0 black, 255 white), one style and sample rate at a time.
 import { SPECTROGRAM, type SpectrogramStyle } from '../shared/spectrogram.ts';
 import { SAMPLE_RATE } from '../shared/units.ts';
 import { makeSpectrum } from './fft.ts';
 import { CELLS, greysOf, shadeOf } from './greys.ts';
 
 /**
- * Columns `first` up to `end`, each centred on its hop, of sound of which `audio` holds the part from
- * sample `offset` on (silence elsewhere). The sound is the voice's, at 44.1 kHz, unless another
- * rate is given (the piano's, as the browser decoded it): the columns are a hundredth of a second
- * apart at any rate.
+ * Columns `first` up to `end`, each centred on its hop, of a sound of which `audio` holds the part
+ * from sample `offset` on (silence elsewhere). Columns are `1 / SPECTROGRAM.columnsPerSecond` apart
+ * at any sample rate.
  */
 export type SpectrogramColumns = (
   audio: Float32Array,
@@ -18,13 +17,12 @@ export type SpectrogramColumns = (
 ) => Uint8Array;
 
 /**
- * The columns of each style and rate asked for so far, to be given again (the piano's picture asks
- * anew for every part). Making them plans the transform and tabulates the greys, which takes some
- * milliseconds; and V8 compiles a function of which there is only one more tightly, with the arrays
- * it works in as constants, which is worth a sixth of a column's time.
+ * The columns of each style and rate made so far. Making them plans the transform and tabulates the
+ * greys (some milliseconds), and V8 compiles a single instance more tightly (a sixth of a column's time).
  */
 const made = new Map<string, SpectrogramColumns>();
 
+/** The columns of a style at a sample rate (the voice's by default), made once. */
 export function makeSpectrogram(style: SpectrogramStyle, sampleRate = SAMPLE_RATE): SpectrogramColumns {
   const { fmin, fmax, window, fftSize, scale } = style;
   const scaled =
@@ -46,8 +44,8 @@ function columnsOf(style: SpectrogramStyle, sampleRate: number): SpectrogramColu
     { length: window },
     (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (window - 1)),
   );
-  // Each row is read between two FFT bins: the one under it and how far it is towards the next
-  // (the top row highest).
+  // each row is read between two FFT bins: the one under it and how far it is towards the next (the
+  // top row highest)
   const rowBin = new Int32Array(rows);
   const rowAlong = new Float64Array(rows);
   for (let r = 0; r < rows; r++) {
@@ -55,8 +53,7 @@ function columnsOf(style: SpectrogramStyle, sampleRate: number): SpectrogramColu
     rowBin[r] = Math.floor(bin);
     rowAlong[r] = bin - Math.floor(bin);
   }
-  // The transform gives no more bins than the rows read. Rows above half the sample rate (of sound
-  // at a rate so low) read bins that are not there, and stay white.
+  // the transform gives no more bins than the rows read; rows above half the sample rate stay white
   const lowest = rowBin[rows - 1];
   const read = rowBin[0] + 2;
   const bins = Math.min(read, fftSize / 2 + 1);
@@ -68,13 +65,12 @@ function columnsOf(style: SpectrogramStyle, sampleRate: number): SpectrogramColu
   const padded = new Float32Array(fftSize);
 
   const shade = shadeOf(scale);
-  // amplitude as it is (the voice in the melodic range) takes no power, and needs no table
+  // linear amplitude (the melodic range) needs no table
   const plain = scale.kind === 'amplitude' && scale.power === 1;
   const greys = plain ? new Int16Array(0) : greysOf(shade);
   const full = scale.kind === 'amplitude' ? scale.full : 1;
-  // On the decibel scale a row between two bins that are both under the scale's floor is white,
-  // whatever their logarithms. The floor as a squared magnitude, taken a millionth of a decibel
-  // lower so that rounding cannot matter:
+  // on the decibel scale a row between two bins under the floor is white, whatever their logarithms:
+  // the floor as a squared magnitude, a millionth of a decibel lower so that rounding cannot matter
   const floor = scale.kind === 'db' ? scale.topDb - scale.rangeDb : 0;
   const range = scale.kind === 'db' ? scale.rangeDb : 1;
   const quiet = Math.max(0, Math.pow(10, (floor - 1e-6) / 20) - 1e-9) ** 2;

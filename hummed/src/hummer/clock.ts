@@ -1,10 +1,11 @@
+// A performance's clock: score time to performed time and back.
 import { interp } from '../shared/math.ts';
-import type { Ms, Ticks } from '../shared/units.ts';
+import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
 import type { Note, PedalPoint } from './performance.ts';
 
 const round4 = (x: number): number => Math.round(x * 1e4) / 1e4;
-/** A beat, in ticks: how far a point of the clock reaches. */
-const BEAT: Ticks = 720;
+/** How near another point a rolled chord's first note must be not to be needed: a beat. */
+const BEAT: Ticks = QUARTER;
 
 /**
  * Score time to performed time and back, through every unornamented onset (or, for a chord rolled
@@ -28,10 +29,9 @@ export class Clock {
     };
     for (const n of notes) if (!n.ornamented) add(n.date, n.onMs);
     for (const p of sustain) add(p.date, p.ms);
-    // a chord rolled whole has no such onset: where no other point lies within a beat of it, the
-    // first of its notes stands for it (the harmonic reductions take no pedal and roll nearly every
-    // chord, and the clock had hardly a point there; in the piece, the pedal's points suffice, and
-    // the rolls' first notes, before the beat, would only unsettle the tempo the voice reads)
+    // a chord rolled whole has no such onset: where no other point lies within a beat of it, its first
+    // note stands for it (the reductions roll nearly every chord and have no pedal; elsewhere a roll's
+    // first note, before the beat, would only unsettle the tempo the voice reads)
     const rolled = new Map<Ticks, Ms>();
     for (const n of notes)
       if (n.ornamented) rolled.set(n.date, Math.min(rolled.get(n.date) ?? Infinity, n.onMs));
@@ -62,8 +62,8 @@ export class Clock {
     }
     if (Number.isFinite(last)) points.push([last, round4(lastMs)]);
 
-    // only points that go on from the last one kept, in both: struck inexactly (imprecision.ts),
-    // a note can come after a pedal change at a later tick, which is not moved
+    // only points ascending from the last one kept, in both: struck inexactly, a note can come after a
+    // pedal change at a later tick, which is not moved
     points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const ticks: Ticks[] = [];
     const ms: Ms[] = [];

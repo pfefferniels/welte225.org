@@ -7,7 +7,7 @@ import { performMsmToData } from 'espressivo';
 import { readPerformance } from '../src/hummer/performance.ts';
 import { heldNotes } from '../src/shared/piano.ts';
 import { emphasised } from '../src/worker/emphasis.ts';
-import { shapeOf } from '../src/worker/levels.ts';
+import { shapeOf } from '../src/shared/shape.ts';
 import { PEDALLED } from '../src/worker/materials.ts';
 import { performPiano } from '../src/worker/piano.ts';
 import { chordsOf, reductionMpm, reductions } from '../src/worker/reductions.ts';

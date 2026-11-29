@@ -1,6 +1,5 @@
-// The Pianoteq recordings on the page: each part of a setting is fetched and decoded when it is
-// first wanted. A decoded part of three minutes is some 30 MB; the page keeps those of the setting
-// that plays.
+// The Pianoteq recordings on the page: each part of a setting fetched and decoded when it is first
+// wanted. A decoded part is some 30 MB, so only those of the setting that plays are kept (`keep`).
 import { parseManifest, type RecordedSetting, type RecordingsManifest } from '../shared/recordings.ts';
 import type { PianoPartName } from './rendering.ts';
 
@@ -17,7 +16,7 @@ interface Part {
 }
 
 export class Recordings {
-  readonly manifest: RecordingsManifest;
+  readonly #manifest: RecordingsManifest;
   readonly #context: AudioContext;
   readonly #directory: string;
   readonly #parts = new Map<string, Part>();
@@ -25,14 +24,11 @@ export class Recordings {
 
   constructor(context: AudioContext, manifest: RecordingsManifest, directory = '') {
     this.#context = context;
-    this.manifest = manifest;
+    this.#manifest = manifest;
     this.#directory = directory + BASE;
   }
 
-  /**
-   * The recordings listed in piano/pianoteq/manifest.json; null where there are none. `directory`:
-   * where piano/ lies, for a page that is not beside it.
-   */
+  /** The recordings listed in piano/pianoteq/manifest.json, null where there are none; `directory`: where piano/ lies. */
   static async load(context: AudioContext, directory = ''): Promise<Recordings | null> {
     const response = await fetch(`${directory}${BASE}manifest.json`);
     if (!response.ok) return null;
@@ -42,7 +38,7 @@ export class Recordings {
 
   /** The setting's entry in the manifest, if it was rendered. */
   setting(elaboration: number): RecordedSetting | null {
-    return this.manifest.settings.find((s) => keyOf(s.elaboration) === keyOf(elaboration)) ?? null;
+    return this.#manifest.settings.find((s) => keyOf(s.elaboration) === keyOf(elaboration)) ?? null;
   }
 
   failed(elaboration: number): boolean {
@@ -88,7 +84,7 @@ export class Recordings {
     console.warn(`The Pianoteq recording of ${elaboration} did not load; the sampled grand plays it.`, error);
   }
 
-  /** A part's sound, null while it loads (the first ask starts it) or where it failed. */
+  /** A part's sound; null while it loads (the first ask starts it) or where it failed. */
   part(elaboration: number, part: PianoPartName): AudioBuffer | null {
     const entry = this.setting(elaboration);
     if (!entry || this.failed(elaboration)) return null;
@@ -111,7 +107,7 @@ export class Recordings {
     return null;
   }
 
-  /** Let go of the decoded parts of every setting but these (their files are kept). */
+  /** Let go of the decoded parts of every setting but these (the fetched files are kept). */
   keep(elaborations: Iterable<number>): void {
     const keys = new Set([...elaborations].map(keyOf));
     for (const [key, held] of this.#parts) if (!keys.has(Number(key.split(':')[0]))) held.buffer = null;

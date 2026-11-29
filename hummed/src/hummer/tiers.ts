@@ -1,3 +1,4 @@
+// The voice's gestural tiers, VocalTractLab's sequences of gestures, and how they are edited.
 import type { Ms } from '../shared/units.ts';
 
 /** One gesture on a tier: a target held (or, for f0, sloped) from `start` to `end`. */
@@ -16,8 +17,7 @@ export type Tier<V extends string | number> = Segment<V>[];
 export interface Tiers {
   vowelClosed: Tier<string>;
   vowelOpen: Tier<string>;
-  lip: Tier<string>;
-  tongueTip: Tier<string>;
+
   velic: Tier<number>;
   glottal: Tier<string>;
   f0: Tier<number>;

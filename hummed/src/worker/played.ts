@@ -1,29 +1,23 @@
-// What is played at a setting, note by note (shared/played.ts): the piano's keys with where they are
-// written, the line the voice hums with when it sings each note, the pedals' moves, and the clocks
-// to lay them out by.
-// It is made as a voice worker makes a setting it prepares: the same scores (materials.ts), the same
-// performances (piano.ts, prepare.ts), the same line (the hummer's `sungLine`), so that the picture
-// is of what `play()` plays there; it stops short of the voice's gestures and their sound.
-//
-// `pictureOf` needs no worker: a worker answers a request with it (worker.ts), and a page may call
-// it on its own thread with the same texts (the first picture takes it half a second or so).
+// What is played at a setting, note by note (shared/played.ts), made as a worker prepares the setting
+// (the same scores, performances and sung line) but short of the voice's gestures and sound. It needs
+// no worker: a page may call `pictureOf` on its own thread.
 import { computeMillisecondsAt } from 'espressivo';
 import { Clock, readDynamics, readPerformance, repair, sungLine, turningPoints } from '../hummer/index.ts';
-import { mix, voiceElaboration } from '../playback/mix.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
+import { mix, voiceElaboration } from '../shared/mix.ts';
 import type { Picture, PictureClock, PictureMove, PictureNote, PictureVoice } from '../shared/played.ts';
 import type { Setting } from '../shared/protocol.ts';
+import { shapeOf, threshold } from '../shared/shape.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { emphasised } from './emphasis.ts';
-import { shapeOf, threshold } from './levels.ts';
 import { materials, type Materials, type Sources } from './materials.ts';
 import { performedParts, pianoMpm } from './piano.ts';
 import { performDynamics, performNotes, voiceMpm } from './prepare.ts';
 
 /** What pictures are made from. */
 export interface PictureTexts {
-  /** What the piano plays and the voice follows, of the MPM as it is (materials.ts). */
+  /** The materials of the MPM as it is. */
   readonly materials: Materials;
   /** The reconstruction's MPM as it is. */
   readonly mpm: string;
@@ -31,18 +25,14 @@ export interface PictureTexts {
   readonly melodic: Reduction;
 }
 
-/**
- * The texts as files hold them, for a page that makes pictures on its own thread: the score and the
- * MPM (mpm/), the three reductions as MEI (reduction/halves.mei, quarters.mei, harmonies.mei), the
- * ids of the piece's top voice (data/melody.json), and what is hummed.
- */
+/** The texts pictures are made from, for a page that makes them on its own thread. */
 export const pictureTexts = (sources: Sources, melodic: Reduction): PictureTexts => ({
   materials: materials(sources),
   mpm: sources.mpm,
   melodic,
 });
 
-/** A `<tempo>` as espressivo is handed it. */
+/** A `<tempo>`, as espressivo reckons with it. */
 interface Tempo {
   readonly date: Ticks;
   readonly bpm: number;
@@ -76,16 +66,15 @@ function temposOf(mpm: string): Tempo[] {
     .sort((a, b) => a.date - b.date);
 }
 
-/** Between the dates asked for, the tempo clock has a point this often, and more where it bends. */
+/** The tempo clock has a point at least this often, more where it bends. */
 const CLOCK_STEP: Ticks = 60;
-/** A straight line between two of its points is no further from the tempo than this, as far as points this close help. */
+/** Where it bends: where a straight line strays further than this from the tempo, down to points this close. */
 const CLOCK_WITHIN: Ms = 2;
 const CLOCK_CLOSEST: Ticks = 7.5;
 
 /**
- * Where an MPM's tempo map alone has a score date, in ms from the piece's beginning, as espressivo
- * reckons it when it performs (its own arithmetic, `computeMillisecondsAt`, summed over the
- * instructions): the time a note written there is struck at if nothing but the tempo moves it.
+ * Where an MPM's tempo map alone has a score date, in ms from the beginning, by espressivo's own
+ * arithmetic (`computeMillisecondsAt`, summed over the instructions).
  */
 export function tempoAt(mpm: string): (date: Ticks) => Ms {
   const tempos = temposOf(mpm);
@@ -108,10 +97,7 @@ export function tempoAt(mpm: string): (date: Ticks) => Ms {
   };
 }
 
-/**
- * The tempo's clock of an MPM as it is performed (shared/played.ts, `Picture.clock`, says what it
- * is and is not), from `first` to `last`, with a point on each of `dates`.
- */
+/** An MPM's tempo clock (`Picture.clock`) from `first` to `last`, with a point on each of `dates`. */
 export function tempoClock(mpm: string, first: Ticks, last: Ticks, dates: Iterable<Ticks>): PictureClock {
   const at = tempoAt(mpm);
   const wanted = new Set<Ticks>([first, last]);
@@ -119,7 +105,7 @@ export function tempoClock(mpm: string, first: Ticks, last: Ticks, dates: Iterab
   for (const date of dates) wanted.add(date);
   for (let date = first; date < last; date += CLOCK_STEP) wanted.add(date);
   const points: [Ticks, Ms][] = [];
-  /** The points between two, where the tempo strays from the straight line between them. */
+  /** The points between two where the tempo strays from the straight line between them. */
   const between = (a: Ticks, ma: Ms, b: Ticks, mb: Ms): void => {
     if (b - a < 2 * CLOCK_CLOSEST) return;
     const strays = (share: number): boolean =>
@@ -138,7 +124,7 @@ export function tempoClock(mpm: string, first: Ticks, last: Ticks, dates: Iterab
     points.push([date, ms]);
     before = [date, ms];
   }
-  // only points that go on from the last one kept, in both
+  // only points ascending from the last one kept, in both
   const clock: [Ticks, Ms][] = [];
   for (const point of points) {
     const kept = clock.at(-1);
@@ -163,9 +149,8 @@ function written(msm: string): { readonly dates: ReadonlyMap<string, Ticks>; rea
 }
 
 /**
- * What is played at an elaboration, with an emphasis' instructions brought out or as the MPM is:
- * the picture of the whole piece there. The elaboration is taken to the setting the voice is
- * rendered for and the emphasis within its bounds, as `play()` takes them.
+ * What is played over the whole piece at an elaboration (taken to `voiceElaboration`'s), with an
+ * emphasis (taken within its bounds) or none.
  */
 export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: Emphasis): Picture {
   const at = voiceElaboration(elaboration);
@@ -177,9 +162,8 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
   const score = written(piece.msm);
   const heard = mix(at);
 
-  // the piano: the part that sounds, each key with the note it is and where that is written. (Where
-  // an ornament of the MPM plays a figure of grace notes in a note's place, espressivo performs
-  // the note under another date, struck early; it is written where the score has it.)
+  // the piano: the part that sounds, each key with the note it is and where that is written (where an
+  // ornament plays grace notes in a note's place, espressivo performs the note under another date)
   const played = made.pianoScore(at).score;
   const performed = performedParts(played, shape);
   const sounding = (['piece', 'harmonies'] as const)
@@ -198,14 +182,14 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
         date: where.get(n.id) ?? n.date,
         on: n.onMs,
         off: n.endMs,
-        // a key is struck at 1 at the least (piano.ts)
+        // as the piano strikes it (piano.ts)
         velocity: Math.max(1, n.velocity),
         part,
       };
     });
   });
   piano.sort((a, b) => a.on - b.on);
-  // the pedals, as that part is played with them
+  // the pedals of the part that sounds
   const moves = (pedal: 'sustain' | 'soft'): PictureMove[] =>
     sounding
       .flatMap(({ performance }) =>
@@ -213,7 +197,7 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
       )
       .sort((a, b) => a.at - b.at);
 
-  // the voice: what it follows performed as for the humming, and the line the hummer sings of it
+  // the voice: what it follows performed as for the humming, and the line the hummer sings over it
   const followed = made.voiceScore(at);
   const mpm = voiceMpm(followed, shape);
   const { notes, sustain } = readPerformance(performNotes(followed, mpm, shape));
@@ -231,8 +215,7 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
       turns: turningPoints(texts.mpm),
       threshold: threshold(shape),
     });
-    // the line has a note for each the reduction writes, in its order: taken up where the melody
-    // has it, held as the voice holds it
+    // the line has a note for each the reduction writes, in its order
     voice = sung.events
       .filter((event) => event.kind === 'note')
       .map((event, k) => ({

@@ -1,14 +1,9 @@
-// The voice rendered ahead (`npm run voices`), as the Pianoteq recordings are the piano's: for each
-// setting rendered ahead (playback/mix.ts: `RENDERED`), the humming as a voice
-// worker would render it, sample for sample, and the plan the page plays it with (its bars, its
-// clock from score time to performed time, the piano's parts), listed in voice/manifest.json. With
-// them the page has a setting at once; where a setting has none, or one of another table, the voice
-// is rendered as you listen.
-//
-// This module is the contract between the tool that writes them and the page that plays them.
-import { ELABORATION } from './shape.ts';
+// The voice rendered ahead (`npm run voices`): its manifest, voice/manifest.json, and finding a
+// rendering's first sample in its decoded MP3. The contract between the tool that writes them and
+// the page that plays them.
+import { field, isNumber, isObject, isString, ManifestError, optional, type Json } from './json.ts';
 import type { PlanBody } from './protocol.ts';
-import { ManifestError } from './recordings.ts';
+import { ELABORATION } from './shape.ts';
 
 /** Where they lie, beside the page. */
 export const VOICE_DIRECTORY = 'voice/';
@@ -21,26 +16,22 @@ export interface RecordedVoice {
   readonly plan: string;
   /** The rendering's length in samples: what the sound is, once aligned (`alignVoice`). */
   readonly samples: number;
-  /**
-   * What `alignVoice` needs to find the rendering's first sample in the decoded sound, whatever the
-   * decoder does with the encoder's delay (the tool measures and writes it).
-   */
-  readonly align: Readonly<Record<string, unknown>>;
-  /** The fingerprint of the voice's gestural scores and weight, as test/voice.test.ts takes it. */
+  /** What `alignVoice` needs to find the rendering's first sample in the decoded sound (`voiceAlignment`). */
+  readonly align: Json;
+  /** The fingerprint of the voice's gestural scores and opening, as test/voice.test.ts takes it. */
   readonly fingerprint: string;
 }
 
 export interface VoiceManifest {
   readonly version: 1;
-  /** On which day, and of which table of points (`tableKey`). */
+  /** The day it rendered, and the table of points it rendered (`tableKey`). */
   readonly rendered: string;
   readonly table: string;
   readonly sampleRate: number;
   /**
-   * What the sound was made with beside the gestural scores, for the tests to tell a rendering of
-   * the voice as it is now: the output gain (the calibration's), the fingerprint of the speaker
-   * (sha256 of data/hummer.speaker.xml), and that of VocalTractLab's sound as test/engine.test.ts
-   * takes it (`vtlAudio3to9s`).
+   * What the sound was made with beside the gestural scores, so that the tests can tell a stale
+   * rendering: the output gain, the sha256 of data/hummer.speaker.xml, and VocalTractLab's
+   * fingerprint as test/engine.test.ts takes it (`vtlAudio3to9s`).
    */
   readonly gain?: number;
   readonly speaker?: string;
@@ -50,7 +41,7 @@ export interface VoiceManifest {
 
 /**
  * The table of points as a short key: recordings of another table are of other settings. FNV-1a
- * over its JSON, which the page can take without a digest (no `crypto.subtle` before it plays).
+ * over its JSON, so that the page needs no `crypto.subtle`.
  */
 export function tableKey(table: unknown = ELABORATION): string {
   const text = JSON.stringify(table);
@@ -62,27 +53,7 @@ export function tableKey(table: unknown = ELABORATION): string {
   return h.toString(16).padStart(8, '0');
 }
 
-type Json = Readonly<Record<string, unknown>>;
-const isObject = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
-const isString = (x: unknown): x is string => typeof x === 'string';
-const isNumber = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
-function field<T>(o: Json, key: string, is: (x: unknown) => x is T, what: string): T {
-  const value = o[key];
-  if (!is(value)) throw new ManifestError(`${key} is not ${what}`);
-  return value;
-}
-/** A field that may be missing: as an object to spread, empty where it is. */
-function optional<K extends string, T>(
-  o: Json,
-  key: K,
-  is: (x: unknown) => x is T,
-  what: string,
-): Partial<Record<K, T>> {
-  if (o[key] === undefined) return {};
-  return { [key]: field(o, key, is, what) } as Partial<Record<K, T>>;
-}
-
-/** The manifest as `npm run voices` writes it; null while nothing is rendered. */
+/** The manifest as `npm run voices` writes it; null while it lists no settings. */
 export function parseVoiceManifest(json: unknown): VoiceManifest | null {
   if (!isObject(json)) throw new ManifestError('the voice manifest is not an object');
   if (json['version'] !== 1) throw new ManifestError('the voice manifest is of another version');
@@ -110,41 +81,36 @@ export function parseVoiceManifest(json: unknown): VoiceManifest | null {
   };
 }
 
-/** Whether the recordings are of the table the page has: else the voice is rendered as you listen. */
+/** Whether the recordings are of the table the page has (else the voice is rendered live). */
 export const ofThisTable = (manifest: VoiceManifest): boolean => manifest.table === tableKey();
 
-// Finding the rendering in the decoded sound. An MP3 encoder delays the sound (LAME by 1105 samples)
-// and pads it, and writes both into the file's first frame. ffmpeg and Chromium take them out, as the
-// tool measures; a decoder that does not read that frame hands the sound over late, by the delay
-// (1105), by the delay and the frame decoded as silence (2257), or by the decoder's own part of the
-// delay (529). So the tool keeps a short stretch of the rendering, the reference, where it is like
-// nothing else within `window` samples of it (a breath, a consonant, a voice coming up), and the
-// decoded sound is searched for it: in sums of `COARSE` samples through the whole window, then
-// sample by sample around the best.
+// Finding the rendering in the decoded sound. The encoder's delay (LAME: 1105 samples) is written in
+// the MP3's first frame; ffmpeg and Chromium remove it, but a decoder that ignores that frame hands
+// the sound over late (by 529, 1105 or 2257 samples). So the manifest keeps a short reference
+// stretch of the rendering, unlike anything else within `window` samples of it, and the decoded
+// sound is searched for it: coarsely in sums of `COARSE` samples, then sample by sample.
 
-/** The reference's length (samples), and the steps of the coarse search. */
+/** The reference's length (samples), and the step of the coarse search. */
 export const REFERENCE_LENGTH = 1024;
 const COARSE = 8;
 /** How far from the rendering's place the reference is looked for (samples), unless `align` says. */
 const WINDOW = 4096;
 /**
- * How alike the decoded sound and the reference must be at their best (normalized correlation, 1
- * where they are the same but for loudness) for the lead found to be taken. A decoded MP3 comes to
- * 0.9999; the reference was chosen to match its own sound elsewhere in the window far less.
+ * The normalized correlation the best match must reach for its lead to be taken: a decoded MP3
+ * comes to 0.9999, and the reference matches its surroundings far less.
  */
 const MATCH = 0.9;
 
-/** What `align` holds, read. */
 interface Alignment {
   /** The lead taken where the reference is not found: what the tool measured in ffmpeg and Chromium. */
   readonly lead: number;
-  /** The reference's first sample in the rendering, its samples, and how far it is searched for. */
+  /** The reference's first sample in the rendering, its samples, and how far either way it is searched for. */
   readonly at: number;
   readonly reference: Float32Array;
   readonly window: number;
 }
 
-/** What `align` holds, read; without a reference where it has none. */
+/** What `align` holds; an empty reference where it has none. */
 function readAlignment(align: Json): Alignment {
   const lead = isNumber(align['lead']) ? Math.round(align['lead']) : 0;
   const { at, reference, scale, window } = align;
@@ -162,10 +128,10 @@ function readAlignment(align: Json): Alignment {
 }
 
 /**
- * A reference for `align`: the stretch of `REFERENCE_LENGTH` samples of the rendering, among those as
- * loud as the humming is mostly, that matches its own sound elsewhere within `window` samples least,
- * in the coarse search's steps (`rival`, its best match there). Its samples are kept as 16-bit
- * numbers (base64), `scale` each. The tool adds the lead to fall back on, once it has measured it.
+ * A reference for `align`: of the stretches of `REFERENCE_LENGTH` samples at least as loud as the
+ * median, the one least like the sound within `window` samples of it, in the coarse search's steps
+ * (`rival`: its best match there). Its samples are 16-bit (base64), `scale` each. The tool adds the
+ * fallback lead once it has measured it.
  */
 export function voiceAlignment(
   rendering: Float32Array,
@@ -177,7 +143,7 @@ export function voiceAlignment(
   const energy = new Float64Array(coarse.length + 1);
   for (let k = 0; k < coarse.length; k++) energy[k + 1] = energy[k] + coarse[k] * coarse[k];
   const power = (k: number): number => energy[k + n] - energy[k];
-  // as loud as the humming mostly is: the median of the stretches that sound at all
+  // the median power of the stretches that sound at all
   const first = w;
   const last = coarse.length - n - w;
   const step = n / 4;
@@ -218,9 +184,8 @@ function summed(x: Float32Array, from: number, length: number): Float32Array {
 }
 
 /**
- * How well the stretch of `n` at `k` matches the sound around it, `w` either way, where it is not
- * itself (the lobe about its own place where they correlate at all); given up as soon as it comes
- * to `enough`.
+ * How well the stretch of `n` at `k` matches the sound within `w` of it, outside the lobe of positive
+ * correlation about its own place; given up once it reaches `enough`.
  */
 function rivalOf(
   x: Float32Array,
@@ -264,9 +229,9 @@ function correlation(reference: Float32Array, x: Float32Array, start: number): n
 }
 
 /**
- * Where the rendering's first sample is in the decoded sound (its lead, in samples: negative where
- * the decoder has cut some of the silence before it), and how well the reference matched there;
- * null where it was not found within the window, or matched too little.
+ * Where the rendering's first sample is in the decoded sound (its lead in samples, negative where the
+ * decoder cut some of the silence before it), and how well the reference matched there; null where
+ * it was not found within the window, or matched too little.
  */
 export function findLead(
   decoded: Float32Array,
@@ -275,7 +240,7 @@ export function findLead(
   const a = readAlignment(recorded.align);
   const n = a.reference.length;
   if (n < COARSE) return null;
-  // the coarse search, in sums of COARSE samples, from as early in the window as the sound has
+  // coarsely, in sums of COARSE samples
   const from = Math.max(0, a.at - a.window);
   const to = Math.min(decoded.length, a.at + a.window + n);
   const m = Math.floor(n / COARSE);
@@ -307,9 +272,9 @@ export function findLead(
 }
 
 /**
- * The decoded sound (mono, at the manifest's rate) as the rendering: its first sample the
- * rendering's first, `recorded.samples` long. The lead is found by the reference (`findLead`), or
- * else is the one the tool measured; what the decoder cut off before, or after, is silence.
+ * The decoded sound (mono, at the manifest's rate) cut to the rendering: from its first sample,
+ * `recorded.samples` long. The lead is `findLead`'s, else the one the tool measured; what the decoder
+ * cut off is silence.
  */
 export function alignVoice(decoded: Float32Array, recorded: RecordedVoice): Float32Array {
   const lead = findLead(decoded, recorded)?.lead ?? readAlignment(recorded.align).lead;
@@ -322,7 +287,7 @@ export function alignVoice(decoded: Float32Array, recorded: RecordedVoice): Floa
   return out;
 }
 
-/** A setting's plan as the tool wrote it: what a voice worker sends for it, but where it starts. */
+/** A setting's plan as the tool wrote it: a worker's plan without where it starts. */
 export const parsePlan = (json: unknown): PlanBody => {
   if (!isObject(json) || json['type'] !== 'plan') throw new ManifestError('a voice plan is not a plan');
   return json as unknown as PlanBody;

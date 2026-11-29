@@ -1,6 +1,5 @@
-// The weight of a setting that sounds: it fades in and out from wherever it is, so that the powers
-// of one going and one coming sum to one, however soon one fade follows another; the course is what
-// an AudioParam plays as linear ramps between its points.
+// A lane's weight: it fades in and out from wherever it is, equal power (the powers of one going
+// and one coming sum to one), as linear ramps between its points.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { FADE_STEP, Weight } from '../src/playback/blend.ts';

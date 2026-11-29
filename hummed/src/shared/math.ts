@@ -15,10 +15,13 @@ export function interp(x: number, xs: ArrayLike<number>, ys: ArrayLike<number>):
 
 export const clip = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 
-/** The number `toFixed` prints: the decisions keep the precision they would have in an MPM. */
+/** From 0 to 1 as x goes from 0 to 1, along a half cosine: no speed at either end. */
+export const ease = (x: number): number => 0.5 - 0.5 * Math.cos(Math.PI * clip(x, 0, 1));
+
+/** The number `toFixed` prints. */
 export const fixed = (x: number, digits: number): number => Number(x.toFixed(digits));
 
-/** A seeded random source (mulberry32), so that a level renders the same every time. */
+/** A seeded random source (mulberry32), so that a setting renders the same every time. */
 export interface Random {
   uniform(lo: number, hi: number): number;
   normal(mean: number, sd: number): number;
@@ -52,8 +55,8 @@ export function groupBy<T, K>(items: Iterable<T>, key: (item: T) => K): Map<K, T
 }
 
 /**
- * A monotone cubic through the points (Fritsch and Carlson, as PCHIP): smooth, through every point,
- * and never beyond two neighbouring points between them; flat beyond the first and the last.
+ * A monotone cubic through the points (Fritsch–Carlson, as PCHIP): never beyond two neighbouring
+ * points between them, and flat beyond the first and the last.
  */
 export function monotoneCubic(xs: readonly number[], ys: readonly number[], x: number): number {
   const n = xs.length;

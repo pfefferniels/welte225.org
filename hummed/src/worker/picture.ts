@@ -1,6 +1,5 @@
-// A picture from sound: the spectrogram of a part of the piano as it is heard, or of the voice
-// rendered ahead, which the page hands over in pieces, from where the playhead is to the end and
-// then from the beginning; sent back in columns in that order, each once its sound has come.
+// The spectrogram of a sound the page hands over in pieces (a voice rendered ahead): sent back in
+// columns, from the one asked for to the end and then from the beginning, each once its sound has come.
 import type { PictureColumns, PictureRequest } from '../shared/protocol.ts';
 import { SPECTROGRAM, SPECTROGRAM_STYLES } from '../shared/spectrogram.ts';
 import { makeSpectrogram } from './spectrogram.ts';
@@ -9,8 +8,8 @@ import { makeSpectrogram } from './spectrogram.ts';
 const BATCH = 25;
 
 /**
- * A picture's sound as it comes: all its samples (silence where none has come yet), and how many
- * have come, from `first` to the end and then from the beginning. `wake` is called as more come.
+ * A picture's sound as it comes: its samples (silence where none has come yet), and how many have
+ * come, from `first` to the end and then from the beginning. `wake` is called as more come.
  */
 export interface Arriving {
   readonly samples: Float32Array;
@@ -32,6 +31,7 @@ export function arrived(sound: Arriving, from: number, to: number): boolean {
   return wrapped >= sound.first && b <= ahead;
 }
 
+/** Draw a picture, posting its columns in batches. */
 export async function drawPicture(
   request: PictureRequest,
   sound: Arriving,

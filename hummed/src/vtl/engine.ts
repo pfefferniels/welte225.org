@@ -1,10 +1,9 @@
-// VocalTractLab as a streaming voice: gestural scores -> tract states (its gestural model) ->
-// tube shapes (its geometry, only where the tract has moved) -> its acoustics, one 110-sample
-// step at a time. The lips-closed and lips-open scores give two tubes; the opening blends them,
-// so the lips part gradually (VocalTractLab's own lip model parts them with a jump).
+// VocalTractLab as a streaming voice: gestural scores to tract states, tract states to tube shapes
+// (only where the tract has moved), tubes to sound, a step at a time. The lips-closed and lips-open
+// scores give two tubes, which the opening blends: VocalTractLab's own lips part with a jump.
 import type { VtlModule } from './module.ts';
 
-export class VtlError extends Error {
+class VtlError extends Error {
   override name = 'VtlError';
 }
 
@@ -46,13 +45,6 @@ interface Tube {
 export interface SynthesisOptions {
   /** Tract states per block handed out. */
   readonly blockStates: number;
-  /**
-   * How far the tract may move (in its own units) before the tube is computed anew: 0.03 by default,
-   * which changes the spectrum by 0.03 dB (median) against computing it every step, a tenth faster.
-   */
-  readonly tolerance?: number;
-  /** Tract states between computed tube shapes (4: every 10 ms). */
-  readonly keyframe?: number;
 }
 
 /** A block of audio and the tract state its first sample belongs to. */
@@ -60,6 +52,16 @@ export interface AudioBlock {
   readonly samples: Float32Array;
   readonly firstState: number;
 }
+
+/**
+ * How far the tract may move (in its own units) before the tube is computed anew: a tenth faster
+ * than every step, and 0.03 dB off it in the spectrum (median).
+ */
+const TOLERANCE = 0.03;
+/** Tract states between computed tube shapes: every 10 ms. */
+const KEYFRAME = 4;
+/** Beyond this many cached keyframe tubes, the oldest goes before the next is kept. */
+const TUBES_KEPT = 4;
 
 export class VtlEngine {
   readonly constants: Constants;
@@ -175,10 +177,11 @@ export class VtlEngine {
   }
 
   /**
-   * Tube shapes at keyframes, each computed only if the tract has moved since the last one,
-   * and interpolated in between, as VocalTractLab interpolates within a step.
+   * Tube shapes at keyframes, each computed only if the tract has moved since the last one, and
+   * interpolated in between, as VocalTractLab interpolates within a step. The tube returned between
+   * keyframes is reused by the next call.
    */
-  #keyframes(tract: Float64Array, count: number, tolerance: number, keyframe: number): (i: number) => Tube {
+  #keyframes(tract: Float64Array, count: number): (i: number) => Tube {
     const { tractParams, tubeSections } = this.constants;
     let lastIndex = -1;
     let lastTube: Tube | null = null;
@@ -186,7 +189,7 @@ export class VtlEngine {
     const moved = (i: number): boolean => {
       if (lastIndex < 0) return true;
       for (let k = 0; k < tractParams; k++)
-        if (Math.abs(tract[i * tractParams + k] - tract[lastIndex * tractParams + k]) > tolerance)
+        if (Math.abs(tract[i * tractParams + k] - tract[lastIndex * tractParams + k]) > TOLERANCE)
           return true;
       return false;
     };
@@ -201,7 +204,7 @@ export class VtlEngine {
         lastTube = tube;
         lastIndex = k;
       }
-      if (cache.size > 4) {
+      if (cache.size > TUBES_KEPT) {
         const oldest = cache.keys().next();
         if (!oldest.done) cache.delete(oldest.value);
       }
@@ -217,11 +220,11 @@ export class VtlEngine {
       velum: 0,
     };
     return (i) => {
-      const k0 = Math.floor(i / keyframe) * keyframe;
+      const k0 = Math.floor(i / KEYFRAME) * KEYFRAME;
       const a = at(k0);
-      const b = at(k0 + keyframe);
+      const b = at(k0 + KEYFRAME);
       if (a === b) return a;
-      const f = (i - k0) / keyframe;
+      const f = (i - k0) / KEYFRAME;
       for (let j = 0; j < tubeSections; j++) {
         out.length[j] = a.length[j] + f * (b.length[j] - a.length[j]);
         out.area[j] = a.area[j] + f * (b.area[j] - a.area[j]);
@@ -249,11 +252,11 @@ export class VtlEngine {
     const m = this.#m;
     const c = this.constants;
     const mem = this.#mem;
-    const { blockStates, tolerance = 0.03, keyframe = 4 } = options;
+    const { blockStates } = options;
     const msPerState = (c.step / c.sampleRate) * 1000;
     const count = states.closed.count;
-    const closedAt = this.#keyframes(states.closed.tract, count, tolerance, keyframe);
-    const openAt = this.#keyframes(states.open.tract, count, tolerance, keyframe);
+    const closedAt = this.#keyframes(states.closed.tract, count);
+    const openAt = this.#keyframes(states.open.tract, count);
     m._vtlSynthesisReset();
     let block = new Float32Array(blockStates * c.step);
     let filled = 0;

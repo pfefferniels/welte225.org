@@ -1,7 +1,6 @@
-// What the reconstruction says at a moment of the piece: the calls of /mpm/work.json that hold
-// there, each one fitted curve, frame, pattern or press, named by what it wrote into the MPM, and
-// addressed as MPM Desk addresses it (https://welte225.org/mpm/<id>, which opens its viewer at
-// that call); and, apart from them, its corrections of the source.
+// The reconstruction's instructions: the calls of MPM Desk's work file (/mpm/work.json) that hold over
+// a stretch of the score, each labelled from what it wrote into the MPM, and its corrections of the source.
+import { isObject, type Json } from './json.ts';
 import type { Ticks } from './units.ts';
 
 /** The dimensions of the performance the calls speak of, in the order the page lists them. */
@@ -15,10 +14,7 @@ export const INSTRUCTION_KINDS = [
   ['pedal', 'Pedal'],
 ] as const;
 
-/**
- * What is said of the source rather than of the performance: the corrections of the roll as it was
- * read (a note's velocity, a pedal's line), listed apart from the instructions.
- */
+/** Corrections of the roll as it was read (a note's velocity, a pedal's line), listed apart. */
 export const CORRECTIONS = ['correction', 'Corrections'] as const;
 
 export type InstructionKind = (typeof INSTRUCTION_KINDS)[number][0] | (typeof CORRECTIONS)[0];
@@ -40,12 +36,10 @@ export interface Instruction {
 /** An attribute of an MPM element, by its name; null where it has none. */
 export type MpmAttributes = (name: string) => string | null;
 
-type Json = Readonly<Record<string, unknown>>;
-const isObject = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
 const number = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 const string = (x: unknown): string | null => (typeof x === 'string' ? x : null);
 
-/** A number as the page shows it: whole where it is large, a decimal where that says something. */
+/** A number as a label shows it: `digits` decimals at most, trailing zeros dropped, a true minus sign. */
 const short = (x: number, digits = 0): string => {
   const rounded = x.toFixed(digits);
   return (digits > 0 ? rounded.replace(/\.?0+$/, '') : rounded).replace('-', '−');
@@ -72,9 +66,8 @@ const PEDALS: Readonly<Record<string, string>> = { sustain: 'Sustain', soft: 'So
 const pedalOf = (options: Json): string => (string(options['pedal']) ?? '').split('-')[0] ?? '';
 
 /**
- * The calls of which one holds at a time: each writes into a map of the MPM in which an instruction
- * holds until the next begins (the tempo, the dynamics curves, the rubatos, the accentuation
- * patterns), so a call holds until the next of its name begins, wherever the work file says it ends.
+ * The calls that write into a map where an instruction holds until the next begins: each holds until
+ * the next of its name begins, wherever the work file says it ends.
  */
 const ONE_AT_A_TIME: ReadonlySet<string> = new Set([
   'InsertTempo',
@@ -163,16 +156,12 @@ function describe(
 }
 
 /**
- * The calls of a work file (as MPM Desk saves it) that hold over a stretch of the score, in the
- * order of where they begin. `element` finds an element of the MPM by its xml:id, for what a call
- * wrote; without it the calls are named by their options alone.
+ * The calls of a work file that hold over a stretch of the score, in the order they begin. `element`
+ * finds what a call wrote by its xml:id in the MPM; without it, calls are labelled from their options.
  *
- * A call holds over its range. A pedal's press holds for as long as the pedal stays down: a trace
- * of its line over the whole press, a ramp down up to the ramp that lets it up again, which holds
- * while the pedal moves. Of the tempo, the dynamics curves, the rubatos and the accentuation
- * patterns one holds at a time: a call up to where the next of its name begins (one that begins
- * where a later call begins holds nowhere). A call fitted again later, whose elements a later call
- * of its name wrote anew, holds nowhere: the MPM has what the later one wrote.
+ * A call holds over its range; a pedal pressed down holds until the call that lets it up; of
+ * `ONE_AT_A_TIME`, a call holds up to where the next of its name begins (nowhere where that begins at
+ * the same place). A call whose elements a later call of its name wrote anew holds nowhere.
  */
 export function readInstructions(
   work: unknown,
@@ -237,6 +226,6 @@ export function readInstructions(
   });
 }
 
-/** The identifier of a call, which sends on to MPM Desk, and the viewer opened at it directly. */
+/** A call's identifier (which redirects to MPM Desk), and MPM Desk opened at it. */
 export const instructionIri = (id: string): string => `https://welte225.org/mpm/${id}`;
 export const mpmDeskUrl = (id: string): string => `https://mpmdesk.welte225.org/#${id}`;

@@ -1,13 +1,6 @@
-// A voice worker: for an elaboration, espressivo performs the exaggerated MPM (on what the voice
-// follows there, and for the piano on the piece, as it plays it there, and on its harmonies), the hummer turns that performance into two
-// gestural scores, VocalTractLab (WebAssembly) turns them into tract states and then, chunk by
-// chunk, into sound, streamed to the page in blocks with their spectrogram columns. The page runs
-// several such workers side by side (shared/protocol.ts says who does what): the first prepares a
-// setting, with the help of the next two, and answers with the plan; the others are handed what it
-// prepared. One more worker only draws the piano's sound as the page hands it over (picture.ts):
-// that one loads nothing else. And any worker performs the piece note by note for whoever draws it
-// (notes.ts), which needs the score and the MPM alone, and makes the picture of what is played at a
-// setting (played.ts), which needs the texts and no VocalTractLab.
+// The worker (worker.js): a voice worker prepares settings and renders them chunk by chunk with
+// VocalTractLab, beside others (shared/protocol.ts). Any worker also performs the notes, makes pictures
+// of what is played and draws spectrograms of sound it is handed, loading only what each needs.
 import { parseCalibration, parseHumStyle } from '../hummer/data.ts';
 import { voiceStyle } from '../hummer/style.ts';
 import { dynamicsRange, readDynamics, turningPoints } from '../hummer/index.ts';
@@ -32,6 +25,7 @@ import {
   type Timings,
   type ToWorker,
 } from '../shared/protocol.ts';
+import { shapeOf } from '../shared/shape.ts';
 import { SPECTROGRAM_STYLES, type SpectrogramStyle } from '../shared/spectrogram.ts';
 import { SAMPLE_RATE } from '../shared/units.ts';
 import type { Reduction } from '../reduction/types.ts';
@@ -39,7 +33,6 @@ import { VtlEngine } from '../vtl/engine.ts';
 import type { CreateVtl } from '../vtl/module.ts';
 import { FIRST_SOUND, renderChunk } from './chunk.ts';
 import { emphasised } from './emphasis.ts';
-import { shapeOf } from './levels.ts';
 import { materials, type Materials } from './materials.ts';
 import { performedNotes } from './notes.ts';
 import { performPiano } from './piano.ts';
@@ -80,9 +73,10 @@ const post = (message: FromWorker, transfer: Transferable[] = []): void => {
 };
 const now = (): number => performance.now();
 const nothing = (): void => undefined;
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-// espressivo reports every part of the score the MPM has no part of its own for, each time it
-// performs; the reconstruction's MPM is global, so that is both hands, every time
+// espressivo reports each part of the score that has no MPM part of its own, at every performance;
+// the reconstruction's MPM is global, so that is both hands, every time
 const report = console.error.bind(console);
 console.error = (...said: unknown[]): void => {
   if (typeof said[0] === 'string' && said[0].startsWith('No MPM part found')) return;
@@ -93,31 +87,28 @@ console.error = (...said: unknown[]): void => {
 interface Texts extends HumData {
   /** The reconstruction's MPM as it is: what a setting's instructions are brought out of. */
   readonly mpm: string;
-  /**
-   * What the piano plays and the voice follows (materials.ts): the reductions, the piece and its
-   * versions struck again, the melody, each made when first needed here.
-   */
+  /** What the piano plays and the voice follows, of the MPM as it is. */
   readonly materials: Materials;
 }
 
-/** What a worker loads once: the texts, soon there, and VocalTractLab, which takes longer. */
+/** What a voice worker loads once: the texts, soon there, and VocalTractLab, which takes longer. */
 interface Resources {
   readonly texts: Promise<Texts>;
   readonly engine: Promise<VtlEngine>;
 }
 
-/** What the page sends once: what is hummed, and how to draw it. */
+/** What the page sends a voice worker once: what is hummed, and how to draw it. */
 interface Setup {
   readonly reduction: Reduction;
   readonly style: SpectrogramStyle;
   readonly columns: SpectrogramColumns;
 }
 
-/** What the helpers have sent for the request being prepared here; `alone` once there is none to wait for. */
+/** What the helpers have sent for the request prepared here; `alone` once there is none to wait for. */
 interface Help {
   readonly id: number;
   alone: boolean;
-  /** Whether a helper was asked for the dynamics too (there are two). */
+  /** Whether a helper was asked for the dynamics (there are two). */
   readonly dynamicsAsked: boolean;
   piano?: PianoMessage;
   dynamics?: DynamicsMessage;
@@ -128,7 +119,7 @@ interface Help {
 type Task = Extract<ToWorker | BetweenWorkers, { readonly type: 'plan' | 'chunk' | 'perform' | 'score' }>;
 
 let resources: Resources | null = null;
-/** The levels held here, the latest first: the worker that plans keeps a few, the others their one. */
+/** The levels held here, the latest first: the planner keeps `keep`, the others one. */
 let levels: Level[] = [];
 let keep = 1;
 let planning = false;
@@ -143,7 +134,7 @@ let arriving: { readonly id: number; readonly sound: Arriving } | null = null;
 /** The channels to the workers this one prepares settings with: its helpers', or the planner's. */
 let peers: readonly MessagePort[] = [];
 let help: Help | null = null;
-/** Has a preparation that waits (for its helpers, or to be stopped) look again. */
+/** Has a waiting preparation look again (for its helpers' parts, or a newer request). */
 let wake = nothing;
 
 const get = async (url: string): Promise<Response> => {
@@ -153,7 +144,7 @@ const get = async (url: string): Promise<Response> => {
 };
 
 let score: Promise<Score> | null = null;
-/** The piece and the reconstruction's MPM: all that a worker asked only for the performed notes loads. */
+/** The piece and the reconstruction's MPM, loaded once. */
 function loadScore(): Promise<Score> {
   score ??= Promise.all([
     get('../mpm/score.msm').then((r) => r.text()),
@@ -174,7 +165,7 @@ async function loadTexts(): Promise<Texts> {
   ]);
   return {
     mpm,
-    // converting the MEI takes a tenth of a second or two, and only where a reduction is needed
+    // made when first needed: converting the MEI takes a tenth of a second or two
     materials: materials({ msm, mpm, halves, quarters, accompaniment, melody }),
     range: dynamicsRange(mpm),
     turns: turningPoints(mpm),
@@ -184,9 +175,8 @@ async function loadTexts(): Promise<Texts> {
 }
 
 /**
- * VocalTractLab with the speaker. Its script is fetched as the texts are, without holding this
- * thread up (`importScripts` of its address would, until it has come), and its WebAssembly is
- * compiled in the background: a setting's performance and humming are made meanwhile.
+ * VocalTractLab with the speaker. Its script is fetched rather than imported by address, which would
+ * hold the thread up until it came; the performance and humming are made while it compiles.
  */
 async function loadEngine(): Promise<VtlEngine> {
   const [script, speaker] = await Promise.all([
@@ -205,7 +195,7 @@ async function loadEngine(): Promise<VtlEngine> {
 }
 
 let textsLoading: Promise<Texts> | null = null;
-/** The texts, loaded once: all that a worker asked only for pictures of what is played loads. */
+/** The texts, loaded once. */
 const loadedTexts = (): Promise<Texts> => (textsLoading ??= loadTexts());
 
 function load(): Resources {
@@ -216,6 +206,7 @@ function load(): Resources {
   return resources;
 }
 
+/** Give way to the messages that have come (a macrotask, without setTimeout's clamping). */
 const yieldNow = (() => {
   const channel = new MessageChannel();
   const queue: (() => void)[] = [];
@@ -246,19 +237,18 @@ const setupReady = new Promise<Setup>((resolve) => {
 
 const held = (setting: Setting): Level | undefined => levels.find((L) => sameSetting(L.setting, setting));
 
-/** Keep a level, the latest first, and let go of the oldest beyond what this worker holds. */
+/** Keep a level, the latest first, letting go of the oldest beyond what this worker holds. */
 function hold(L: Level): void {
   const others = levels.filter((other) => !sameSetting(other.setting, L.setting));
   levels = [L, ...others].slice(0, planning ? keep : 1);
 }
 
-/** The materials of the MPM with the instructions last asked for brought out: one emphasis is heard at a time. */
+/** The materials of the emphasis last asked for: one is heard at a time. */
 let broughtOut: { readonly key: string; readonly materials: Materials } | null = null;
 
 /**
- * What the piano plays and the voice follows at a setting: made of the MPM as it is, or of the MPM
- * with the setting's instructions brought out (emphasis.ts). What the hummer reads of the MPM
- * beside the performance (`HumData`) stays the reconstruction's own, as under any exaggeration.
+ * What the piano plays and the voice follows at a setting, of the MPM with its emphasis brought out
+ * (the hummer's `HumData` stays the reconstruction's own).
  */
 function materialsAt(texts: Texts, setting: Setting): Materials {
   const { emphasis } = setting;
@@ -269,10 +259,7 @@ function materialsAt(texts: Texts, setting: Setting): Materials {
   return broughtOut.materials;
 }
 
-/**
- * The piano's two parts at a setting (the piece as it plays it there, the harmonies those it plays
- * there or last before), and where its harmonies roll a chord.
- */
+/** The piano's two parts at a setting, and where its harmonies roll a chord. */
 const pianoAt = (texts: Texts, setting: Setting): Piano => {
   const { score, rolls } = materialsAt(texts, setting).pianoScore(setting.elaboration);
   return { ...performPiano(score, shapeOf(setting)), rolls };
@@ -283,10 +270,9 @@ const voiceScoreAt = (texts: Texts, setting: Setting): Score =>
   materialsAt(texts, setting).voiceScore(setting.elaboration);
 
 /**
- * Prepare a setting. With helpers (`box.alone` false), the piano's parts, the open score's tract
- * states and, of two helpers, the dynamics come from them while the voice's performance, the hummer
- * and the closed score's states are made here; what no helper sends (there is none, or it failed)
- * is made here too. Gives way to messages between the steps; null when a newer request has come.
+ * Prepare a setting: the piano's parts, the open score's states and (of two helpers) the dynamics
+ * come from the helpers unless `box.alone`; the rest is made here. Gives way to messages between the
+ * steps; null when a newer request has come.
  */
 async function prepare(r: Resources, setup: Setup, box: Help, setting: Setting): Promise<Level | null> {
   const { id } = box;
@@ -338,10 +324,7 @@ async function prepare(r: Resources, setup: Setup, box: Help, setting: Setting):
   return makeLevel(setting, voice, { closed, open }, piano, timings);
 }
 
-/**
- * Render a chunk of a level and post it block by block; stop when a newer request comes. Once the
- * chunk's first sound is out (what the page needs before it plays from there), `afterFirstSound`.
- */
+/** Render a chunk of a level and post it block by block, until a newer request comes; `afterFirstSound` once its first sound is out. */
 async function render(
   r: Resources,
   setup: Setup,
@@ -375,7 +358,7 @@ async function render(
   post({ type: 'chunkDone', id, from, to });
 }
 
-/** The level a plan or a chunk is of: the one held, or prepared now. */
+/** The level of a setting: the one held, or prepared now. */
 async function levelFor(r: Resources, setup: Setup, box: Help, setting: Setting): Promise<Level | null> {
   const L = held(setting) ?? (await prepare(r, setup, box, setting));
   if (L) hold(L);
@@ -394,7 +377,7 @@ async function work(message: Task, box: Help, reply: MessagePort | undefined): P
       if (!L || id !== current) return;
       const plan = planOf(L, id, message.start, message.until);
       post(plan);
-      // the chunk that is heard first, at once; then a copy of the level for each worker without it
+      // the first chunk at once, and a copy of the level for each worker without it once its first sound is out
       const [from, to] = chunkOrder(plan)[0];
       await render(r, setup, L, id, from, to, () => {
         for (let i = 0; i < message.share; i++) {
@@ -440,11 +423,9 @@ async function work(message: Task, box: Help, reply: MessagePort | undefined): P
 }
 
 /**
- * A task has come. A setting that is not held here will be prepared: with helpers, ask them to
- * perform before anything else, so that they begin at once: the last the piano, and of two the
- * first the dynamics. The tasks of one request are done in the order they come (a worker is handed
- * its next chunk before it has finished the last); a newer request's start at once, and the older
- * one's give up as they come round.
+ * Take a task. For a setting not held here, ask the helpers at once (the last for the piano, of two
+ * the first for the dynamics). A request's tasks are done in the order they come; a newer request's
+ * start at once, and the older ones give up as they come round.
  */
 function take(message: Task, newer: boolean, reply: MessagePort | undefined): void {
   const helped = message.type === 'plan' && message.helped && peers.length > 0 && !held(message.setting);
@@ -462,11 +443,7 @@ function take(message: Task, newer: boolean, reply: MessagePort | undefined): vo
   }
   const start = (): Promise<void> => work(message, box, reply);
   line = (newer ? start() : line.then(start)).catch((error: unknown) => {
-    post({
-      type: 'error',
-      id: message.id,
-      message: error instanceof Error ? error.message : String(error),
-    });
+    post({ type: 'error', id: message.id, message: messageOf(error) });
   });
 }
 
@@ -497,40 +474,29 @@ function receive(
       hold(levelFrom(message.level));
       break;
     default:
-      // the worker that is asked for plans is the one that keeps levels
+      // the planner keeps several levels
       if (message.type === 'plan') planning = true;
       take(message, newer, from);
   }
-  // a preparation that waits sees what has come: a helper's part, or a newer request
   wake();
 }
 
-/** Perform the piece note by note, with the instructions asked for brought out, and answer with the notes. */
 async function answerNotes({ id, emphasis }: NotesRequest): Promise<void> {
   try {
     const { msm, mpm } = await loadScore();
     scope.postMessage({ type: 'notes', id, notes: performedNotes({ msm, mpm: emphasised(mpm, emphasis) }) });
   } catch (error) {
-    scope.postMessage({
-      type: 'notes-failed',
-      id,
-      message: error instanceof Error ? error.message : String(error),
-    });
+    scope.postMessage({ type: 'notes-failed', id, message: messageOf(error) });
   }
 }
 
-/** Make the picture of what is played at a setting, and answer with it. */
 async function answerPlayed({ id, elaboration, emphasis, reduction }: PlayedRequest): Promise<void> {
   try {
     const { materials: made, mpm } = await loadedTexts();
     const picture = pictureOf({ materials: made, mpm, melodic: reduction }, elaboration, emphasis);
     scope.postMessage({ type: 'played', id, picture });
   } catch (error) {
-    scope.postMessage({
-      type: 'played-failed',
-      id,
-      message: error instanceof Error ? error.message : String(error),
-    });
+    scope.postMessage({ type: 'played-failed', id, message: messageOf(error) });
   }
 }
 
@@ -593,6 +559,5 @@ scope.onmessage = (event) => {
   }
 };
 
-// a voice worker loads VocalTractLab and the data as soon as it is there, so that the first request
-// need only prepare its level; the worker that draws the piano's picture never does
+// a voice worker loads at once, so that its first request need only prepare its level
 if (scope.name === VOICE_WORKER) load();
