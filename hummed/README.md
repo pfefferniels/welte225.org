@@ -859,8 +859,16 @@ the roll played it (`../mpm/transcription.mei` read by the take's reader, `take/
 work file's corrections of the velocities), drawn only where the two differ to the eye. The grace
 notes, which the score gives no date, are where they were played; under the keys the pedals, a
 press as it was recorded a shadow, what the MPM moves solid; above, a ruler with the bars. The
-clefs and accidentals are drawn as lines: the site fetches no font, and a clef in whatever font a
-browser falls back on sits on another line.
+clefs and accidentals are glyphs of Bravura Text, the SMuFL font MPM Desk sets them in, which the
+site hosts beside the page, unmodified, with its licence (`../described/fonts/`: the SIL Open Font
+License 1.1 as the font's own distribution has it). The font's glyphs are registered against a
+staff: its bottom line is the baseline and one em is five staff spaces, so a clef set on a staff's
+bottom line at ten rows to the em is on its line, the G clef curled round the second line and the
+F clef's dots either side of the fourth; an accidental is centred two spaces up, and is drawn
+under half the size the staff would ask for, to go with the notes' boxes, as in the Desk. The font
+is asked for with the glyphs themselves (a font of music glyphs alone is not found by asking for
+ordinary text); until it has come, and where it does not come, the clefs and accidentals are
+drawn as lines (`glyphs-drawn.ts`), for a staff without its clefs is not read.
 
 **The rendering, laid on the recording's clock** (`rendering.ts`). espressivo performs the MPM on a
 clock of its own (`performMsmToData`, every note on its date). It is laid on the recording's as
@@ -909,71 +917,67 @@ reduced motion gets none: everything is where it goes at once. While the piece p
 with nothing chosen, the notes are in sight around the line, from 1.5 s behind it to 4.5 s ahead,
 and the words stay where they are.
 
+**An idea's own slider** (`local.ts`, `levels.ts`, `pictures.ts`, `level-notes.ts`). An idea that
+is chosen has a slider of its own under the roll, there only while it is chosen: how much it is
+brought out. It is one slider, and as it goes up the idea's passage is played, and shown, in three
+ways one after another, named under it: as the voice with the accompaniment, where it starts; as
+written; and, at its most, as written with the notes struck again in sixteenths (the front page's
+table has these as its steps accompaniment, piece and piece on sixteenths: `shared/shape.ts`).
+The strength of the bringing out, by how much the instructions the idea wrote are exaggerated
+while everything else is held back to 0.35, rises along the whole of it, from ×1.3 to ×1.9. The
+tie between the two is one table (`STRETCHES`: a stretch of the slider, what is played there, the
+strength at its two ends), and the slider has twelve steps. The setting is the idea's own:
+another idea starts at the left again. A remark that is only pointed at shows its notes as
+written, and is played so, ×1.5.
+
+As written, the roll shows its own notes, as described above. In the other two stretches it shows
+the player's picture of that setting (`PassagePlayer.picture`, made as a worker prepares what it
+plays; with `?silent` on the page's own thread; asked for when an idea is first chosen): the
+piano's notes as boxes, the piece's in the colours of the two hands, the accompaniment's in the
+piano's ink, and over them the line the voice hums, in the humming's colour, as wide and dark as
+the table has the voice there. It reaches no further than the passage and what is played around
+it (`within`); the rest of the roll stays the ideas. The settings do not share a clock: each goes
+at a tempo of its own, as exaggerated and as inexactly struck as the table has it. So a picture is
+laid by score date: a time of its performance is taken back through its own tempo clock to the
+place in the score it has there, and that place is where the roll's clock has it (`roll.msAt`).
+The bars stay where they are whatever is played over them, and what a performance does between two
+points of its clock, a chord rolled or a note held back, keeps its share of the beat. The idea is
+brought out in the picture too: its own notes solid (of the accompaniment, the chords within its
+passage; where the piece is struck again, the strikes of its notes), what is played around it at
+0.38, drawn where the picture with its instructions brought out has them. That performance goes by
+another clock again, and is put on the clock of the picture as it is where the stretch played for
+the idea begins, so that what the bringing out moves is seen to move against the bars. From one
+stretch to the next the picture passes over 280 ms: what both show would stay and move from the
+one's place to the other's (`pair`), and the rest goes and comes; as written is the roll's own
+notes, so there the picture and they give way to each other.
+
 **The fader** (`fader.ts`, `track.ts`) lies under the roll, and all of the above is its left end:
-the ideas. From there it goes through the reconstructed performance as it is built up, the seven
-levels of the front page's table (`shared/shape.ts`) by their names, from the harmonies in half
-notes to the piece; then to what the piece rests on, the roll as it was read and corrected and the
-takes' readings of it; and on to the paper rolls themselves, version by version, each over the
-copy that shows it (both below). It is a table: `STOPS`, each stop with its name, its
-group and what is drawn and played there, and `WAYS`, for each way from a stop to the next how
-much there is, from where to where along it, of five things: the words and arrows of the remarks
-that are not chosen, the roll's own notes, what only the stop on the left shows, what only the one
-on the right does, and how far what both show has moved from the one's place to the other's.
-`stageAt` reads the roll's state at any place off it; a further stop is a row in each, and the
-track drawn of them knows of neither what they show. The track names its groups always, the stop
-the thumb is nearest always, then its two ends, then the other stops as there is room, those
-nearest the thumb first. A name is a place to click; the thumb is dragged, and let go within 14
-pixels of a stop goes to it; left and right move it by a tenth of a way (with Shift by half), Page
-Up and Page Down or ] and [ go to the next stop and the one before, Home and End to the ends. It
-glides to a stop (280 ms and up to half a second more by how far it is), and not at all for a
-reader who asks for less motion. The stop is in the page's address (`#halves`).
+the ideas. From there it goes to what the reconstruction rests on, the roll as it was read and
+corrected and the takes' readings of it (below); the copies of the roll are to follow. It is a
+table: `STOPS`, each stop with its name, its group and what it shows, and `WAYS`, for each way
+from a stop to the next how much there is, from where to where along it, of five things: the
+words and arrows of the remarks that are not chosen, the roll's own notes, what only the stop on
+the left shows, what only the one on the right does, and how far what both show has moved from
+the one's place to the other's. `stageAt` reads the roll's state at any place off it; a further
+stop is a row in each, and the track drawn of them knows of neither what they show. The track
+names its groups always, the stop the thumb is nearest always, then its two ends, then the other
+stops as there is room, those nearest the thumb first. A name is a place to click; the thumb is
+dragged, and let go within 14 pixels of a stop goes to it; left and right move it by a tenth of a
+way (with Shift by half), Page Up and Page Down or ] and [ go to the next stop and the one before,
+Home and End to the ends. It glides to a stop (280 ms and up to half a second more by how far it
+is), and not at all for a reader who asks for less motion. The stop is in the page's address
+(`#corrections`).
 
-**A level on the roll** (`levels.ts`, `pictures.ts`, `level-notes.ts`). At a level the roll shows
-what is played there: the piano's notes as boxes, the piece's in the colours of the two hands, a
-reduction's in the piano's ink, and over them the line the voice hums, in the humming's colour,
-the wider and darker the more of the voice the table has there (at the piece it is all but gone).
-They are the player's picture of the setting (`PassagePlayer.picture`, made as a worker prepares
-what it plays; with `?silent` on the page's own thread). The levels do not share a clock: the
-halves go 2.4 times as fast as Grünfeld, the piece on sixteenths at 0.7 of his tempo, each as
-exaggerated and as inexactly struck as the table has it. So a level is laid by score date: a time
-of its performance is taken back through the picture's own tempo clock to the place in the score
-it has there, and that place is where the roll's clock has it (`roll.msAt`). The bars stay where
-they are whatever is played over them, and what a performance does between two points of its
-clock, a chord rolled or a note held back, keeps its share of the beat (so half a beat of rolling
-at twice the tempo is drawn as half a beat here). The piece itself lies where the roll's own notes
-are to within a few ms (4.5 ms in the median, 23 at the 90th percentile: the level exaggerates the
-MPM by a tenth). Leaving the ideas, the words of the remarks that are not chosen go over the first
-half of the way and the roll's own notes with them, and the first level comes in behind. Between
-two levels the notes both play (the same id, a strike again by which it is, in a reduction the
-same date and pitch) stay and move from the one's place to the other's as the thumb does, and
-what only one plays goes or comes with it; the voice's line likewise. Sound follows the nearest
-stop: Space plays from the line at that level.
-
-**An idea along the fader.** A remark that is chosen stays chosen at every place of the fader, and
-is brought out at each level: its own notes solid (in a reduction, the chords within its passage;
-where the piece is struck again, the strikes of its notes), what is played around it at 0.38, the
-rest of the level at 0.22, its words out of the way with its brace, hull or arrow. They are drawn
-where the picture with its instructions brought out has them: that performance goes by another
-clock again, and is put on the clock of the level as it is where the stretch played for the idea
-begins, so that what the bringing out moves is seen to move against the bars; the slider does its
-work at every level, and the notes glide as it moves. Its passage is played as the level the fader
-is at, again whenever the fader comes to rest at another. At a level the words of the other
-remarks are not there to be clicked: a click on the roll chooses the most local remark whose
-passage holds that place, a further click the next larger, and after the largest the most local
-again; a click on the ruler leaves the line there. The arrow keys go from remark to remark at any
-place, and Escape lets go.
-
-**What the piece rests on** (`base.ts`, `base-notes.ts`, `base-said.ts`). Right of the piece the
+**What the piece rests on** (`base.ts`, `base-notes.ts`, `base-said.ts`). After the ideas the
 fader has two stops in a group of their own. What they show is made of the layers under the
 reconstruction (`layers/layers.ts`: `layersOf`, of the score, the transcription and the work file,
 which the page has; some 12 ms, in idle time once the page has loaded, or the moment the fader
-goes right of the piece if that comes first: `under.ts`). At **Corrections**
-the reconstruction's notes give way to what the roll gave: each note where the preferred take
-plays it, as long as it holds it and as loud as the corrections leave it (the page's own
-`played`), in the hands' colours. A note of both stays and moves from the one's place to the
-other's, as between two levels; what only the reconstruction plays goes. The grace notes, to
-which the score gives no date and which the reconstruction does not play, come in as the take
-plays them, in their own colour (no correction names them, so for drawing them among the others
+leaves the ideas if that comes first: `under.ts`). On the way to **Corrections** the words of the
+remarks that are not chosen give way over the first half, and the notes of the remark that is lit
+with them; behind them what the roll gave comes in: each note where the preferred take plays it,
+as long as it holds it and as loud as the corrections leave it (the page's own `played`), in the
+hands' colours. The grace notes, to which the score gives no date and which the reconstruction
+does not play, are there as the take plays them, in their own colour (no correction names them, so for drawing them among the others
 their loudness is put on the mapping's scale). The pedals come back in their rows as the take
 presses them. A note that a shift changed has a dotted outline at the loudness it was read at, as
 the mapping has it before the shift, beside its box at the loudness it was corrected to, as MPM
@@ -999,68 +1003,15 @@ different holes). The takes are called by the sigla of the versions they emulate
 `../described/rolls.json`: it is asked for when the fader first comes to the way to Base Text and
 never waited for; without it they are the preferred take and the other.
 
-An idea that is chosen stays brought out at both stops: its notes or their readings at full ink,
-what is played around it at 0.38, the rest at 0.22, its words out of the way. The ruler, the line
-and the zoom work as everywhere, and a click on the roll chooses a remark as at a level. What
-sounds right of the piece is still the piece, the reconstruction as it is performed (the hint says
-so): the takes themselves are not played.
-
-**The paper rolls** (`paper.ts`, `holes.ts`, `scans.ts`, `paper-said.ts`). The fader's last three
-stops are the roll itself, in the order its versions came from one another: `r1`, the first
-version, which no copy shows at first hand; `R2 · St1`; and `R4 · St2`, the far right, the
-facsimile of the version the reconstruction prefers. (`r3`, between them, has no stop: its nine
-edits come in with R4's 73.) The versions, their texts, their edits and the copies are in
-`../described/rolls.json` (`layers/`); the fader's table names the stops by their sigla, and
-`paperOf` makes of the file what they show. A hole lies at its own millimetres of the roll's axis,
-and is taken to the page's clock through the law the preferred take moves the roll by
-(`layers/maps.ts`): so the bars stay where they are, and a hole stands where the note it sounds
-does (6 ms from it in the median; the law is a fit).
-
-On the way from Base Text the staves give way to the roll's tracks, the bass at the bottom: a key
-at its pitch less 13, the tracks of the expression and the pedals at the two edges, over all of the
-sheet's height under the ruler; the gutter names the Cs and the edges. The readings of r1's take,
-set aside until then, leave their notes, come forward and become r1's holes, each the hole its
-take reads it from; the other take's readings, the braces and the pedals' rows go, and the holes
-of the expression come in. Where no paper lies under them a note's hole is dark and the
-expression's gray.
-
-From r1 to R2 · St1, R2's 133 edits come in along the way, evenly as the thumb goes
-(`Ramp.evenly`), each in its turn: not in the order they lie along the roll, which would have a
-stretch that is looked at change all at once, but spread (by the golden section's turn), so that
-wherever the roll is scrolled to they come one after another the whole way. What an edit inserts
-appears in a marking colour; what it deletes empties to a dashed outline in another, and stays as
-a trace. Meanwhile St1's scan comes in under the holes, and they give up their filling for a light
-outline, laid round the hole in the paper where that copy has it (`symbol.holes`), so that the
-paper is what is seen. From there to R4 · St2 the marks of R2's edits go over the first quarter of
-the way, r3's nine edits come in and then R4's, and St2's scan comes over St1's. At a stop, what
-is marked is what changed since the stop before (`presenceOf`).
-
-The scans are Stanford's, from its image server (IIIF), and are drawn turned: a row of a scan is a
-place along the roll and so a time of the page's clock, a column a track; the tracks are straight
-on the page, and the paper wanders under them as it was measured to (`layers/scan.ts`). Nothing
-is asked for until a stop with paper comes into reach. Then come the service's `info.json`, the
-whole roll in its two coarsest tiles, so that there is paper everywhere at once, and over it the
-service's own tiles of the stretch in sight and a little beyond, at the size the zoom asks for:
-no more than ten of them, and only once a zoom has settled (`Scans`). A tile is laid in strips of
-at most four seconds, along which the roll's speed is as good as even. At the zoom the page opens
-with, a visit to a stop fetches seven tiles, 0.5 to 0.7 MB. The scan is credited where it is
-shown: in a corner of it, in the focus line with a link to the library's record of it (`creditOf`:
-the address of Stanford's service names the object), and at the foot of a narrow page. A server
-that does not answer leaves the stop without its paper, the holes drawn as at r1, and the page
-says so; it is asked again after twenty seconds if the paper is still wanted. The rolls' file
-likewise: until it has come, and if it does not, the readings stay where the paper would be.
-
-The focus line says of a stop how many holes its text has, how many came and went since the stop
-before and in how many edits, which copy shows it, who keeps that and when it was punched; of r1,
-that no copy shows it at first hand, and which versions that copies do show are based on it. A
-hole that is pointed at says what it is (its key, or what it does to the expression), its track
-and place, the version whose text it came into and the one it went out of, each edit with its
-motivation as the edition gives it (in its own words, or as musical or technical), with its symbol
-and the edits to open on the site (`/symbol_<first eight>`). An idea that is chosen stays brought
-out here too: the holes of its passage at full ink, the others pale, the paper beside the passage
-washed, its words at the top (a brace, a hull or an arrow lies by the notes on the staves and goes
-with them). The line where the playing is is light over the paper. What sounds is still the
-reconstruction.
+An idea that is chosen stays chosen at every place of the fader, and brought out at both stops:
+its notes or their readings at full ink, what is played around it at 0.38, the rest at 0.22, its
+words out of the way; its slider is there at the ideas only, and after them its passage is played
+as written. The ruler, the line and
+the zoom work as everywhere. The words of the other remarks are not there to be clicked at these
+stops: a click on the roll chooses the most local remark whose passage holds that place, a further
+click the next larger, and after the largest the most local again; a click on the ruler leaves
+the line there. What sounds after the ideas is still the piece, the reconstruction as it is
+performed (the hint says so): the takes themselves are not played.
 
 The page takes the remarks from `../mpm/work.json` where it has any. Until MPM Desk publishes
 some, it takes them from `../described/remarks.json`: **the reconstruction's 109 hand-made segments
@@ -1084,13 +1035,13 @@ before the passage's first and on through a second chord; for touch, and for not
 the neighbours in the same hand; for an accent pattern its whole bar, for the pedal the beat
 either side; never more than two beats, nor what sounds further than 2.6 s from the passage, but
 the nearest chord whatever it takes. The passage is played by `passage.ts` (the front page's piano
-and inner voice): as the piece at the ideas, else as the level the fader is at; and with the
-instructions the remark wrote brought out, by as much as the slider says (×1 to ×1.9), every other dimension held back to
+and inner voice): as written, or as the chosen idea's slider has it; and with the instructions the
+remark wrote brought out, by as much as that slider says, every other dimension held back to
 0.35. espressivo's exaggeration works on whole dimensions, not on single instructions; playing
 only the passage is what keeps it to the remark. While a remark is brought out the notes are drawn
 where that rendering has them (`PassagePlayer.notes`, laid on the roll where the passage's first
-chord stands), and they move as the slider does. With nothing chosen, play goes on from the line a
-click on nothing leaves. `/described/?silent` starts no worker and makes no sound: the page keeps
+chord stands), and they move as the slider does. With nothing chosen, Space plays the piece from
+the line a click on nothing leaves. `/described/?silent` starts no worker and makes no sound: the page keeps
 time by itself (`sound.ts`).
 
 Of the prototype's own reading side, the page leaves out: hearing the roll as it was played, or
@@ -1098,15 +1049,14 @@ both at once; the figure of how well the MPM matches the playing, and its four p
 text; the reconstruction's dashed, assumed tempo (the published MPM assumes none); the height of
 loud notes as a setting, and the shadows as a switch. `test/described.test.ts`,
 `test/staff.test.ts`, `test/geometry.test.ts`, `test/motion.test.ts`, `test/context.test.ts`,
-`test/fader.test.ts`, `test/base.test.ts` and `test/paper.test.ts` hold the material, the laying
-on the clock (under 25 ms in the median, over the published files), the remarks' file against
-today's work file and the score, the carrying over, the rules, how much a remark is there at a
-width, where words are placed, the easing, the fader's table and what it has the roll show from
-end to end, the levels as they are laid on the roll from the player's pictures, what the two
-stops after the piece show and say, against the layers and the published files, and the paper:
-the stops' texts and the edits between them against the rolls' file, the holes on the page's
-clock, how a hole is there and marked along a way, where a scan's tiles lie, what is said, and
-what the pointer finds.
+`test/fader.test.ts` and `test/base.test.ts` hold the material, the laying on the clock (under 25
+ms in the median, over the published files), the remarks' file against today's work file and the
+score, the carrying over, the rules, how much a remark is there at a width, where words are
+placed, the easing, the fader's table and what it has the roll show from end to end, the table of
+an idea's slider, its settings as they are laid on the roll from the player's pictures and cut to
+an idea's passage, what the two
+stops after the ideas show and say, against the layers and the published files, and that the
+music font is the one MPM Desk ships, with its licence beside it.
 
 ## The piano
 
@@ -1217,7 +1167,7 @@ Chromium, each sample for sample where a chunk rendered afresh lies.
 | `src/page/`                      | the page: audio graph and room, the elaboration mix and its details, the pianos (sampler, recordings, MIDI) and their settings, renderings, the library of ready settings, the workers' pool, transport and its lanes, the crossfade's alignment and weights, spectrogram view and when it is drawn (redraws, frame, glide), the readout, the pictures, the instructions |
 | `src/take/`                      | a take (above): the body and its sound, the inversion, the movements, the roll's data, the reading against it, and the page with its worker, capture, drawing and WAV files                                                                                                                                                                                              |
 | `take.js`, `take-worker.js`      | the take's bundles, committed as the others are                                                                                                                                                                                                                                                                                                                          |
-| `src/described/`                 | the described page (above): the piece as the roll shows it, the rendering laid on the recording's clock, the remarks and what they wrote, the context a passage is played with, the roll and its geometry, its motion, staff, glyphs and marks, the fader and its levels, the page; `passage.ts` plays a passage; `segments.ts` carries the old segments over            |
+| `src/described/`                 | the described page (above): the piece as the roll shows it, the rendering laid on the recording's clock, the remarks and what they wrote, the context a passage is played with, the roll and its geometry, its motion, staff, glyphs and marks, the fader, an idea's slider, the page; `passage.ts` plays a passage; `segments.ts` carries the old segments over         |
 | `described.js`                   | the described page's bundle, committed as the others are                                                                                                                                                                                                                                                                                                                 |
 | `src/shared/`                    | what both sides use: units, maths, the table of points along the fader and the shape a setting gives (tempo, inexactness, exaggerations), the messages between them, the order of the chunks, the piano's parts and their MIDI messages, the recordings' manifests, the reconstruction's calls as instructions                                                           |
 | `data/`                          | the speaker (VocalTractLab's JD3 with 66 mouth shapes fitted to a recorded hum, mixes of three, the open shape `ah`, and glottis shapes from breathy to modal, `g00` to `g20`), the hum style measured from it, the calibration                                                                                                                                          |

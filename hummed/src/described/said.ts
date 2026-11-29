@@ -1,7 +1,7 @@
 // What the page says under the roll and beside the pointer: of a remark, of a level, of a note.
 // Each is a name, a sentence and links (`Said`); here they are made for a remark and for a note of
 // the roll held against the MPM, and put into the page's focus line and its tip. What is said at
-// the stops after the piece is made in base-said.ts.
+// the stops after the ideas is made in base-said.ts.
 import { instructionIri, type Instruction } from '../shared/instructions.ts';
 import { clamp } from './geometry.ts';
 import { stretch, where, type Bar } from './piece.ts';

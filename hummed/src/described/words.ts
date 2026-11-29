@@ -452,10 +452,7 @@ export class Remarks {
    * The remarks: an arrow quiet at rest, its words and every other remark's on their pale ground.
    * What is lit is drawn last and whole, its brace or hull with it, its words out of the way of its
    * notes, over what marks it; beside it the others are pale. `any` is how lit the most lit is.
-   * `unlit` is how much is left of what is not lit: all of it at the ideas, nothing at a level.
-   * `staffed` is how much of the staves there is: where they have given way to the paper's
-   * tracks, a brace, a hull or an arrow, which lie by the notes on the staves, go with them, and
-   * the lit remark's words stand at the top.
+   * `unlit` is how much is left of what is not lit: all of it at the ideas, nothing after them.
    * Returns what the pointer finds: the words and arrows, and where it stays with a lit remark.
    */
   paint(
@@ -465,7 +462,6 @@ export class Remarks {
     pointed: Marked | null,
     chosen: Marked | null,
     unlit: number,
-    staffed = 1,
   ): { marks: (Rect & { readonly marked: Marked })[]; holds: (Rect & { readonly marked: Marked })[] } {
     const { c, palette, gutter, width, view } = sheet;
     const ceiling = sheet.top + 3;
@@ -479,18 +475,18 @@ export class Remarks {
       if (spot.kind === 'arrow') {
         if (!sheet.seen(spot.from.x, spot.to.x)) continue;
         const quiet = ARROW * forward * lerp(1, BESIDE.arrow, Math.max(0, any - lit)) * unlit;
-        c.globalAlpha = there * lerp(quiet, 1, lit) * staffed;
+        c.globalAlpha = there * lerp(quiet, 1, lit);
         arrow(c, spot.from, spot.to, spot.apex);
         if (there * lerp(unlit, 1, lit) >= FOUND)
           marks.push({ marked, x: spot.from.x, y: spot.apex - 6, w: spot.to.x - spot.from.x, h: 14 });
       } else if (lit > 0 && sheet.seen(spot.xa, spot.xb)) {
         // a brace or a hull comes with the notes
-        c.globalAlpha = lit * staffed;
+        c.globalAlpha = lit;
         if (spot.kind === 'brace') brace(c, spot.xa, spot.xb, spot.y);
         else {
           soft(c, hullOf(spot.rects, gutter - 60, width + 60));
           c.stroke();
-          c.globalAlpha = lit * 0.05 * staffed;
+          c.globalAlpha = lit * 0.05;
           c.fill();
         }
       }
@@ -518,7 +514,7 @@ export class Remarks {
       const over = spot.kind === 'brace' ? spot.y - BRACE : spot.kind === 'arrow' ? spot.apex - 2 : spot.y;
       const out = {
         x: clamp((Math.max(xa, gutter) + Math.min(xb, width)) / 2, gutter + 6 + w / 2, width - 8 - w / 2),
-        y: lerp(ceiling + 6 + WORDS / 2, Math.max(over - 3 - WORDS / 2, ceiling + WORDS / 2), staffed),
+        y: Math.max(over - 3 - WORDS / 2, ceiling + WORDS / 2),
       };
       // on it, the pointer stays on it over its notes, and where its words were
       if (held) {

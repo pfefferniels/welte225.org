@@ -1,20 +1,30 @@
-// The described page (../described/): the roll with the remarks on it, to be read and heard, and
-// under it a fader from the ideas, what was said of the playing, through the levels of elaboration
-// to the piece (fader.ts). A remark that is clicked is chosen and its passage played, with what it
-// takes around it to hear what is said of it (context.ts), the instructions the remark wrote
-// brought out; the notes are drawn where that rendering has them for as long. At the ideas it is
-// played as the piece; further along the fader, as the level there, and the roll shows what is
-// played at that level (levels.ts). Right of the piece the fader goes on to what the piece rests
-// on and to the paper rolls (under.ts); what sounds there is still the piece. What plays is
-// passage.ts: the front page's piano and its inner voice.
+// The described page (../described/): the roll with the remarks on it, to be read and heard. A
+// remark that is clicked is chosen and its passage played, with what it takes around it to hear
+// what is said of it (context.ts), the instructions the remark wrote brought out. A chosen idea
+// has a slider of its own for how much, along which its passage is played, and shown, as the
+// voice with the accompaniment, as written, and struck again in sixteenths (local.ts). Under the
+// roll a fader goes from the ideas to what the reconstruction rests on (fader.ts, under.ts); what
+// sounds there is still the piece. What plays is passage.ts: the front page's piano and its inner
+// voice.
 import { element, recall, remember } from '../page/dom.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
 import { mpmElements } from '../shared/mpm.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
-import { levelAt, LEVELS, PIECE, placesOf, stageAt, STOPS } from './fader.ts';
+import { placesOf, stageAt, STOPS } from './fader.ts';
 import { along, clamp } from './geometry.ts';
+import { wantMusicFont } from './glyphs.ts';
 import { nextAt, remarksAt, standingTo } from './levels.ts';
+import {
+  elaborationOf,
+  Local,
+  settingAt,
+  START,
+  STEPS,
+  STRETCHES,
+  WRITTEN,
+  WRITTEN_STRENGTH,
+} from './local.ts';
 import { Pictures } from './pictures.ts';
 import { againstTheMpm, headOf, putSaid, putTip, remarkSaid } from './said.ts';
 import type { Sounded } from './rendering.ts';
@@ -53,6 +63,7 @@ const ui = {
   fader: element('fader', SVGSVGElement),
   bring: element('bring', HTMLInputElement),
   bringValue: element('bring-value', HTMLOutputElement),
+  bringNames: element('bring-names', HTMLElement),
   bringLabel: element('bring-label', HTMLElement),
   hint: element('hint', HTMLElement),
   staff: element('staff', HTMLButtonElement),
@@ -60,10 +71,13 @@ const ui = {
   zoomOut: element('zoom-out', HTMLButtonElement),
   fit: element('fit', HTMLButtonElement),
   interim: element('interim', HTMLElement),
-  scans: element('scans', HTMLElement),
 };
 
 const view = new RollView(ui.roll, ui.scroll, ui.spacer);
+// the clefs and accidentals are drawn as lines until the music font has come
+wantMusicFont(() => {
+  view.draw();
+});
 let described: Described | null = null;
 /** The score and the MPM, for the player without sound: given once they are loaded. */
 let performable: (texts: { msm: string; mpm: string }) => void = () => undefined;
@@ -78,23 +92,17 @@ const player: PassagePlayer = new URLSearchParams(location.search).has('silent')
 
 /** What the calls of the work file say, by their ids, for naming what a remark wrote. */
 let instructions = new Map<string, Instruction>();
-/** The stop of the fader that is nearest: what is played is played as it is there. */
+/** The stop of the fader that is nearest. */
 let stop = 0;
-/** The level that is played: the stop's; at the ideas and right of the piece, the piece. */
-const levelNow = (): number => levelAt(stop) ?? PIECE;
-/** What lies under the piece: the layers, the rolls and the paper, for the stops right of it (under.ts). */
+const atIdeas = (): boolean => STOPS[stop].shows.the === 'ideas';
+/** What lies under the piece: the layers and the rolls, for the stops after the ideas (under.ts). */
 const beneath = new Under(view, () => {
   showFocus();
-  showState();
-  showCredits();
 });
-view.scansChanged = () => {
-  showFocus();
-  showState();
-};
-/** What was pointed at last at a stop right of the piece: the focus line stays with it. */
+/** What was pointed at last at a stop after the ideas: the focus line stays with it. */
 let noted: Pointed | null = null;
-let factor = clamp(Number(recall('described.bring') ?? '1.5') || 1.5, 1, 1.9);
+/** Where the chosen idea's slider stands, from 0 to 1: how it is brought out (local.ts). */
+let position = START;
 
 /* ---------- what is in focus ---------- */
 
@@ -104,28 +112,11 @@ const shown = (text: string): string =>
 /** The remark the foot speaks of and the controls act on: the one pointed at, else the one chosen. */
 const inFocus = (): Marked | null => view.pointed ?? view.chosen;
 
-/** Whose the scans of the rolls are, at the foot of the page from when the rolls are read. */
-function showCredits(): void {
-  const { credits } = beneath;
-  if (credits.length === 0 || !ui.scans.hidden) return;
-  const holders = [...new Set(credits.map(({ holder }) => holder))];
-  ui.scans.replaceChildren(
-    ` · Scans of the rolls: ${holders.join(', ')} (`,
-    ...credits.flatMap(({ siglum, href }, i) => {
-      const link = document.createElement('a');
-      link.href = href;
-      link.textContent = siglum;
-      return i === 0 ? [link] : [', ', link];
-    }),
-    ')',
-  );
-  ui.scans.hidden = false;
-}
-
 function showFocus(): void {
   const marked = inFocus();
-  ui.bring.disabled = !(view.chosen ?? view.brought);
-  // right of the piece a note that was pointed at is spoken of, until an idea is chosen or the fader goes on
+  // the slider is a chosen idea's, where the roll shows the ideas
+  ui.bringLabel.hidden = !view.chosen || !atIdeas();
+  // after the ideas a note that was pointed at is spoken of, until an idea is chosen or the fader goes on
   const ofNote = noted ? beneath.said(stop, noted) : null;
   if (ofNote) {
     putSaid(ui, ofNote);
@@ -133,20 +124,17 @@ function showFocus(): void {
   }
   if (!marked || !described) {
     const count = described?.marked.length ?? 0;
-    const level = levelAt(stop);
-    const idle = beneath.said(stop, null);
-    if (idle) putSaid(ui, idle);
-    else
-      putSaid(ui, {
+    putSaid(
+      ui,
+      beneath.said(stop, null) ?? {
         said: '',
-        where: !described
-          ? ''
-          : level === undefined
-            ? `${count} ${count === 1 ? 'remark' : 'remarks'} on the playing, those on the longer passages from afar, the others as you zoom in. Point at one for its notes; rest on it, or click, to hear it.`
-            : `The ${LEVELS[level].name}: what the piano plays there, and the line the voice hums. Click on the roll for what was said of that place, and again for the larger passage round it.`,
+        where: described
+          ? `${count} ${count === 1 ? 'remark' : 'remarks'} on the playing, those on the longer passages from afar, the others as you zoom in. Point at one for its notes; rest on it, or click, to hear it.`
+          : '',
         links: [],
         tip: [],
-      });
+      },
+    );
     return;
   }
   putSaid(ui, remarkSaid(marked, described.piece.bars, instructions));
@@ -178,41 +166,39 @@ function showState(): void {
   ui.play.setAttribute('aria-pressed', String(on));
   ui.play.setAttribute('aria-label', on ? 'Pause' : 'Play');
   ui.playIcon.setAttribute('d', on ? 'M2 1.5h3v9H2zM7 1.5h3v9H7z' : 'M2.5 1v10l8.5-5z');
-  const strength = `× ${factor.toFixed(1)}`;
   const the = STOPS[stop].shows.the;
-  // right of the piece what sounds is still the reconstruction: the takes themselves are not played
-  const beyond = the === 'corrected' || the === 'readings' || the === 'paper';
-  const played = beyond
-    ? 'in the reconstruction (the roll itself is not played)'
-    : `as ${LEVELS[levelNow()].name}`;
+  const strength = (marked: Marked | null): string => `× ${broughtAs(marked).strength.toFixed(2)}`;
+  const as = (name: string): string => (name.startsWith('as ') ? name : `as ${name}`);
+  // after the ideas what sounds is still the reconstruction: the takes themselves are not played
+  const played = (marked: Marked | null): string =>
+    the === 'ideas'
+      ? as(STRETCHES[marked ? broughtAs(marked).stretch : WRITTEN].name)
+      : 'in the reconstruction (the roll itself is not played)';
+  const chosen = view.chosen;
   if (failed) ui.hint.textContent = failed;
   else if (bringing && state === 'preparing')
     ui.hint.textContent = `Preparing “${shown(bringing.remark.text)}” …`;
-  else if (bringing && emphasised && beyond)
-    ui.hint.textContent = `Playing “${shown(bringing.remark.text)}” brought out ${strength}, ${played}.`;
   else if (bringing && emphasised)
-    ui.hint.textContent = `Bringing out “${shown(bringing.remark.text)}”: what it wrote ${strength}, the rest held back, ${played}.`;
-  else if (bringing) ui.hint.textContent = `Playing “${shown(bringing.remark.text)}” ${played}.`;
-  else if (on) ui.hint.textContent = `Playing from the line, ${played}.`;
+    ui.hint.textContent = `Playing “${shown(bringing.remark.text)}” brought out ${strength(bringing)}, ${played(bringing)}.`;
+  else if (bringing) ui.hint.textContent = `Playing “${shown(bringing.remark.text)}” ${played(bringing)}.`;
+  else if (on) ui.hint.textContent = `Playing from the line, ${played(null)}.`;
+  else if (the === 'ideas' && chosen && broughtAs(chosen).stretch !== WRITTEN)
+    ui.hint.textContent = 'Boxes: what the piano plays. The line: what the voice hums. Space plays it.';
   else if (view.brought && the === 'ideas')
-    ui.hint.textContent = `The notes show “${shown(view.brought.remark.text)}” brought out ${strength}.`;
+    ui.hint.textContent = `The notes show “${shown(view.brought.remark.text)}” brought out ${strength(view.brought)}.`;
   else if (the === 'ideas')
     ui.hint.textContent = 'Notes: what the MPM renders. Shadows: what was played. Space plays.';
-  else if (the === 'level')
-    ui.hint.textContent = 'Boxes: what the piano plays. The line: what the voice hums. Space plays.';
   else if (the === 'corrected')
     ui.hint.textContent = `Boxes: what the roll gave, corrected. Dotted: as it was read. Point at a note for what was done to it. ${RECONSTRUCTED}`;
-  // on the paper, as long as the rolls are not read, the readings stay
-  else if (the === 'readings' || beneath.hint(stop) === null)
+  else
     ui.hint.textContent = `Solid: the reading taken. Dashed: the one set aside. Point at a note for its readings. ${RECONSTRUCTED}`;
-  else ui.hint.textContent = `${beneath.hint(stop) ?? ''} ${RECONSTRUCTED}`;
 }
 
 const RECONSTRUCTED = 'Space plays the reconstruction.';
 
 function emphasisOf(marked: Marked): Emphasis | undefined {
   const ids = described?.written.get(marked.remark.id)?.ids ?? [];
-  return ids.length > 0 ? { ids, factor, attenuation: DAMPED } : undefined;
+  return ids.length > 0 ? { ids, factor: broughtAs(marked).strength, attenuation: DAMPED } : undefined;
 }
 
 /**
@@ -303,49 +289,41 @@ function show(rendering: Rendering): void {
 
 /** Where the player's place in the score is on the roll, as the notes are drawn now. */
 function msNow(tick: Ticks): Ms {
-  const level = levelAt(stop);
-  const drawn = level === undefined ? null : view.levelAt(level);
-  if (drawn) return drawn.headAt(tick);
+  const local = bringing && bringing === view.chosen && atIdeas() ? own.headAt(tick) : null;
+  if (local !== null) return local;
   return clock && bringing ? along(clock.dates, clock.ms, tick) : (described?.laid.msAt(tick) ?? 0);
 }
 
-/* ---------- the levels ---------- */
+/* ---------- a chosen idea's own slider ---------- */
 
-/** The levels' pictures, laid on the roll; one that has come is shown where the fader is at it. */
-const pictures = new Pictures(
-  player,
-  LEVELS.map(({ elaboration }) => elaboration),
-  (level, glide) => {
-    showLevel(level, glide);
-  },
-);
+/** The pictures of the slider's stretches, laid on the roll; one that has come is shown if it is the chosen idea's. */
+const pictures = new Pictures(player, STRETCHES.map(elaborationOf), (_, glide) => {
+  showOwn(glide);
+});
+const own = new Local(pictures, view);
+/**
+ * How a remark's passage is brought out: the chosen idea's as its slider has it, where the roll
+ * shows the ideas; any other, and after the ideas, as written.
+ */
+const broughtAs = (marked: Marked | null): { readonly stretch: number; readonly strength: number } =>
+  marked !== null && marked === view.chosen && atIdeas()
+    ? settingAt(position)
+    : { stretch: WRITTEN, strength: WRITTEN_STRENGTH };
 
-/** A level as it is to be drawn now: with the chosen idea brought out in it, or as it is. */
-function showLevel(level: number, glide: boolean): void {
-  const marked = view.chosen;
+/** The chosen idea's passage as it is to be drawn now: as its slider's stretch has it, the idea brought out in it. */
+function showOwn(glide: boolean): void {
+  const marked = atIdeas() ? view.chosen : null;
   const emphasis = marked ? emphasisOf(marked) : undefined;
-  view.level(level, pictures.laid(level, marked && emphasis ? { marked, emphasis } : null), glide);
-}
-
-/** The levels the fader lies between, as they are to be drawn now. */
-function showLevels(glide: boolean): void {
-  for (const { stop: side } of [view.stage.left, view.stage.right]) {
-    const level = levelAt(side);
-    if (level !== undefined) showLevel(level, glide);
-  }
+  own.show(marked && { marked, ...(emphasis && { emphasis }) }, settingAt(position).stretch, glide);
 }
 
 /** The fader is at a place: the roll shows what it has there. */
 function moved(place: number): void {
   const stage = stageAt(place);
   view.stage = stage;
-  for (const { stop: side } of [stage.left, stage.right]) {
-    const { shows } = STOPS[side];
-    // a level's picture takes a while and is asked for ahead; the rest once the fader is on its way there
-    if (shows.the === 'level') void pictures.want(shows.level);
-    if (side - place < 1) beneath.want(shows);
-  }
-  showLevels(false);
+  // what a stop shows is made or asked for once the fader is on its way there
+  for (const { stop: side } of [stage.left, stage.right])
+    if (side - place < 1) beneath.want(STOPS[side].shows);
   // the words are going: nothing of them is pointed at any more
   if (stage.words < 0.5 && view.pointed) {
     settle(null);
@@ -358,6 +336,7 @@ function settled(next: number): void {
   if (next === stop) return;
   stop = next;
   noted = null;
+  showOwn(false);
   history.replaceState(null, '', next === 0 ? location.pathname + location.search : `#${STOPS[next].key}`);
   const marked = view.chosen;
   if (marked && unlocked) void bring(marked);
@@ -420,11 +399,18 @@ async function bring(marked: Marked, stillWanted: () => boolean = () => true): P
   const { from, to, emphasis } = rendering;
   await start(
     mine,
-    { from, to, elaboration: LEVELS[levelNow()].elaboration, ...(emphasis && { emphasis }) },
+    {
+      from,
+      to,
+      elaboration: elaborationOf(STRETCHES[broughtAs(marked).stretch]),
+      ...(emphasis && { emphasis }),
+    },
     listeners(mine, () => {
-      // the passage is over: the line goes back to where it rests
+      // the passage is over: the line goes back to where it rests, and the roll to the passage,
+      // if it has scrolled on with the line
       bringing = null;
       view.playhead(at, false);
+      if (view.chosen === marked) view.reveal(marked);
       if (!kept()) rest();
     }),
   );
@@ -480,7 +466,7 @@ async function playOn(from: Ms = at): Promise<void> {
   showState();
   await start(
     mine,
-    { from: Math.max(0, first), to: d.piece.end, elaboration: LEVELS[levelNow()].elaboration },
+    { from: Math.max(0, first), to: d.piece.end, elaboration: elaborationOf(STRETCHES[WRITTEN]) },
     listeners(mine, () => {
       // at its end the line goes back to the beginning
       at = 0;
@@ -525,9 +511,15 @@ function choose(marked: Marked | null): void {
   const before = view.chosen;
   noted = null;
   view.choose(marked);
-  // at a level its notes stand out from the rest, and are drawn where it moves them
+  // its notes stand out from the rest, at a level and in what the piece rests on
   view.stand(marked ? standingTo(marked) : null);
-  showLevels(true);
+  // an idea's slider is its own: another starts where the slider starts
+  if (marked !== before) {
+    position = START;
+    showStrength();
+  }
+  if (marked) own.prepare();
+  showOwn(true);
   showFocus();
   if (marked) {
     view.reveal(marked);
@@ -553,7 +545,7 @@ async function strengthen(): Promise<void> {
     // what plays is of the slider's last place: it stops, and plays again once the slider is let go
     halt();
     const mine = turn;
-    showLevels(true);
+    showOwn(true);
     const rendering = await render(marked);
     if (rendering && mine === turn && seen === moves) show(rendering);
   }
@@ -596,7 +588,7 @@ ui.roll.addEventListener('pointerup', (event) => {
   };
   if (x < view.gutter) return;
   if (!wordsShown()) {
-    // at a level the words are not there to click: a click on the roll chooses the most local
+    // after the ideas the words are not there to click: a click on the roll chooses the most local
     // remark whose passage holds that place, a further one the next larger; one on the ruler
     // leaves the line
     const there = hit.above
@@ -660,7 +652,7 @@ ui.roll.addEventListener('pointermove', (event) => {
     const d = described;
     const there = d && !above && x >= view.gutter ? remarksAt(d.marked, d.laid.dateAt(view.msOf(x))) : [];
     ui.roll.style.cursor = there.length > 0 ? 'pointer' : 'default';
-    // right of the piece what is pointed at is spoken of, here and in the focus line: a note, or
+    // after the ideas what is pointed at is spoken of, here and in the focus line: a note, or
     // what else is drawn there (a grace note, a note no take plays, a hole of the paper)
     const on = note ?? thing;
     const said = on ? beneath.said(stop, on) : null;
@@ -707,13 +699,28 @@ ui.roll.addEventListener(
 
 /* ---------- the controls ---------- */
 
-const showStrength = (): void => {
-  ui.bring.value = String(factor);
-  ui.bringValue.value = `× ${factor.toFixed(1)}`;
-};
+/** The slider as it stands: its place, the strength there, and which of its stretches it is in. */
+function showStrength(): void {
+  const { stretch, strength } = settingAt(position);
+  ui.bring.value = String(Math.round(position * STEPS));
+  ui.bring.setAttribute('aria-valuetext', `${STRETCHES[stretch].name}, × ${strength.toFixed(2)}`);
+  ui.bringValue.value = `× ${strength.toFixed(2)}`;
+  [...ui.bringNames.children].forEach((name, index) => {
+    name.classList.toggle('now', index === stretch);
+  });
+}
+// the slider's stretches by their names, each as wide as it is on the slider
+ui.bring.max = String(STEPS);
+ui.bringNames.replaceChildren(
+  ...STRETCHES.map(({ name, to }, index) => {
+    const part = document.createElement('span');
+    part.textContent = name;
+    part.style.flexGrow = String(to - (index === 0 ? 0 : STRETCHES[index - 1].to));
+    return part;
+  }),
+);
 ui.bring.addEventListener('input', () => {
-  factor = clamp(Number(ui.bring.value), 1, 1.9);
-  remember('described.bring', String(factor));
+  position = clamp(Number(ui.bring.value) / STEPS, 0, 1);
   showStrength();
   void strengthen();
 });
@@ -844,13 +851,9 @@ async function load(): Promise<void> {
   ui.loading.hidden = true;
   ui.play.disabled = false;
   showStrength();
-  // the stop the address names, and the levels' pictures: those nearest the fader first
   goToHash(false);
   showFocus();
   showState();
-  const level = levelNow();
-  for (const index of LEVELS.map((_, i) => i).sort((a, b) => Math.abs(a - level) - Math.abs(b - level)))
-    await pictures.want(index);
 }
 
 /** Go to the stop the page's address names, if it names one. */

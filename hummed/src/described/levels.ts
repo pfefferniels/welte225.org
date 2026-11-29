@@ -1,6 +1,7 @@
 // A level of elaboration laid on the roll: what the piano plays at a setting of the front page's
 // table and the line the voice hums over it (the player's picture of that setting, passage.ts),
-// put where the roll has their places in the score.
+// put where the roll has their places in the score. A chosen idea's passage is shown so, at the
+// settings its slider goes through (local.ts).
 //
 // The levels do not share a clock: the bare ones go at a tempo of their own, each is exaggerated
 // and struck as inexactly as the table has it. So a level is laid by score date: a time of its
@@ -11,11 +12,16 @@
 // on the clock of the level as it is, where the idea's passage begins, so that what the bringing
 // out moves is seen to move against the bars.
 import type { Picture, PictureClock } from '../shared/played.ts';
+import { voiceDb } from '../shared/shape.ts';
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
-import { along } from './geometry.ts';
+import { along, clamp } from './geometry.ts';
 import type { Sounded } from './rendering.ts';
 import { spell, stepOf, type Signature, type Spelled, type StaffName } from './staff.ts';
 import type { Marked, RollNote } from './types.ts';
+
+/** How much of the voice there is to hear at a setting, 0 to 1: its line is drawn as strongly. */
+export const voicedAt = (elaboration: number): number =>
+  clamp(1.25 * 10 ** (voiceDb(elaboration) / 40), 0, 1);
 
 /** A note of a level as the roll draws it: spelled, on its staff, where the roll's clock has it. */
 export interface LevelNote extends Spelled {
@@ -226,4 +232,14 @@ export function nextAt(marked: readonly Marked[], date: Ticks, chosen: Marked | 
   const there = remarksAt(marked, date);
   const index = chosen ? there.indexOf(chosen) : -1;
   return there.at(index < 0 ? 0 : (index + 1) % there.length) ?? null;
+}
+
+/**
+ * A level as far as a stretch of the score goes (`to` exclusive): what it plays there, and no
+ * more. A chosen idea is shown at a level over its passage and what is played around it; the rest
+ * of the roll stays as it is.
+ */
+export function within(level: Level, { from, to }: { readonly from: Ticks; readonly to: Ticks }): Level {
+  const inside = ({ date }: { readonly date: Ticks }): boolean => date >= from && date < to;
+  return { notes: level.notes.filter(inside), voice: level.voice.filter(inside), headAt: level.headAt };
 }

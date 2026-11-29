@@ -29,15 +29,6 @@ export interface Palette {
   readonly hum: string;
   /** The takes' colours, in their order, as MPM Desk has them. */
   readonly takes: readonly string[];
-  /**
-   * On the paper roll: what an edit inserted and what it deleted, each where no paper lies under
-   * it and over a scan's dark paper; and the outline of a hole over the paper.
-   */
-  readonly came: string;
-  readonly cameOnPaper: string;
-  readonly went: string;
-  readonly wentOnPaper: string;
-  readonly onPaper: string;
   readonly sans: string;
   readonly serif: string;
 }
@@ -93,11 +84,6 @@ export class Sheet {
       piano: get('--piano', '#344860'),
       hum: get('--hum', '#b81c2c'),
       takes: [get('--take-1', '#e6194b'), get('--take-2', '#3cb44b')],
-      came: get('--came', '#c2590a'),
-      cameOnPaper: get('--came-on-paper', '#ffd24a'),
-      went: get('--went', '#1565c0'),
-      wentOnPaper: get('--went-on-paper', '#8fe6ff'),
-      onPaper: get('--on-paper', '#ffffff'),
       sans: get('--sans', 'Helvetica, Arial, sans-serif'),
       serif: get('--serif', 'Georgia, serif'),
     };

@@ -1,6 +1,6 @@
 // What the pointer finds on the roll as it was last drawn: a remark's words or its arrow; the
-// remark that is lit, over whose passage the pointer is; a note; and right of the piece what is
-// drawn there that is none of the roll's notes.
+// remark that is lit, over whose passage the pointer is; a note; and at the stops after the ideas
+// what is drawn there that is none of the roll's notes.
 import type { Rect } from './geometry.ts';
 import type { Drawn } from './notes.ts';
 import type { Hit, Marked, RollNote, Thing } from './types.ts';
@@ -13,7 +13,7 @@ export interface Targets {
   holds: (Rect & { readonly marked: Marked })[];
   rects: Drawn[];
   shades: Drawn[];
-  /** What the stops after the piece draw that is no note of the roll. */
+  /** What the stops after the ideas draw that is no note of the roll. */
   things: (Rect & { readonly thing: Thing })[];
 }
 

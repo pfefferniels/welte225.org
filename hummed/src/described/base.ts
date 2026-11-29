@@ -1,4 +1,4 @@
-// What the piece rests on, as the roll draws it at the fader's two stops after the piece (the
+// What the piece rests on, as the roll draws it at the fader's two stops after the ideas (the
 // layers themselves are made in layers/): what the roll gave, each note where the preferred take
 // plays it and as loud as the reconstruction corrects it, with what a correction at its place
 // changed; and every take's reading of each note, the one the base text takes and the one it sets
@@ -80,7 +80,7 @@ export interface Readings {
   readonly presses: readonly (readonly Press[])[];
 }
 
-/** What the fader's two stops after the piece show. */
+/** What the fader's two stops after the ideas show. */
 export interface Base {
   readonly corrected: Corrected;
   readonly readings: Readings;

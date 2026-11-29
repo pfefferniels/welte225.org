@@ -26,7 +26,7 @@ const strengthOf = (
 ): number => (standing ? STRENGTH[standing(note)] : 1);
 
 /** How much is left of a reading that is set aside, beside the one taken. */
-export const ASIDE = 0.35;
+const ASIDE = 0.35;
 /** A reading's ink by its velocity on the roll, as MPM Desk's base text has it. */
 const inkOf = (velocity: number): number => clamp((velocity + 40) / 127, 0.25, 1);
 
@@ -172,27 +172,6 @@ export interface Apart {
   readonly left: number;
   readonly right: number;
   readonly move: number;
-  /** How much is left of all of it, where it gives way to the paper; and a take whose readings are drawn there, as they become its holes. */
-  readonly whole?: number;
-  readonly without?: number;
-}
-
-/** A reading's bar: half a row tall, the takes' one under the other. */
-export function readingBar(
-  sheet: Sheet,
-  takes: number,
-  written: Written,
-  read: Read,
-  take: number,
-): NoteRect {
-  const tall = clamp(sheet.rows.unit * 0.5, 3, 7);
-  return {
-    x: sheet.x(read.ms),
-    y: sheet.y(sheet.rowOf(written)) + (take - (takes - 1) / 2) * (tall + 1) - tall / 2,
-    w: Math.max(2, (read.msEnd - read.ms) * sheet.ppt),
-    h: tall,
-    ink: inkOf(read.velocity),
-  };
 }
 
 /** What the pointer finds there: the notes of the roll, and what is none of them (a grace note, a note no take plays). */
@@ -210,7 +189,7 @@ export function paintReadings(
   sheet: Sheet,
   { corrected, readings }: Base,
   pedals: readonly (readonly [PedalKind, string])[],
-  { left, right, move, whole = 1, without = -1 }: Apart,
+  { left, right, move }: Apart,
   standing: StandingOf,
   signature: Signature,
 ): Found {
@@ -220,8 +199,14 @@ export function paintReadings(
   const takes = readings.takes.length;
   const tall = clamp(sheet.rows.unit * 0.5, 3, 7);
   const colourOf = (take: number): string => palette.takes[take % palette.takes.length];
-  const barOf = (written: Written, read: Read, take: number): NoteRect =>
-    readingBar(sheet, takes, written, read, take);
+  /** A reading's bar: half a row tall, the takes' one under the other. */
+  const barOf = (written: Written, read: Read, take: number): NoteRect => ({
+    x: sheet.x(read.ms),
+    y: sheet.y(sheet.rowOf(written)) + (take - (takes - 1) / 2) * (tall + 1) - tall / 2,
+    w: Math.max(2, (read.msEnd - read.ms) * sheet.ppt),
+    h: tall,
+    ink: inkOf(read.velocity),
+  });
   const between = (a: NoteRect, b: NoteRect, t: number): NoteRect => ({
     x: lerp(a.x, b.x, t),
     y: lerp(a.y, b.y, t),
@@ -255,10 +240,10 @@ export function paintReadings(
       [ya, yb] = [Math.min(ya, bar.y), Math.max(yb, bar.y + bar.h)];
     }
     if (!sheet.seen(Math.min(xa, box.x) - 14, Math.max(xb, box.x + box.w))) return;
-    const strength = whole * strengthOf(standing, { id: note.id, date: note.date, pitch: written.pitch });
+    const strength = strengthOf(standing, { id: note.id, date: note.date, pitch: written.pitch });
     if (sheet.staff) paintLedgers(sheet, written, between(box, first, move), strength);
     bars.forEach((bar, take) => {
-      if (!bar || take === without) return;
+      if (!bar) return;
       const r = between(box, bar, move);
       if (take === base) {
         // as a note is drawn, its beginning marked
@@ -278,13 +263,12 @@ export function paintReadings(
       c.strokeStyle = palette.ink;
       c.lineWidth = 1;
       const y = sheet.y(sheet.rowOf(written));
-      accidental(c, written.alter, lerp(box.x, first.x, move) - 6, y, clamp(sheet.rows.rowH * 2, 8, 15));
+      accidental(c, written.alter, lerp(box.x, first.x, move) - 6, y, sheet.rows.rowH);
     }
     if (note.differs.length > 0 && bars.filter(Boolean).length > 1)
       braces.put(0.9 * right * strength, { x: xa - 1.5, top: ya, bottom: yb });
     // the pointer finds a note by what there is more of: its box, or its readings
     const at = right < 0.5 ? box : { x: xa, y: ya, w: xb - xa, h: yb - ya, ink: 1 };
-    if (whole < 0.5) return;
     if (note.note) drawn.push({ note: note.note, ...at });
     else things.push({ thing: { kind: 'grace', id: note.id }, ...at });
   };
@@ -309,12 +293,12 @@ export function paintReadings(
   c.setLineDash([1.5, 2.5]);
   for (const { id, written, date, ms } of readings.unplayed) {
     const x = sheet.x(ms);
-    if (!sheet.seen(x - 4, x + 18) || right * whole <= 0.01) continue;
+    if (!sheet.seen(x - 4, x + 18) || right <= 0.01) continue;
     const place = { x: x - 2.5, y: sheet.y(sheet.rowOf(written)) - tall - 3, w: 17, h: 2 * tall + 6 };
-    c.globalAlpha = 0.7 * right * whole * strengthOf(standing, { id: null, date, pitch: written.pitch });
+    c.globalAlpha = 0.7 * right * strengthOf(standing, { id: null, date, pitch: written.pitch });
     sheet.rounded(place.x, place.y, place.w, place.h, 3);
     c.stroke();
-    if (right * whole >= 0.5) things.push({ thing: { kind: 'unplayed', id }, ...place });
+    if (right >= 0.5) things.push({ thing: { kind: 'unplayed', id }, ...place });
   }
   c.setLineDash([]);
 
@@ -327,17 +311,17 @@ export function paintReadings(
         ? {
             presses,
             colour: palette.muted,
-            alpha: 0.85 * (1 - move) * whole,
+            alpha: 0.85 * (1 - move),
             from: 0,
             to: lerp(1, 0.45, move),
             dashed: false,
           }
-        : { presses, colour: colourOf(take), alpha: 0.8 * right * whole, from: 0.55, to: 1, dashed: true },
+        : { presses, colour: colourOf(take), alpha: 0.8 * right, from: 0.55, to: 1, dashed: true },
     ),
     {
       presses: readings.presses[preferred] ?? [],
       colour: colourOf(preferred),
-      alpha: 0.8 * move * whole,
+      alpha: 0.8 * move,
       from: 0,
       to: lerp(1, 0.45, move),
       dashed: false,

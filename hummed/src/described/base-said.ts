@@ -1,4 +1,4 @@
-// What the page says at the fader's two stops after the piece, in its focus line and beside a note
+// What the page says at the fader's two stops after the ideas, in its focus line and beside a note
 // that is pointed at: of the corrections, what they come to and what was done to one note; of the
 // takes' readings, how far they agree and how each reads one note. Every call named opens in MPM
 // Desk, every hole on the site.

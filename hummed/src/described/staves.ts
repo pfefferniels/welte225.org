@@ -1,8 +1,8 @@
 // What the roll is ruled with: the two staves or a line under every C, the bars and their beats,
 // the ruler with the bars' numbers, the playhead, and the gutter with the clefs and the key.
 import type { Ms } from '../shared/units.ts';
-import { clamp, smoothstep } from './geometry.ts';
-import { accidental, fClef, G_CLEF_WIDTH, gClef } from './glyphs.ts';
+import { smoothstep } from './geometry.ts';
+import { accidental, clef } from './glyphs.ts';
 import type { Bar } from './piece.ts';
 import type { PedalKind } from './rendering.ts';
 import { LANE, PEDAL, RULER, type Sheet } from './sheet.ts';
@@ -15,18 +15,17 @@ export interface BarAt {
   readonly beats: readonly Ms[];
 }
 
-/** The two staves, or a line under every C; `amount` of them where they give way to the paper's tracks. */
-export function paintStaves(sheet: Sheet, amount = 1): void {
+/** The two staves, or a line under every C. */
+export function paintStaves(sheet: Sheet): void {
   const { c, palette, gutter, width, rows } = sheet;
-  if (amount <= 0.01) return;
   c.lineWidth = 1;
   if (sheet.staff) {
     c.strokeStyle = palette.faint;
-    c.globalAlpha = 0.55 * amount;
+    c.globalAlpha = 0.55;
     for (const row of sheet.staffRows()) sheet.staffLine(row, gutter, width);
   } else {
     c.strokeStyle = palette.grid;
-    c.globalAlpha = 0.7 * amount;
+    c.globalAlpha = 0.7;
     for (let pitch = rows.lo; pitch <= rows.hi; pitch++)
       if (pitch % 12 === 0) sheet.staffLine(pitch - 0.5, gutter, width);
   }
@@ -98,16 +97,8 @@ export function paintRuler(sheet: Sheet, bars: readonly BarAt[], total: Ms): voi
   }
 }
 
-/**
- * The line where the playing is, or where it rests. Over a scan's dark paper (`paper`: from where
- * to where down the sheet, and how much of it is there) it is light.
- */
-export function paintPlayhead(
-  sheet: Sheet,
-  ms: Ms,
-  playing: boolean,
-  paper: { readonly top: number; readonly bottom: number; readonly amount: number } | null = null,
-): void {
+/** The line where the playing is, or where it rests. */
+export function paintPlayhead(sheet: Sheet, ms: Ms, playing: boolean): void {
   const { c, palette, gutter, width, top, floor } = sheet;
   const head = sheet.x(ms);
   if (!(playing || ms > 0) || head < gutter - 1 || head > width) return;
@@ -115,14 +106,8 @@ export function paintPlayhead(
   c.strokeStyle = palette.ink;
   c.fillStyle = palette.ink;
   c.lineWidth = playing ? 1.5 : 1;
-  c.globalAlpha = (playing ? 0.85 : 0.3) * (1 - (paper?.amount ?? 0));
-  sheet.line(hx, top - 6, hx, paper ? Math.max(floor, paper.bottom) : floor);
-  if (paper && paper.amount > 0.01) {
-    c.strokeStyle = palette.onPaper;
-    c.globalAlpha = (playing ? 0.9 : 0.5) * paper.amount;
-    sheet.line(hx, paper.top, hx, paper.bottom);
-    c.strokeStyle = palette.ink;
-  }
+  c.globalAlpha = playing ? 0.85 : 0.3;
+  sheet.line(hx, top - 6, hx, floor);
   c.globalAlpha = playing ? 1 : 0.5;
   c.beginPath();
   c.moveTo(hx - 5, top - 14);
@@ -134,20 +119,11 @@ export function paintPlayhead(
   c.lineWidth = 1;
 }
 
-/**
- * The gutter: the staves' beginning, the clefs on their lines, the key; the pedals' names. Where
- * the staves give way to the paper's tracks (`staffed` of them left), the tracks' names come in
- * their place: the Cs among the keys, and the expression's tracks at the two edges.
- */
+/** The gutter: the staves' beginning, the clefs on their lines, the key; the pedals' names. */
 export function paintGutter(
   sheet: Sheet,
   signature: Signature,
   pedals: readonly (readonly [PedalKind, string])[],
-  staffed = 1,
-  tracks: {
-    readonly keys: readonly (readonly [string, number])[];
-    readonly edges: readonly number[];
-  } | null = null,
 ): void {
   const { c, palette, gutter, height, rows, floor } = sheet;
   c.fillStyle = palette.ground;
@@ -155,39 +131,30 @@ export function paintGutter(
   c.strokeStyle = palette.rule;
   c.lineWidth = 1;
   sheet.line(gutter - 0.5, 0, gutter - 0.5, height);
-  if (sheet.staff && staffed > 0.01) {
+  if (sheet.staff) {
     c.strokeStyle = palette.faint;
-    c.globalAlpha = 0.55 * staffed;
+    c.globalAlpha = 0.55;
     for (const row of sheet.staffRows()) sheet.staffLine(row, 5, gutter);
-    c.globalAlpha = staffed;
+    c.globalAlpha = 1;
     c.strokeStyle = palette.muted;
     c.fillStyle = palette.muted;
-    const space = rows.rowH * 2;
-    const axis = 8 + (G_CLEF_WIDTH / 2) * space;
-    // the G clef curls round the second line from the bottom; the F clef's dots sit either side of the fourth
-    gClef(c, axis, Math.round(sheet.y(TREBLE[1] + sheet.lift('treble'))) + 0.5, space);
-    fClef(c, axis, Math.round(sheet.y(BASS[3])) + 0.5, space);
+    // each on the bottom line of its staff: the G clef curls round the second line from the bottom,
+    // the F clef's dots sit either side of the fourth
+    clef(c, 'G', 7, Math.round(sheet.y(TREBLE[0] + sheet.lift('treble'))) + 0.5, rows.rowH);
+    clef(c, 'F', 7, Math.round(sheet.y(BASS[0])) + 0.5, rows.rowH);
     for (const staff of ['treble', 'bass'] as const)
       signatureMarks(signature, staff).forEach(({ alter, step }, index) => {
-        accidental(c, alter, 66 + index * 7, sheet.y(step + sheet.lift(staff)), clamp(space, 8, 15));
+        accidental(c, alter, 66 + index * 7, sheet.y(step + sheet.lift(staff)), rows.rowH);
       });
   }
   c.font = `400 10.5px ${palette.sans}`;
   c.textBaseline = 'middle';
   c.textAlign = 'left';
   c.fillStyle = palette.faint;
-  c.globalAlpha = staffed;
   if (!sheet.staff)
     for (let pitch = rows.lo; pitch <= rows.hi; pitch++)
       if (pitch % 12 === 0) c.fillText(`C${Math.floor(pitch / 12) - 1}`, 7, sheet.y(pitch));
   pedals.forEach(([, label], row) => {
     c.fillText(label, 7, floor + 6 + row * (PEDAL + 4) + PEDAL / 2 + 0.5);
   });
-  if (tracks && staffed < 0.99) {
-    c.globalAlpha = 1 - staffed;
-    for (const [name, y] of tracks.keys) c.fillText(name, 7, y);
-    const word = gutter >= 64 ? 'expression' : 'expr.';
-    for (const y of tracks.edges) c.fillText(word, 7, y);
-  }
-  c.globalAlpha = 1;
 }
