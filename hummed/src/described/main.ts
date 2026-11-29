@@ -2,13 +2,20 @@
 // remark that is clicked is chosen and its passage played, with what it takes around it to hear
 // what is said of it (context.ts), the instructions the remark wrote brought out. A chosen idea
 // has a slider of its own for how much, along which its passage is played, and shown, as the
-// voice with the accompaniment, as written, and struck again in sixteenths (local.ts). Under the
-// roll a fader goes from the ideas to what the reconstruction rests on (fader.ts, under.ts); what
-// sounds there is still the piece. What plays is passage.ts: the front page's piano and its inner
-// voice.
-import { element, recall, remember } from '../page/dom.ts';
+// voice with the accompaniment, as written, and struck again in sixteenths (local.ts). A fader
+// goes from the ideas to what the reconstruction rests on (fader.ts, under.ts); what sounds there
+// is still the piece. What plays is passage.ts: the front page's piano and its inner voice.
+//
+// The page is arranged as the front page is (../style.css is that page's stylesheet, as it is):
+// the roll fills the window, and over it lie the button of the info card at the top, the fader
+// and the transport in their panels at the bottom, the zoom in a corner, and what
+// is said: of the stop the fader is at, at the top left; of the idea that is chosen, in a panel
+// beside its place on the roll.
+import { showMpmTitle } from '../page/cards.ts';
+import { element, setFill } from '../page/dom.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
 import { mpmElements } from '../shared/mpm.ts';
+import { parseManifest } from '../shared/recordings.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
 import { placesOf, stageAt, STOPS } from './fader.ts';
@@ -16,17 +23,19 @@ import { along, clamp } from './geometry.ts';
 import { wantMusicFont } from './glyphs.ts';
 import { nextAt, remarksAt, standingTo } from './levels.ts';
 import {
+  COARSE,
   elaborationOf,
+  FINE,
   Local,
   settingAt,
   START,
-  STEPS,
   STRETCHES,
   WRITTEN,
   WRITTEN_STRENGTH,
 } from './local.ts';
+import { GLIDE } from './motion.ts';
 import { Pictures } from './pictures.ts';
-import { againstTheMpm, headOf, putSaid, putTip, remarkSaid, type Said } from './said.ts';
+import { headOf, putSaid, putTip, remarkSaid, rendered } from './said.ts';
 import type { Sounded } from './rendering.ts';
 import { RollView } from './roll.ts';
 import { createPassagePlayer, type Emphasis, type PassageListeners, type PassagePlayer } from './passage.ts';
@@ -55,22 +64,33 @@ const ui = {
   spacer: element('spacer', HTMLElement),
   tip: element('tip', HTMLElement),
   loading: element('loading', HTMLElement),
+  // the idea that is chosen: its panel beside its place
+  line: element('line', HTMLElement),
   said: element('said', HTMLElement),
-  where: element('where', HTMLElement),
   calls: element('calls', HTMLElement),
-  play: element('play', HTMLButtonElement),
-  playIcon: element('play-icon', SVGPathElement),
-  fader: element('fader', SVGSVGElement),
+  bringRow: element('bring-row', HTMLElement),
   bring: element('bring', HTMLInputElement),
   bringValue: element('bring-value', HTMLOutputElement),
   bringNames: element('bring-names', HTMLElement),
-  bringLabel: element('bring-label', HTMLElement),
-  hint: element('hint', HTMLElement),
-  staff: element('staff', HTMLButtonElement),
+  // the stop the fader is at, or a note pointed at there
+  caption: element('caption', HTMLElement),
+  noteSaid: element('note-said', HTMLElement),
+  where: element('where', HTMLElement),
+  noteCalls: element('note-calls', HTMLElement),
+  controls: element('controls', HTMLElement),
+  fader: element('fader', SVGSVGElement),
+  play: element('play', HTMLButtonElement),
+  iconPlay: element('icon-play', SVGSVGElement),
+  iconPause: element('icon-pause', SVGSVGElement),
+  status: element('status', HTMLElement),
   zoomIn: element('zoom-in', HTMLButtonElement),
   zoomOut: element('zoom-out', HTMLButtonElement),
   fit: element('fit', HTMLButtonElement),
-  interim: element('interim', HTMLElement),
+  // the info card and what the page writes into it
+  info: element('info', HTMLElement),
+  infoButton: element('info-button', HTMLElement),
+  pianoCredit: element('piano-credit', HTMLElement),
+  infoTitle: element('info-title', HTMLElement),
 };
 
 const view = new RollView(ui.roll, ui.scroll, ui.spacer);
@@ -108,63 +128,120 @@ let noted: Pointed | null = null;
 /** Where the chosen idea's slider stands, from 0 to 1: how it is brought out (local.ts). */
 let position = START;
 
-/* ---------- what is in focus ---------- */
-
-/** The remark the foot speaks of and the controls act on: the one pointed at, else the one chosen. */
-const inFocus = (): Marked | null => view.pointed ?? view.chosen;
+/* ---------- what is said over the roll ---------- */
 
 /**
- * The buttons stand in one row. Where a remark wrote more calls than have room in it, the row
- * fades out at its end and is scrolled: by hand, or with the wheel.
+ * The buttons of a panel stand in one row. Where there are more calls than have room in it, the
+ * row fades out at its end and is scrolled: by hand, or with the wheel.
  */
-function showMore(): void {
-  const { scrollLeft, scrollWidth, clientWidth } = ui.calls;
-  ui.calls.classList.toggle('more', scrollLeft + clientWidth < scrollWidth - 1);
+function inOneRow(calls: HTMLElement): () => void {
+  const more = (): void => {
+    const { scrollLeft, scrollWidth, clientWidth } = calls;
+    calls.classList.toggle('more', scrollLeft + clientWidth < scrollWidth - 1);
+  };
+  calls.addEventListener('scroll', more);
+  calls.addEventListener(
+    'wheel',
+    (event) => {
+      if (event.deltaX !== 0 || calls.scrollWidth <= calls.clientWidth) return;
+      calls.scrollLeft += event.deltaY;
+      event.preventDefault();
+    },
+    { passive: false },
+  );
+  new ResizeObserver(more).observe(calls);
+  return more;
 }
-ui.calls.addEventListener('scroll', showMore);
-ui.calls.addEventListener(
-  'wheel',
-  (event) => {
-    if (event.deltaX !== 0 || ui.calls.scrollWidth <= ui.calls.clientWidth) return;
-    ui.calls.scrollLeft += event.deltaY;
-    event.preventDefault();
-  },
-  { passive: false },
-);
-new ResizeObserver(showMore).observe(ui.calls);
+let going: ReturnType<typeof setTimeout> | undefined;
+const moreOfIdea = inOneRow(ui.calls);
+const moreOfNote = inOneRow(ui.noteCalls);
 
-function say(said: Said): void {
-  putSaid(ui, said);
-  showMore();
-  showHint();
-}
-
+/**
+ * What is said: of the idea that is chosen, its words and a button for each instruction it wrote,
+ * with its slider where the roll shows the ideas, in a panel beside its place; and of the stop the
+ * fader is at after the ideas, or of a note pointed at there, at the top left.
+ */
 function showFocus(): void {
-  const marked = inFocus();
-  // the slider is a chosen idea's, where the roll shows the ideas
-  ui.bringLabel.hidden = !view.chosen || !atIdeas();
-  // after the ideas a note that was pointed at is spoken of, until an idea is chosen or the fader goes on
-  const ofNote = noted ? beneath.said(stop, noted) : null;
-  if (ofNote) {
-    say(ofNote);
-    return;
+  const marked = described ? view.chosen : null;
+  // it comes when an idea is chosen, and goes when it is let go: as long as everything takes
+  clearTimeout(going);
+  if (marked) ui.line.hidden = false;
+  else if (!ui.line.hidden) {
+    ui.line.classList.add('unplaced');
+    going = setTimeout(() => {
+      ui.line.hidden = true;
+    }, GLIDE);
   }
-  if (!marked || !described) {
-    const count = described?.marked.length ?? 0;
-    say(
-      beneath.said(stop, null) ?? {
-        said: '',
-        where: described
-          ? `${count} ${count === 1 ? 'remark' : 'remarks'} on the playing. Point at one for its notes; click it to hear it.`
-          : '',
-        buttons: [],
-        tip: [],
-      },
-    );
-    return;
+  if (marked && described) {
+    putSaid({ said: ui.said, calls: ui.calls }, remarkSaid(marked, described.piece.bars, instructions));
+    // the slider is a chosen idea's, where the roll shows the ideas
+    ui.bringRow.hidden = !atIdeas();
+    moreOfIdea();
   }
-  say(remarkSaid(marked, described.piece.bars, instructions));
+  // a note that was pointed at is spoken of until another is, an idea is chosen or the fader goes on
+  const ofStop = (noted ? beneath.said(stop, noted) : null) ?? beneath.said(stop, null);
+  ui.caption.hidden = !ofStop;
+  if (ofStop) {
+    putSaid({ said: ui.noteSaid, where: ui.where, calls: ui.noteCalls }, ofStop);
+    moreOfNote();
+  }
+  showStatus();
 }
+
+// the idea's panel lies over the roll beside the idea's place: the roll is told how large it is,
+// and says where it is to stand; an idea about the whole piece has no place, and its panel stands
+// where the stop's would
+new ResizeObserver(() => {
+  view.line = ui.line.hidden ? null : { w: ui.line.offsetWidth, h: ui.line.offsetHeight };
+  if (ui.line.hidden) ui.line.classList.add('unplaced');
+}).observe(ui.line);
+view.lineAt = (at) => {
+  const apart = !at && view.chosen?.remark.about.kind === 'piece';
+  ui.line.classList.toggle('apart', apart);
+  ui.line.classList.toggle('unplaced', !at && !apart);
+  // let go, it goes where it stands
+  if (at) ui.line.style.transform = `translate(${at.x}px, ${at.y}px)`;
+  else if (apart) ui.line.style.transform = '';
+};
+
+/**
+ * The roll fills the window, under the title's row at the top and the controls' panels at the
+ * bottom: it is told how much they take, and keeps what it draws clear of them. The controls stand
+ * over its scrollbar where that takes room; the zoom and the stop's panel under its ruler.
+ */
+function showInsets(): void {
+  const root = document.documentElement;
+  root.style.setProperty('--scrollbar', `${ui.scroll.offsetHeight - ui.scroll.clientHeight}px`);
+  view.insets = {
+    over: ui.infoButton.getBoundingClientRect().bottom + 8,
+    under: Math.max(0, ui.scroll.clientHeight - ui.controls.getBoundingClientRect().top + 8),
+  };
+}
+// the zoom and the stop's panel stand under the ruler, wherever the roll has it
+let rollTop = -1;
+view.laid = () => {
+  if (view.top === rollTop) return;
+  rollTop = view.top;
+  document.documentElement.style.setProperty('--roll-top', `${rollTop}px`);
+};
+new ResizeObserver(showInsets).observe(ui.controls);
+window.addEventListener('resize', showInsets);
+showInsets();
+
+// whose the piano is, as the front page says it: the recordings' credit where there are any
+ui.info.addEventListener(
+  'beforetoggle',
+  () => {
+    fetch('piano/pianoteq/manifest.json')
+      .then(async (response) => (response.ok ? parseManifest(await response.json()) : null))
+      .then((manifest) => {
+        if (manifest)
+          ui.pianoCredit.textContent = `${manifest.credit}; Salamander Grand Piano by Alexander Holm (CC BY 3.0)`;
+      })
+      .catch(() => undefined);
+  },
+  { once: true },
+);
 
 /* ---------- playing ---------- */
 
@@ -187,35 +264,32 @@ let failed: string | null = null;
 
 function showState(): void {
   const on = state !== 'stopped';
-  ui.play.setAttribute('aria-pressed', String(on));
   ui.play.setAttribute('aria-label', on ? 'Pause' : 'Play');
-  ui.playIcon.setAttribute('d', on ? 'M2 1.5h3v9H2zM7 1.5h3v9H7z' : 'M2.5 1v10l8.5-5z');
-  showHint();
+  ui.iconPlay.toggleAttribute('hidden', on);
+  ui.iconPause.toggleAttribute('hidden', !on);
+  showStatus();
 }
 
+/** Whether anything was pointed at, chosen or played yet: until then the page says how to begin. */
+let begun = false;
+const TOUCH = window.matchMedia('(hover: none)');
+
 /**
- * Beside the controls, only what the page does not say otherwise: that something went wrong or is
- * being worked out, what the marks on the roll are, and that it is not the roll that sounds.
+ * Beside the play button, a word of what goes on, as the front page has it there: that something
+ * went wrong or is being worked out, that it is not the roll that sounds, and, to begin with, what
+ * to do. What the marks on the roll are, the info card says.
  */
-function showHint(): void {
-  const on = state !== 'stopped';
-  const the = STOPS[stop].shows.the;
-  const { chosen, pointed } = view;
-  // what is pointed at is shown as the roll has it, whatever the chosen idea's slider says
-  const levelled = chosen && (!pointed || pointed === chosen) && broughtAs(chosen).stretch !== WRITTEN;
-  if (failed) ui.hint.textContent = failed;
-  else if (bringing && state === 'preparing') ui.hint.textContent = 'Preparing …';
-  else if (the !== 'ideas')
-    ui.hint.textContent = on
-      ? 'The reconstruction plays, not the roll.'
-      : the === 'corrected'
-        ? 'Boxes: what the roll gave, corrected. Dotted: as it was read.'
-        : 'Solid: the reading taken. Dashed: the one set aside.';
-  else if (levelled) ui.hint.textContent = 'Boxes: the piano. The line: the voice.';
-  else if (view.brought) ui.hint.textContent = 'Boxes: the idea brought out. Shadows: what was played.';
-  else if (pointed ?? chosen ?? on)
-    ui.hint.textContent = 'Boxes: what the MPM renders. Shadows: what was played.';
-  else ui.hint.textContent = '';
+function showStatus(): void {
+  begun ||= state !== 'stopped' || view.chosen !== null || view.pointed !== null || stop !== 0;
+  if (failed) ui.status.textContent = failed;
+  else if (bringing && state === 'preparing') ui.status.textContent = 'Preparing …';
+  else if (state !== 'stopped' && !atIdeas())
+    ui.status.textContent = 'The reconstruction plays, not the roll.';
+  else if (!begun && described)
+    ui.status.textContent = TOUCH.matches
+      ? 'Tap an idea for its notes and to hear it.'
+      : 'Point at an idea for its notes; click it to hear it.';
+  else ui.status.textContent = '';
 }
 
 function emphasisOf(marked: Marked): Emphasis | undefined {
@@ -556,7 +630,9 @@ function choose(marked: Marked | null): void {
 
 /**
  * The slider moved: the notes go to where the rendering now has them. One rendering is worked out
- * at a time, and of the moves made meanwhile only the latest counts.
+ * at a time, each for where the slider is when the one before has come, and each is shown as it
+ * comes: the roll follows the slider as fast as that goes, and never shows an older one after a
+ * newer. Between two the notes stay where the last has them.
  */
 let moves = 0;
 let strengthening = false;
@@ -573,7 +649,7 @@ async function strengthen(): Promise<void> {
     const mine = turn;
     showOwn(true);
     const rendering = await render(marked);
-    if (rendering && mine === turn && seen === moves) show(rendering);
+    if (rendering && mine === turn) show(rendering);
   }
   strengthening = false;
   showState();
@@ -636,10 +712,10 @@ ui.roll.addEventListener('pointerup', (event) => {
 ui.roll.addEventListener('pointercancel', () => {
   pressed = null;
 });
-/** Point at a remark, and at a note with it; a remark newly pointed at is in focus, and plays once dwelt on. */
-function point(marked: Marked | null, note: RollNote | null = null): void {
+/** Point at a remark; one newly pointed at is in focus, and plays once dwelt on. */
+function point(marked: Marked | null): void {
   const before = view.pointed;
-  view.point(marked, note);
+  view.point(marked);
   if (marked === before) return;
   hover(marked);
   showFocus();
@@ -698,9 +774,9 @@ ui.roll.addEventListener('pointermove', (event) => {
   settle(crossed, x, y);
   // words lie over the notes: on its own words, a remark's notes are not pointed at
   const under = direct && !crossed ? null : note;
-  point(marked, under);
+  point(marked);
   ui.roll.style.cursor = (direct ?? marked) ? 'pointer' : 'default';
-  if (under) showTip(under, againstTheMpm(under), x, y);
+  if (under) showTip(under, rendered(under), x, y);
   else ui.tip.hidden = true;
 });
 
@@ -728,15 +804,15 @@ ui.roll.addEventListener(
 /** The slider as it stands: its place, the strength there, and which of its stretches it is in. */
 function showStrength(): void {
   const { stretch, strength } = settingAt(position);
-  ui.bring.value = String(Math.round(position * STEPS));
+  ui.bring.value = String(position);
   ui.bring.setAttribute('aria-valuetext', `${STRETCHES[stretch].name}, × ${strength.toFixed(2)}`);
   ui.bringValue.value = `× ${strength.toFixed(2)}`;
+  setFill(ui.bring, position);
   [...ui.bringNames.children].forEach((name, index) => {
     name.classList.toggle('now', index === stretch);
   });
 }
 // the slider's stretches by their names, each as wide as it is on the slider
-ui.bring.max = String(STEPS);
 ui.bringNames.replaceChildren(
   ...STRETCHES.map(({ name, to }, index) => {
     const part = document.createElement('span');
@@ -745,32 +821,52 @@ ui.bringNames.replaceChildren(
     return part;
   }),
 );
-ui.bring.addEventListener('input', () => {
-  position = clamp(Number(ui.bring.value) / STEPS, 0, 1);
+/** The slider is at a place, anywhere along it: the strength and the roll follow it there. */
+function slideTo(to: number): void {
+  position = clamp(to, 0, 1);
   showStrength();
   void strengthen();
-});
-// let go of, the slider's remark is played as it now stands
-ui.bring.addEventListener('change', () => {
+}
+/** Let go of, the slider's idea is played as it now stands: not at every movement. */
+function slid(): void {
   const marked = view.chosen ?? view.brought;
   if (marked && unlocked) void bring(marked);
+}
+ui.bring.addEventListener('input', () => {
+  slideTo(Number(ui.bring.value));
 });
-ui.bringLabel.addEventListener('pointerenter', () => {
+ui.bring.addEventListener('change', slid);
+// with the keys it moves finely, by a larger step with Shift or the page keys, and to its ends
+const KEYS: Readonly<Record<string, number>> = {
+  ArrowRight: FINE,
+  ArrowUp: FINE,
+  ArrowLeft: -FINE,
+  ArrowDown: -FINE,
+  PageUp: COARSE,
+  PageDown: -COARSE,
+  Home: -1,
+  End: 1,
+};
+ui.bring.addEventListener('keydown', (event) => {
+  if (!(event.key in KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
+  event.preventDefault();
+  const by = KEYS[event.key];
+  slideTo(position + (event.shiftKey && Math.abs(by) === FINE ? Math.sign(by) * COARSE : by));
+});
+ui.bring.addEventListener('keyup', (event) => {
+  if (event.key in KEYS) slid();
+});
+ui.bringRow.addEventListener('pointerenter', () => {
   sliding = true;
 });
 const letGo = (): void => {
   sliding = false;
   if (!kept() && !bringing) rest();
 };
-ui.bringLabel.addEventListener('pointerleave', letGo);
+ui.bringRow.addEventListener('pointerleave', letGo);
 ui.bring.addEventListener('blur', letGo);
 
 ui.play.addEventListener('click', toggle);
-ui.staff.addEventListener('click', () => {
-  view.staff = !view.staff;
-  ui.staff.setAttribute('aria-pressed', String(view.staff));
-  remember('described.staff', view.staff ? 'on' : 'off');
-});
 ui.zoomIn.addEventListener('click', () => {
   view.zoom(1.3);
 });
@@ -807,6 +903,8 @@ document.addEventListener('keydown', (event) => {
   const target = event.target;
   if (!described || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key === 'Escape') {
+    // a card that is open takes it: it closes
+    if (document.querySelector(':popover-open')) return;
     // first the note that is spoken of, then the idea
     if (noted) {
       noted = null;
@@ -856,7 +954,8 @@ async function load(): Promise<void> {
   beneath.given(described, { msm, mei, work });
   performable({ msm, mpm });
 
-  const elements = mpmElements(new DOMParser().parseFromString(mpm, 'application/xml'));
+  const parsed = new DOMParser().parseFromString(mpm, 'application/xml');
+  const elements = mpmElements(parsed);
   // each call by itself: read together, of the calls of which one holds at a time only that one is kept
   const calls = (work as { provenance?: unknown }).provenance;
   instructions = new Map(
@@ -865,9 +964,8 @@ async function load(): Promise<void> {
       .map((instruction) => [instruction.id, instruction]),
   );
 
-  ui.interim.hidden = !described.interim;
-  view.staff = recall('described.staff') !== 'off';
-  ui.staff.setAttribute('aria-pressed', String(view.staff));
+  // the reconstruction's own title, from the MPM: the card's and the tab's, as on the front page
+  void showMpmTitle(ui.infoTitle, Promise.resolve(parsed));
   view.set(described.roll, described.marked);
   pictures.ground = {
     msAt: described.laid.msAt,
@@ -876,6 +974,7 @@ async function load(): Promise<void> {
   };
   ui.loading.hidden = true;
   ui.play.disabled = false;
+  showInsets();
   showStrength();
   goToHash(false);
   showFocus();

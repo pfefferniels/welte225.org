@@ -2,8 +2,13 @@
 // the roll is words and arrows: a direction's bowed arrow is always there with its words; the brace
 // over a passage and the hull round a set of notes come with the notes, when the remark is lit, and
 // go with them. A remark is there by how wide its passage is on the screen (geometry.ts), and its
-// words stand so that none lie on one another, wherever the roll is scrolled to.
+// words stand so that none lie on one another, wherever the roll is scrolled to. A remark that is
+// lit has its place to itself: the others' words go aside from it (aside.ts) and their arrows give
+// way there, and come back when it is let go. While the piece plays from the line with nothing
+// chosen, only the remarks the line is in are there, each coming as the line enters its passage
+// and going as it leaves, their words clear of the notes round the line.
 import type { Ms, Ticks } from '../shared/units.ts';
+import { aside, within } from './aside.ts';
 import {
   clamp,
   fitted,
@@ -61,11 +66,57 @@ interface Moving {
   readonly left: Eased;
   readonly right: Eased;
   /**
+   * How far its words have gone aside from the place a lit remark takes; how much they have given
+   * way where there was nowhere to go; and how much its arrow has, where it runs through such a
+   * place.
+   */
+  readonly dx: Eased;
+  readonly dy: Eased;
+  readonly gone: Eased;
+  readonly yields: Eased;
+  /** How much the line where the playing is, is in its passage. */
+  readonly on: Eased;
+  /**
+   * Where its words went aside to while the piece plays from the line, and for what layout: they
+   * stay there while the line is in its passage, whoever comes and goes beside them.
+   */
+  stay: { readonly dx: number; readonly dy: number; readonly key: string } | null;
+  /**
    * Whether it was there when the roll was last drawn, and its words had a place: what comes into
    * sight is where it belongs at once.
    */
   there: boolean;
   placed: boolean;
+  /**
+   * Where its words were last drawn, and where they were when it was lit, both along the roll: the
+   * pointer that lit it there stays with it.
+   */
+  drawn: Rect | null;
+  grip: Rect | null;
+}
+
+/**
+ * The piece plays from the line with nothing chosen: how much of that there is, eased, and whether
+ * it does; where the line is; and the band down the sheet that the notes round the line take,
+ * which the words keep out of.
+ */
+export interface Follow {
+  readonly amount: number;
+  readonly on: boolean;
+  readonly head: Ms;
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** The place a lit remark takes on the sheet with its staves and notes: from where to where, from above them to below. */
+export interface Place {
+  readonly marked: Marked;
+  readonly xa: number;
+  readonly xb: number;
+  readonly top: number;
+  readonly bottom: number;
+  /** What else of the sheet is its own: the panel that lies over the roll with its line. */
+  readonly also?: readonly Rect[];
 }
 
 /** What marks a remark's range, as it stands in a frame. */
@@ -89,6 +140,11 @@ export interface Shown {
   readonly lit: number;
   readonly there: number;
   readonly forward: number;
+  /** How much its words have given way to a lit remark, finding no place beside it; and its arrow. */
+  readonly gone: number;
+  readonly yields: number;
+  /** How much of it is hidden while the piece plays from the line and the line is not in its passage. */
+  readonly hidden: number;
   readonly spot: Spot;
   /**
    * Its words at rest: their face, the middle of its passage, which they stand over, their height
@@ -134,6 +190,11 @@ export class Remarks {
     { readonly top: number; readonly bottom: number; readonly cy: number }
   >();
   readonly #widths = new Map<string, number>();
+  /**
+   * What each lit remark has to itself, as last reckoned: its place, and where the words stand
+   * that went aside for it. Over all of it the pointer stays with the remark.
+   */
+  readonly #cleared = new Map<Marked, Rect[]>();
 
   set(data: RollData, marked: readonly Marked[]): void {
     this.#inRoll = marked
@@ -159,8 +220,16 @@ export class Remarks {
         off: new Eased(0),
         left: new Eased(0),
         right: new Eased(0),
+        dx: new Eased(0),
+        dy: new Eased(0),
+        gone: new Eased(0),
+        yields: new Eased(0),
+        on: new Eased(0),
+        stay: null,
         there: false,
         placed: false,
+        drawn: null,
+        grip: null,
       });
       if (!one.ends) continue;
       const [first, last] = one.ends;
@@ -209,13 +278,19 @@ export class Remarks {
 
   /** Light the remarks that `on` says, and let the others go out, each in `glide`. */
   relight(on: (marked: Marked) => boolean, now: number, glide: Ms): void {
-    for (const [marked, { lit }] of this.#moving) lit.aim(on(marked) ? 1 : 0, now, glide);
+    for (const [marked, moving] of this.#moving) {
+      const lit = on(marked);
+      // where its words stood when it was lit, the pointer is still on it
+      if (!lit) moving.grip = null;
+      else if (moving.lit.target === 0) moving.grip = moving.drawn;
+      moving.lit.aim(lit ? 1 : 0, now, glide);
+    }
   }
 
   /** Whether anything of the remarks is on its way. */
   gliding(now: number): boolean {
-    for (const { lit, off, left, right } of this.#moving.values())
-      if (lit.moving(now) || off.moving(now) || left.moving(now) || right.moving(now)) return true;
+    for (const { lit, off, left, right, dx, dy, gone, yields, on } of this.#moving.values())
+      if ([lit, off, left, right, dx, dy, gone, yields, on].some((one) => one.moving(now))) return true;
     return false;
   }
 
@@ -229,7 +304,7 @@ export class Remarks {
     return { lit, whole };
   }
 
-  /** Where a remark's notes are in the height, as the MPM and the playing have them. */
+  /** Where a remark's notes are in the height, as the MPM has them. */
   #extentOf(
     sheet: Sheet,
     marked: Marked,
@@ -239,8 +314,7 @@ export class Remarks {
     let top = Infinity;
     let bottom = -Infinity;
     for (const note of marked.own) {
-      const louder = note.mpm.velocity > note.played.velocity ? note.mpm : note.played;
-      const r = sheet.rect(note, louder);
+      const r = sheet.rect(note, note.mpm);
       top = Math.min(top, r.y);
       bottom = Math.max(bottom, r.y + r.h);
     }
@@ -282,12 +356,22 @@ export class Remarks {
    * say where nothing stands in the way, and otherwise less of it, or put off their place
    * (`placeWords`), the longer passage's before the shorter's. Where they stand does not depend on
    * where the roll is scrolled to; with the zoom it changes, and they glide there (`glide`: in how
-   * long).
+   * long). `places` are what the remarks that are lit take of the sheet: the others' words go
+   * aside from them. With `follow` the piece plays from the line: a remark the line is in is
+   * there whatever the zoom, and its words stand clear of the notes round the line.
    */
-  arrange(sheet: Sheet, now: number, glide: Ms, sounded: (note: RollNote) => Sounded): Shown[] {
+  arrange(
+    sheet: Sheet,
+    now: number,
+    glide: Ms,
+    sounded: (note: RollNote) => Sounded,
+    places: readonly Place[] = [],
+    follow: Follow = { amount: 0, on: false, head: 0, top: 0, bottom: 0 },
+  ): Shown[] {
     const { view, gutter, width, ppt } = sheet;
     const ceiling = sheet.top + 3;
-    const present: (Omit<Shown, 'words'> & {
+    const present: (Omit<Shown, 'words' | 'gone' | 'yields' | 'hidden'> & {
+      readonly on: number;
       readonly moving: Moving;
       readonly come: boolean;
       readonly lasts: Ms;
@@ -300,7 +384,10 @@ export class Remarks {
       const xa = sheet.x(span.from);
       const xb = Math.max(sheet.x(span.to), xa + 14);
       const lit = moving.lit.at(now);
-      const there = Math.max(this.presenceOf(marked, ppt, view), lit);
+      // the line is in its passage: while the piece plays from it, the remark is there for that
+      moving.on.aim(follow.head >= span.from && follow.head < span.to ? 1 : 0, now, glide);
+      const on = moving.on.at(now);
+      const there = Math.max(this.presenceOf(marked, ppt, view), lit, on * follow.amount);
       const come = !moving.there;
       moving.there = there > 0;
       if (there <= 0) continue;
@@ -340,7 +427,19 @@ export class Remarks {
           y: Math.min(...rects.map((r) => r.y)) - HULL - 1,
         };
       }
-      present.push({ marked, xa, xb, lit, there, forward, spot, moving, come, lasts: span.to - span.from });
+      present.push({
+        marked,
+        xa,
+        xb,
+        lit,
+        there,
+        forward,
+        spot,
+        on,
+        moving,
+        come,
+        lasts: span.to - span.from,
+      });
     }
 
     // the words: those of the passage that lasts longer first, which is there the more
@@ -382,12 +481,24 @@ export class Remarks {
       left: cx - UNPLACED / 2,
       right: cx + UNPLACED / 2,
     }));
-    order.forEach(({ marked, index, font, cx }, i) => {
+    order.forEach(({ marked, index, font, cx, w }, i) => {
       const place = placed[i];
-      const { moving, come } = present[index];
+      const { moving, come, on } = present[index];
       const at = come || !moving.placed ? 0 : glide;
       moving.placed = place !== null;
-      if (place === null) return;
+      if (place === null) {
+        // no room at this zoom, and the line is in its passage: over the middle of it, at the
+        // height of its notes, from where its words go clear of them with the others'
+        if (on * follow.amount > 0)
+          words[index] = {
+            font,
+            cx,
+            cy: this.#extentOf(sheet, marked).cy,
+            left: cx - w / 2,
+            right: cx + w / 2,
+          };
+        return;
+      }
       const reach = (side: Eased, to: number): number => {
         if (at > 0 && Math.abs(to - side.target) < STEP) side.shift(to - side.target);
         else side.aim(to, now, at);
@@ -402,16 +513,167 @@ export class Remarks {
         right: reach(moving.right, place.left + place.width - cx),
       };
     });
-    return present.map(({ marked, xa, xb, lit, there, forward, spot }, index) => ({
-      marked,
-      xa,
-      xb,
-      lit,
-      there,
-      forward,
-      spot,
-      words: words[index],
-    }));
+    this.#aside(sheet, now, glide, present, words, places, follow);
+    return present.map(({ marked, xa, xb, lit, there, forward, spot, on, moving }, index) => {
+      const [dx, dy] = [moving.dx.at(now), moving.dy.at(now)];
+      const at = words[index];
+      return {
+        marked,
+        xa,
+        xb,
+        lit,
+        there,
+        forward,
+        gone: moving.gone.at(now),
+        yields: moving.yields.at(now),
+        hidden: follow.amount * (1 - on),
+        spot,
+        words: {
+          ...at,
+          cx: at.cx + dx,
+          cy: at.cy === null ? null : at.cy + dy,
+          left: at.left + dx,
+          right: at.right + dx,
+        },
+      };
+    });
+  }
+
+  /** A remark's words at rest in their room, as much of them as is seen of it: what they say, how wide, and their middle. */
+  #atRest(
+    sheet: Sheet,
+    marked: Marked,
+    words: Shown['words'],
+  ): { readonly text: string | null; readonly w: number; readonly at: number; readonly room: number } {
+    const from = Math.max(words.left, sheet.gutter + 6);
+    const to = Math.min(words.right, sheet.width - 8);
+    const text = words.cy === null ? null : this.#words(sheet, marked, words.font, to - from);
+    const w = text === null ? 0 : this.#widthOf(sheet, text, words.font);
+    return { text, w, at: Math.max(from + w / 2, Math.min(words.cx, to - w / 2)), room: to - from };
+  }
+
+  /** Where a lit remark's words stand: all they say, out of the way of its notes, over what marks it. */
+  #out(sheet: Sheet, w: number, xa: number, xb: number, spot: Spot): Point {
+    const { gutter, width } = sheet;
+    const over = spot.kind === 'brace' ? spot.y - BRACE : spot.kind === 'arrow' ? spot.apex - 2 : spot.y;
+    return {
+      x: clamp((Math.max(xa, gutter) + Math.min(xb, width)) / 2, gutter + 6 + w / 2, width - 8 - w / 2),
+      y: Math.max(over - 3 - WORDS / 2, sheet.top + 3 + WORDS / 2),
+    };
+  }
+
+  /**
+   * A lit remark has its place to itself: what its staves and notes take (`places`) and where its
+   * own words stand. The words of the others that stand there go aside, the longer passage's
+   * first, to where nothing else stands; where there is no such place they give way, as an arrow
+   * does that runs through one. They glide there, and back when the remark is let go.
+   *
+   * While the piece plays from the line, the band the notes round it take is such a place for the
+   * words of the remarks the line is in, all along the roll: they stand over or under it, and one
+   * that has gone there stays where it went while the line is in its passage, those that come
+   * later keeping clear of it. The others are not there to be placed.
+   */
+  #aside(
+    sheet: Sheet,
+    now: number,
+    glide: Ms,
+    present: readonly {
+      readonly marked: Marked;
+      readonly xa: number;
+      readonly xb: number;
+      readonly spot: Spot;
+      readonly on: number;
+      readonly moving: Moving;
+      readonly come: boolean;
+      readonly lasts: Ms;
+    }[],
+    words: readonly Shown['words'][],
+    places: readonly Place[],
+    follow: Follow,
+  ): void {
+    const held = new Set(places.map(({ marked }) => marked));
+    this.#cleared.clear();
+    const taken = places.flatMap((place): Rect[] => {
+      const index = present.findIndex(({ marked }) => marked === place.marked);
+      if (index < 0) return [];
+      const { marked, xa, xb, spot } = present[index];
+      const { font } = words[index];
+      const w = this.#widthOf(sheet, this.#words(sheet, marked, font, sheet.view - 20) ?? '', font);
+      const out = this.#out(sheet, w, xa, xb, spot);
+      const left = Math.min(place.xa, out.x - w / 2 - 6);
+      const top = Math.min(place.top, out.y - WORDS / 2 - 2);
+      const all = { x: left, y: top, w: Math.max(place.xb, out.x + w / 2 + 6) - left, h: place.bottom - top };
+      this.#cleared.set(marked, [all]);
+      // and where its words stood when it was lit, the pointer is: nothing comes to lie under it
+      const grip = present[index].moving.grip;
+      return [all, ...(grip ? [{ ...grip, x: grip.x - sheet.left }] : []), ...(place.also ?? [])];
+    });
+    // the words keep out of the lit remarks' places, and of the band of the notes round the line
+    const clear = follow.on
+      ? [...taken, { x: -1e6, y: follow.top, w: 3e6, h: follow.bottom - follow.top }]
+      : taken;
+    const key = `${sheet.ppt} ${sheet.rows.rowH} ${sheet.top} ${sheet.height}`;
+    const boxes = present.map(({ marked, moving }, index): Rect | null => {
+      if (
+        clear.length === 0 ||
+        held.has(marked) ||
+        (follow.on && moving.on.target === 0) ||
+        !sheet.seen(words[index].left, words[index].right)
+      )
+        return null;
+      const { text, w, at } = this.#atRest(sheet, marked, words[index]);
+      const cy = words[index].cy;
+      return text === null || cy === null
+        ? null
+        : { x: at - w / 2 - 4, y: cy - WORDS / 2, w: w + 8, h: WORDS };
+    });
+    // what stands clear of the places stays, and is what those that go aside keep clear of
+    const others = boxes.flatMap((box) => (box && !within(box, clear) ? [box] : []));
+    // and so are those that went aside before and stay where they went
+    const stays = present.map(({ moving }, index) => {
+      const [box, stay] = [boxes[index], moving.stay];
+      if (!follow.on || !box || stay?.key !== key || !within(box, clear)) return null;
+      const moved = { x: box.x + stay.dx, y: box.y + stay.dy, w: box.w, h: box.h };
+      if (within(moved, clear)) return null;
+      others.push(moved);
+      return stay;
+    });
+    const room = {
+      top: sheet.top + 3,
+      bottom: sheet.floor - 2,
+      left: sheet.gutter + 6,
+      right: sheet.width - 8,
+    };
+    const order = present.map((_, index) => index).sort((a, b) => present[b].lasts - present[a].lasts);
+    for (const index of order) {
+      const { moving, come, spot } = present[index];
+      const box = boxes[index];
+      const to =
+        stays[index] ?? (box && within(box, clear) ? aside(box, clear, others, room) : { dx: 0, dy: 0 });
+      moving.stay = follow.on && box && to && within(box, clear) ? { dx: to.dx, dy: to.dy, key } : null;
+      if (box && to && !stays[index] && (to.dx !== 0 || to.dy !== 0)) {
+        const moved = { x: box.x + to.dx, y: box.y + to.dy, w: box.w, h: box.h };
+        others.push(moved);
+        for (const mine of this.#cleared.values()) if (within(box, mine.slice(0, 1))) mine.push(moved);
+      }
+      const through =
+        spot.kind === 'arrow' &&
+        !held.has(present[index].marked) &&
+        within(
+          {
+            x: spot.from.x,
+            y: spot.apex - 6,
+            w: spot.to.x - spot.from.x,
+            h: Math.max(spot.from.y, spot.to.y) - spot.apex + 6,
+          },
+          taken,
+        );
+      const at = come ? 0 : glide;
+      moving.dx.aim(to?.dx ?? 0, now, at);
+      moving.dy.aim(to?.dy ?? 0, now, at);
+      moving.gone.aim(to ? 0 : 1, now, at);
+      moving.yields.aim(through ? 1 : 0, now, at);
+    }
   }
 
   /** Words with their middle at a place, on a pale ground: `strength` of the ink, `ground` of the ground. */
@@ -464,20 +726,22 @@ export class Remarks {
     unlit: number,
   ): { marks: (Rect & { readonly marked: Marked })[]; holds: (Rect & { readonly marked: Marked })[] } {
     const { c, palette, gutter, width, view } = sheet;
-    const ceiling = sheet.top + 3;
     const marks: (Rect & { readonly marked: Marked })[] = [];
     const holds: (Rect & { readonly marked: Marked })[] = [];
 
     c.strokeStyle = palette.ink;
     c.fillStyle = palette.ink;
-    for (const { marked, lit, there, forward, spot } of shown) {
+    for (const { marked, lit, there, forward, yields, hidden, spot } of shown) {
       c.lineWidth = lerp(1, 1.5, lit);
       if (spot.kind === 'arrow') {
         if (!sheet.seen(spot.from.x, spot.to.x)) continue;
-        const quiet = ARROW * forward * lerp(1, BESIDE.arrow, Math.max(0, any - lit)) * unlit;
+        // in the place of a lit remark, another's arrow gives way; and while the piece plays from
+        // the line, that of a remark the line is not in
+        const rest = unlit * (1 - yields) * (1 - hidden);
+        const quiet = ARROW * forward * lerp(1, BESIDE.arrow, Math.max(0, any - lit)) * rest;
         c.globalAlpha = there * lerp(quiet, 1, lit);
         arrow(c, spot.from, spot.to, spot.apex);
-        if (there * lerp(unlit, 1, lit) >= FOUND)
+        if (there * lerp(rest, 1, lit) >= FOUND)
           marks.push({ marked, x: spot.from.x, y: spot.apex - 6, w: spot.to.x - spot.from.x, h: 14 });
       } else if (lit > 0 && sheet.seen(spot.xa, spot.xb)) {
         // a brace or a hull comes with the notes
@@ -495,37 +759,40 @@ export class Remarks {
 
     /** The lit remarks' words are drawn last, over everything. */
     const later: (() => void)[] = [];
-    for (const { marked, xa, xb, lit, there, forward, spot, words } of [...shown].reverse()) {
+    for (const { marked, xa, xb, lit, there, forward, gone, hidden, spot, words } of [...shown].reverse()) {
       const held = marked === pointed || marked === chosen;
       const { font } = words;
       if (!held && lit <= 0 && (words.cy === null || !sheet.seen(words.left, words.right))) continue;
       // at rest: as much of them as has room in what is seen of their place, from their beginning
       // on, over the middle of the passage or as near it as may be
-      const from = Math.max(words.left, gutter + 6);
-      const to = Math.min(words.right, width - 8);
-      const rest = words.cy === null ? null : this.#words(sheet, marked, font, to - from);
-      const restW = rest === null ? 0 : this.#widthOf(sheet, rest, font);
-      const at = Math.max(from + restW / 2, Math.min(words.cx, to - restW / 2));
+      const { text: rest, w: restW, at, room } = this.#atRest(sheet, marked, words);
       // lit: all they say, out of the way of its notes, over what marks it, in the middle of what is
       // seen of its passage
       const text =
-        lit > 0 ? this.#words(sheet, marked, font, lerp(Math.max(to - from, restW), view - 20, lit)) : rest;
+        lit > 0 ? this.#words(sheet, marked, font, lerp(Math.max(room, restW), view - 20, lit)) : rest;
       const w = text === null ? 0 : this.#widthOf(sheet, text, font);
-      const over = spot.kind === 'brace' ? spot.y - BRACE : spot.kind === 'arrow' ? spot.apex - 2 : spot.y;
-      const out = {
-        x: clamp((Math.max(xa, gutter) + Math.min(xb, width)) / 2, gutter + 6 + w / 2, width - 8 - w / 2),
-        y: Math.max(over - 3 - WORDS / 2, ceiling + WORDS / 2),
-      };
-      // on it, the pointer stays on it over its notes, and where its words were
+      const out = this.#out(sheet, w, xa, xb, spot);
+      // on it, the pointer stays on it over its notes, and where its words were: at rest, and
+      // when it was lit, if they had gone aside then
       if (held) {
         const extent = this.#extentOf(sheet, marked);
-        const were =
-          rest !== null && words.cy !== null ? { xa: at - restW / 2, xb: at + restW / 2, y: words.cy } : null;
-        const left = Math.min(xa, were?.xa ?? xa) - 6;
-        const right = Math.max(xb, were?.xb ?? xb) + 6;
-        const top = Math.min(out.y - WORDS / 2, extent.top, (were?.y ?? Infinity) - WORDS / 2) - 4;
-        const bottom = Math.max(extent.bottom, (were?.y ?? -Infinity) + WORDS / 2) + 6;
+        const grip = this.#moving.get(marked)?.grip;
+        const were = [
+          ...(rest !== null && words.cy !== null
+            ? [{ xa: at - restW / 2, xb: at + restW / 2, y: words.cy }]
+            : []),
+          ...(grip
+            ? [{ xa: grip.x - sheet.left, xb: grip.x + grip.w - sheet.left, y: grip.y + grip.h / 2 }]
+            : []),
+        ];
+        const left = Math.min(xa, ...were.map((one) => one.xa)) - 6;
+        const right = Math.max(xb, ...were.map((one) => one.xb)) + 6;
+        const top = Math.min(out.y - WORDS / 2, extent.top, ...were.map((one) => one.y - WORDS / 2)) - 4;
+        const bottom = Math.max(extent.bottom, ...were.map((one) => one.y + WORDS / 2)) + 6;
         holds.push({ marked, x: left, y: top, w: right - left, h: bottom - top });
+        // and over its place, and the words that went aside for it: they are reached by resting on them
+        for (const r of this.#cleared.get(marked) ?? [])
+          holds.push({ marked, x: r.x - 5, y: r.y - 5, w: r.w + 10, h: r.h + 10 });
       }
       if (text === null) continue;
       const cx = lerp(at, out.x, lit);
@@ -533,7 +800,8 @@ export class Remarks {
       const beside = Math.max(0, any - lit);
       // with little of their place in sight, they go out
       const enough = Math.max(1, Math.min(words.right - words.left, LEAST));
-      const whole = there * unlit * smoothstep(enough / 2, enough, to - from);
+      // and where a lit remark has taken their place and left them none beside it, they give way
+      const whole = there * unlit * smoothstep(enough / 2, enough, room) * (1 - gone) * (1 - hidden);
       const look = {
         strength: Math.max(lit, whole * forward * lerp(1, BESIDE.words, beside)),
         ground: Math.max(0.96 * lit, 0.8 * whole * lerp(1, BESIDE.ground, beside)),
@@ -542,6 +810,8 @@ export class Remarks {
       const draw = (): void => {
         const box = this.#label(sheet, text, font, cx, cy, look);
         if (whole >= FOUND || lit > 0) marks.push({ marked, ...box });
+        const moving = this.#moving.get(marked);
+        if (moving) moving.drawn = { ...box, x: box.x + sheet.left };
       };
       if (lit > 0) later.push(draw);
       else draw();
@@ -583,7 +853,11 @@ export class Remarks {
       const cx = x + this.#widthOf(sheet, text, font) / 2;
       marks.push({
         marked,
-        ...this.#label(sheet, text, font, cx, 3 + row * LANE + 10, { strength, ground: 0, lit }),
+        ...this.#label(sheet, text, font, cx, sheet.over + 3 + row * LANE + 10, {
+          strength,
+          ground: 0,
+          lit,
+        }),
       });
     });
     return marks;

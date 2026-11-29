@@ -19,10 +19,11 @@ import {
   type Ground,
 } from '../src/described/levels.ts';
 import {
+  COARSE,
   elaborationOf,
+  FINE,
   settingAt,
   START,
-  STEPS,
   STRETCHES,
   WRITTEN,
   WRITTEN_STRENGTH,
@@ -207,14 +208,16 @@ describe('a chosen idea’s slider', () => {
     assert.deepEqual(settingAt(1 / 3), { stretch: 1, strength: 1.5 });
     assert.deepEqual(settingAt(2 / 3), { stretch: 2, strength: 1.7 });
     assert.equal(settingAt(1 / 3 - 1e-6).stretch, 0);
-    // step by step the strength never falls, and every stretch has several steps
-    const steps = Array.from({ length: STEPS + 1 }, (_, k) => settingAt(k / STEPS));
-    for (let k = 1; k < steps.length; k++) {
-      assert.ok(steps[k].strength > steps[k - 1].strength);
-      assert.ok(steps[k].stretch >= steps[k - 1].stretch);
+    // it has no steps: along it the strength never falls, and rises by hundredths
+    const along = Array.from({ length: 601 }, (_, k) => settingAt(k / 600));
+    for (let k = 1; k < along.length; k++) {
+      assert.ok(along[k].strength >= along[k - 1].strength);
+      assert.ok(along[k].strength - along[k - 1].strength <= 0.011);
+      assert.ok(along[k].stretch >= along[k - 1].stretch);
     }
-    for (const [index] of STRETCHES.entries())
-      assert.ok(steps.filter(({ stretch }) => stretch === index).length >= 3);
+    assert.equal(new Set(along.map(({ strength }) => strength)).size, 61);
+    // the keys take it finely, and by a larger step
+    assert.deepEqual([FINE, COARSE], [0.01, 0.1]);
   });
   it('names settings of the front page’s table, with as much of the voice’s line as they have of the voice', () => {
     assert.ok(ACCOMPANIMENT < SIXTEENTHS && SIXTEENTHS < PIECE);

@@ -838,7 +838,7 @@ the words and the arrows, less about the notes. At rest the roll is the ruler wi
 the remarks, each one's words standing where its notes are, at their height; the notes themselves
 come into sight for the remark that is pointed at or chosen, and the staves with them. And a remark is there by how wide its passage is on the
 screen, as a share of what the whole roll takes when it is fitted into the window: not at all
-below a fortieth of that, wholly from a seventeenth (30 and 72 pixels in a window 1360 wide, never
+below a fortieth of that, wholly from a seventeenth (31 and 75 pixels in a window 1360 wide, never
 less than 6 and 14), coming in continuously between the two as one zooms, its words and its arrow
 together (`presence`). So from afar the few remarks on long passages are read, and those on short
 ones come as one goes closer, and the whole roll across the window shows the same ones on a phone
@@ -857,46 +857,43 @@ every second, fifth or tenth has its number, and the ticks of the others go.
 recording's clock: `roll.ts` is the view, what is shown and how far it is zoomed and scrolled, one frame after
 another; the staves, the notes and the remarks are drawn on its sheet by a module each, and
 `pointer.ts` says what the pointer finds in a frame. A note
-is a box on the staff it is written on, on its line or in its space, with ledger lines, the key
-signature read off the notes and an accidental where a note departs from it; the two staves can
-be put back key by key. They stand as close as what is written between them allows
+is a box on the staff it is written on, on its line or in its space, with ledger lines, and an
+accidental where it departs from the key, which is read off the notes. The staves have no clefs
+and no key signature: a note is read by where its box stands among the others. The two staves
+stand as close as what is written between them allows
 (`staffRows`): the left hand's highest note, four ledger lines over the bass staff, stays a space
 under the treble's bottom line, the right hand's lowest clear of the bass's top line, and two
 notes that sound together never nearer than three positions; that is five and a half staff spaces
 from the bass's top line to the treble's bottom line.
 
 **The staves stand only where notes stand on them** (`spans.ts`). At rest the roll has no staff
-lines and no clefs, only the words, the arrows and the ruler. A remark that is lit brings them
+lines, only the words, the arrows and the ruler. A remark that is lit brings them
 with its notes, eased as they are: over the stretch its notes and those played around them sound
-in, ending softly at both ends (22 pixels), and only the staves they are written on; a staff that
-has none of the remark's own notes, only of those around, is as pale as they are (0.38), its clef
-with it. The clef and the key stand at the head of the stretch, on the lines' beginning, since a
-few lines in the middle of the roll are not read from a clef at its left edge; where the head is
-scrolled out of sight on the left, the gutter's comes in for it. The gutter keeps its width and
-is empty otherwise. The lines of stretches that lie over each other are drawn once, as strong as
-the strongest (`profile`). While the piece plays from the line with nothing chosen, the lines
-come with the notes around the line, over that same stretch, and their clefs stand in the gutter,
-for that stretch has no beginning. A remark about the whole piece, and the stops after the ideas,
-where notes stand everywhere, have the staves everywhere, the clefs in the gutter. Nothing runs
+in, a little before it and after it, ending softly at both ends (22 pixels), and only the staves
+they are written on; a staff that has none of the remark's own notes, only of those around, is as
+pale as they are (0.38). The lines of stretches that lie over each other are drawn once, as strong
+as the strongest (`profile`). While the piece plays from the line with nothing chosen, the lines
+come with the notes around the line, over that same stretch. A remark about the whole piece, and
+the stops after the ideas, where notes stand everywhere, have the staves everywhere. The roll has
+no gutter: it begins a margin's width from the window's left edge (16 pixels, as the panels
+stand from it), and scrolled it runs on to the edge. Nothing runs
 down the roll but the line where the playing is: **the ruler** carries the bars, a tick and its
 number for each and little ticks for the beats (where they are seven pixels apart and more), and
 thins out with the zoom. The louder note is taller and more solid,
 on a logarithmic scale (the recording's median velocity one row, its 98th percentile three). The
-notes are what the MPM renders; behind each, gray and dashed, stands its shadow, the same note as
-the roll played it (`../mpm/transcription.mei` read by the take's reader, `take/roll.ts`, with the
-work file's corrections of the velocities), drawn only where the two differ to the eye. The grace
-notes, which the score gives no date, are where they were played; under the keys the pedals, a
-press as it was recorded a shadow, what the MPM moves solid, their names in the gutter while any
-are in sight. The clefs and accidentals are glyphs of Bravura Text, the SMuFL font MPM Desk sets them in, which the
-site hosts beside the page, unmodified, with its licence (`../described/fonts/`: the SIL Open Font
-License 1.1 as the font's own distribution has it). The font's glyphs are registered against a
-staff: its bottom line is the baseline and one em is five staff spaces, so a clef set on a staff's
-bottom line at ten rows to the em is on its line, the G clef curled round the second line and the
-F clef's dots either side of the fourth; an accidental is centred two spaces up, and is drawn
+notes are what the MPM renders, and at the ideas nothing is shown of where they were played: that
+is what Corrections shows (the same notes as the roll played them, `../mpm/transcription.mei` read
+by the take's reader, `take/roll.ts`). The grace notes, which the score gives no date and the MPM
+does not render, are where they were played; under the keys the pedals as the MPM moves them,
+their names at the left end of their rows while any are in sight. The accidentals are glyphs of
+Bravura Text, the SMuFL font MPM Desk sets them in, which the site hosts beside the page,
+unmodified, with its licence (`../described/fonts/`: the SIL Open Font License 1.1 as the font's
+own distribution has it). The font's glyphs are registered against a staff, its bottom line the
+baseline and one em five staff spaces: an accidental is centred two spaces up, and is drawn
 under half the size the staff would ask for, to go with the notes' boxes, as in the Desk. The font
 is asked for with the glyphs themselves (a font of music glyphs alone is not found by asking for
-ordinary text); until it has come, and where it does not come, the clefs and accidentals are
-drawn as lines (`glyphs-drawn.ts`), for a staff without its clefs is not read.
+ordinary text); until it has come, and where it does not come, the accidentals are drawn as lines
+(`glyphs-drawn.ts`).
 
 **The rendering, laid on the recording's clock** (`rendering.ts`). espressivo performs the MPM on a
 clock of its own (`performMsmToData`, every note on its date). It is laid on the recording's as
@@ -931,9 +928,24 @@ their beginning on, and go out when little of it is left. Remarks about the whol
 rows above the ruler.
 
 Pointed at or chosen, a remark is lit: its words move out of the way of its notes, to over its
-brace, hull or arrow, and say all they say; its notes come into sight on their staves, with their shadows, what is
+brace, hull or arrow, and say all they say; its notes come into sight on their staves, what is
 played around them fainter (it is what is heard with them), the pedals under them, fading at the
-two ends of the stretch; everything else goes pale. Left, it all goes back. On the remark, the
+two ends of the stretch; everything else goes pale. Left, it all goes back.
+
+**A lit remark has its place to itself** (`aside.ts`, `words.ts`). Its place is the stretch its
+staff lines run over, from above the upper staff (and the notes over it) to below the lower, and
+where its own words now stand. The words of the other remarks that stand there glide out of it,
+the longer passage's first, each the shortest way that leaves it clear of the place and of the
+other words: up or down by whole lines out of the staves' band, or sideways past the stretch's
+end as far as enough of it stays in sight (96 pixels, or all of it). Where there is no such place
+(a narrow window, a crowded stretch) the words give way, as the other remarks' arrows do within
+the place: an arrow stands on its notes and cannot move. All of it is eased as everything is, and
+goes back when the remark is let go; passing from one remark to a neighbour, the words go from
+where they are to where they now belong. Words that have gone aside are what they were for the
+pointer. Over a lit remark's place and the words that went aside for it the pointer stays with
+that remark, so that they are reached as words inside its passage are, by resting on them or by a
+click; and where the words of a remark stood when it was lit, nothing else comes to lie, so that
+the pointer that lit it there does not find itself on another's. On the remark, the
 pointer stays with it over its passage, though its words have gone from under it, and the pale
 words of other remarks that lie there do not take it by being crossed: they do once the pointer
 has rested on them for 300 ms (within 4 pixels), or at a click. So a remark inside the lit one is
@@ -941,25 +953,73 @@ reached by resting on its words. **Motion** is eased and takes 280 ms throughout
 moving, the notes coming and going, a step of the zoom by its buttons (the wheel's steps are small
 and taken at once). The fading with the zoom follows the zoom itself; where the zoom changes which
 line words stand on or how much room they have, they glide there. A reader whose system asks for
-reduced motion gets none: everything is where it goes at once. While the piece plays from the line
-with nothing chosen, the notes are in sight around the line, from 1.5 s behind it to 4.5 s ahead,
-and the words stay where they are.
+reduced motion gets none: everything is where it goes at once.
 
-**Under the roll** (`said.ts`) the focus line is the idea's words and its buttons: one for each
-instruction the idea wrote, as the front page has them where the music is
+**While the piece plays from the line** with nothing chosen, the notes are in sight around the
+line, from 1.5 s behind it to 4.5 s ahead, and only the remarks the line is in are there: each
+comes, its words and its arrow, as the line enters its passage, and goes as it leaves, eased as
+everything is; the others are hidden, not pale, until the playing stops or pauses, when they come
+back as the zoom has them. A remark the line is in is there whatever the zoom, a short passage's
+from afar as well. Their words keep out of the band the notes round the line take down the sheet
+(the two staves and a ledger line beyond them), all along the roll and not only round the line,
+so that where they stand does not depend on where the line is: each goes from where it stands at
+rest the shortest way over or under that band that is clear of the others (`aside.ts`), and one
+that has gone there stays where it went while the line is in its passage, those that come later
+keeping clear of it, so that none moves as its neighbours come and go. Where no line is free
+(there are some eight over the staves and six under them in a window 820 pixels tall, fewer in a
+lower one), words give way. Pointed at or clicked, a remark that is there behaves as ever:
+chosen, its passage plays instead. After the ideas nothing of this is seen, the other remarks'
+words being gone there anyway.
+
+**The page is arranged as the front page is** (`../described/index.html`, `main.ts`). The roll
+fills the window, as the spectrogram does there, and everything else lies over it where the front
+page has its counterpart: the round button at the top right, which opens the info card (the page
+has no title on it: the card has the reconstruction's); the fader in a panel at the bottom
+left; the play button, with a word of what goes on, in a panel at the bottom right; at 640 pixels
+and less the two panels one over the other, each as wide as the window. The page links the front
+page's stylesheet as it is (`style.css`: its colours, the panels and their translucency, the
+cards and their buttons, the play button, the sliders, the breakpoint) and adds only what is its
+own; the card is the same native popover, closed by Escape or a click elsewhere. Of the code
+it shares `page/dom.ts` (the elements, a slider's fill), `page/cards.ts` for the reconstruction's
+title (`showMpmTitle`: the card's and the tab's, read from the MPM) and `shared/recordings.ts`
+for the piano's credit, which the info card says as the front page's does; the pills of the
+instructions are mirrored
+(the front page's rule is bound to its own panel). The zoom is small, in a corner of its own
+under the button, below the ruler; in a narrow window it stands in the title's row beside the
+button, so that the stop's panel has the width under the ruler to itself. **The info card** is the reconstruction's own, as the front page's is: its title as the MPM gives
+it and its byline, what it is a reconstruction of and what it consists of (these ideas, each
+written out as instructions that open in MPM Desk, resting on what the fader leads to), how the
+roll is read, the links and the credits. That the ideas are for now the segments of 8 November
+carried over is recorded below, not on the page. The page has no settings, and so no
+settings' card and no button for one: the notes are always on the two staves, and the front
+page's choice of the piano is not offered, the passages being played by `passage.ts`, which takes
+a setting's recording where there is one and the sampled grand otherwise, and has no instrument
+over MIDI.
+
+The roll keeps what it draws clear of what lies over it by its own margins (`RollView.insets`):
+its ruler stands under the title's row, and its staves, its words and its pedals end above the
+two panels at the bottom, whichever is the taller, across the whole width, so that nothing is
+under a panel at the roll's first bar or its last; only its ground runs on under them, and over
+its scrollbar the panels are lifted. **What is said** lies over the roll in two panels
+(`said.ts`). Of the idea that is chosen: its words, a button for each instruction it wrote, and
+its slider where the roll shows the ideas, in a panel that comes when the idea is chosen and
+goes when it is let go. It stands beside the idea's place, under it at its beginning, or over it
+where there is no room under (`lineBeside`); it is part of that place, so that the other ideas'
+words keep out of it as they do of the idea's notes; and it stays within the window when the
+idea is scrolled away. The buttons are the front page's for the instructions where the music is
 (`page/instructions-view.ts`): the same words (`shared/instructions.ts`: `51 → 89 bpm`,
 `Rubato 0.88`, `legato, 3 notes`), under the same names of the dimensions and in their order
 (`INSTRUCTION_KINDS`), the same look, and behind each MPM Desk at that call (`mpmDeskUrl`), in a
 tab of its own. They stand in one row; where an idea wrote more than have room (up to 13), the
-row fades at its end and is scrolled, by hand or with the wheel. Where the idea is, the roll
-shows, and its words say when pointed at. Beside the controls stands only what nothing else
-says: what the marks on the roll are, in a line (boxes and shadows; the piano and the voice; at
-the stops after the ideas, their boxes and outlines), that something is being prepared or has
-failed, and, playing after the ideas, that it is the reconstruction that plays. At rest the
-focus line has one sentence, how many remarks there are and what to do with one.
+row fades at its end and is scrolled, by hand or with the wheel. Of the stop the fader is at
+after the ideas, or of a note pointed at there: a name, one sentence and its buttons, at the top
+left under the ruler, where the front page lists the instructions. Beside the play button stands
+only that something is being prepared or has failed, that it is the reconstruction that plays
+after the ideas, and, until something is pointed at or chosen, what to do. A note pointed at at
+the ideas says its name and what the MPM renders of it, nothing of how it was played.
 
 **An idea's own slider** (`local.ts`, `levels.ts`, `pictures.ts`, `level-notes.ts`). An idea that
-is chosen has a slider of its own under the roll, there only while it is chosen: how much it is
+is chosen has a slider of its own in its panel, there only while it is chosen: how much it is
 brought out. It is one slider, and as it goes up the idea's passage is played, and shown, in three
 ways one after another, named under it: as the voice with the accompaniment, where it starts; as
 written; and, at its most, as written with the notes struck again in sixteenths (the front page's
@@ -967,7 +1027,15 @@ table has these as its steps accompaniment, piece and piece on sixteenths: `shar
 The strength of the bringing out, by how much the instructions the idea wrote are exaggerated
 while everything else is held back to 0.35, rises along the whole of it, from ×1.3 to ×1.9. The
 tie between the two is one table (`STRETCHES`: a stretch of the slider, what is played there, the
-strength at its two ends), and the slider has twelve steps. The setting is the idea's own:
+strength at its two ends). The slider has no steps: the thumb rests anywhere, the strength
+follows it to a hundredth, and what is played changes at the two places where the stretches
+meet. While it is dragged the roll follows as fast as pictures come: one is made at a time,
+each for where the slider is when the one before has come, and each is shown as it comes, eased,
+so that none is shown after a newer one; between two, the notes stay where the last one has them
+while the thumb and the figure of the strength go on (on a slow machine the notes so lag behind
+the thumb, and catch up when it rests). The passage is played again when the thumb is let go, or
+a key that moved it, not at every movement. The keys move it by a hundredth of its length, with
+Shift or the page keys by a tenth, and Home and End to its ends. The setting is the idea's own:
 another idea starts at the left again. A remark that is only pointed at shows its notes as
 written, and is played so, ×1.5.
 
@@ -1017,8 +1085,7 @@ the two staves nothing is drawn. Where the staves part, between the B under midd
 C, is settled from note to note, so that a partial of the note that is sung (the octave of a C,
 the twelfth of an F) is never cut in two by it (`partingFor`). The voice's partials are there as
 the front page has them, the octave, the twelfth and those above, each at its own height, up to
-the treble staff's top line; over the four positions above it they thin out. Key by key every
-key is a row and the frequencies lie as on the front page. The ink follows the table's voice
+the treble staff's top line; over the four positions above it they thin out. The ink follows the table's voice
 level as the line does, and how the notes stand to the idea (its own, those around). The picture
 is made once into an image (a pixel to 10 ms of the roll, the canvas's pixels to a row; some 700
 by 640 pixels for a passage of six seconds) and that is laid in every frame; it grows as the
@@ -1026,7 +1093,7 @@ columns come, the line going on from where it ends, and is made anew when the ro
 voices of the last four passages heard are kept, so an idea heard at one strength has its
 picture again when the slider comes back to it.
 
-**The fader** (`fader.ts`, `track.ts`) lies under the roll, and all of the above is its left end:
+**The fader** (`fader.ts`, `track.ts`) lies in its panel over the roll, and all of the above is its left end:
 the ideas. From there it goes to what the reconstruction rests on, the roll as it was read and
 corrected and the takes' readings of it (below); the copies of the roll are to follow. It is a
 table: `STOPS`, each stop with its name, its group and what it shows, and `WAYS`, for each way
@@ -1056,12 +1123,12 @@ does not play, are there as the take plays them, in their own colour (no correct
 their loudness is put on the mapping's scale). The pedals come back in their rows as the take
 presses them. A note that a shift changed has a dotted outline at the loudness it was read at, as
 the mapping has it before the shift, beside its box at the loudness it was corrected to, as MPM
-Desk's describe roll draws a note that arrived otherwise. The focus line says what the corrections
+Desk's describe roll draws a note that arrived otherwise. The stop's panel says what the corrections
 come to: the mapping's points, how many notes are shifted in how many places, with the mapping and
 the choice of take as buttons that open MPM Desk at them. A note pointed at says its own in one
 sentence (read at, mapped to, shifted by), each of its calls a button (a shift named as the front
 page names it, `Velocity −6`; where it holds, the button says when pointed at), and stays in the
-line, so that its buttons can be reached,
+panel, so that its buttons can be reached,
 until another is pointed at, an idea is chosen, the fader comes to rest elsewhere, or Escape. A
 grace note says that it was read and that no correction names it.
 
@@ -1073,7 +1140,7 @@ the way there a note's box becomes the bar of the reading taken, the hand's colo
 the take's, and the reading set aside comes out from under it; the dotted outlines go, and each
 pedal's row parts in two, a take each. A note of the score that no take plays is a dotted place
 where the score has it; pointed at, it says why (mostly: the score writes its key twice there, in
-two voices, and the roll has one hole for it). The focus line says how many notes the takes play, in how many they agree
+two voices, and the roll has one hole for it). The stop's panel says how many notes the takes play, in how many they agree
 and differ and in what, and how many the roll does not play; a note pointed at, how each take
 reads it and which reading is taken, with a button that opens its hole on the site (two, where the
 takes read different holes). The takes are called by the sigla of the versions they emulate, which are in
@@ -1088,7 +1155,7 @@ the zoom work as everywhere. The words of the other remarks are not there to be 
 stops: a click on the roll chooses the most local remark whose passage holds that place, a further
 click the next larger, and after the largest the most local again; a click on the ruler leaves
 the line there. What sounds after the ideas is still the piece, the reconstruction as it is
-performed (the hint says so): the takes themselves are not played.
+performed (the word beside the play button says so): the takes themselves are not played.
 
 The page takes the remarks from `../mpm/work.json` where it has any. Until MPM Desk publishes
 some, it takes them from `../described/remarks.json`: **the reconstruction's 109 hand-made segments
@@ -1124,7 +1191,7 @@ time by itself (`sound.ts`).
 Of the prototype's own reading side, the page leaves out: hearing the roll as it was played, or
 both at once; the figure of how well the MPM matches the playing, and its four parts; the MPM as
 text; the reconstruction's dashed, assumed tempo (the published MPM assumes none); the height of
-loud notes as a setting, and the shadows as a switch. `test/described.test.ts`,
+loud notes as a setting; and, at the ideas, the shadows of the notes as they were played. `test/described.test.ts`,
 `test/staff.test.ts`, `test/geometry.test.ts`, `test/motion.test.ts`, `test/context.test.ts`,
 `test/fader.test.ts`, `test/base.test.ts` and `test/spans.test.ts` hold the material, the laying on the clock (under 25
 ms in the median, over the published files), the remarks' file against today's work file and the
@@ -1134,7 +1201,8 @@ an idea's slider, its settings as they are laid on the roll from the player's pi
 an idea's passage, where the voice's picture lies on the staves and on which level
 (`test/level-voice.test.ts`), what the two
 stops after the ideas show and say, against the layers and the published files, where the staves
-stand and how close, an idea's buttons against the front page's names, and that the music font is
+stand and how close, where words go aside from an opened idea, an idea's buttons against the
+front page's names, and that the music font is
 the one MPM Desk ships, with its licence beside it.
 
 ## The piano

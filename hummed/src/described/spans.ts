@@ -58,11 +58,7 @@ export function mixReach(a: Reach | null, b: Reach | null, t: number): Reach | n
   };
 }
 
-/**
- * A stretch of a staff with notes on it: the staff is drawn there, as much as there is of the
- * notes. Its clef stands at its head, or in the gutter where the head is not the beginning of
- * anything (the stretch that goes along with the line while the piece plays).
- */
+/** A stretch of a staff with notes on it: the staff is drawn there, as much as there is of the notes. */
 export interface StaffSpan {
   readonly staff: StaffName;
   readonly from: Ms;
@@ -70,7 +66,6 @@ export interface StaffSpan {
   readonly alpha: number;
   /** Over how long it comes at its beginning and goes at its end; null for a few pixels. */
   readonly fade: readonly [Ms, Ms] | null;
-  readonly clef: 'head' | 'gutter';
 }
 
 /** The spans of a reach: one for each staff it is on. */
@@ -85,7 +80,6 @@ export const spansOf = (reach: Reach | null, alpha: number): StaffSpan[] =>
                 to: reach.to,
                 alpha: alpha * reach.on[staff],
                 fade: null,
-                clef: 'head',
               },
             ]
           : [],

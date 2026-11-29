@@ -18,12 +18,9 @@ export interface Palette {
   readonly muted: string;
   readonly faint: string;
   readonly rule: string;
-  readonly grid: string;
   readonly right: string;
   readonly left: string;
   readonly grace: string;
-  readonly ghost: string;
-  readonly apart: string;
   /** The piano's ink where it plays a reduction under the voice, and the humming's: as the front page has them. */
   readonly piano: string;
   readonly hum: string;
@@ -44,16 +41,29 @@ export class Sheet {
   readonly #parts = new Map<string, string | null>();
   width = 0;
   height = 0;
-  /** The gutter with the clefs on the left; the rows of the whole piece above; the ruler's lower edge. */
-  gutter = 34;
+  /**
+   * What lies over the sheet at its top and its bottom, which it fills the window under: the
+   * title's row, and the panels of the controls. Nothing of the roll is drawn there but its ground.
+   */
+  over = 0;
+  under = 0;
+  /**
+   * How far from the window's left edge the roll begins while it is not scrolled, as the page's
+   * panels stand from it; scrolled, it runs on to the edge. The rows of the whole piece above;
+   * the ruler's lower edge.
+   */
+  readonly gutter = 16;
   lanes = 0;
   top = 0;
   /** Room above the top note, and under the bottom one for the pedals. */
   head = 56;
   foot = 8;
   rows: Rows = { rowH: 8, unit: 8, shift: 0, lo: 36, hi: 84, pad: 0 };
-  /** Whether the notes are on the two staves, or key by key. */
-  staff = true;
+  /**
+   * The notes are always on the two staves: the key-by-key view is gone. level-notes.ts, which is
+   * being rewritten elsewhere and is left alone meanwhile, still asks; this goes with its asking.
+   */
+  readonly staff: boolean = true;
   /** Pixels per millisecond, and how far the roll is scrolled. */
   ppt = 0.03;
   left = 0;
@@ -69,18 +79,15 @@ export class Sheet {
     const style = getComputedStyle(document.documentElement);
     const get = (name: string, fallback: string): string => style.getPropertyValue(name).trim() || fallback;
     this.#palette = {
-      ground: get('--ground', '#ffffff'),
+      ground: get('--bg', '#ffffff'),
       roll: get('--roll', '#fcfcfd'),
-      ink: get('--ink', '#16181d'),
+      ink: get('--fg', '#111111'),
       muted: get('--muted', '#5b6270'),
       faint: get('--faint', '#8a909c'),
       rule: get('--rule', '#e5e7eb'),
-      grid: get('--grid', '#d9dce2'),
       right: get('--right', '#1f4e8c'),
       left: get('--left', '#a3232f'),
       grace: get('--grace', '#6b3fa0'),
-      ghost: get('--ghost', '#74808e'),
-      apart: get('--apart', '#a3232f'),
       piano: get('--piano', '#344860'),
       hum: get('--hum', '#b81c2c'),
       takes: [get('--take-1', '#e6194b'), get('--take-2', '#3cb44b')],
@@ -127,22 +134,19 @@ export class Sheet {
   }
   /** Whether a stretch from `xa` to `xb` has any part in the roll as it is seen. */
   seen(xa: number, xb: number): boolean {
-    return xb >= this.gutter && xa <= this.width;
+    return xb >= 0 && xa <= this.width;
   }
 
   /** How far a staff's positions are lifted, in rows: the treble staff stands apart from the bass. */
   lift(staff: StaffName): number {
     return staff === 'treble' ? this.rows.shift : 0;
   }
-  /** The row a note is drawn in: its position on its staff, or its key. */
-  rowOf(note: { readonly staff: StaffName; readonly step: number; readonly pitch: number }): number {
-    return this.staff ? note.step + this.lift(note.staff) : note.pitch;
+  /** The row a note is drawn in: its position on its staff. */
+  rowOf(note: { readonly staff: StaffName; readonly step: number }): number {
+    return note.step + this.lift(note.staff);
   }
   /** A note's box where it sounds: the louder the taller and the more solid. */
-  rect(
-    note: { readonly staff: StaffName; readonly step: number; readonly pitch: number },
-    sounded: Sounded,
-  ): NoteRect {
+  rect(note: { readonly staff: StaffName; readonly step: number }, sounded: Sounded): NoteRect {
     const h = this.rows.unit * tallness(this.scale, sounded.velocity);
     return {
       x: this.x(sounded.ms),
