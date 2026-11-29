@@ -9,12 +9,11 @@ import {
   innerControlPointsXPositions,
   transitionValueAt,
 } from 'espressivo';
-import { clip, seededRandom } from '../shared/math.ts';
-import type { Seconds, Ticks } from '../shared/units.ts';
+import { clip, median, nearest, seededRandom } from '../shared/math.ts';
+import { QUARTER, type Seconds, type Ticks } from '../shared/units.ts';
 import { FRAME_RATE, frameOf } from './body.ts';
 import type { Movements } from './movements.ts';
-import { SPREAD, TICKS_PER_QUARTER, timeAt, type Chord, type Roll, type Section } from './roll.ts';
-import { median } from './stats.ts';
+import { SPREAD, timeAt, type Chord, type Roll, type Section } from './roll.ts';
 
 /** What is recorded beside a take's sound. */
 export interface TakeTiming {
@@ -205,10 +204,6 @@ const RUBATO_RANGE = { least: 0.2, most: 5 } as const;
 /** How many points a fitted curve is sampled at. */
 const SAMPLES = 24;
 
-/** The value in `values` nearest `target`; Infinity for none. */
-const nearest = (values: readonly number[], target: number): number =>
-  values.reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a), Infinity);
-
 /**
  * The exponent p for which y ≈ x^p, fitted by least squares on the logarithms through the origin;
  * NaN for no points. `x` and `y` are fractions in (0, 1).
@@ -244,7 +239,7 @@ export function fitTempo(
   const last = inside[inside.length - 1];
   const length = last.time - first.time;
   if (length <= 0) return null;
-  const beat = beatLength * 4 * TICKS_PER_QUARTER;
+  const beat = beatLength * 4 * QUARTER;
   const mean = ((last.date - first.date) / beat / length) * 60;
   if (inside.length < 3) return { bpm: mean };
 
@@ -253,7 +248,7 @@ export function fitTempo(
     computeMillisecondsAt(
       date,
       { date: from, endDate: to, bpm, beatLength, transitionTo, meanTempoAt },
-      TICKS_PER_QUARTER,
+      QUARTER,
     ) / 1000;
   /** The tempos of a shape scaled to take the roll's time from the first point to the last. */
   const scaled = (ratio: number, meanTempoAt: number): { bpm: number; transitionTo: number } => {
@@ -544,7 +539,7 @@ function rubatosOf(
     const tempo = tempos.find((t) => t.date <= beat.date && end <= t.endDate);
     const inner = chords.filter((c) => c.date > beat.date && c.date < end);
     if (!tempo || inner.length === 0) continue;
-    const curve = (date: Ticks): Seconds => computeMillisecondsAt(date, tempo, TICKS_PER_QUARTER) / 1000;
+    const curve = (date: Ticks): Seconds => computeMillisecondsAt(date, tempo, QUARTER) / 1000;
     const [t0, t1] = [clockTime(beat.date), clockTime(end)];
     if (t1 <= t0) continue;
     // the roll's proportions within the beat, on the curve's own time for it
@@ -647,7 +642,7 @@ export function read(
       return value && (value.voiced || boundaries.some((b) => b.date === date)) ? [value] : [];
     });
 
-  const beatLength = pulse / (4 * TICKS_PER_QUARTER);
+  const beatLength = pulse / (4 * QUARTER);
   const beatTime = (c: Chord): Seconds => spreads.find((x) => x.date === c.date)?.beat ?? c.first;
   const origin = pulseOrigin(roll);
   const onPulse = (date: Ticks): boolean => (date - origin) % pulse === 0;

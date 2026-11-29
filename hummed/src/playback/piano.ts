@@ -1,5 +1,6 @@
 // A sampled grand: 16 pitches from A1 to A5, four velocity layers, each sample transposed to the
 // note. The piano wherever no Pianoteq recording plays.
+import { nearest } from '../shared/math.ts';
 import type { HeldNote } from '../shared/piano.ts';
 import { marginOf, startPlace } from './timeline.ts';
 
@@ -11,9 +12,6 @@ export const SAMPLER_LEVEL = 1.4632;
 /** How long a note takes to die away once let go, and how long its source runs on after that (s). */
 const RELEASE = 0.12;
 const STOP_AFTER = 0.03;
-
-const nearest = <T extends number>(options: readonly T[], target: number): T =>
-  options.reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a));
 
 /** The layer a velocity is played from: the nearest sampled one to its place among 16. */
 const layerOf = (velocity: number): number =>
@@ -36,17 +34,27 @@ export class PianoSampler {
 
   /** Whether the samples are there; the first ask loads them. */
   ready(): boolean {
-    if (this.#loading === null)
-      this.#loading = this.#load().then(
-        () => {
-          this.#loaded = true;
-        },
-        (error: unknown) => {
-          this.#loading = null;
-          this.#failed(error);
-        },
-      );
+    // why they did not load, `failed` hears
+    this.loaded().catch(() => undefined);
     return this.#loaded;
+  }
+
+  /**
+   * Resolves once the samples are there, which the first ask loads; rejects where they did not
+   * load, and the next ask tries again.
+   */
+  loaded(): Promise<void> {
+    this.#loading ??= this.#load().then(
+      () => {
+        this.#loaded = true;
+      },
+      (error: unknown) => {
+        this.#loading = null;
+        this.#failed(error);
+        throw error;
+      },
+    );
+    return this.#loading;
   }
 
   /** Every sample (piano/p<pitch>v<layer>.mp3). */

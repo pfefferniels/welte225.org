@@ -1,9 +1,9 @@
 // The body's tracks read as movements: phrases and the breaths between them, the swells and turns
 // of the effort, the sung notes, and where the lips open. These are what reading.ts sets against
 // the roll.
+import { median, percentile } from '../shared/math.ts';
 import type { Seconds } from '../shared/units.ts';
 import { FRAME_RATE, frameOf, timeOf, type Tracks } from './body.ts';
-import { median, percentile } from './stats.ts';
 
 /** A stretch the voice sounds through on one breath. */
 export interface Phrase {

@@ -1,8 +1,7 @@
 // How much of the music around a passage is played for what is said of it to be heard: the time a
 // note takes is only heard when the next one comes, a pulse only against the beat before, a touch
 // only against the neighbours in the same hand.
-import type { Ms, Ticks } from '../shared/units.ts';
-import { TICKS_PER_QUARTER } from '../take/roll.ts';
+import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
 
 /** What an idea wrote, in the terms the rules are stated in. */
 export type Topic = 'tempo' | 'rubato' | 'dynamics' | 'roll' | 'touch' | 'accent' | 'pedal';
@@ -69,7 +68,7 @@ export function contextOf(
     grid.filter((mark) => mark <= date).at(-1) ?? grid.at(0) ?? date;
   const after = (grid: readonly Ticks[], date: Ticks): Ticks =>
     grid.find((mark) => mark > date) ?? grid.at(-1) ?? date;
-  const beat = (beats.at(1) ?? TICKS_PER_QUARTER) - (beats.at(0) ?? 0);
+  const beat = (beats.at(1) ?? QUARTER) - (beats.at(0) ?? 0);
 
   let from = chordBefore(first);
   let to = chordAfter(last);

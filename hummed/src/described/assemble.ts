@@ -1,6 +1,7 @@
 // The roll's material, made of the texts the site publishes: the piece as the roll plays it, the
 // MPM's rendering laid on the recording's clock, and the ideas, each with the notes it is about and
 // what it wrote.
+import { temposOf } from '../shared/mpm.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { contextOf, withinReach } from './context.ts';
 import { readPiece, type Piece, type WorkFile } from './piece.ts';
@@ -13,7 +14,7 @@ import {
   type Remark,
   type Written,
 } from './remarks.ts';
-import { lay, perform, temposOf, type Laid } from './rendering.ts';
+import { lay, perform, type Laid } from './rendering.ts';
 import type { Marked, RollData, RollNote } from './types.ts';
 
 export interface Texts {

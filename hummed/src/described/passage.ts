@@ -1,5 +1,5 @@
 // The passage player: a stretch of the score played alone at a setting of the elaboration table,
-// the voice and the piano's parts at the levels the table has there (playback/mix.ts), and, where
+// the voice and the piano's parts at the levels the table has there (shared/mix.ts), and, where
 // asked, with instructions of the MPM brought out (shared/emphasis.ts). With nothing brought out it
 // plays from the recording of its setting (passage-recorded.ts), at once; anything else the voice
 // workers render, the passage and no more, and it plays once enough of its sound has come. The
@@ -10,7 +10,6 @@
 // and without stopping what plays; and it draws the voice as it sounds (passage-voice.ts).
 import { createAudioGraph, type AudioGraph } from '../playback/audio-graph.ts';
 import type { Lane } from '../playback/lane.ts';
-import { mix as mixAt, voiceElaboration, type Mix } from '../playback/mix.ts';
 import { BuiltInPiano } from '../playback/outputs.ts';
 import { PianoSampler } from '../playback/piano.ts';
 import { VoicePool, workerCount, type VoiceEvent } from '../playback/pool.ts';
@@ -21,12 +20,13 @@ import { readReduction } from '../reduction/mei.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { chunkColumns, chunkOrder } from '../shared/chunks.ts';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
+import { fetchedText, messageOf } from '../shared/files.ts';
 import { clip } from '../shared/math.ts';
+import { mix as mixAt, voiceElaboration, type Mix } from '../shared/mix.ts';
 import type { Picture } from '../shared/played.ts';
 import { plain, settingKey, VOICE_WORKER, type PerformedNote, type Setting } from '../shared/protocol.ts';
 import { ELABORATION } from '../shared/shape.ts';
 import type { Seconds, Ticks } from '../shared/units.ts';
-import { fetchedText, messageOf } from './files.ts';
 import { canPlay, FADE_OUT, heardTime, laneOf, LEAD, stretchOf } from './passage-lane.ts';
 import { RecordedVoices } from './passage-recorded.ts';
 import { VOICE_STYLE, VoiceDrawings, Voiced, type PassageVoice } from './passage-voice.ts';

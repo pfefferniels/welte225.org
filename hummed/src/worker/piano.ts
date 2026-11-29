@@ -4,7 +4,7 @@
 import { exaggerateMpm, performMsmToData } from 'espressivo';
 import { readPerformance, repair, type PedalPoint, type Performance } from '../hummer/performance.ts';
 import type { PedalStep, PianoPart } from '../shared/piano.ts';
-import { pianoLevel, type Shape } from '../shared/shape.ts';
+import type { Shape } from '../shared/shape.ts';
 import { PAD_MS } from '../shared/units.ts';
 import { imprecise } from './imprecision.ts';
 import { atTempo, pianoFactors } from './levels.ts';
@@ -43,7 +43,7 @@ function pianoPart({ notes, sustain, soft }: Performance): PianoPart {
 
 /** The MPM as the piano performs it in a shape: exaggerated, then faster. */
 export function pianoMpm(mpm: string, shape: Shape): string {
-  const factors = pianoFactors(pianoLevel(shape));
+  const factors = pianoFactors(shape.pianoExaggeration);
   return atTempo(factors ? exaggerateMpm(mpm, { factors }).mpm : mpm, shape.tempo);
 }
 

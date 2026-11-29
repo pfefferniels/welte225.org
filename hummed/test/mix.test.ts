@@ -9,14 +9,12 @@ import {
   harmoniesStage,
   isPiece,
   pianoDb,
-  pianoLevel,
   pianoPlays,
   pieceVersion,
   shapeAt,
   stepAt,
   voiceDb,
   voiceFollows,
-  voiceLevel,
 } from '../src/shared/shape.ts';
 import { atTempo } from '../src/worker/levels.ts';
 
@@ -67,8 +65,8 @@ describe('elaboration', () => {
       const shape = shapeAt(p);
       close(shape.tempo, piano.tempo[i], `tempo at ${p}`);
       close(shape.inexactMs, piano.ms[i], `ms at ${p}`);
-      close(pianoLevel(shape), piano.exaggeration[i], `piano at ${p}`);
-      close(voiceLevel(shape), voice.exaggeration[i], `voice at ${p}`);
+      close(shape.pianoExaggeration, piano.exaggeration[i], `piano at ${p}`);
+      close(shape.voiceExaggeration, voice.exaggeration[i], `voice at ${p}`);
       close(shape.approximateness, voice.looseness[i], `looseness at ${p}`);
       close(voiceDb(p), voice.db[i], `voice dB at ${p}`);
       if (piano.plays[i] !== 'none') close(pianoDb(p), piano.db[i], `piano dB at ${p}`);
@@ -78,8 +76,8 @@ describe('elaboration', () => {
       if (k === points.length - 1) continue;
       for (const [value, ys] of [
         [shapeAt(e).tempo, piano.tempo],
-        [pianoLevel(shapeAt(e)), piano.exaggeration],
-        [voiceLevel(shapeAt(e)), voice.exaggeration],
+        [shapeAt(e).pianoExaggeration, piano.exaggeration],
+        [shapeAt(e).voiceExaggeration, voice.exaggeration],
         [voiceDb(e), voice.db],
       ] as const) {
         const lo = Math.min(ys[k], ys[k + 1]);
@@ -94,7 +92,7 @@ describe('elaboration', () => {
     assert.equal(pianoPlays(1), 'piece');
     assert.equal(top.tempo, 1);
     assert.equal(top.inexactMs, 0);
-    close(pianoLevel(top), piano.exaggeration.at(-1) ?? 0);
+    close(top.pianoExaggeration, piano.exaggeration.at(-1) ?? 0);
     assert.ok(mix(1).hum < mix(0).hum);
     assert.ok(mix(1).hum < mix(1).piece / 5);
   });

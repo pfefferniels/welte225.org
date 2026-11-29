@@ -5,6 +5,7 @@
 // the keys (input.ts), the fader (fader.ts, track.ts) and the loading.
 import { element } from '../shared/dom.ts';
 import type { Emphasis } from '../shared/emphasis.ts';
+import { fetchedText } from '../shared/files.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
 import { mpmElements, mpmTitle } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
@@ -24,7 +25,6 @@ import {
   WORDS_SHOWN,
   type Stage,
 } from './fader.ts';
-import { fetchedText } from './files.ts';
 import { wantMusicFont } from './glyphs.ts';
 import { RollInput } from './input.ts';
 import { standingTo, voicedOf, type Ground } from './levels.ts';
@@ -125,7 +125,7 @@ const panels = new Panels(
 );
 const lines = new LineLevels(player, view);
 /** The picture of the piece in sixteenths: the chosen idea's passage is shown at it. */
-const pictures = new Pictures(player, [SIXTEENTHS], (_, glide) => {
+const pictures = new Pictures(player, SIXTEENTHS, (glide) => {
   showOwn(glide);
 });
 const own = new Local(pictures, view);

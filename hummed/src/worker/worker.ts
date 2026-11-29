@@ -6,6 +6,7 @@ import { voiceStyle } from '../hummer/style.ts';
 import { dynamicsRange, readDynamics, turningPoints } from '../hummer/index.ts';
 import { chunkOrder } from '../shared/chunks.ts';
 import { emphasisKey } from '../shared/emphasis.ts';
+import { fetched, fetchedText, messageOf } from '../shared/files.ts';
 import {
   sameSetting,
   VOICE_WORKER,
@@ -29,8 +30,8 @@ import { shapeOf } from '../shared/shape.ts';
 import { SPECTROGRAM_STYLES, type SpectrogramStyle } from '../shared/spectrogram.ts';
 import { SAMPLE_RATE } from '../shared/units.ts';
 import type { Reduction } from '../reduction/types.ts';
-import { VtlEngine } from '../vtl/engine.ts';
-import type { CreateVtl } from '../vtl/module.ts';
+import type { VtlEngine } from '../vtl/engine.ts';
+import { loadVtl } from '../vtl/load.ts';
 import { FIRST_SOUND, renderChunk } from './chunk.ts';
 import { emphasised } from './emphasis.ts';
 import { materials, type Materials } from './materials.ts';
@@ -73,7 +74,6 @@ const post = (message: FromWorker, transfer: Transferable[] = []): void => {
 };
 const now = (): number => performance.now();
 const nothing = (): void => undefined;
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 // espressivo reports each part of the score that has no MPM part of its own, at every performance;
 // the reconstruction's MPM is global, so that is both hands, every time
@@ -137,31 +137,24 @@ let help: Help | null = null;
 /** Has a waiting preparation look again (for its helpers' parts, or a newer request). */
 let wake = nothing;
 
-const get = async (url: string): Promise<Response> => {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url}: ${response.status}`);
-  return response;
-};
-
 let score: Promise<Score> | null = null;
 /** The piece and the reconstruction's MPM, loaded once. */
 function loadScore(): Promise<Score> {
-  score ??= Promise.all([
-    get('../mpm/score.msm').then((r) => r.text()),
-    get('../mpm/performance.mpm').then((r) => r.text()),
-  ]).then(([msm, mpm]) => ({ msm, mpm }));
+  score ??= Promise.all([fetchedText('../mpm/score.msm'), fetchedText('../mpm/performance.mpm')]).then(
+    ([msm, mpm]) => ({ msm, mpm }),
+  );
   return score;
 }
 
 async function loadTexts(): Promise<Texts> {
   const [{ msm, mpm }, halves, quarters, accompaniment, melody, style, calibration] = await Promise.all([
     loadScore(),
-    get('reduction/halves.mei').then((r) => r.text()),
-    get('reduction/quarters.mei').then((r) => r.text()),
-    get('reduction/harmonies.mei').then((r) => r.text()),
-    get('data/melody.json').then((r) => r.json() as Promise<string[]>),
-    get('data/hum-style.json').then((r) => r.json() as Promise<unknown>),
-    get('data/calibration.json').then((r) => r.json() as Promise<unknown>),
+    fetchedText('reduction/halves.mei'),
+    fetchedText('reduction/quarters.mei'),
+    fetchedText('reduction/harmonies.mei'),
+    fetched('data/melody.json').then((r) => r.json() as Promise<string[]>),
+    fetched('data/hum-style.json').then((r) => r.json() as Promise<unknown>),
+    fetched('data/calibration.json').then((r) => r.json() as Promise<unknown>),
   ]);
   return {
     mpm,
@@ -174,32 +167,13 @@ async function loadTexts(): Promise<Texts> {
   };
 }
 
-/**
- * VocalTractLab with the speaker. Its script is fetched rather than imported by address, which would
- * hold the thread up until it came; the performance and humming are made while it compiles.
- */
-async function loadEngine(): Promise<VtlEngine> {
-  const [script, speaker] = await Promise.all([
-    get('vtl.js').then((r) => r.blob()),
-    get('data/hummer.speaker.xml').then((r) => r.text()),
-  ]);
-  const url = URL.createObjectURL(script);
-  try {
-    importScripts(url);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-  const createVtl = (self as unknown as { createVTL: CreateVtl }).createVTL;
-  const module = await createVtl({ print: () => undefined, printErr: () => undefined });
-  return new VtlEngine(module, speaker);
-}
-
 let textsLoading: Promise<Texts> | null = null;
 /** The texts, loaded once. */
 const loadedTexts = (): Promise<Texts> => (textsLoading ??= loadTexts());
 
 function load(): Resources {
-  resources ??= { texts: loadedTexts(), engine: loadEngine() };
+  // the performance and humming are made while VocalTractLab compiles
+  resources ??= { texts: loadedTexts(), engine: loadVtl().then(({ engine }) => engine) };
   // a failure is reported with the request that meets it
   resources.texts.catch(nothing);
   resources.engine.catch(nothing);

@@ -14,11 +14,13 @@ import {
   type DescribeStep,
   type Remark,
 } from '../src/described/remarks.ts';
-import { governing, lay, perform, placeTempos, temposOf } from '../src/described/rendering.ts';
+import { governing, lay, perform, placeTempos } from '../src/described/rendering.ts';
 import { stretch, where } from '../src/described/piece.ts';
 import { carryOver, CarryError } from '../src/described/segments.ts';
 import { stepOf } from '../src/described/staff.ts';
 import type { RollNote } from '../src/described/types.ts';
+import { median } from '../src/shared/math.ts';
+import { temposOf } from '../src/shared/mpm.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
@@ -28,7 +30,6 @@ const mpm = file('mpm/performance.mpm');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] };
 const remarksFile = JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] };
 const described = assemble({ msm, mei, mpm, work, remarks: remarksFile });
-const median = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
 /** How far the rendering's onsets lie from the recording's, in the middle, in ms. */
 const onsetDifference = (notes: readonly RollNote[]): number =>
   median(notes.map((note) => Math.abs(note.played.ms - note.mpm.ms)));

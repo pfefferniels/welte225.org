@@ -7,10 +7,10 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { canPlay, laneOf, LEAD, stretchOf } from '../src/described/passage-lane.ts';
 import type { AudioGraph } from '../src/playback/audio-graph.ts';
-import { mix } from '../src/playback/mix.ts';
 import type { PianoOutput } from '../src/playback/outputs.ts';
 import { Rendering, renderingId } from '../src/playback/rendering.ts';
 import { interp } from '../src/shared/math.ts';
+import { mix } from '../src/shared/mix.ts';
 import type { Plan, PlanBody } from '../src/shared/protocol.ts';
 import { PAD_MS, SAMPLE_RATE, STATE_STEP } from '../src/shared/units.ts';
 

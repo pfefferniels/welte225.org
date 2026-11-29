@@ -1,11 +1,11 @@
-// The player's pictures of levels (passage.ts: `picture`), asked for once each, kept, and laid on
-// the roll (levels.ts): each as it is, and with an idea brought out in it while that idea is chosen.
+// The player's picture of a level (passage.ts: `picture`), asked for once, kept, and laid on the
+// roll (levels.ts): as it is, and with an idea brought out in it while that idea is chosen.
 import { emphasisKey } from '../shared/emphasis.ts';
 import { broughtOut, layLevel, type Ground, type Level } from './levels.ts';
 import type { Emphasis, PassagePlayer, Picture } from './passage.ts';
 import type { Marked } from './types.ts';
 
-/** How many levels with an idea brought out are kept: what the fader has gone through of late. */
+/** How many pictures with an idea brought out are kept: what the fader has gone through of late. */
 const BROUGHT_KEPT = 48;
 
 /** An idea to bring out, and how. */
@@ -16,29 +16,25 @@ export interface BroughtOut {
 
 export class Pictures {
   readonly #player: Pick<PassagePlayer, 'picture'>;
-  readonly #elaborations: readonly number[];
-  /** Told when a picture has come: its level is to be shown anew, gliding or not. */
-  readonly #come: (level: number, glide: boolean) => void;
+  readonly #elaboration: number;
+  /** Told when a picture has come: the level is to be shown anew, gliding or not. */
+  readonly #come: (glide: boolean) => void;
   #ground: Ground | null = null;
-  readonly #pictures = new Map<number, Picture>();
-  readonly #plain = new Map<number, Level>();
+  #picture: Picture | null = null;
+  #plain: Level | null = null;
   /**
-   * The levels with an idea brought out, by level, idea and emphasis; for each level the one made
-   * last, and whose idea it is of; and the levels one is being made for.
+   * The level with an idea brought out, by idea and emphasis; the one made last, and whose idea it
+   * is of; and whether one is being made.
    */
   readonly #brought = new Map<string, Level>();
-  readonly #latest = new Map<number, { readonly of: string; readonly level: Level }>();
-  readonly #making = new Set<number>();
-  readonly #asked = new Set<number>();
+  #latest: { readonly of: string; readonly level: Level } | null = null;
+  #making = false;
+  #asked = false;
 
-  /** `elaborations` are the settings of the levels, by index. */
-  constructor(
-    player: Pick<PassagePlayer, 'picture'>,
-    elaborations: readonly number[],
-    come: (level: number, glide: boolean) => void,
-  ) {
+  /** `elaboration` is the level's setting. */
+  constructor(player: Pick<PassagePlayer, 'picture'>, elaboration: number, come: (glide: boolean) => void) {
     this.#player = player;
-    this.#elaborations = elaborations;
+    this.#elaboration = elaboration;
     this.#come = come;
   }
 
@@ -47,52 +43,52 @@ export class Pictures {
     this.#ground = ground;
   }
 
-  /** Ask for a level's picture, once; it is laid on the roll when it comes. */
-  async want(level: number): Promise<void> {
+  /** Ask for the level's picture, once; it is laid on the roll when it comes. */
+  async want(): Promise<void> {
     const ground = this.#ground;
-    if (!ground || this.#asked.has(level)) return;
-    this.#asked.add(level);
+    if (!ground || this.#asked) return;
+    this.#asked = true;
     try {
-      const picture = await this.#player.picture(this.#elaborations[level]);
-      this.#pictures.set(level, picture);
-      this.#plain.set(level, layLevel(picture, ground));
-      this.#come(level, false);
+      const picture = await this.#player.picture(this.#elaboration);
+      this.#picture = picture;
+      this.#plain = layLevel(picture, ground);
+      this.#come(false);
     } catch (error) {
       console.warn('A level could not be drawn.', error);
     }
   }
 
   /**
-   * A level as it is to be drawn: with an idea brought out in it where that picture has come; else
-   * as the last one made for that idea has it, or as it is. Null while there is nothing of it.
+   * The level as it is to be drawn: with an idea brought out in it where that picture has come;
+   * else as the last one made for that idea has it, or as it is. Null while there is nothing of it.
    *
-   * One picture is made at a time for a level, the next asked for once it has come, wherever the
-   * fader is by then: they come in order, and none is shown after a newer one.
+   * One picture is made at a time, the next asked for once it has come, wherever the fader is by
+   * then: they come in order, and none is shown after a newer one.
    */
-  laid(level: number, idea: BroughtOut | null): Level | null {
+  laid(idea: BroughtOut | null): Level | null {
     const ground = this.#ground;
-    const plain = this.#plain.get(level) ?? null;
-    const picture = this.#pictures.get(level);
+    const plain = this.#plain;
+    const picture = this.#picture;
     const heard = idea?.marked.heard;
     if (!ground || !plain || !picture || !idea || !heard) return plain;
     const of = idea.marked.remark.id;
-    const key = `${level} ${of} ${emphasisKey(idea.emphasis)}`;
+    const key = `${of} ${emphasisKey(idea.emphasis)}`;
     const made = this.#brought.get(key);
     if (made) {
-      this.#latest.set(level, { of, level: made });
+      this.#latest = { of, level: made };
       return made;
     }
-    const latest = this.#latest.get(level);
-    if (this.#making.has(level)) return latest?.of === of ? latest.level : plain;
-    this.#making.add(level);
+    const latest = this.#latest;
+    if (this.#making) return latest?.of === of ? latest.level : plain;
+    this.#making = true;
     this.#player
-      .picture(this.#elaborations[level], idea.emphasis)
+      .picture(this.#elaboration, idea.emphasis)
       .then((out) => {
         // through the clock of the level as it is, the two set together where the passage begins
         const moved = layLevel(out, ground, picture.clock, heard.from);
         const brought = broughtOut(plain, moved, heard);
         this.#brought.set(key, brought);
-        this.#latest.set(level, { of, level: brought });
+        this.#latest = { of, level: brought };
         const oldest = this.#brought.keys().next();
         if (this.#brought.size > BROUGHT_KEPT && !oldest.done) this.#brought.delete(oldest.value);
       })
@@ -100,8 +96,8 @@ export class Pictures {
         console.warn('An idea could not be brought out in the picture of a level.', error);
       })
       .finally(() => {
-        this.#making.delete(level);
-        this.#come(level, true);
+        this.#making = false;
+        this.#come(true);
       });
     return latest?.of === of ? latest.level : plain;
   }

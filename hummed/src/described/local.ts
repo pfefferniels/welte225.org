@@ -77,7 +77,7 @@ export class Local {
   #sounds = false;
   #guess: Laid | null = null;
 
-  /** `pictures` has the picture of the piece in sixteenths, as its level 0. */
+  /** `pictures` has the picture of the piece in sixteenths. */
   constructor(pictures: Pictures, view: Pick<RollView, 'local' | 'sung'>) {
     this.#pictures = pictures;
     this.#view = view;
@@ -87,7 +87,7 @@ export class Local {
   prepare(): void {
     if (this.#prepared) return;
     this.#prepared = true;
-    void this.#pictures.want(0);
+    void this.#pictures.want();
   }
 
   /**
@@ -107,9 +107,9 @@ export class Local {
       this.#lay();
       return;
     }
-    void this.#pictures.want(0);
+    void this.#pictures.want();
     const { marked, emphasis } = idea;
-    const whole = this.#pictures.laid(0, emphasis ? { marked, emphasis } : null);
+    const whole = this.#pictures.laid(emphasis ? { marked, emphasis } : null);
     if (whole && (this.#shown?.whole !== whole || this.#shown.marked !== marked))
       this.#shown = { whole, marked, cut: this.#cut(whole, marked) };
     if (!whole) this.#shown = null;
@@ -121,7 +121,7 @@ export class Local {
     };
     if (this.#wanted) this.#heard.set(this.#wanted.key, this.#wanted);
     // the level shown is the picture of what plays once the idea is brought out in it
-    this.#sounds = whole !== null && (!emphasis || whole !== this.#pictures.laid(0, null));
+    this.#sounds = whole !== null && (!emphasis || whole !== this.#pictures.laid(null));
     this.#lay();
   }
 

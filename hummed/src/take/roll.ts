@@ -1,7 +1,8 @@
 // The roll as MPM Desk's alignment has it: the recorded notes (../mpm/transcription.mei) with the
 // score positions of the notes they play (../mpm/score.msm), its pedalling, chords and bars.
 import { groupBy } from '../shared/math.ts';
-import type { Midi, Seconds, Ticks } from '../shared/units.ts';
+import { attribute, extData } from '../shared/parse.ts';
+import { QUARTER, type Midi, type Seconds, type Ticks } from '../shared/units.ts';
 
 export interface RollNote {
   /** The written note's `xml:id` (the repeat's notes end in `-rend2`). */
@@ -56,12 +57,10 @@ export class RollError extends Error {
   override name = 'RollError';
 }
 
-export const TICKS_PER_QUARTER = 720;
 /** A chord whose first and last notes sound at least this far apart is spread. */
 export const SPREAD: Seconds = 0.03;
 
-const attribute = (tag: string, name: string): string | null =>
-  new RegExp(`(?:^|\\s)${name.replace('.', '\\.')}="([^"]*)"`).exec(tag)?.[1] ?? null;
+/** An attribute as a number; NaN where it has none. */
 const numberOf = (tag: string, name: string): number => Number(attribute(tag, name) ?? NaN);
 
 /** The recording `source` of the roll (the first if it is not found), against the score. */
@@ -83,14 +82,12 @@ export function readRoll(mei: string, msm: string, source?: string): Roll {
   if (!recording) throw new RollError('the transcription has no recording');
   const sounded: { id: string | null; kind: string | null; at: number; ms: number; velocity: number }[] = [];
   for (const [, tag, body] of recording[2].matchAll(/<when\b([^>]*)>([\s\S]*?)<\/when>/g)) {
-    const ext = (type: string): number =>
-      parseFloat(new RegExp(`<extData type="${type}">([^<]*)<`).exec(body)?.[1] ?? 'NaN');
     sounded.push({
       id: attribute(tag, 'data')?.replace(/^#/, '') ?? null,
       kind: attribute(tag, 'type'),
       at: parseFloat(attribute(tag, 'absolute') ?? 'NaN'),
-      ms: ext('duration'),
-      velocity: ext('velocity'),
+      ms: extData(body, 'duration'),
+      velocity: extData(body, 'velocity'),
     });
   }
   const first = Math.min(...sounded.filter((s) => s.id !== null).map((s) => s.at));
@@ -116,11 +113,11 @@ export function readRoll(mei: string, msm: string, source?: string): Roll {
   const signatures = [...msm.matchAll(/<timeSignature\b[^>]*\/>/g)]
     .map(([tag]) => ({
       date: numberOf(tag, 'date'),
-      length: (numberOf(tag, 'numerator') * 4 * TICKS_PER_QUARTER) / numberOf(tag, 'denominator'),
+      length: (numberOf(tag, 'numerator') * 4 * QUARTER) / numberOf(tag, 'denominator'),
     }))
     .filter((t) => t.length > 0)
     .sort((x, y) => x.date - y.date);
-  if (signatures.length === 0) signatures.push({ date: 0, length: 4 * TICKS_PER_QUARTER });
+  if (signatures.length === 0) signatures.push({ date: 0, length: 4 * QUARTER });
   const end = Math.max(...[...written.values()].map((n) => n.date + n.duration));
   const bars: Bar[] = [];
   const upbeat = signatures.length > 1 && signatures[1].date - signatures[0].date < signatures[1].length;

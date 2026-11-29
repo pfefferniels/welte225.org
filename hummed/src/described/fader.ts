@@ -3,8 +3,8 @@
 // the inner voice by the ideas to what the reconstruction rests on (base.ts), then forks into a
 // branch for each take, each ending at the copy of the roll its version is on (paper.ts). The
 // track drawn of it (track.ts) knows nothing of what the stops show.
-import { voiceElaboration } from '../playback/mix.ts';
 import { EMPHASIS, type Emphasis } from '../shared/emphasis.ts';
+import { voiceElaboration } from '../shared/mix.ts';
 import { ELABORATION, voiceDb } from '../shared/shape.ts';
 import { clamp, smoothstep } from './geometry.ts';
 

@@ -1,9 +1,9 @@
 // The ideas as remarks: what was said of the playing, each about a place in the score, with the
 // calls of the reconstruction that came of it. In a work file a remark is a step of its own, MPM
 // Desk's `Describe`, which changes nothing and names its calls.
+import { attribute, isObject, strings } from '../shared/parse.ts';
 import type { Ticks } from '../shared/units.ts';
 import type { Topic } from './context.ts';
-import { isObject, strings } from './parse.ts';
 
 /** What a remark is about: the whole piece, a passage, some notes, or a direction from a note to another. */
 export type AboutKind = 'piece' | 'span' | 'notes' | 'box' | 'arrow';
@@ -98,8 +98,8 @@ export function callsOf(work: unknown): Map<string, CallRead> {
 export function elementNames(mpm: string): Map<string, string> {
   const names = new Map<string, string>();
   for (const [, name, attributes] of mpm.matchAll(/<([A-Za-z][\w.-]*)\b([^>]*)>/g)) {
-    const id = /\sxml:id="([^"]*)"/.exec(attributes)?.[1];
-    if (id !== undefined) names.set(id, name);
+    const id = attribute(attributes, 'xml:id');
+    if (id !== null) names.set(id, name);
   }
   return names;
 }

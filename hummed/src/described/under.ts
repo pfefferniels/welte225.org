@@ -3,6 +3,7 @@
 // ideas, whichever comes first; the rolls' file is fetched when the fader first goes past
 // Corrections, for the names of the takes' versions and for the copies' paper (paper.ts). Nothing
 // is waited for: a stop shows what there is.
+import { fetched } from '../shared/files.ts';
 import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
 import {
@@ -17,7 +18,6 @@ import {
 } from './base-said.ts';
 import { baseOf, type Base } from './base.ts';
 import { COPIES, STOPS, type Shows } from './fader.ts';
-import { fetched } from './files.ts';
 import { layersOf } from './layers/layers.ts';
 import { rollsFrom } from './layers/read.ts';
 import type { LayerNote, Layers, Rolls } from './layers/types.ts';

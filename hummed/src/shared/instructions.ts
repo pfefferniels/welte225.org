@@ -1,6 +1,6 @@
 // The reconstruction's instructions: the calls of MPM Desk's work file (/mpm/work.json) that hold over
 // a stretch of the score, each labelled from what it wrote into the MPM, and its corrections of the source.
-import { isObject, type Json } from './json.ts';
+import { isObject, number, string, type Json } from './parse.ts';
 import type { Ticks } from './units.ts';
 
 /** The dimensions of the performance the calls speak of, in the order the page lists them. */
@@ -35,9 +35,6 @@ export interface Instruction {
 
 /** An attribute of an MPM element, by its name; null where it has none. */
 export type MpmAttributes = (name: string) => string | null;
-
-const number = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
-const string = (x: unknown): string | null => (typeof x === 'string' ? x : null);
 
 /** A number as a label shows it: `digits` decimals at most, trailing zeros dropped, a true minus sign. */
 const short = (x: number, digits = 0): string => {

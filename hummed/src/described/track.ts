@@ -8,7 +8,7 @@
 // or by the up and down keys; it goes from one branch to the other back through the fork. The names
 // that have room are shown, the nearest stop's and the ends' first.
 import { clamp } from './geometry.ts';
-import { ease, GLIDE } from './motion.ts';
+import { ease, GLIDE, glideTime } from './motion.ts';
 
 export interface TrackStop {
   readonly label: string;
@@ -77,7 +77,6 @@ export class Track {
   readonly #places: readonly number[];
   readonly #turns: readonly number[];
   readonly #listeners: TrackListeners;
-  readonly #calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   #at = 0;
   #branch = 0;
   #width = 0;
@@ -218,7 +217,7 @@ export class Track {
     const across = branch !== this.#branch && this.#at > this.#fork;
     const legs = across ? [this.#fork, to] : [to];
     if (!across) this.#branch = branch;
-    if (!glide || this.#calm.matches) {
+    if (!glide || glideTime() === 0) {
       this.#branch = branch;
       this.#set(to);
       this.#listeners.onSettle(this.stop);
@@ -305,7 +304,7 @@ export class Track {
 
   /** Dragged to the other branch: the thumb runs back to the fork and out to the pointer, then follows it. */
   #across(branch: number, to: number): void {
-    if (this.#calm.matches) {
+    if (glideTime() === 0) {
       this.#branch = branch;
       this.#set(to);
       return;

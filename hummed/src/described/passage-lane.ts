@@ -3,10 +3,10 @@
 import type { AudioGraph } from '../playback/audio-graph.ts';
 import { Weight } from '../playback/blend.ts';
 import { Lane } from '../playback/lane.ts';
-import type { Mix } from '../playback/mix.ts';
 import type { PianoOutput } from '../playback/outputs.ts';
 import type { Rendering } from '../playback/rendering.ts';
 import { clip } from '../shared/math.ts';
+import type { Mix } from '../shared/mix.ts';
 import type { Seconds, Ticks } from '../shared/units.ts';
 
 /**

@@ -1,11 +1,10 @@
 // A recorded voice inverted into the body's tracks (body.ts). The pitch is read off the recording;
 // lung pressure, adduction and lip opening are found by analysis by synthesis: the model sings,
 // and each round corrects each track by the error it alone explains (level, high band, mid band).
-import { clip } from '../shared/math.ts';
+import { clip, median, percentile } from '../shared/math.ts';
 import type { VtlEngine } from '../vtl/engine.ts';
 import { analyse, voicedFrames, type Sound } from './acoustics.ts';
 import { emptyTracks, MAX_PRESSURE, soundOf, type Body, type Tracks } from './body.ts';
-import { median, percentile } from './stats.ts';
 
 export interface InversionOptions {
   /** Rounds of synthesis and correction. */

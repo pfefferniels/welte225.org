@@ -47,10 +47,10 @@ export class LineLevels {
   ) {
     this.#player = player;
     this.#view = view;
-    this.#piece = new Pictures(player, [PIECE], () => {
+    this.#piece = new Pictures(player, PIECE, () => {
       this.showPlayed(false);
     });
-    this.#inner = new Pictures(player, [INNER], () => {
+    this.#inner = new Pictures(player, INNER, () => {
       this.showInner();
     });
   }
@@ -66,7 +66,7 @@ export class LineLevels {
   /** Have the piece's voice as Grünfeld plays it drawn whole. */
   askPieceVoice(): void {
     if (!this.#ground) return;
-    void this.#piece.want(0);
+    void this.#piece.want();
     this.#player.voice({ from: 0, to: this.#end, elaboration: PIECE }, (voice) => {
       this.#pieceVoice = voice;
       this.showPlayed(false);
@@ -85,7 +85,7 @@ export class LineLevels {
    */
   headAt(tick: Ticks, played: Played): Ms | null {
     const level =
-      played.elaboration === INNER ? this.#inner.laid(0, null) : this.#exaggerated.get(levelKey(played));
+      played.elaboration === INNER ? this.#inner.laid(null) : this.#exaggerated.get(levelKey(played));
     return level ? level.headAt(tick) : null;
   }
 
@@ -128,13 +128,13 @@ export class LineLevels {
   showInner(ask = false): void {
     const { left } = this.#view.stage;
     if (ask && this.#ground && left.stop < IDEAS && left.amount > INNER_SHOWN) {
-      void this.#inner.want(0);
+      void this.#inner.want();
       this.#player.voice({ from: 0, to: this.#end, elaboration: INNER }, (voice) => {
         this.#innerVoice = voice;
         this.showInner();
       });
     }
-    const level = this.#inner.laid(0, null);
+    const level = this.#inner.laid(null);
     if (!level) return;
     if (this.#innerVoice && (this.#innerSung?.voice !== this.#innerVoice || this.#innerSung.level !== level))
       this.#innerSung = new Sung(this.#innerVoice, level);
@@ -153,7 +153,7 @@ export class LineLevels {
         this.#liveSung = new Sung(live.voice, level);
       laid.push(this.#liveSung.own);
     }
-    const whole = this.#piece.laid(0, null);
+    const whole = this.#piece.laid(null);
     if (this.#pieceVoice && whole) {
       if (this.#pieceSung?.voice !== this.#pieceVoice || this.#pieceSung.level !== whole)
         this.#pieceSung = new Sung(this.#pieceVoice, whole);

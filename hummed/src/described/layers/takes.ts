@@ -2,8 +2,8 @@
 // emulation of one version of the roll, every note and pedal a <when> that names the note of the
 // score it plays and the symbols of the edition it is read from. The site's own reader
 // (take/roll.ts) reads one take against the score; this reads them all, on their own clocks.
+import { attribute, extData } from '../../shared/parse.ts';
 import type { Ms } from '../../shared/units.ts';
-import { attribute } from '../parse.ts';
 
 /** The address the edition's identifiers are read against. */
 export const EDITION_BASE = 'https://welte225.org/';
@@ -36,14 +36,12 @@ export function readTakes(mei: string): TakeRead[] {
     const id = attribute(head, 'source')?.replace(/^#/, '');
     if (!id?.startsWith('take-')) return [];
     const whens = [...body.matchAll(/<when\b([^>]*)>([\s\S]*?)<\/when>/g)].map(([, tag, data]): When => {
-      const ext = (type: string): number =>
-        parseFloat(new RegExp(`<extData type="${type}">([^<]*)<`).exec(data)?.[1] ?? 'NaN');
       return {
         note: attribute(tag, 'data')?.replace(/^#/, '') ?? null,
         kind: attribute(tag, 'type'),
         ms: parseFloat(attribute(tag, 'absolute') ?? 'NaN'),
-        duration: ext('duration'),
-        velocity: ext('velocity'),
+        duration: extData(data, 'duration'),
+        velocity: extData(data, 'velocity'),
         symbols: (attribute(tag, 'corresp') ?? '')
           .split(/\s+/)
           .filter(Boolean)

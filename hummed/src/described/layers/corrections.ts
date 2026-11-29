@@ -3,8 +3,8 @@
 // either maps them onto another scale (it states `points`) or shifts some by a `change`. They are
 // read as the site's reader applies them (take/roll.ts, `withCorrections`): every mapping before
 // every shift, and only to the notes of the score, not to the grace notes, which have no date.
+import { isObject, number, string, strings, type Json } from '../../shared/parse.ts';
 import type { Ticks } from '../../shared/units.ts';
-import { isObject, number, string, strings, type Json } from '../parse.ts';
 import type { Corrections, Mapping, Reach, Shift } from './types.ts';
 
 /** A note of the score that the base text has a reading of. */
