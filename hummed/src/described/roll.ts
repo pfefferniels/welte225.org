@@ -525,7 +525,10 @@ export class RollView {
       now,
     );
     const place = places.find(({ marked }) => marked === chosen);
-    const line = this.#line && panelBeside(sheet, place, this.#line);
+    const beside =
+      this.#line && place
+        ? panelBeside(sheet, place, this.#remarks.litWords(place.marked, sounded), this.#line)
+        : null;
     const following = this.#following.at(now);
     const shown = this.#remarks.arrange(
       now,
@@ -534,7 +537,9 @@ export class RollView {
       // past the ideas, the other remarks' words are gone: nothing to keep clear of
       stage.words <= 0.01
         ? []
-        : places.map((one) => (line && one.marked === chosen ? { ...one, also: [line] } : one)),
+        : places.map((one) =>
+            beside && one.marked === chosen ? { ...one, also: [beside.panel, beside.words] } : one,
+          ),
       {
         amount: following,
         on: this.#following.target === 1,
@@ -592,7 +597,7 @@ export class RollView {
       chosen,
       unlit: stage.words,
       staffed,
-      panel: line,
+      chosenWords: beside?.words ?? null,
     });
     c.restore();
 
@@ -615,7 +620,7 @@ export class RollView {
       things: under.things,
     };
     this.#fresh = false;
-    this.#place(line);
+    this.#place(beside?.panel ?? null);
     if (this.#moving(now, playing)) this.draw();
   }
 

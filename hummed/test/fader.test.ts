@@ -26,10 +26,12 @@ import {
   layLevel,
   pair,
   standingTo,
+  VOICE_DRAWN_UP,
   voicedOf,
   within,
   type Ground,
 } from '../src/described/levels.ts';
+import { pitchRows } from '../src/described/level-voice.ts';
 import { BRING, elaborationOf, SIXTEENTHS } from '../src/described/local.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
 import { median } from '../src/shared/math.ts';
@@ -323,12 +325,14 @@ describe('a level laid on the roll', () => {
     );
     for (const move of level.pedals) assert.ok(Math.abs(move.ms - ground.msAt(move.date)) < 1e-6);
     // a reduction's notes are the piano's own, spelled in the key, each at its position: E4, G4
-    // and middle C, and the voice's C3 an octave of seven positions under that
+    // and middle C; the voice's C3 is drawn two octaves up, where the piano has the melody: C5,
+    // where its picture is too
     assert.deepEqual(
       level.notes.map(({ hand, step, id }) => [hand, step, id]),
       [30, 32, 28].map((step) => [0, step, null]),
     );
-    assert.equal(level.voice[0].step, 21);
+    assert.deepEqual([level.voice[0].pitch, level.voice[0].step], [48, 35]);
+    assert.equal(pitchRows(ground.signature, VOICE_DRAWN_UP).rowOf(48), 35);
     assert.equal(new Set([...level.notes, ...level.voice].map(({ key }) => key)).size, 4);
   });
   it('has the piece where the roll has it: every note of the score, at its position, in its hand', () => {

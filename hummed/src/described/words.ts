@@ -95,7 +95,7 @@ export interface Place {
   readonly xb: number;
   readonly top: number;
   readonly bottom: number;
-  /** More of the sheet it takes: the chosen idea's panel. */
+  /** More of the sheet it takes: the chosen idea's panel, and its words with it. */
   readonly also?: readonly Rect[];
 }
 
@@ -234,6 +234,29 @@ export class Remarks {
     return this.#spans.get(marked);
   }
 
+  /** Where a remark's words stand once it is lit, in full; null for one without a passage. */
+  litWords(marked: Marked, sounded: (note: RollNote) => Sounded): Rect | null {
+    const span = this.#spans.get(marked);
+    if (!span) return null;
+    const [xa, xb] = this.#across(span);
+    return this.#litBox(marked, xa, xb, this.#markOf(marked, xa, xb, sounded));
+  }
+
+  /** Where a passage lies across the sheet: at least wide enough for a mark. */
+  #across(span: Span): readonly [number, number] {
+    const xa = this.#sheet.x(span.from);
+    return [xa, Math.max(this.#sheet.x(span.to), xa + 14)];
+  }
+
+  /** A lit remark's words in full, where `Lettering.litAt` puts them. */
+  #litBox(marked: Marked, xa: number, xb: number, mark: RangeMark): Rect {
+    const text = this.#text;
+    const font = text.face(marked);
+    const w = text.width(text.fit(marked, font, this.#sheet.view - 20) ?? '', font);
+    const at = text.litAt(w, xa, xb, mark);
+    return { x: at.x - w / 2, y: at.y - WORDS / 2, w, h: WORDS };
+  }
+
   /** How much a remark shows at zoom `ppt`, in a view `view` wide. */
   #presenceOf(marked: Marked, ppt: number, view: number): number {
     const span = this.#spans.get(marked);
@@ -347,8 +370,7 @@ export class Remarks {
       const moving = this.#moving.get(marked);
       const span = this.#spans.get(marked);
       if (!moving || !span) continue;
-      const xa = sheet.x(span.from);
-      const xb = Math.max(sheet.x(span.to), xa + 14);
+      const [xa, xb] = this.#across(span);
       const lit = moving.lit.at(now);
       moving.on.aim(follow.head >= span.from && follow.head < span.to ? 1 : 0, now, glide);
       const on = moving.on.at(now);
@@ -510,12 +532,10 @@ export class Remarks {
       const index = present.findIndex(({ marked }) => marked === place.marked);
       if (index < 0) return [];
       const { marked, xa, xb, mark, moving } = present[index];
-      const { font } = words[index];
-      const w = text.width(text.fit(marked, font, sheet.view - 20) ?? '', font);
-      const out = text.litAt(w, xa, xb, mark);
-      const left = Math.min(place.xa, out.x - w / 2 - 6);
-      const top = Math.min(place.top, out.y - WORDS / 2 - 2);
-      const all = { x: left, y: top, w: Math.max(place.xb, out.x + w / 2 + 6) - left, h: place.bottom - top };
+      const lit = this.#litBox(marked, xa, xb, mark);
+      const left = Math.min(place.xa, lit.x - 6);
+      const top = Math.min(place.top, lit.y - 2);
+      const all = { x: left, y: top, w: Math.max(place.xb, lit.x + lit.w + 6) - left, h: place.bottom - top };
       this.#cleared.set(marked, [all]);
       // nothing moves under the pointer that lit it where its words stood
       const grip = moving.grip;

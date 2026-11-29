@@ -1,7 +1,13 @@
 // What the piano plays and the voice follows at an elaboration (shared/shape.ts), made from the texts
 // once and when first needed: the reductions, the piece and its versions struck again, the melody.
 import type { Reduction } from '../reduction/types.ts';
-import { harmoniesStage, pieceVersion, voiceFollows, type PieceVersion } from '../shared/shape.ts';
+import {
+  harmoniesStage,
+  MELODY_OCTAVES,
+  pieceVersion,
+  voiceFollows,
+  type PieceVersion,
+} from '../shared/shape.ts';
 import type { Ticks } from '../shared/units.ts';
 import { harmoniesScore } from './harmonies.ts';
 import type { PianoScore } from './piano.ts';
@@ -25,9 +31,6 @@ export interface Sources extends Score {
   /** The ids of the piece's top voice (data/melody.json). */
   readonly melody: readonly string[];
 }
-
-/** The octaves the voice sings the melody by, against the piano. */
-const MELODY_OCTAVES = -2;
 
 /**
  * Whether the accompaniment keeps the MPM's pedalling: with instructions brought out, so that a remark

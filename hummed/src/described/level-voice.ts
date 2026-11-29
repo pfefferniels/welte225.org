@@ -1,7 +1,8 @@
 // The hummed voice of a level drawn as it sounds: its melodic-range spectrogram (the player's
 // `PassageVoice`), reduced to the fundamental and laid among the level's notes in place of its line
 // (level-notes.ts). Each column lies where the roll's line is while it is heard (`Level.headAt`),
-// and each frequency at the height of its pitch among the staff positions.
+// and each frequency at the height of its pitch among the staff positions, as far up as the line is
+// drawn (`VOICE_DRAWN_UP`).
 //
 // Staff positions are no pitch scale: the key's pitches stand on their positions, and any pitch
 // between two of them lies between the two in proportion, so a whole tone and a half tone each span
@@ -14,7 +15,7 @@
 import { INKS } from '../shared/spectrogram.ts';
 import type { Ms } from '../shared/units.ts';
 import { along, smoothstep } from './geometry.ts';
-import type { Level } from './levels.ts';
+import { VOICE_DRAWN_UP, type Level } from './levels.ts';
 import { Eased } from './motion.ts';
 import type { Stretch } from './notes.ts';
 import type { PassageVoice } from './passage.ts';
@@ -30,8 +31,11 @@ export interface PitchRows {
   readonly at: (row: number) => number;
 }
 
-/** The key's pitches on their staff positions, anything between interpolated, through all octaves. */
-export function pitchRows(signature: Signature): PitchRows {
+/**
+ * The key's pitches on their staff positions, anything between interpolated, through all octaves;
+ * each pitch drawn `up` semitones over itself.
+ */
+export function pitchRows(signature: Signature, up: number): PitchRows {
   const pitches: number[] = [];
   const steps: number[] = [];
   for (let pitch = 0; pitch <= 127; pitch++) {
@@ -42,8 +46,8 @@ export function pitchRows(signature: Signature): PitchRows {
     steps.push(stepOf(spelled));
   }
   return {
-    rowOf: (pitch) => along(pitches, steps, pitch),
-    at: (row) => along(steps, pitches, row),
+    rowOf: (pitch) => along(pitches, steps, pitch + up),
+    at: (row) => along(steps, pitches, row) - up,
   };
 }
 
@@ -433,7 +437,7 @@ export class Sung {
     const laid = `${rows.rowH} ${rows.lo} ${rows.hi} ${scale}`;
     let image = this.#image;
     if (image?.rows !== laid) {
-      const pitches = pitchRows(signature);
+      const pitches = pitchRows(signature, VOICE_DRAWN_UP);
       const span = Math.max(1, at[at.length - 1] - at[0]);
       const perMs = Math.min(PER_MS, WIDEST / span);
       const perRow = rows.rowH * scale;

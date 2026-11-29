@@ -1,5 +1,5 @@
 // The places lit remarks take on the sheet, which other words keep out of (words.ts), and where the
-// chosen idea's panel stands beside its place.
+// chosen idea's panel stands: over its words.
 import { clamp, type Rect } from './geometry.ts';
 import type { LevelAt } from './level-shown.ts';
 import { reachOfLaid, type Laid } from './level-voice.ts';
@@ -101,30 +101,39 @@ export function placesOf(
   });
 }
 
-/** Room left above a place for the lit remark's words, when the panel goes above it. */
-const ABOVE_PLACE = 34;
+/** The room between the chosen idea's panel and its words, or its place. */
+const GAP = 4;
+
+/** The chosen idea's panel, and where its lit words stand with it. */
+export interface Beside {
+  readonly panel: Rect;
+  readonly words: Rect;
+}
 
 /**
- * Where the chosen idea's panel (`size`) stands: below its place near its start, above the pedal
- * rows, else above it; where neither fits, at the top or bottom, whichever hides less of it. It
- * stays within the visible roll, so it remains in view when the idea is scrolled away.
+ * Where the chosen idea's panel (`size`) stands: just above its lit `words`, centred on them, the
+ * two over all of its place, so that they read as one above its notes; where the ruler leaves no
+ * room, below its place; where neither fits, at the top or bottom, whichever hides less of it. The
+ * words stand right under the panel wherever it is over them. It stays within the visible roll,
+ * so it remains in view when the idea is scrolled away.
  */
 export function panelBeside(
-  sheet: Sheet,
-  place: Place | undefined,
+  sheet: Pick<Sheet, 'top' | 'floor' | 'width' | 'gutter'>,
+  place: Place,
+  words: Rect | null,
   size: { readonly w: number; readonly h: number },
-): Rect | null {
-  if (!place) return null;
+): Beside | null {
+  if (!words) return null;
   const [highest, lowest] = [sheet.top + 4, sheet.floor - size.h - 4];
-  const [under, over] = [place.bottom + 4, place.top - ABOVE_PLACE - size.h];
+  const over = Math.min(words.y, place.top - words.h) - GAP - size.h;
+  const under = place.bottom + GAP;
   const least = highest + size.h - place.top <= place.bottom - lowest ? highest : lowest;
-  // aligned with the gutter where there is room, and never outside the window
+  const y = over >= highest ? over : under <= lowest ? under : least;
+  // clear of the window's edges as the other panels are where there is room, and never outside it
   const right = Math.max((sheet.width - size.w) / 2, sheet.width - size.w - 16);
   const left = Math.min(sheet.gutter + 8, Math.max(0, (sheet.width - size.w) / 2));
   return {
-    x: clamp(place.xa + 22, left, Math.max(left, right)),
-    y: under <= lowest ? under : over >= highest ? over : least,
-    w: size.w,
-    h: size.h,
+    panel: { x: clamp(words.x + (words.w - size.w) / 2, left, Math.max(left, right)), y, ...size },
+    words: y < words.y ? { ...words, y: y + size.h + GAP } : words,
   };
 }
