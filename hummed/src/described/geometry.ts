@@ -130,12 +130,6 @@ export function staffRows(room: number, { treble, bass, crossing }: StaffReach):
   };
 }
 
-/** Key by key: a row for every key from the lowest to the highest. */
-export function keyRows(room: number, lo: number, hi: number): Rows {
-  const rowH = Math.max(3, room / (hi - lo + 1));
-  return { rowH, unit: rowH, shift: 0, lo, hi, pad: 0 };
-}
-
 export interface Rect {
   readonly x: number;
   readonly y: number;

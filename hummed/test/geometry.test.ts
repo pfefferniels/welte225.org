@@ -10,7 +10,6 @@ import {
   fitted,
   HULL,
   hullOf,
-  keyRows,
   loudness,
   loudnessScale,
   MARGIN,
@@ -126,11 +125,6 @@ describe('the two staves', () => {
     ]);
     assert.equal(crossed.crossing, -2);
     assert.equal(staffRows(400, crossed).shift, 3);
-  });
-  it('give way to a row for every key', () => {
-    const rows = keyRows(490, 36, 84);
-    assert.equal(rows.rowH, 10);
-    assert.deepEqual([rows.lo, rows.hi, rows.shift, rows.unit], [36, 84, 0, 10]);
   });
 });
 

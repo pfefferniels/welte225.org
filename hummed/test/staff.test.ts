@@ -6,7 +6,6 @@ import {
   BASS,
   ledgersOf,
   nameOf,
-  signatureMarks,
   signatureOf,
   spell,
   stepOf,
@@ -67,25 +66,6 @@ describe('the key signature', () => {
     ]);
     assert.deepEqual([...f], [['b', -1]]);
     assert.equal(signatureOf([note('b', 70, -1), note('b', 71), note('b', 71)]).size, 0);
-  });
-  it('is written in the order its accidentals are added, on both staves', () => {
-    const flats = new Map([
-      ['b', -1],
-      ['e', -1],
-    ] as const);
-    assert.deepEqual(signatureMarks(flats, 'treble'), [
-      { alter: -1, step: 34 },
-      { alter: -1, step: 37 },
-    ]);
-    // on the bass staff two octaves lower: the B flat on the second line
-    assert.deepEqual(signatureMarks(flats, 'bass'), [
-      { alter: -1, step: 20 },
-      { alter: -1, step: 23 },
-    ]);
-    const sharps = new Map([['f', 1]] as const);
-    assert.deepEqual(signatureMarks(sharps, 'treble'), [{ alter: 1, step: 38 }]);
-    // a signature that skips its first accidental is none
-    assert.deepEqual(signatureMarks(new Map([['e', -1]] as const), 'treble'), []);
   });
   it('spells a key the score does not: flat in a flat key, sharp in a sharp one', () => {
     assert.deepEqual(spell(70, new Map([['b', -1]] as const)), { letter: 'b', alter: -1, pitch: 70 });

@@ -15,7 +15,6 @@ import type { Ms } from '../shared/units.ts';
 import {
   clamp,
   FARTHEST,
-  keyRows,
   loudnessScale,
   MARGIN,
   staffReach,
@@ -44,7 +43,7 @@ import { AFTER, LANE, PEDAL, RULER, Sheet } from './sheet.ts';
 import { mixReach, reachOf, spansOf, STAVES, type Reach, type StaffSpan } from './spans.ts';
 import { linesOf } from './staff.ts';
 import {
-  paintGutter,
+  paintPedalNames,
   paintHeader,
   paintPlayhead,
   paintRuler,
@@ -74,7 +73,6 @@ export class RollView {
   #bars: BarAt[] = [];
   #loudFirst: readonly RollNote[] = [];
   #reach: StaffReach | null = null;
-  #keys: readonly [number, number] = [36, 84];
   #pedals: readonly (readonly [PedalKind, string])[] = [];
   /** A zoom under way: from one scale to another about a place, or to the roll's beginning. */
   #zooming: {
@@ -151,8 +149,6 @@ export class RollView {
       ...data.notes.map((note) => ({ ...note, sounds: note.played })),
       ...data.graces.map((grace) => ({ ...grace, sounds: { ms: grace.ms, msEnd: grace.ms } })),
     ]);
-    const pitches = [...data.notes, ...data.graces].map((note) => note.pitch);
-    this.#keys = [Math.min(...pitches), Math.max(...pitches)];
     this.#pedals = PEDALS.filter(
       ([kind]) =>
         data.presses.some((press) => press.kind === kind) || data.moves.some((move) => move.kind === kind),
@@ -161,16 +157,6 @@ export class RollView {
     // some 22 s across to begin with, a few bars; in a narrow window less, or a bar would be a
     // finger wide
     sheet.ppt = clamp(sheet.view / 22000, 0.034, 0.09);
-    this.#layout();
-    this.draw();
-  }
-
-  get staff(): boolean {
-    return this.#sheet.staff;
-  }
-  set staff(on: boolean) {
-    this.#sheet.staff = on;
-    this.#fresh = true;
     this.#layout();
     this.draw();
   }
@@ -461,14 +447,13 @@ export class RollView {
     const sheet = this.#sheet;
     const data = this.#data;
     if (!data || !this.#reach) return;
-    sheet.gutter = sheet.staff ? 68 + 7 * data.signature.size : 34;
     this.#spacer.style.width = `${Math.ceil(sheet.gutter + data.total * sheet.ppt + AFTER)}px`;
     sheet.top = sheet.over + sheet.lanes * LANE + RULER + 6;
     sheet.foot = sheet.under + 8 + this.#pedals.length * (PEDAL + 4);
     // room above the top note for a brace, and for the words of a remark that have given way
     sheet.head = this.#remarks.any ? clamp(sheet.height * 0.11, 46, 68) : 26;
     const room = sheet.height - sheet.top - sheet.head - sheet.foot;
-    sheet.rows = sheet.staff ? staffRows(room, this.#reach) : keyRows(room, ...this.#keys);
+    sheet.rows = staffRows(room, this.#reach);
     this.#remarks.laidOut();
     this.laid();
   }
@@ -543,7 +528,7 @@ export class RollView {
     // where notes stand everywhere; else only where the notes in sight are
     const atStops = STOPS[stage.left.stop].shows.the === 'ideas' ? stage.right.amount : 1;
     const everywhere = Math.max(light.rest, atStops);
-    const clefs = paintStaves(sheet, this.#staves(lit, light, local, sounded), everywhere, data.signature);
+    paintStaves(sheet, this.#staves(lit, light, local, sounded), everywhere);
     // how lit the most lit remark is, for the words of the others, whatever is drawn of its notes
     const any = Math.max(whole, ...lit.map((one) => one.lit));
     const notes = paintNotes(sheet, this.#loudFirst, light, data.signature, sounded);
@@ -551,7 +536,7 @@ export class RollView {
     paintGraces(sheet, data.graces, light);
     c.save();
     c.beginPath();
-    c.rect(sheet.gutter, sheet.top - 4, sheet.view, sheet.height - sheet.top + 4);
+    c.rect(0, sheet.top - 4, sheet.width, sheet.height - sheet.top + 4);
     c.clip();
     if (local && stage.roll > 0.01)
       paintLevels(
@@ -582,7 +567,7 @@ export class RollView {
     const pedalled = light.stretches
       .filter(({ from, to }) => sheet.seen(sheet.x(from), sheet.x(to)))
       .map(({ alpha }) => alpha);
-    paintGutter(sheet, data.signature, this.#pedals, clefs, Math.max(everywhere, ...pedalled));
+    paintPedalNames(sheet, this.#pedals, Math.max(everywhere, ...pedalled));
 
     this.#targets = {
       rects: [...notes, ...under.rects],
@@ -625,7 +610,7 @@ export class RollView {
     if (share <= 0.01) return [];
     const spans = lit.flatMap((one) => spansOf(this.#reachFor(one, local, sounded), one.lit * share));
     for (const { from, to, alpha, fade } of light.stretches)
-      if (fade) for (const staff of STAVES) spans.push({ staff, from, to, alpha, fade, clef: 'gutter' });
+      if (fade) for (const staff of STAVES) spans.push({ staff, from, to, alpha, fade });
     return spans;
   }
 
@@ -668,12 +653,10 @@ export class RollView {
       if (!marked || marked.remark.about.kind === 'piece' || marked.own.length === 0) return [];
       const reach = this.#reachFor(marked, local, sounded);
       if (!reach) return [];
-      const { xa, xb } = stretchOf(sheet, reach.from, reach.to, data.signature);
-      const lines = sheet.staff
-        ? STAVES.filter((staff) => reach.on[staff] > 0.01).flatMap((staff) =>
-            [linesOf(staff)[0], linesOf(staff)[4]].map((step) => sheet.y(step + sheet.lift(staff))),
-          )
-        : [];
+      const { xa, xb } = stretchOf(sheet, reach.from, reach.to);
+      const lines = STAVES.filter((staff) => reach.on[staff] > 0.01).flatMap((staff) =>
+        [linesOf(staff)[0], linesOf(staff)[4]].map((step) => sheet.y(step + sheet.lift(staff))),
+      );
       const rects: Pick<Rect, 'y' | 'h'>[] = [...marked.own, ...marked.around].map((note) =>
         sheet.rect(note, sounded(note)),
       );

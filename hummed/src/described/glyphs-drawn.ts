@@ -1,7 +1,6 @@
-// The clefs and the accidentals drawn as lines: what the roll shows of them until the music font
-// has come, and where it does not come (glyphs.ts). A clef in whatever font a browser falls back
-// on would sit on another line; drawn, each is on its own. Everything is given in staff spaces
-// (the distance between two lines), `space` pixels each.
+// The accidentals drawn as lines: what the roll shows of them until the music font has come, and
+// where it does not come (glyphs.ts). Everything is given in staff spaces (the distance between
+// two lines), `space` pixels each.
 
 type Context = CanvasRenderingContext2D;
 
@@ -26,85 +25,6 @@ function trace(
       x + px * space,
       y + py * space,
     );
-}
-
-function dot(c: Context, x: number, y: number, radius: number): void {
-  c.beginPath();
-  c.arc(x, y, radius, 0, Math.PI * 2);
-  c.fill();
-}
-
-/** How far the G clef reaches left and right of its axis. */
-export const G_CLEF_WIDTH = 2;
-
-/**
- * The G clef, its curl round the line at `y` (the second from the bottom), its axis at `x`: from
- * the foot up the stem, over the top, down across the stem into the bowl, and curled in.
- */
-export function gClef(c: Context, x: number, y: number, space: number): void {
-  c.save();
-  c.lineWidth = Math.max(1.2, space * 0.13);
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  c.beginPath();
-  trace(
-    c,
-    x,
-    y,
-    space,
-    [-0.5, 2.3],
-    [
-      [-0.5, 2.62, -0.2, 2.85, 0.08, 2.8],
-      [0.42, 2.74, 0.5, 2.35, 0.42, 1.9],
-    ],
-  );
-  c.lineTo(x + 0.06 * space, y - 3.1 * space);
-  trace(
-    c,
-    x,
-    y,
-    space,
-    [0.06, -3.1],
-    [
-      [-0.02, -3.75, 0.16, -4.3, 0.42, -4.3],
-      [0.7, -4.3, 0.78, -3.45, 0.5, -2.85],
-      [0.28, -2.35, -0.2, -1.95, -0.55, -1.35],
-      [-0.85, -0.85, -0.97, -0.45, -0.97, 0.02],
-      [-0.97, 0.62, -0.5, 1.02, 0.12, 1.02],
-      [0.66, 1.02, 0.98, 0.6, 0.98, 0.12],
-      [0.98, -0.42, 0.66, -0.8, 0.2, -0.8],
-      [-0.22, -0.8, -0.46, -0.48, -0.46, -0.1],
-      [-0.46, 0.22, -0.28, 0.42, -0.02, 0.44],
-    ],
-  );
-  c.stroke();
-  dot(c, x - 0.36 * space, y + 2.3 * space, space * 0.19);
-  c.restore();
-}
-
-/** The F clef, its head on the line at `y` (the fourth from the bottom), its dots either side of it. */
-export function fClef(c: Context, x: number, y: number, space: number): void {
-  c.save();
-  c.lineWidth = Math.max(1.4, space * 0.17);
-  c.lineCap = 'round';
-  c.beginPath();
-  trace(
-    c,
-    x,
-    y,
-    space,
-    [-0.72, -0.05],
-    [
-      [-0.78, -0.62, -0.3, -0.98, 0.18, -0.98],
-      [0.78, -0.98, 1.02, -0.45, 1.02, 0.08],
-      [1.02, 1.05, 0.15, 1.95, -0.92, 2.42],
-    ],
-  );
-  c.stroke();
-  dot(c, x - 0.6 * space, y - 0.02 * space, space * 0.24);
-  dot(c, x + 1.5 * space, y - 0.5 * space, space * 0.13);
-  dot(c, x + 1.5 * space, y + 0.5 * space, space * 0.13);
-  c.restore();
 }
 
 /** How wide each accidental is drawn, in staff spaces. */

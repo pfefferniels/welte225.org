@@ -14,7 +14,7 @@
     <meta name="author" content="Niels Pfeffer" />
     <!-- the page's code lives in /hummed/, with the voice and the piano it shares (src/described/) -->
     <base href="/hummed/" />
-    <!-- the clefs and accidentals are Bravura Text's (SIL Open Font License 1.1: fonts/OFL.txt) -->
+    <!-- the accidentals are Bravura Text's (SIL Open Font License 1.1: fonts/OFL.txt) -->
     <link
       rel="preload"
       href="/described/fonts/BravuraText.woff2"
@@ -32,9 +32,8 @@
         font-display: swap;
       }
       :root {
-        /* the roll's own: its ground, the lines under the Cs, the two hands, a grace note */
+        /* the roll's own: its ground, its staves' lines, the two hands, a grace note */
         --roll: #fcfcfd;
-        --grid: #dde0e6;
         --faint: #8a909c;
         --right: #1f4e8c;
         --left: #a3232f;
@@ -114,14 +113,14 @@
         opacity: 0.65;
       }
 
-      /* the info card says more here than the front page's: where the window is short, it is scrolled, as the settings' is */
+      /* the info card says more here than the front page's: where the window is short, it is scrolled, as the front page's settings are */
       #info {
         max-height: calc(
           100dvh - max(10px, env(safe-area-inset-top, 0px)) - 50px
         );
         overflow-y: auto;
       }
-      /* the title, at the top left, in the row of the two buttons at the top right */
+      /* the title, at the top left, in the row of the info button at the top right */
       .title {
         position: fixed;
         top: max(10px, env(safe-area-inset-top, 0px));
@@ -152,7 +151,7 @@
         display: none;
       }
 
-      /* the zoom, small, in a corner of its own: under the two buttons, below the ruler */
+      /* the zoom, small, in a corner of its own: under the info button, below the ruler */
       .zoom {
         position: fixed;
         top: calc(var(--roll-top) + 6px);
@@ -396,9 +395,11 @@
         #status {
           max-width: none;
         }
-        /* under the zoom, which it would reach */
-        .caption {
-          top: calc(var(--roll-top) + 36px);
+        /* the zoom in the title's row, beside the info button: under the ruler the stop's panel
+           has the width to itself, and stands clear of the notes */
+        .zoom {
+          top: calc(max(10px, env(safe-area-inset-top, 0px)) + 3px);
+          right: calc(var(--gutter) + 38px);
         }
       }
       @media (prefers-reduced-motion: no-preference) {
@@ -495,77 +496,6 @@
     </div>
 
     <button
-      class="info-button settings-button"
-      type="button"
-      popovertarget="settings"
-      aria-label="Settings"
-    >
-      <svg viewBox="0 0 20 20" aria-hidden="true">
-        <path
-          fill-rule="evenodd"
-          d="M10 4.6a5.4 5.4 0 1 1 0 10.8 5.4 5.4 0 0 1 0-10.8zm0 3.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z"
-        />
-        <rect x="8.8" y="2.2" width="2.4" height="3.2" rx="0.6" />
-        <rect
-          x="8.8"
-          y="2.2"
-          width="2.4"
-          height="3.2"
-          rx="0.6"
-          transform="rotate(45 10 10)"
-        />
-        <rect
-          x="8.8"
-          y="2.2"
-          width="2.4"
-          height="3.2"
-          rx="0.6"
-          transform="rotate(90 10 10)"
-        />
-        <rect
-          x="8.8"
-          y="2.2"
-          width="2.4"
-          height="3.2"
-          rx="0.6"
-          transform="rotate(135 10 10)"
-        />
-        <rect
-          x="8.8"
-          y="2.2"
-          width="2.4"
-          height="3.2"
-          rx="0.6"
-          transform="rotate(180 10 10)"
-        />
-        <rect
-          x="8.8"
-          y="2.2"
-          width="2.4"
-          height="3.2"
-          rx="0.6"
-          transform="rotate(225 10 10)"
-        />
-        <rect
-          x="8.8"
-          y="2.2"
-          width="2.4"
-          height="3.2"
-          rx="0.6"
-          transform="rotate(270 10 10)"
-        />
-        <rect
-          x="8.8"
-          y="2.2"
-          width="2.4"
-          height="3.2"
-          rx="0.6"
-          transform="rotate(315 10 10)"
-        />
-      </svg>
-    </button>
-
-    <button
       id="info-button"
       class="info-button"
       type="button"
@@ -624,30 +554,9 @@
         Piano:
         <span id="piano-credit"
           >Salamander Grand Piano by Alexander Holm (CC BY 3.0)</span
-        >. Voice: VocalTractLab 2.4 (GPL-3.0). Clefs and accidentals:
+        >. Voice: VocalTractLab 2.4 (GPL-3.0). Accidentals:
         <a href="/described/fonts/OFL.txt">Bravura Text</a> (SIL OFL 1.1).
       </p>
-    </section>
-
-    <section
-      id="settings"
-      class="card"
-      popover
-      aria-labelledby="settings-title"
-    >
-      <h2 id="settings-title">Display</h2>
-      <div class="choices" role="group" aria-labelledby="settings-title">
-        <label class="choice">
-          <input id="staff" type="checkbox" checked />
-          <span>
-            <b>Grand staff</b>
-            <small
-              >The notes on the two staves, by their spelling. Off: key by
-              key.</small
-            >
-          </span>
-        </label>
-      </div>
     </section>
   </body>
 </html>

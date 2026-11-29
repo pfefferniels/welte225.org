@@ -146,7 +146,7 @@ export function paintBox(
   c.fill();
   c.globalAlpha = Math.min(1, r.ink + 0.25) * alpha;
   c.fillRect(r.x, r.y, Math.min(2, r.w), r.h);
-  if (sheet.staff && note.alter !== (signature.get(note.letter) ?? 0)) {
+  if (note.alter !== (signature.get(note.letter) ?? 0)) {
     c.strokeStyle = colour;
     c.lineWidth = 1;
     accidental(c, note.alter, r.x - 2.5, r.y + r.h / 2, sheet.rows.rowH);
@@ -177,7 +177,7 @@ export function paintNotes(
     const r = sheet.rect(note, sounded(note));
     if (sheet.seen(r.x - 14, r.x + r.w)) drawn.push({ note, r, alpha });
   }
-  if (sheet.staff) for (const { note, r, alpha } of drawn) paintLedgers(sheet, note, r, alpha);
+  for (const { note, r, alpha } of drawn) paintLedgers(sheet, note, r, alpha);
   for (const { note, r, alpha } of drawn) {
     paintBox(sheet, note, r, note.part === 1 ? palette.right : palette.left, alpha, signature);
     if (alpha >= POINTED_FROM) rects.push({ note, ...r });
@@ -188,11 +188,11 @@ export function paintNotes(
 
 /** The grace notes, where they were played. */
 export function paintGraces(sheet: Sheet, graces: readonly Grace[], light: Light): void {
-  const { c, palette, gutter, width } = sheet;
+  const { c, palette, width } = sheet;
   for (const grace of graces) {
     const x = sheet.x(grace.ms);
     const alpha = light.at(grace.ms);
-    if (x < gutter - 6 || x > width || alpha <= 0.01) continue;
+    if (x < -6 || x > width || alpha <= 0.01) continue;
     const y = sheet.y(sheet.rowOf(grace));
     const size = clamp(sheet.rows.unit, 5, 13);
     c.fillStyle = palette.grace;
@@ -218,11 +218,11 @@ export function paintPedals(
   pedals: readonly (readonly [PedalKind, string])[],
   light: Light,
 ): void {
-  const { c, palette, gutter, width, floor } = sheet;
+  const { c, palette, width, floor } = sheet;
   type Ink = (colour: string) => string | CanvasGradient;
   /** The rows from `xa` to `xb`, as strong as `alpha`; `ink` is what a colour is drawn with there. */
   const rows = (xa: number, xb: number, alpha: number, ink: Ink): void => {
-    const [from, to] = [Math.max(xa, gutter), Math.min(xb, width)];
+    const [from, to] = [Math.max(xa, 0), Math.min(xb, width)];
     if (alpha <= 0.01 || to <= from) return;
     c.save();
     c.beginPath();
@@ -262,7 +262,7 @@ export function paintPedals(
       ink.addColorStop(1, sheet.clear(colour));
       return ink;
     };
-  rows(gutter, width, light.rest, (colour) => colour);
+  rows(0, width, light.rest, (colour) => colour);
   for (const { from, to, alpha, fade } of light.stretches) {
     const [xa, xb] = [sheet.x(from), sheet.x(to)];
     const [rise, fall] = fade ? [fade[0] * sheet.ppt, fade[1] * sheet.ppt] : [PEDAL_FADE, PEDAL_FADE];

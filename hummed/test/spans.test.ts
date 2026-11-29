@@ -27,14 +27,8 @@ describe('what notes take of the roll', () => {
   });
   it('brings a span for each staff it is on, and none for the other', () => {
     assert.deepEqual(
-      spansOf(reachOf([right]), 0.5).map(({ staff, from, to, alpha, clef }) => [
-        staff,
-        from,
-        to,
-        alpha,
-        clef,
-      ]),
-      [['treble', 1000, 1400, 0.5, 'head']],
+      spansOf(reachOf([right]), 0.5).map(({ staff, from, to, alpha }) => [staff, from, to, alpha]),
+      [['treble', 1000, 1400, 0.5]],
     );
     assert.deepEqual(
       spansOf(reachOf([right, left]), 1).map(({ staff, alpha }) => [staff, alpha]),
