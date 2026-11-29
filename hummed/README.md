@@ -131,7 +131,7 @@ from the line at each place). `track.ts` draws it and knows nothing of what the 
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inner voice        | the voice alone, as it sounds                                                                                                              | the accompaniment (`reduction/harmonies.mei`) with the melody sung over it two octaves down: the elaboration table's point `INNER`                                                                    |
 | Ideas              | the ideas' words over their passages; an idea's notes when it is pointed at or chosen                                                      | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to Corrections |
-| Corrections        | the notes as the preferred take plays them, at their corrected loudness                                                                    | the piece as Grünfeld plays it                                                                                                                                                                        |
+| Corrections        | the notes as the preferred take plays them, at their corrected loudness; each shift of loudness a hull round the notes it moves            | the piece as Grünfeld plays it                                                                                                                                                                        |
 | Base Text          | each note split into the takes' readings                                                                                                   | the same                                                                                                                                                                                              |
 | R4 · St2, r1 · Wi1 | after the fork, a branch per take: the scan of the copy its version is on, with the holes marked that the two takes' versions do not share | the same                                                                                                                                                                                              |
 
@@ -170,8 +170,8 @@ latest; `passage.ts` plays a stretch of the score at a setting.
   sampled Salamander grand (`playback/outputs.ts`, `playback/piano.ts`).
 - **Pictures.** A further worker without VocalTractLab (`performer.ts`) performs the piece, makes the
   pictures of what a setting plays that the roll draws (`worker/played.ts`), and draws the spectrogram
-  of a recorded voice. The roll draws the voice as it sounds, from the columns of the very samples
-  that are played (`level-voice.ts`, `passage-voice.ts`).
+  of a recorded voice. The roll draws the voice as it sounds, two octaves up where the melody is played, from the columns
+  of the very samples that are played (`level-voice.ts`, `passage-voice.ts`).
 
 The page checks each Pianoteq recording against the performance and plays the sampled grand where they
 differ. Of the voice it checks only that the recordings are of the current elaboration table (else it
