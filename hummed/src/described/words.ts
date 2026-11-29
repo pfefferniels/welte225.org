@@ -93,6 +93,8 @@ export interface Place {
   readonly xb: number;
   readonly top: number;
   readonly bottom: number;
+  /** What else of the sheet is its own: the panel that lies over the roll with its line. */
+  readonly also?: readonly Rect[];
 }
 
 /** What marks a remark's range, as it stands in a frame. */
@@ -540,7 +542,7 @@ export class Remarks {
       this.#cleared.set(marked, [all]);
       // and where its words stood when it was lit, the pointer is: nothing comes to lie under it
       const grip = present[index].moving.grip;
-      return grip ? [all, { ...grip, x: grip.x - sheet.left }] : [all];
+      return [all, ...(grip ? [{ ...grip, x: grip.x - sheet.left }] : []), ...(place.also ?? [])];
     });
     const boxes = present.map(({ marked }, index): Rect | null => {
       if (taken.length === 0 || held.has(marked) || !sheet.seen(words[index].left, words[index].right))
@@ -764,7 +766,11 @@ export class Remarks {
       const cx = x + this.#widthOf(sheet, text, font) / 2;
       marks.push({
         marked,
-        ...this.#label(sheet, text, font, cx, 3 + row * LANE + 10, { strength, ground: 0, lit }),
+        ...this.#label(sheet, text, font, cx, sheet.over + 3 + row * LANE + 10, {
+          strength,
+          ground: 0,
+          lit,
+        }),
       });
     });
     return marks;

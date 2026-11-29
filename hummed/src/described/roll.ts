@@ -21,6 +21,7 @@ import {
   staffReach,
   staffRows,
   zoomAbout,
+  type Rect,
   type StaffReach,
 } from './geometry.ts';
 import type { Base } from './base.ts';
@@ -94,6 +95,12 @@ export class RollView {
    */
   #local: { readonly level: Level | null; readonly voiced: number } = { level: null, voiced: 0 };
   #localWay: { readonly between: Between; readonly voiced: number; readonly start: number } | null = null;
+  /** The panel of the chosen idea's line: its size, where it was last told to stand, and who is told. */
+  #line: { readonly w: number; readonly h: number } | null = null;
+  #lineWas = '';
+  lineAt: (at: { readonly x: number; readonly y: number } | null) => void = () => undefined;
+  /** Told when the roll is laid out anew: where its ruler stands may have changed. */
+  laid: () => void = () => undefined;
   readonly #reaches = new WeakMap<Level, Reach | null>();
   /** What the piece rests on, once it is made; the roll's notes by their ids; what the roll gave as a level. */
   #base: Base | null = null;
@@ -383,6 +390,34 @@ export class RollView {
     return hitAt(this.#targets, x, y, this.#sheet.top, this.#sheet.gutter);
   }
 
+  /**
+   * What lies over the roll at its top and at its bottom, in pixels: the title's row and the
+   * controls' panels. The roll fills the window under them and keeps what it draws clear of them.
+   */
+  set insets({ over, under }: { readonly over: number; readonly under: number }) {
+    const sheet = this.#sheet;
+    if (sheet.over === over && sheet.under === under) return;
+    sheet.over = over;
+    sheet.under = under;
+    this.#fresh = true;
+    this.#layout();
+    this.draw();
+  }
+
+  /**
+   * The panel of the chosen idea's line, which lies over the roll beside the idea's place: how
+   * large it is (null: there is none). Where it is to stand, `lineAt` is told as the roll is drawn.
+   */
+  set line(size: { readonly w: number; readonly h: number } | null) {
+    if (size?.w === this.#line?.w && size?.h === this.#line?.h) return;
+    this.#line = size;
+    this.draw();
+  }
+
+  /** The ruler's lower edge, down from the sheet's top. */
+  get top(): number {
+    return this.#sheet.top;
+  }
   get gutter(): number {
     return this.#sheet.gutter;
   }
@@ -428,13 +463,14 @@ export class RollView {
     if (!data || !this.#reach) return;
     sheet.gutter = sheet.staff ? 68 + 7 * data.signature.size : 34;
     this.#spacer.style.width = `${Math.ceil(sheet.gutter + data.total * sheet.ppt + AFTER)}px`;
-    sheet.top = sheet.lanes * LANE + RULER + 6;
-    sheet.foot = 8 + this.#pedals.length * (PEDAL + 4);
+    sheet.top = sheet.over + sheet.lanes * LANE + RULER + 6;
+    sheet.foot = sheet.under + 8 + this.#pedals.length * (PEDAL + 4);
     // room above the top note for a brace, and for the words of a remark that have given way
     sheet.head = this.#remarks.any ? clamp(sheet.height * 0.11, 46, 68) : 26;
     const room = sheet.height - sheet.top - sheet.head - sheet.foot;
     sheet.rows = sheet.staff ? staffRows(room, this.#reach) : keyRows(room, ...this.#keys);
     this.#remarks.laidOut();
+    this.laid();
   }
 
   /** A note as it is drawn now: where a remark brought out has it, else where the MPM does, on the way there. */
@@ -480,12 +516,18 @@ export class RollView {
     const stage = this.#stage;
     // where the chosen idea's passage is shown at a level, that takes the place of its own notes
     const local = this.#chosen ? this.#localAt(now) : null;
+    // what the held remarks take of the sheet, and with the chosen one's, the panel of its line
+    const places = this.#places(local, sounded);
+    const line = this.#lineBeside(places.find(({ marked }) => marked === this.#chosen));
     const shown = this.#remarks.arrange(
       sheet,
       now,
       this.#fresh ? 0 : this.#glide,
       sounded,
-      this.#places(local, sounded),
+      // after the ideas the other remarks' words are gone: nothing is to keep out of anything
+      stage.words <= 0.01
+        ? []
+        : places.map((place) => (line && place.marked === this.#chosen ? { ...place, also: [line] } : place)),
     );
     const { lit, whole } = this.#remarks.lit(shown, now);
     const own = this.#chosen?.own;
@@ -549,6 +591,11 @@ export class RollView {
       things: under.things,
     };
     this.#fresh = false;
+    const at = line ? `${Math.round(line.x)} ${Math.round(line.y)}` : '';
+    if (at !== this.#lineWas) {
+      this.#lineWas = at;
+      this.lineAt(line && { x: Math.round(line.x), y: Math.round(line.y) });
+    }
     // again while anything is on its way
     if (
       this.#remarks.gliding(now) ||
@@ -615,8 +662,7 @@ export class RollView {
   ): Place[] {
     const sheet = this.#sheet;
     const data = this.#data;
-    // after the ideas the other remarks' words are gone: nothing is to keep out of anything
-    if (!data || this.#stage.words <= 0.01) return [];
+    if (!data) return [];
     const held = new Set([this.#pointed, this.#chosen, this.#brought?.marked ?? null]);
     return [...held].flatMap((marked): Place[] => {
       if (!marked || marked.remark.about.kind === 'piece' || marked.own.length === 0) return [];
@@ -628,7 +674,14 @@ export class RollView {
             [linesOf(staff)[0], linesOf(staff)[4]].map((step) => sheet.y(step + sheet.lift(staff))),
           )
         : [];
-      const rects = [...marked.own, ...marked.around].map((note) => sheet.rect(note, sounded(note)));
+      const rects: Pick<Rect, 'y' | 'h'>[] = [...marked.own, ...marked.around].map((note) =>
+        sheet.rect(note, sounded(note)),
+      );
+      // and what a level plays in their place, with the voice's line
+      if (local && marked === this.#chosen)
+        for (const level of [local.between.left, local.between.right])
+          for (const note of [...(level?.notes ?? []), ...(level?.voice ?? [])])
+            rects.push({ y: sheet.y(sheet.rowOf(note)) - sheet.rows.unit, h: 2 * sheet.rows.unit });
       return [
         {
           marked,
@@ -639,6 +692,28 @@ export class RollView {
         },
       ];
     });
+  }
+
+  /**
+   * Where the panel of the chosen idea's line stands: under the idea's place, at its beginning,
+   * or over it where there is no room under; never on its notes while there is room, and within
+   * what is seen of the roll, so that it stays in sight when the idea is scrolled away.
+   */
+  #lineBeside(place: Place | undefined): Rect | null {
+    const size = this.#line;
+    const sheet = this.#sheet;
+    if (!place || !size) return null;
+    const lowest = sheet.height - sheet.under - size.h - 4;
+    const [under, over] = [place.bottom + 4, place.top - 34 - size.h];
+    // beside the gutter where it has the room, and never out of the window
+    const right = Math.max((sheet.width - size.w) / 2, sheet.width - size.w - 16);
+    const left = Math.min(sheet.gutter + 8, Math.max(0, (sheet.width - size.w) / 2));
+    return {
+      x: clamp(place.xa + 22, left, Math.max(left, right)),
+      y: under <= lowest ? under : over >= sheet.top + 4 ? over : lowest,
+      w: size.w,
+      h: size.h,
+    };
   }
 
   /** What a level takes of the roll: its notes and the voice's line. */

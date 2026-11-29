@@ -175,7 +175,7 @@ export function paintHeader(sheet: Sheet): void {
 export function paintRuler(sheet: Sheet, bars: readonly BarAt[], total: Ms): void {
   const { c, palette, gutter, width, top } = sheet;
   const { every, wide } = thinned(sheet, bars, total);
-  const y = sheet.lanes * LANE + RULER / 2 + 1;
+  const y = sheet.over + sheet.lanes * LANE + RULER / 2 + 1;
   // the ticks stand on the ruler's lower edge
   const foot = top - 5.5;
   c.font = `500 11px ${palette.sans}`;
@@ -243,11 +243,13 @@ export function paintGutter(
   pedalled: number,
 ): void {
   const { c, palette, gutter, height, floor } = sheet;
+  // as far down as the roll goes: under it lie the controls' panels
+  const down = height - sheet.under;
   c.fillStyle = palette.ground;
-  c.fillRect(0, 0, gutter, height);
+  c.fillRect(0, 0, gutter, down);
   c.strokeStyle = palette.rule;
   c.lineWidth = 1;
-  sheet.line(gutter - 0.5, 0, gutter - 0.5, height);
+  sheet.line(gutter - 0.5, 0, gutter - 0.5, down);
   for (const staff of STAVES) {
     const alpha = clefs[staff];
     if (alpha <= 0.01) continue;
