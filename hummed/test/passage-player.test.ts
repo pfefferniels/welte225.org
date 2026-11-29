@@ -3,8 +3,9 @@
 // are there or not, and workers that say what the test has them say. What a playing tells whoever
 // listens, from the asking to the end: that it prepares, plays and stops, once each; that one asked
 // for while another is prepared or plays takes its place, and the other stops; that it waits where
-// its sound runs out and goes on; and that the piece is performed, and what is played at a setting
-// pictured, for the latest asker first, by a worker of its own.
+// its sound runs out and goes on; that the piece is performed, and what is played at a setting
+// pictured, for the latest asker first, by a worker of its own; and that whoever listens is given
+// the voice of the passage as it sounds, in the columns the workers draw of it.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,13 +14,26 @@ import { DOMParser } from '@xmldom/xmldom';
 import {
   createPassagePlayer,
   LEAD,
+  passageKey,
   type Emphasis,
   type PassagePlayer,
   type PassageRequest,
+  type PassageVoice,
 } from '../src/described/passage.ts';
+import { chunkColumns, chunkOrder } from '../src/shared/chunks.ts';
+import { interp } from '../src/shared/math.ts';
 import type { Picture } from '../src/shared/played.ts';
-import type { NotesRequest, Plan, PlanBody, PlayedRequest, ToWorker } from '../src/shared/protocol.ts';
-import { SAMPLE_RATE, STATE_STEP } from '../src/shared/units.ts';
+import type {
+  NotesRequest,
+  PictureRequest,
+  PictureSamples,
+  Plan,
+  PlanBody,
+  PlayedRequest,
+  ToWorker,
+} from '../src/shared/protocol.ts';
+import { SPECTROGRAM, SPECTROGRAM_STYLES } from '../src/shared/spectrogram.ts';
+import { PAD_MS, SAMPLE_RATE, STATE_STEP } from '../src/shared/units.ts';
 import { planOf, type Level } from '../src/worker/prepare.ts';
 import { ROOT } from '../tools/node-support.ts';
 
@@ -28,7 +42,7 @@ const body = JSON.parse(readFileSync(join(ROOT, 'voice/e100.json'), 'utf8')) as 
 const mei = readFileSync(join(ROOT, 'reduction/reduction.mei'), 'utf8');
 
 /** What a worker is sent: by the pool, or by the player itself for whoever shows what is played. */
-type Sent = ToWorker | NotesRequest | PlayedRequest;
+type Sent = ToWorker | NotesRequest | PlayedRequest | PictureRequest | PictureSamples;
 
 /** A worker's stand-in: it keeps what it is sent, and says what the test has it say. */
 class StandIn {
@@ -505,6 +519,7 @@ describe('the passage player', () => {
       elaboration,
       piano: [{ id: 'n1', pitch, date: 0, on: 0, off: 500, velocity: 40, part: 'piece' }],
       voice: [{ pitch: pitch - 24, date: 0, end: 720, on: 0, off: 900 }],
+      pedals: { sustain: [{ date: 0, at: 0, value: 100 }], soft: [] },
       clock: [
         [0, 0],
         [720, 1000],
@@ -580,5 +595,236 @@ describe('the passage player', () => {
     answer(requests()[13], made(0.3, 50));
     await settle();
     assert.equal(performer.got.filter((m) => m.type === 'notes').length, 1);
+  });
+  /** Columns as a worker might draw them: each byte known by its column and its row. */
+  const drawn = (column: number, count: number): Uint8Array =>
+    Uint8Array.from({ length: count * SPECTROGRAM.rows }, (_, i) => (column * 7 + i) % 251);
+  /** What a listener is told of a passage's voice: the voice, and how far it had come each time. */
+  const listening = (): {
+    readonly told: { voice: PassageVoice; come: number }[];
+    onVoice: (voice: PassageVoice) => void;
+  } => {
+    const told: { voice: PassageVoice; come: number }[] = [];
+    return { told, onVoice: (voice) => told.push({ voice, come: voice.come }) };
+  };
+
+  it('gives whoever listens the voice of a passage as the workers draw it, column after column', async () => {
+    const player = createPassagePlayer();
+    const { told, onVoice } = listening();
+    void player.play(A, { onVoice });
+    await settle();
+    const plan = planFor(planner().last('plan'));
+    planner().says(plan);
+    await settle();
+    // the plan says which columns are to come: those of the one chunk a passage is rendered in
+    const [first, end] = chunkColumns(chunkOrder(plan)[0], plan.stateCount);
+    const audio = (spectrogram: { column: number; count: number; pixels: Uint8Array } | null): void => {
+      planner().says({
+        type: 'audio',
+        id: plan.id,
+        start: plan.startState * STATE_STEP,
+        samples: new Float32Array(40 * STATE_STEP),
+        spectrogram,
+      });
+    };
+    // sound without columns (a chunk's first sound goes out before any are drawn) tells nothing
+    audio(null);
+    assert.equal(told.length, 0);
+    audio({ column: first, count: 10, pixels: drawn(first, 10) });
+    assert.equal(told.length, 1);
+    const { voice } = told[0];
+    assert.equal(voice.key, passageKey(A));
+    assert.notEqual(voice.key, passageKey(B));
+    assert.notEqual(voice.key, passageKey({ ...A, emphasis: { ...EMPHASIS, factor: 1.6 } }));
+    // the front page's melodic range, in its rows
+    assert.deepEqual([voice.rows, voice.fmin, voice.fmax], [360, 40, 1500]);
+    assert.equal(voice.columns, end - first);
+    assert.equal(voice.come, 10);
+    assert.deepEqual(voice.greys.subarray(0, 10 * 360), drawn(first, 10));
+    assert.ok(
+      voice.greys.subarray(10 * 360).every((grey) => grey === 255),
+      'nothing where none has come',
+    );
+    // each column where the playhead is while it is heard: through the plan's clock, a hundredth of a second apart
+    const tickAt = (column: number): number =>
+      interp((column / 100) * 1000 - PAD_MS, plan.clock.ms, plan.clock.ticks);
+    assert.equal(voice.ticks.length, voice.columns);
+    voice.ticks.forEach((tick, k) => {
+      assert.ok(Math.abs(tick - tickAt(first + k)) < 1e-6, `column ${k}`);
+    });
+    // the passage, from the little before it that sounds, to its end
+    const perColumn = (A.to - A.from) / voice.columns;
+    assert.ok(Math.abs(voice.ticks[0] - (A.from - LEAD)) < 3 * perColumn);
+    assert.ok(Math.abs(voice.ticks[voice.columns - 1] - A.to) < 3 * perColumn);
+    // in order: columns that leave a gap are not taken, nor those of anything but the passage
+    audio({ column: first + 20, count: 10, pixels: drawn(first + 20, 10) });
+    audio({ column: first - 30, count: 10, pixels: drawn(first - 30, 10) });
+    audio({ column: end + 5, count: 10, pixels: drawn(end + 5, 10) });
+    assert.equal(told.length, 1);
+    audio({ column: first + 10, count: 20, pixels: drawn(first + 10, 20) });
+    assert.deepEqual(
+      told.map((one) => [one.voice === voice, one.come]),
+      [
+        [true, 10],
+        [true, 30],
+      ],
+    );
+    assert.deepEqual(voice.greys.subarray(10 * 360, 30 * 360), drawn(first + 10, 20));
+    // the last ones reach past its end: what is the passage's is taken
+    audio({ column: first + 30, count: voice.columns - 20, pixels: drawn(first + 30, voice.columns - 20) });
+    assert.equal(voice.come, voice.columns);
+    assert.deepEqual(voice.greys.subarray(30 * 360), drawn(first + 30, voice.columns - 30));
+    // played again, the same passage has its voice at once; another has another
+    sound(planner(), plan, 0);
+    await run(lasts(plan) + 1);
+    const again = listening();
+    void player.play(A, { onVoice: again.onVoice });
+    await settle();
+    assert.deepEqual(
+      again.told.map((one) => [one.voice === voice, one.come]),
+      [[true, voice.columns]],
+    );
+    const other = listening();
+    void player.play(B, { onVoice: other.onVoice });
+    await settle();
+    const next = planFor(planner().last('plan'));
+    planner().says(next);
+    const [begins] = chunkColumns(chunkOrder(next)[0], next.stateCount);
+    planner().says({
+      type: 'audio',
+      id: next.id,
+      start: next.startState * STATE_STEP,
+      samples: new Float32Array(40 * STATE_STEP),
+      spectrogram: { column: begins, count: 5, pixels: drawn(begins, 5) },
+    });
+    assert.equal(other.told.length, 1);
+    assert.equal(other.told[0].voice.key, passageKey(B));
+    assert.equal(again.told.length, 1);
+    assert.equal(voice.come, voice.columns);
+    player.stop();
+  });
+
+  it('has the voice of a passage played from a recording drawn of the stretch that is played', async () => {
+    // a page that has the voice rendered ahead: its manifest, and of the setting the plan and the sound
+    const manifest = readFileSync(join(ROOT, 'voice/manifest.json'), 'utf8');
+    const { settings } = JSON.parse(manifest) as { settings: { elaboration: number; samples: number }[] };
+    const length = settings.find((setting) => setting.elaboration === 1)?.samples ?? 0;
+    assert.ok(length > 0);
+    /** The decoded sound: every sample known by where it is. */
+    const sample = (i: number): number => ((i * 37) % 1999) / 1999 - 0.5;
+    const decoded = Float32Array.from({ length }, (_, i) => sample(i));
+    Object.assign(globalThis, {
+      fetch: (url: string) => {
+        const path = new URL(url).pathname;
+        if (path === '/hummed/voice/manifest.json')
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: () => Promise.resolve(JSON.parse(manifest)),
+          });
+        if (path === '/hummed/voice/e100.json')
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
+        if (path === '/hummed/voice/e100.mp3')
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)),
+          });
+        return Promise.resolve(found(url));
+      },
+      OfflineAudioContext: class {
+        decodeAudioData = (): Promise<object> =>
+          Promise.resolve({
+            length,
+            sampleRate: SAMPLE_RATE,
+            numberOfChannels: 1,
+            duration: length / SAMPLE_RATE,
+            voice: true,
+            getChannelData: () => decoded,
+            copyFromChannel: (into: Float32Array, _channel: number, from: number) => {
+              into.set(decoded.subarray(from, from + into.length));
+            },
+          });
+      },
+    });
+    try {
+      const player = createPassagePlayer();
+      const passage: PassageRequest = { from: 2160, to: 4320, elaboration: 1 };
+      const { told, onVoice } = listening();
+      const states: string[] = [];
+      void player.play(passage, { onVoice, onState: (state) => states.push(state) });
+      await run(0.2);
+      // played from the recording: no worker renders it
+      assert.equal(states.at(-1), 'playing');
+      assert.ok(voices().every((worker) => worker.got.every((message) => message.type !== 'plan')));
+      // the worker that performs the piece is asked for the picture of the stretch, in the front page's style
+      const performer = workers.find((worker) => !worker.voice);
+      assert.ok(performer);
+      const request = performer.last('picture');
+      const style = SPECTROGRAM_STYLES.melodic;
+      assert.deepEqual(
+        [request.sampleRate, request.spectrogram, request.scale, request.first],
+        [SAMPLE_RATE, 'melodic', style.scale, 0],
+      );
+      // the passage's columns in the recording's time, and the sound a column's window reaches either side
+      const seconds = (tick: number): number =>
+        interp(tick, body.clock.ticks, body.clock.ms) / 1000 + PAD_MS / 1000;
+      const first = Math.floor(seconds(passage.from - LEAD) * 100);
+      const end = Math.ceil(seconds(passage.to) * 100) + 1;
+      const margin = request.from;
+      assert.ok(
+        margin * SPECTROGRAM.hop >= style.window / 2 &&
+          margin * SPECTROGRAM.hop < style.window / 2 + 2 * SPECTROGRAM.hop,
+      );
+      assert.equal(request.length, (end - first + 2 * margin) * SPECTROGRAM.hop);
+      const pieces = performer.got.filter((message) => message.type === 'picture-samples');
+      assert.ok(pieces.every((piece) => piece.id === request.id));
+      let handed = 0;
+      for (const piece of pieces) {
+        assert.equal(piece.start, handed);
+        const at = (first - margin) * SPECTROGRAM.hop + piece.start;
+        for (const i of [0, 1, 4410, piece.samples.length - 1])
+          assert.equal(piece.samples[i], Math.fround(sample(at + i)), `the recording's sample ${at + i}`);
+        handed += piece.samples.length;
+      }
+      assert.equal(handed, request.length);
+      // its columns come back counted from where the sound handed over begins; the passage's are kept
+      assert.equal(told.length, 0);
+      const columns = (column: number, count: number): void => {
+        performer.says({ type: 'columns', id: request.id, column, count, pixels: drawn(column, count) });
+      };
+      columns(margin, 25);
+      assert.equal(told.length, 1);
+      const { voice } = told[0];
+      assert.equal(voice.key, passageKey(passage));
+      assert.equal(voice.columns, end - first);
+      assert.equal(voice.come, 25);
+      assert.deepEqual(voice.greys.subarray(0, 25 * 360), drawn(margin, 25));
+      assert.ok(Math.abs(voice.ticks[0] - (passage.from - LEAD)) < 20);
+      assert.ok(Math.abs(voice.ticks[voice.columns - 1] - passage.to) < 20);
+      columns(margin + 25, voice.columns - 25 + margin);
+      assert.equal(voice.come, voice.columns);
+      // those of the margins, which the worker draws last, are none of the passage's
+      columns(0, margin);
+      assert.equal(told.length, 2);
+      // columns of an older picture are no longer taken
+      performer.says({ type: 'columns', id: request.id - 1, column: margin, count: 5, pixels: drawn(0, 5) });
+      assert.deepEqual(voice.greys.subarray(0, 5 * 360), drawn(margin, 5));
+      // played again it has its voice at once, and nothing is asked anew; nobody listening, nothing is drawn
+      const asked = performer.got.length;
+      const again = listening();
+      void player.play(passage, { onVoice: again.onVoice });
+      await run(0.1);
+      assert.deepEqual(
+        again.told.map((one) => [one.voice === voice, one.come]),
+        [[true, voice.columns]],
+      );
+      void player.play({ ...passage, to: 5760 });
+      await run(0.1);
+      assert.equal(performer.got.length, asked);
+      player.stop();
+    } finally {
+      Reflect.deleteProperty(globalThis, 'OfflineAudioContext');
+    }
   });
 });
