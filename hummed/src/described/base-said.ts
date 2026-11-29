@@ -1,19 +1,18 @@
-// What the page says at the fader's two stops after the ideas, in its focus line and beside a note
-// that is pointed at: of the corrections, what they come to and what was done to one note; of the
-// takes' readings, how far they agree and how each reads one note. Every call named is a button
-// that opens MPM Desk at it, every hole one that opens it on the site.
+// What is said at the Corrections and Base Text stops: what the corrections come to and what was done
+// to a note; how far the takes' readings agree and how each reads a note. A call's button opens MPM
+// Desk at it, a hole's opens the hole on the site.
 import type { Ticks } from '../shared/units.ts';
 import { correctionsSaid, readingsSaid } from './base.ts';
 import type { Difference, LayerNote, Layers, Reach, Reading, Rolls } from './layers/types.ts';
 import { where, type Bar } from './piece.ts';
-import { callButton, CORRECTIONS_ROW, type Button, type Said } from './said.ts';
+import { callButton, CORRECTIONS_ROW, handOf, plural, type Button, type Said } from './said.ts';
 import { nameOf, type Spelled } from './staff.ts';
 import type { RollNote } from './types.ts';
 
-/** A symbol of the edition, as the site names it: by the first eight of its id's UUID. */
+/** A symbol of the edition's address on the site: its id up to the first eight digits of its UUID. */
 export const symbolIri = (symbol: string): string =>
   `https://welte225.org/${symbol.replace(/^((?:symbol_)?[0-9a-f]{8}).*$/, '$1')}`;
-/** The button of a hole of the roll: it opens the hole on the site. */
+/** The button of a hole of the roll, opening it on the site. */
 const holeButton = (label: string, symbol: string): Button => ({
   under: '',
   label,
@@ -26,10 +25,11 @@ const figure = (value: number): string => String(Math.round(value * 10) / 10);
 const signed = (value: number): string => (value < 0 ? `−${figure(-value)}` : `+${figure(value)}`);
 const pointsOf = (points: readonly (readonly [number, number])[]): string =>
   points.map(([from, to]) => `${from} → ${to}`).join(', ');
-const plural = (count: number, one: string, many = `${one}s`): string =>
-  `${count} ${count === 1 ? one : many}`;
 
-/** The takes' names: the sigla of the versions they emulate where the rolls are read, else by which is preferred. */
+/**
+ * The takes' names: the sigla of the versions they emulate, once the rolls are read; else which is
+ * preferred.
+ */
 export function takeNames(layers: Layers, rolls: Pick<Rolls, 'versions'> | null): string[] {
   return layers.takes.map(
     (take) =>
@@ -65,7 +65,7 @@ export function correctionsIdle(layers: Layers): Said {
   };
 }
 
-/** What a note is called and where it is, as these lines say it. */
+/** A note's name and where it is. */
 export interface Named {
   readonly name: string;
   readonly place: string;
@@ -73,17 +73,17 @@ export interface Named {
 
 export const named = (note: RollNote, bars: readonly Bar[]): Named => ({
   name: nameOf(note),
-  place: `${where(bars, note.date)}, ${note.part === 1 ? 'right hand' : 'left hand'}`,
+  place: `${where(bars, note.date)}, ${handOf(note.part)}`,
 });
-/** A grace note, to which the score gives no date: where it is played. */
+/** A grace note, which the score gives no date: where it is played. */
 export const namedGrace = (grace: Spelled, date: Ticks, bars: readonly Bar[]): Named => ({
   name: nameOf(grace),
   place: `${where(bars, date)}, a grace note`,
 });
 
 /**
- * What was done to one note. A shift is named as the front page names it, where the page has
- * read the call (`labelOf`); where it holds, its button says when pointed at.
+ * What was done to a note. A shift's button has the call's label where the page has one
+ * (`labelOf`), and says its reach in its title.
  */
 export function correctedNote(
   { name, place }: Named,
@@ -143,7 +143,7 @@ const IN: Readonly<Record<Difference, string>> = {
   duration: 'how long it is held',
 };
 
-/** The same in a word, for counting them in a line. */
+/** The same in a word, for counting them. */
 const COUNTED: Readonly<Record<Difference, string>> = {
   velocity: 'loudness',
   hole: 'hole',
@@ -151,7 +151,7 @@ const COUNTED: Readonly<Record<Difference, string>> = {
   duration: 'length',
 };
 
-/** How far the takes agree: said shortly, for the line has to hold it on a narrow window too. */
+/** How far the takes agree, shortly: the panel has to hold it on a narrow window too. */
 export function readingsIdle(layers: Layers, names: readonly string[]): Said {
   const { played, agree, differ, in: differs, unplayed } = readingsSaid(layers);
   const how = (Object.keys(COUNTED) as Difference[])
@@ -171,7 +171,7 @@ export function readingsIdle(layers: Layers, names: readonly string[]): Said {
 /** How each take reads one note. */
 export function readNote({ name, place }: Named, layer: LayerNote, names: readonly string[]): Said {
   const read = layer.readings.flatMap((reading, take) => (reading ? [{ reading, take }] : []));
-  // where the takes read a note alike, none of the readings is set aside: the base text has them all
+  // where the takes read a note alike, none of the readings is set aside
   const alike = read.length > 1 && layer.differs.length === 0;
   const standing = (take: number): string =>
     read.length < 2 ? 'alone' : take === layer.base ? 'taken' : 'set aside';
@@ -212,8 +212,8 @@ export function readNote({ name, place }: Named, layer: LayerNote, names: readon
 }
 
 /**
- * A note of the score that no take plays: where the score writes a key twice at one place, in two
- * voices, the roll has one hole for it, and the takes read that as the other note (`twin`).
+ * A note of the score that no take plays: the score writes its key twice at one place, in two
+ * voices, and the roll's one hole for it is read as the other note (`twin`).
  */
 export function unplayedNote({ name, place }: Named, twin: Named | null): Said {
   return {

@@ -1,8 +1,7 @@
-// The reconstruction's hand-made segments, carried over as remarks. Until November 2026 the work
-// file grouped its calls into segments, each with a note in the editor's words; the segments were
-// then replayed through the prototype of the remarks, which gave each a place in the score. A
-// remark made of one keeps the segment's id and its note, takes the place it was given, and names
-// the calls of today's work file that were the segment's (tools/remarks.ts writes them out).
+// The work file's former segments (groups of calls, each with a note in the editor's words) carried
+// over as remarks, which tools/remarks.ts writes to data/remarks.json. A remark keeps its segment's
+// id and note, takes the place in the score the segment was given, and names the calls of today's
+// work file that were the segment's.
 import type { About, AboutKind, DescribeStep } from './remarks.ts';
 
 /** A call of a work file, as far as the carrying over reads it. */
@@ -10,7 +9,7 @@ export interface CarriedCall {
   readonly id: string;
   readonly name: string;
   readonly options?: { readonly pedal?: unknown };
-  /** The segment it belonged to, in the work file that still had segments. */
+  /** The segment it belonged to, in the work file that had segments. */
   readonly segment?: string;
 }
 
@@ -19,7 +18,7 @@ export interface Segment {
   readonly note: string;
 }
 
-/** The place a segment was given when it was replayed. */
+/** The place in the score a segment was given. */
 export interface Placed {
   readonly id: string;
   readonly scope: {
@@ -37,11 +36,10 @@ export class CarryError extends Error {
 const KINDS: readonly string[] = ['span', 'arrow', 'notes'] satisfies readonly AboutKind[];
 
 /**
- * The segments as remarks, in the order they were placed in. A call of then is the call of today
- * with its id. A press of a pedal was two calls then, down and up, and is one today: a call of
- * then that is gone, if it was an `InsertPedal`, is today's call of the same press. Anything else
- * that cannot be found, and a segment left with no call or no place, is an error: nothing is
- * carried over by guessing.
+ * The segments as remarks, in the order they were placed in. A call of then is today's call of the
+ * same id; a pedal's press, two calls then and one today, is today's call of the same press.
+ * Anything else that cannot be found, and a segment with no call or no place, is an error: nothing
+ * is carried over by guessing.
  */
 export function carryOver(
   then: { readonly segments: readonly Segment[]; readonly provenance: readonly CarriedCall[] },
@@ -88,7 +86,6 @@ export function carryOver(
       kind: scope.kind as AboutKind,
       from: scope.from,
       to: scope.to,
-      // a passage is its stretch: the notes in it need no naming
       notes: scope.kind === 'span' ? [] : [...scope.ids],
     };
     return { id, name: 'Describe', options: { text, about, model: null, date: null, steps: [], calls } };

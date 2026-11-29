@@ -1,8 +1,8 @@
-// The roll under the takes: the versions of the edition in the order they came from one another,
-// the text of each along the line the reconstruction's takes stand on as symbols on the axis, the
-// copies with what each shows, and where each take's clock is on the roll. A symbol lies where a
-// hole of one copy has it; which copy is said, and its holes in the scanned copies are given
-// beside, since no two copies agree to the tenth of a millimetre.
+// The rolls under the takes (data/rolls.json), made of the edition by tools/layers.ts: the versions
+// in the order they descend, the text of each along the takes' line as symbols on the axis, the
+// copies with what each shows, and where each take's clock is on the roll. A symbol lies where one
+// copy's hole has it, which is named; its holes in the other scanned copies are given beside, since
+// no two copies agree to the tenth of a millimetre.
 import { fixed } from '../../shared/math.ts';
 import {
   EditionError,
@@ -51,7 +51,7 @@ const mostOften = (values: readonly number[]): number | undefined => {
  * takes' line of descent is in, their symbols on the axis and their edits. `preferred` is the
  * version of the take the reconstruction prefers: the line runs from the first version to it.
  */
-export function rollsOf(edition: Edition, takes: readonly TakeRead[], preferred: string): Rolls {
+function rollsOf(edition: Edition, takes: readonly TakeRead[], preferred: string): Rolls {
   const shown = shownBy(edition);
   const sigla = siglaOf(edition, new Set([...shown.values()].map((s) => s.version)));
   const line = lineOf(edition, preferred);
@@ -63,9 +63,9 @@ export function rollsOf(edition: Edition, takes: readonly TakeRead[], preferred:
   );
   const isGiven = new Set(given.map((version) => version.id));
 
-  // The copies in the order their holes are trusted to place a symbol: first those that show a
-  // version of the line at first hand, the latest version first, so that the text the takes end
-  // in lies as one copy has it; then the others of the system; last those of another system.
+  // The copies in the order their holes are trusted to place a symbol: those that show a version of
+  // the line at first hand, the latest first, so that the takes' text lies as one copy has it; then
+  // the others of the system; last those of another system.
   const rank = (copy: EditionCopy): number => {
     if (copy.system !== system) return 2 * line.length;
     const at = line.indexOf(shown.get(copy.id)?.version ?? '');
@@ -96,9 +96,9 @@ export function rollsOf(edition: Edition, takes: readonly TakeRead[], preferred:
       return hole && copy ? [{ hole, copy }] : [];
     });
 
-  // Where each kind of symbol lies on the system's tracker bar, as its own copies have it: a key
-  // by its pitch, an expression hole by what it does. A symbol that only a copy of another system
-  // carries (a state known through a transfer alone) takes its track from here.
+  // Where each kind of symbol lies on the system's tracker bar, as its own copies have it: a key by
+  // its pitch, an expression hole by what it does. A symbol only a copy of another system carries
+  // takes its track from here.
   const keys: number[] = [];
   const tracks = new Map<string, number[]>();
   for (const { symbol } of symbols)
@@ -296,7 +296,10 @@ export function rollsUnder(texts: { readonly mei: string; readonly work: unknown
 
 const isRecord = (value: unknown): value is object => typeof value === 'object' && value !== null;
 
-/** A value over several lines: a list of records one to a line, a record's entries likewise, two levels deep. */
+/**
+ * A value over several lines: a list of records one to a line, a record's entries likewise, two
+ * levels deep.
+ */
 function lines(value: unknown, indent: string, depth: number): string {
   if (Array.isArray(value) && value.length > 0 && value.every(isRecord))
     return `[\n${value.map((entry) => `${indent} ${JSON.stringify(entry)}`).join(',\n')}\n${indent}]`;
@@ -309,8 +312,5 @@ function lines(value: unknown, indent: string, depth: number): string {
   return JSON.stringify(value);
 }
 
-/**
- * The text of data/rolls.json: one line for each version, copy, edit and symbol, so that a
- * change to the edition shows in the file as the lines it changes.
- */
+/** The text of data/rolls.json: a line for each version, copy, edit and symbol, so that changes diff well. */
 export const serialize = (rolls: Rolls): string => `${lines(rolls, '', 0)}\n`;

@@ -1,12 +1,10 @@
-// What the page says at the ends of the fader's branches. Of a copy: which version its paper
-// shows and how that stands to the one it stands for, what is marked on it, and whose its scan
-// is, in a button. Of a hole pointed at: one short sentence, what it is and whose text it came
-// into and went out of, each edit with its motivation as the edition gives it; its symbol and
-// its edits open on the site, each a button.
+// What is said at the copies at the ends of the fader's branches: of a copy, which version its
+// paper shows against the one it stands for, what is marked on it, and whose its scan is; of a hole,
+// what it is and which versions inserted and deleted it, and why, with buttons into the site.
 import { symbolIri } from './base-said.ts';
 import type { Hole, Paper, PaperCopy } from './paper.ts';
 import { where, type Bar } from './piece.ts';
-import type { Button, Said } from './said.ts';
+import { plural, type Button, type Said } from './said.ts';
 import { creditOf, entityIri } from './scans.ts';
 import { nameOf, spell, type Signature } from './staff.ts';
 
@@ -18,10 +16,7 @@ const siteButton = (label: string, href: string): Button => ({
   title: `${href}: open on the site`,
 });
 
-/**
- * Whose a copy's scan is: said wherever the scan is shown. `brief`, beside a hole's own buttons,
- * its keeper alone; the whole credit is the stop's, and says itself when pointed at.
- */
+/** Whose a copy's scan is; `brief`, its keeper alone, as beside a hole's buttons. */
 export function creditButton({ copy }: PaperCopy, brief = false): Button {
   const { holder, href } = creditOf(copy);
   return {
@@ -34,10 +29,8 @@ export function creditButton({ copy }: PaperCopy, brief = false): Button {
 
 /** What an expression hole does, in words: `SlowCrescendoOn` is "slow crescendo on". */
 const inWords = (type: string): string => type.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
-const plural = (count: number, one: string, many = `${one}s`): string =>
-  `${count} ${count === 1 ? one : many}`;
 
-/** What is said of a copy's stop while nothing is pointed at. `failed`: its scan could not be had. */
+/** What is said of a copy's stop while nothing is pointed at; `failed`, its scan could not be had. */
 export function copyIdle(copy: PaperCopy, failed: boolean): Said {
   const { counts } = copy;
   const [shows, stands, against] = [copy.shows.siglum, copy.for.siglum, copy.against?.siglum ?? null];
@@ -67,7 +60,7 @@ export function copyIdle(copy: PaperCopy, failed: boolean): Said {
   };
 }
 
-/** An edit's motivation as the edition gives it: in its own words, or one of the vocabulary's two. */
+/** An edit's motivation as the edition gives it: in its own words, or the vocabulary's term. */
 function motivationOf(edit: string, paper: Pick<Paper, 'edits' | 'motivations'>): string {
   const motivation = paper.edits.get(edit)?.motivation ?? null;
   if (motivation === null) return '';
@@ -93,7 +86,7 @@ export function holeSaid(
     symbol.inserted.edit === null
       ? `of ${paper.siglumOf(symbol.inserted.version)}’s text from the first`
       : `inserted in ${paper.siglumOf(symbol.inserted.version)}${motivationOf(symbol.inserted.edit, paper)}`;
-  // the versions off the lines the copy's story is told of are another story
+  // only the versions on the copy's lines of descent
   const went = symbol.deleted.filter(({ version }) => copy.lines.has(version));
   const gone = went.map(
     ({ version, edit }) => `deleted in ${paper.siglumOf(version)}${motivationOf(edit, paper)}`,

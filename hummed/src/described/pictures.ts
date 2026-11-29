@@ -1,14 +1,14 @@
-// The levels as the player pictures them (passage.ts: `picture`), asked for once each, kept, and
-// laid on the roll (levels.ts): each as it is, and with an idea brought out in it for as long as
-// that idea is chosen.
-import type { Emphasis, PassagePlayer, Picture } from './passage.ts';
+// The player's pictures of levels (passage.ts: `picture`), asked for once each, kept, and laid on
+// the roll (levels.ts): each as it is, and with an idea brought out in it while that idea is chosen.
+import { emphasisKey } from '../shared/emphasis.ts';
 import { broughtOut, layLevel, type Ground, type Level } from './levels.ts';
+import type { Emphasis, PassagePlayer, Picture } from './passage.ts';
 import type { Marked } from './types.ts';
 
-/** How many levels with an idea brought out are kept: what a slider has gone through of late. */
+/** How many levels with an idea brought out are kept: what the fader has gone through of late. */
 const BROUGHT_KEPT = 48;
 
-/** An idea to bring out, and how: the instructions it wrote, and by how much. */
+/** An idea to bring out, and how. */
 export interface BroughtOut {
   readonly marked: Marked;
   readonly emphasis: Emphasis;
@@ -17,22 +17,21 @@ export interface BroughtOut {
 export class Pictures {
   readonly #player: Pick<PassagePlayer, 'picture'>;
   readonly #elaborations: readonly number[];
-  /** Told when a picture has come: the level it is of is to be shown anew, gliding or not. */
+  /** Told when a picture has come: its level is to be shown anew, gliding or not. */
   readonly #come: (level: number, glide: boolean) => void;
   #ground: Ground | null = null;
   readonly #pictures = new Map<number, Picture>();
   readonly #plain = new Map<number, Level>();
   /**
-   * The levels with an idea brought out, by level, idea and strength; for each level the one that
-   * came last, and whose idea it is of; and the levels one is being made for.
+   * The levels with an idea brought out, by level, idea and emphasis; for each level the one made
+   * last, and whose idea it is of; and the levels one is being made for.
    */
   readonly #brought = new Map<string, Level>();
   readonly #latest = new Map<number, { readonly of: string; readonly level: Level }>();
   readonly #making = new Set<number>();
-  /** The levels whose own picture has been asked for. */
-  readonly #asked = new Set<string>();
+  readonly #asked = new Set<number>();
 
-  /** `elaborations` are the settings of the levels, by their index. */
+  /** `elaborations` are the settings of the levels, by index. */
   constructor(
     player: Pick<PassagePlayer, 'picture'>,
     elaborations: readonly number[],
@@ -48,29 +47,27 @@ export class Pictures {
     this.#ground = ground;
   }
 
-  /** Ask for a level's picture, once; when it has come it is laid on the roll. */
+  /** Ask for a level's picture, once; it is laid on the roll when it comes. */
   async want(level: number): Promise<void> {
     const ground = this.#ground;
-    if (!ground || this.#asked.has(String(level))) return;
-    this.#asked.add(String(level));
+    if (!ground || this.#asked.has(level)) return;
+    this.#asked.add(level);
     try {
       const picture = await this.#player.picture(this.#elaborations[level]);
       this.#pictures.set(level, picture);
       this.#plain.set(level, layLevel(picture, ground));
       this.#come(level, false);
     } catch (error) {
-      console.warn('A level of the fader could not be drawn.', error);
+      console.warn('A level could not be drawn.', error);
     }
   }
 
   /**
-   * A level as it is to be drawn: with an idea brought out in it, as strongly as asked, where that
-   * picture has come; else as the one that came last for that idea has it, and until any has, as
-   * it is. Null as long as there is nothing of the level.
+   * A level as it is to be drawn: with an idea brought out in it where that picture has come; else
+   * as the last one made for that idea has it, or as it is. Null while there is nothing of it.
    *
-   * The strength follows a slider, which asks without end. So one picture is made at a time for a
-   * level, and when it has come the next is asked for where the slider is by then: they come in
-   * the order they were asked for, and none is shown after a newer one.
+   * One picture is made at a time for a level, the next asked for once it has come, wherever the
+   * fader is by then: they come in order, and none is shown after a newer one.
    */
   laid(level: number, idea: BroughtOut | null): Level | null {
     const ground = this.#ground;
@@ -79,7 +76,7 @@ export class Pictures {
     const heard = idea?.marked.heard;
     if (!ground || !plain || !picture || !idea || !heard) return plain;
     const of = idea.marked.remark.id;
-    const key = `${level} ${of} ${idea.emphasis.factor}`;
+    const key = `${level} ${of} ${emphasisKey(idea.emphasis)}`;
     const made = this.#brought.get(key);
     if (made) {
       this.#latest.set(level, { of, level: made });

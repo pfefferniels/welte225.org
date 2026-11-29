@@ -1,8 +1,8 @@
 // The roll edition (../edition.jsonld, exported from Roll Desk) as far as the layers read it: the
 // versions and how they descend, their edits and the symbols those insert and delete, the copies
-// with their holes and how each copy's places are carried onto the axis. What the file does not
-// state is worked out as the edition's own software works it out: a version's text, the version a
-// copy shows, the sigla.
+// with their holes and their places on the axis. What the file does not state is worked out as
+// Roll Desk works it out: a version's text, the version a copy shows, the sigla.
+import { isObject, number, string, type Json } from '../parse.ts';
 import type { AxisMm, OwnMm } from './types.ts';
 
 export class EditionError extends Error {
@@ -60,7 +60,10 @@ export interface EditionCopy {
     readonly certainty: string | null;
   } | null;
   readonly known: string | null;
-  /** The versions it is said to carry (a copy known from sound alone), the edition's first statement first. */
+  /**
+   * The versions it is said to carry (a copy known from sound alone), the edition's first statement
+   * first.
+   */
   readonly said: readonly { readonly version: string; readonly certainty: string | null }[];
   readonly alignment: {
     readonly shift: number;
@@ -89,12 +92,8 @@ export interface Edition {
   readonly holes: ReadonlyMap<string, Hole>;
 }
 
-type Json = Readonly<Record<string, unknown>>;
-const isObject = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
 const object = (x: unknown): Json => (isObject(x) ? x : {});
 const list = (x: unknown): readonly unknown[] => (Array.isArray(x) ? (x as readonly unknown[]) : []);
-const string = (x: unknown): string | null => (typeof x === 'string' ? x : null);
-const number = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 const idOf = (x: unknown): string | null => string(isObject(x) ? x['@id'] : x);
 /** The last part of a vocabulary's IRI: `…/system/welte-t100` is `welte-t100`. */
 const term = (x: unknown): string | null => idOf(x)?.split('/').pop() ?? null;
@@ -156,7 +155,8 @@ function readCopy(x: unknown): EditionCopy {
   const separation = number(object(measurements['holeSeparation'])['value']);
   const bass = number(object(measurements['margins'])['bass']);
   const calibration = object(measurements['trackCalibration']);
-  // without a calibration of its own a scan's tracks are counted from its bass margin, as Roll Desk counts them
+  // without a calibration of its own a scan's tracks are counted from its bass margin, as Roll Desk
+  // counts them
   const tracks =
     number(calibration['separation']) !== null
       ? {
@@ -226,9 +226,8 @@ function readCopy(x: unknown): EditionCopy {
 }
 
 /**
- * The edition, read. A version stands after the one it is based on, whatever order the file has
- * them in. Further beliefs about what a copy carries, which the file keeps apart from the copy
- * (`@included`), are added to the copy's own.
+ * The edition, read: a version after the one it is based on, whatever the file's order; beliefs
+ * about what a copy carries that the file keeps apart (`@included`) added to the copy's own.
  */
 export function readEdition(json: unknown): Edition {
   const file = object(json);
@@ -316,9 +315,8 @@ export interface Shown {
 }
 
 /**
- * The version each copy shows at first hand, for the copies read hole by hole: the version whose
- * text is nearest to the symbols the copy's holes carry. A version that changes nothing cannot be
- * told from the one it is based on, and the copy shows that one.
+ * The version each copy read hole by hole shows at first hand: the one whose text is nearest the
+ * symbols its holes carry (of two that cannot be told apart, the earlier).
  */
 export function shownBy(edition: Edition): Map<string, Shown> {
   const texts = edition.versions.map((version) => ({ version, text: textOf(edition, version.id) }));
@@ -350,11 +348,10 @@ const LETTERS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The versions' sigla, read off the stemma as the site's README states the rule: a letter for the
- * system, a number for the generation within it, an appended number for a branch that leaves a
- * generation. The main line runs through the child of the same system that carries the most of
- * the stemma. A transfer begins its own system's count, several by the generation they derive
- * from. A version no copy shows at first hand is in lowercase.
+ * The versions' sigla by the README's rule: a letter for the system, a number for the generation
+ * within it, an appended number for a branch off a generation. The main line runs through the child
+ * of the same system that carries most of the stemma; a transfer begins its own system's count; a
+ * version no copy shows at first hand is in lowercase.
  */
 export function siglaOf(edition: Edition, shown: ReadonlySet<string>): Map<string, string> {
   const children = (id: string): EditionVersion[] => edition.versions.filter((v) => v.basedOn === id);

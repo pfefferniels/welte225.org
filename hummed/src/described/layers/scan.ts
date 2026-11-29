@@ -1,17 +1,17 @@
-// A copy's scan under the symbols: where a place on the axis and a track lie in the scan's pixels,
-// and how to ask the image server for the piece over a stretch of the roll. The roll runs down a
-// scan, its beginning at the top, the bass at the left: a place along it is a row, a track a
-// column. The edition gives, for the copies Stanford scanned, the region of the scan that shows
-// each hole, and the geometry is fitted to those; for the others it gives a measure of the tracks.
+// A copy's scan under the symbols: where a place on the axis and a track lie in its pixels, and the
+// image server's tiles over a stretch of the roll. The roll runs down a scan, its beginning at the
+// top and the bass at the left: a place along it is a row, a track a column. For the copies
+// Stanford scanned, the geometry is fitted to the regions the edition gives for each hole; for the
+// others, it is the edition's measure of the tracks.
 import type { EditionCopy, Hole } from './edition.ts';
 import type { AxisMm, Copy, OwnMm, Px, Scan, Track } from './types.ts';
 
 /** Roll Desk, which serves the scans the edition names by a path of its own. */
-export const ROLL_DESK = 'https://rolldesk.welte225.org';
+const ROLL_DESK = 'https://rolldesk.welte225.org';
 
 /**
- * The scans' resolution where the edition states none: Stanford's scanner's, by which the edition
- * counts its millimetres (a hole's depiction begins at this many rows to the mm, to the row).
+ * The scans' resolution where the edition states none: Stanford's scanner's, which the edition's mm
+ * are counted by.
  */
 const PIXELS_PER_INCH = 300.25;
 const MM_PER_INCH = 25.4;
@@ -43,9 +43,8 @@ function between(table: readonly (readonly [number, number])[], x: number): numb
 type Depicted = Hole & { readonly depicted: readonly [Px, Px, Px, Px] };
 
 /**
- * Where the tracks lie in a scan, fitted to the regions that show the copy's holes: the line
- * through the middles of the regions by their tracks, and, stretch by stretch along the roll, what
- * the line leaves over, the paper's wandering.
+ * Where the tracks lie in a scan, fitted to the regions that show the copy's holes: the line through
+ * their middles by track, and, stretch by stretch along the roll, the paper's sideways drift.
  */
 function fitted(holes: readonly Depicted[]): Pick<Scan, 'separation' | 'offset' | 'drift'> & {
   across: Px;
@@ -133,9 +132,7 @@ export const axisAt = ({ alignment }: Aligned, own: OwnMm): AxisMm =>
 export const rowAt = (copy: Scanned, axis: AxisMm): Px => copy.scan.pxPerMm * ownAt(copy, axis);
 export const axisAtRow = (copy: Scanned, row: Px): AxisMm => axisAt(copy, row / copy.scan.pxPerMm);
 
-/** The column of a copy's scan the middle of a track is in, at a place on the axis; and the track of a column there. */
-export const columnAt = (copy: Scanned, track: Track, axis: AxisMm): Px =>
-  copy.scan.separation * track + copy.scan.offset + between(copy.scan.drift, ownAt(copy, axis));
+/** The track whose middle a column of a copy's scan is at, at a place on the axis. */
 export const trackAtColumn = (copy: Scanned, column: Px, axis: AxisMm): Track =>
   (column - copy.scan.offset - between(copy.scan.drift, ownAt(copy, axis))) / copy.scan.separation;
 
@@ -146,11 +143,6 @@ export interface ScanInfo {
   /** The side of a tile, and by how much the scan can be had reduced. */
   readonly tile: Px;
   readonly scaleFactors: readonly number[];
-  /**
-   * The level of the IIIF Image API the service keeps to. At level 0 only its own tiles can be
-   * had, unrotated; at level 2 any region at any size, turned by quarters (Stanford's keeps to it).
-   */
-  readonly level: number;
 }
 
 /** An image service's `info.json`, read; null where it is none. */
@@ -165,53 +157,24 @@ export function readInfo(json: unknown): ScanInfo | null {
   const factors = Array.isArray(tiles?.['scaleFactors'])
     ? (tiles['scaleFactors'] as readonly unknown[]).filter((f): f is number => typeof f === 'number')
     : [];
-  const level = /level(\d)\.json/.exec(JSON.stringify(info['profile'] ?? ''))?.[1];
   return {
     width,
     height,
     tile: typeof tiles?.['width'] === 'number' ? tiles['width'] : Math.max(width, height),
     scaleFactors: factors.length > 0 ? [...factors].sort((a, b) => a - b) : [1],
-    level: level === undefined ? 0 : Number(level),
   };
 }
 
-/** A piece of a scan as an image, and where it lies. */
+/** A tile of a scan as an image, and the rows and columns of the scan it shows at full size: [from, to). */
 export interface Piece {
   readonly url: string;
-  /** The rows and columns of the scan it shows, at full size: [from, to). */
   readonly rows: readonly [Px, Px];
   readonly columns: readonly [Px, Px];
-  /** The stretch of the axis those rows are. */
-  readonly from: AxisMm;
-  readonly to: AxisMm;
-  /**
-   * The image's size, across the roll and along it, whichever way it comes turned; to a pixel, a
-   * server rounding as it sees fit. It is laid over its rows and columns, not drawn by its size.
-   */
-  readonly across: Px;
-  readonly along: Px;
 }
 
-const piece = (
-  copy: Scanned,
-  [x, y, w, h]: readonly [Px, Px, Px, Px],
-  size: string,
-  rotation: number,
-  [across, along]: readonly [Px, Px],
-): Piece => ({
-  url: `${copy.scan.service}/${x},${y},${w},${h}/${size}/${rotation}/default.jpg`,
-  rows: [y, y + h],
-  columns: [x, x + w],
-  from: axisAtRow(copy, y),
-  to: axisAtRow(copy, y + h),
-  across,
-  along,
-});
-
 /**
- * The tiles of a scan over a stretch of the axis, for showing it at `shown` pixels to the mm of
- * the axis: the service's own tiles at the reduction that still has that many, or its finest. They
- * come unrotated, the roll running down; `rows` and `columns` say where each lies. Every image
+ * The tiles of a scan over a stretch of the axis, for showing it at `shown` pixels to the mm: the
+ * service's own tiles at the coarsest reduction that still has that many, unrotated. Every image
  * service has these, and they are what a server keeps ready.
  */
 export function tilesOver(copy: Scanned, info: ScanInfo, from: AxisMm, to: AxisMm, shown: number): Piece[] {
@@ -226,32 +189,11 @@ export function tilesOver(copy: Scanned, info: ScanInfo, from: AxisMm, to: AxisM
   for (let j = first; j < last; j++)
     for (let x = 0; x < info.width; x += side) {
       const [y, w, h] = [j * side, Math.min(side, info.width - x), Math.min(side, info.height - j * side)];
-      const [across, along] = [Math.ceil(w / factor), Math.ceil(h / factor)];
-      pieces.push(piece(copy, [x, y, w, h], `${across},`, 0, [across, along]));
+      pieces.push({
+        url: `${copy.scan.service}/${x},${y},${w},${h}/${Math.ceil(w / factor)},/0/default.jpg`,
+        rows: [y, y + h],
+        columns: [x, x + w],
+      });
     }
   return pieces;
-}
-
-/**
- * One image of a stretch of the axis between two tracks, `along` pixels long; with `turned`, the
- * server turns it so that the roll runs from left to right, the bass at the bottom, as a piano
- * roll is read. Only a service of level 2 has this (`ScanInfo.level`), and one image of a long
- * stretch is large: for a view that scrolls, the tiles.
- */
-export function stretchOf(
-  copy: Scanned,
-  from: AxisMm,
-  to: AxisMm,
-  tracks: readonly [Track, Track],
-  along: Px,
-  turned = true,
-): Piece {
-  const y = Math.max(0, Math.floor(rowAt(copy, from)));
-  const h = Math.min(copy.scan.rows, Math.ceil(rowAt(copy, to))) - y;
-  // the columns of the tracks where the stretch's middle has them: the paper wanders little within one
-  const middle = (from + to) / 2;
-  const half = copy.scan.separation / 2;
-  const x = Math.max(0, Math.floor(columnAt(copy, tracks[0], middle) - half));
-  const w = Math.ceil(columnAt(copy, tracks[1], middle) + half) - x;
-  return piece(copy, [x, y, w, h], `,${along}`, turned ? 270 : 0, [Math.round((w * along) / h), along]);
 }

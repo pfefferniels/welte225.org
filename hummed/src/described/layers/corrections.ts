@@ -1,25 +1,17 @@
 // What the reconstruction changed in what the roll was read as, before anything was fitted: the
-// calls of the work file (../mpm/work.json) that choose between the takes and correct the base
-// text. A `Modify` of the velocities either maps them onto another scale (it states `points`) or
-// shifts some by so many steps (it states a `change`); a `CorrectPedal` redraws, adds or removes a
-// press. They are read as the site's reader applies them (take/roll.ts, `withCorrections`): every
-// mapping before every shift, and to the notes of the score, not to the grace notes, to which the
-// score gives no date.
+// work file's choice between the takes, and its `Modify` calls on the velocities, each of which
+// either maps them onto another scale (it states `points`) or shifts some by a `change`. They are
+// read as the site's reader applies them (take/roll.ts, `withCorrections`): every mapping before
+// every shift, and only to the notes of the score, not to the grace notes, which have no date.
 import type { Ticks } from '../../shared/units.ts';
-import type { Corrections, Mapping, PedalCorrection, Reach, Shift } from './types.ts';
+import { isObject, number, string, strings, type Json } from '../parse.ts';
+import type { Corrections, Mapping, Reach, Shift } from './types.ts';
 
 /** A note of the score that the base text has a reading of. */
 export interface Read {
   readonly id: string;
   readonly date: Ticks;
 }
-
-type Json = Readonly<Record<string, unknown>>;
-const isObject = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
-const number = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
-const string = (x: unknown): string | null => (typeof x === 'string' ? x : null);
-const strings = (x: unknown): string[] | null =>
-  Array.isArray(x) ? (x as readonly unknown[]).filter((id): id is string => typeof id === 'string') : null;
 
 /** The calls of a work file, each with its id, its name and its options. */
 function callsOf(work: unknown): { id: string; name: string; options: Json }[] {
@@ -61,7 +53,7 @@ export function mapped(points: readonly (readonly [number, number])[], value: nu
 }
 
 /** The work file's `MakeChoice`: the take preferred where the takes differ. */
-export function choiceOf(work: unknown): Corrections['choice'] {
+function choiceOf(work: unknown): Corrections['choice'] {
   for (const { id, name, options } of callsOf(work)) {
     const prefer = string(options['prefer']);
     if (name === 'MakeChoice' && prefer !== null) return { call: id, prefer: prefer.replace(/^#/, '') };
@@ -69,55 +61,23 @@ export function choiceOf(work: unknown): Corrections['choice'] {
   return null;
 }
 
-/** The place among the takes of the one the reconstruction prefers: the one its choice names, the first if it names none. */
+/** The index of the take the reconstruction prefers: the one its choice names, else the first. */
 export const preferredAmong = (takes: readonly { readonly id: string }[], work: unknown): number =>
   Math.max(
     0,
     takes.findIndex((take) => take.id === choiceOf(work)?.prefer),
   );
 
-/** The work file's `AlignSource` calls, by the take each aligned. */
-export function alignmentsOf(
-  work: unknown,
-): Map<string, { call: string; resp: string | null; certainty: string | null }> {
-  const aligned = new Map<string, { call: string; resp: string | null; certainty: string | null }>();
-  for (const { id, name, options } of callsOf(work)) {
-    const source = string(options['source']);
-    if (name === 'AlignSource' && source !== null)
-      aligned.set(source.replace(/^#/, ''), {
-        call: id,
-        resp: string(options['resp']),
-        certainty: string(options['certainty']),
-      });
-  }
-  return aligned;
-}
-
 /**
- * The corrections of a work file, over the notes the base text reads (in the score's order). A
- * correction of something else than the velocities of the whole piece's notes (another aspect,
- * another scope) is listed as unread, and nothing here applies it.
+ * The corrections of a work file over the notes the base text reads (in the score's order). Only
+ * global corrections of the velocities are read.
  */
 export function readCorrections(work: unknown, notes: readonly Read[]): Corrections {
   const mappings: Mapping[] = [];
   const shifts: Shift[] = [];
-  const pedals: PedalCorrection[] = [];
-  const unread: string[] = [];
   for (const { id, name, options } of callsOf(work)) {
-    if (name === 'CorrectPedal') {
-      pedals.push({
-        call: id,
-        pedal: string(options['pedal']) ?? '',
-        what: 'remove' in options ? 'removed' : 'onsetMs' in options ? 'added' : 'redrawn',
-      });
-      continue;
-    }
-    // until November 2026 a mapping was a call of its own name
-    if (name !== 'Modify' && name !== 'Expand') continue;
-    if (options['aspect'] !== 'velocity' || options['scope'] !== 'global' || 'pedalIDs' in options) {
-      unread.push(id);
-      continue;
-    }
+    if (name !== 'Modify') continue;
+    if (options['aspect'] !== 'velocity' || options['scope'] !== 'global' || 'pedalIDs' in options) continue;
     const reach = reachOf(options);
     const reached = notes.filter((note) => reaches(reach, note)).map((note) => note.id);
     const points = Array.isArray(options['points'])
@@ -129,7 +89,7 @@ export function readCorrections(work: unknown, notes: readonly Read[]): Correcti
     if (points) mappings.push({ call: id, points, reach, notes: reached });
     else shifts.push({ call: id, change: number(options['change']) ?? 0, reach, notes: reached });
   }
-  return { choice: choiceOf(work), mappings, shifts, pedals, unread };
+  return { choice: choiceOf(work), mappings, shifts };
 }
 
 /** A velocity on its way through the corrections. */

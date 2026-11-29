@@ -1,0 +1,238 @@
+// The pointer and the keys on the roll. At the ideas the pointer points at an idea's words and a
+// click chooses it; past them it points at a note or a hole, which the stop's panel speaks of. A
+// click elsewhere leaves the line there. The arrow keys go from idea to idea, Space plays and pauses.
+import type { Ms } from '../shared/units.ts';
+import type { Described } from './assemble.ts';
+import { WORDS_SHOWN } from './fader.ts';
+import type { RollView } from './roll.ts';
+import { headOf, putTip, rendered, type Said } from './said.ts';
+import type { Marked } from './types.ts';
+import type { Pointed } from './under.ts';
+
+/**
+ * Inside the passage of an idea that is lit, another's words take the pointer once it has rested on
+ * them this long, this still.
+ */
+const REST: Ms = 300;
+const STILL = 4;
+/** A touch that moves this far scrolls the roll rather than clicking it. */
+const TAP = 8;
+/** How far a step of the wheel zooms, with Ctrl or Cmd. */
+const WHEEL_ZOOM = 1.15;
+
+/** What the roll's input does on the page. */
+export interface RollHandlers {
+  described(): Described | null;
+  /** Choose an idea, or with null let go of the one chosen. */
+  choose(marked: Marked | null): void;
+  /** Point at an idea, or with null at none. */
+  point(marked: Marked | null): void;
+  /** Leave the line at a place, on the roll's clock. */
+  leaveLine(ms: Ms): void;
+  /** What is said, where the fader is, of what the pointer is on past the ideas. */
+  said(on: Pointed): Said | null;
+  /** The pointer is on something past the ideas that is spoken of. */
+  note(on: Pointed): void;
+  /** Escape: let go of what is spoken of, or of the chosen idea. */
+  escape(): void;
+  toggle(): void;
+}
+
+export class RollInput {
+  readonly #view: RollView;
+  readonly #handlers: RollHandlers;
+  readonly #roll: HTMLCanvasElement;
+  readonly #tip: HTMLElement;
+  #pressed: { readonly x: number; readonly y: number } | null = null;
+  /** Another idea's words the pointer is on, inside a lit idea's passage, and what waits for it to rest. */
+  #crossing: {
+    readonly on: Marked;
+    readonly x: number;
+    readonly y: number;
+    readonly timer: ReturnType<typeof setTimeout>;
+  } | null = null;
+
+  constructor(
+    ui: {
+      readonly roll: HTMLCanvasElement;
+      readonly tip: HTMLElement;
+      readonly scroll: HTMLElement;
+      readonly fader: Element;
+    },
+    view: RollView,
+    handlers: RollHandlers,
+  ) {
+    this.#view = view;
+    this.#handlers = handlers;
+    this.#roll = ui.roll;
+    this.#tip = ui.tip;
+    const { roll, tip } = ui;
+    roll.addEventListener('pointerdown', (event) => {
+      if (event.button > 0) return;
+      this.#pressed = this.#local(event);
+      tip.hidden = true;
+    });
+    roll.addEventListener('pointerup', (event) => {
+      this.#up(event);
+    });
+    roll.addEventListener('pointercancel', () => {
+      this.#pressed = null;
+    });
+    roll.addEventListener('pointermove', (event) => {
+      this.#move(event);
+    });
+    roll.addEventListener('pointerleave', () => {
+      tip.hidden = true;
+      this.letGo();
+    });
+    ui.scroll.addEventListener('scroll', () => {
+      tip.hidden = true;
+    });
+    roll.addEventListener(
+      'wheel',
+      (event) => {
+        if (!(event.ctrlKey || event.metaKey)) return;
+        event.preventDefault();
+        // a wheel turns in small steps of its own: each is taken at once
+        view.zoom(event.deltaY < 0 ? WHEEL_ZOOM : 1 / WHEEL_ZOOM, this.#local(event).x, false);
+      },
+      { passive: false },
+    );
+    document.addEventListener('keydown', (event) => {
+      this.#key(event, ui.fader);
+    });
+  }
+
+  /** Let go of the idea pointed at, and of words the pointer was crossing. */
+  letGo(): void {
+    this.#settle(null);
+    this.#handlers.point(null);
+  }
+
+  get #wordsShown(): boolean {
+    return this.#view.stage.words >= WORDS_SHOWN;
+  }
+
+  #local(event: MouseEvent): { x: number; y: number } {
+    const box = this.#roll.getBoundingClientRect();
+    return { x: event.clientX - box.left, y: event.clientY - box.top };
+  }
+
+  #up(event: PointerEvent): void {
+    const view = this.#view;
+    const handlers = this.#handlers;
+    const down = this.#pressed;
+    this.#pressed = null;
+    if (!down || !handlers.described()) return;
+    const { x, y } = this.#local(event);
+    if (Math.hypot(x - down.x, y - down.y) >= TAP) return;
+    const hit = view.hit(x, y);
+    this.#settle(null);
+    if (x < view.gutter) return;
+    const leaveLine = (): void => {
+      handlers.leaveLine(view.msOf(x));
+    };
+    // past the ideas there is no idea to choose
+    if (!this.#wordsShown) {
+      leaveLine();
+      return;
+    }
+    const marked = hit.direct ?? hit.held;
+    // a click takes the pointer along, also to words it had only crossed
+    if (marked && event.pointerType !== 'touch') handlers.point(marked);
+    if (marked) handlers.choose(marked);
+    else if (hit.above) leaveLine();
+    else if (view.chosen) handlers.choose(null);
+    else leaveLine();
+  }
+
+  #move(event: PointerEvent): void {
+    if (event.pointerType === 'touch') return;
+    const view = this.#view;
+    const handlers = this.#handlers;
+    const { x, y } = this.#local(event);
+    const { direct, held, note, thing } = view.hit(x, y);
+    if (!this.#wordsShown) {
+      this.#roll.style.cursor = 'default';
+      // past the ideas, what is pointed at is spoken of here and in the stop's panel
+      const d = handlers.described();
+      const on = note ?? thing;
+      const said = on ? handlers.said(on) : null;
+      if (d && on && said) {
+        const head = note ? headOf(note, d.piece.bars) : { name: said.said, at: said.at ?? '' };
+        // a hole is spoken of in the stop's panel alone: nothing lies over the photograph
+        if (!note && thing?.kind === 'hole') this.#tip.hidden = true;
+        else putTip(this.#tip, view, head, said.tip, x, y);
+        handlers.note(on);
+      } else this.#tip.hidden = true;
+      return;
+    }
+    // the pointer stays with a lit idea over its passage: another's words there are only crossed
+    const crossed = direct && held && direct !== held && direct !== view.pointed ? direct : null;
+    const marked = crossed ? held : (direct ?? held);
+    this.#settle(crossed, x, y);
+    // on an idea's own words, its notes under them are not pointed at
+    const under = direct && !crossed ? null : note;
+    handlers.point(marked);
+    this.#roll.style.cursor = (direct ?? marked) ? 'pointer' : 'default';
+    const d = handlers.described();
+    if (under && d) putTip(this.#tip, view, headOf(under, d.piece.bars), rendered(under), x, y);
+    else this.#tip.hidden = true;
+  }
+
+  /** The pointer is on another idea's words at a place, or with null on none: rested on, they take it. */
+  #settle(on: Marked | null, x = 0, y = 0): void {
+    const crossing = this.#crossing;
+    if (crossing?.on === on && Math.hypot(x - crossing.x, y - crossing.y) < STILL) return;
+    clearTimeout(crossing?.timer);
+    this.#crossing = on && {
+      on,
+      x,
+      y,
+      timer: setTimeout(() => {
+        this.#crossing = null;
+        this.#handlers.point(on);
+      }, REST),
+    };
+  }
+
+  #key(event: KeyboardEvent, fader: Element): void {
+    const { target } = event;
+    const handlers = this.#handlers;
+    if (!handlers.described() || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === 'Escape') {
+      // an open card takes it, and closes
+      if (!document.querySelector(':popover-open')) handlers.escape();
+      return;
+    }
+    if (target instanceof HTMLInputElement) return;
+    if (
+      event.key === ' ' &&
+      !(target instanceof HTMLButtonElement) &&
+      !(target instanceof HTMLAnchorElement)
+    ) {
+      event.preventDefault();
+      handlers.toggle();
+      return;
+    }
+    // the fader has the arrow keys for itself
+    if (target === fader || !this.#wordsShown || (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft'))
+      return;
+    const order = this.#inOrder();
+    if (order.length === 0) return;
+    event.preventDefault();
+    const index = this.#view.chosen ? order.indexOf(this.#view.chosen) : -1;
+    handlers.choose(
+      event.key === 'ArrowRight'
+        ? order[Math.min(order.length - 1, index + 1)]
+        : order[Math.max(0, index < 0 ? 0 : index - 1)],
+    );
+  }
+
+  /** The ideas readable at this zoom, in the order of the score. */
+  #inOrder(): Marked[] {
+    return (this.#handlers.described()?.marked ?? [])
+      .filter((marked) => this.#view.readable(marked))
+      .sort((a, b) => a.remark.about.from - b.remark.about.from || a.remark.about.to - b.remark.about.to);
+  }
+}

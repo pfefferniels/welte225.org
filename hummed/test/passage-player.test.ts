@@ -11,9 +11,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
+import { LEAD } from '../src/described/passage-lane.ts';
 import {
   createPassagePlayer,
-  LEAD,
   passageKey,
   type Emphasis,
   type PassagePlayer,
@@ -244,7 +244,7 @@ describe('the passage player', () => {
     // how fast sound comes is reckoned by the test's clock too, not by how busy the machine is
     performance.now = () => now.time * 1000;
     Object.assign(globalThis, {
-      location: { href: 'http://localhost/described/' },
+      location: { href: 'http://localhost/' },
       AudioContext: Context,
       Worker: StandIn,
       DOMParser,
@@ -301,10 +301,10 @@ describe('the passage player', () => {
   });
 
   it('plays the passage at the piece’s first tick every time, wherever the clock stands', async () => {
-    // What the first remark of the described page asks for. Its sound begins on the edge of a 10 ms
-    // slot (0.6 s, the silence before the music); placed at the clock's times below (those of a
-    // browser at the trials that stalled, and others), its lane began a hair before that, and the
-    // passage waited for ever for sound that had come: 'preparing' after 'playing', or 'playing'
+    // What the roll's first idea asks for. Its sound begins on the edge of a 10 ms
+    // slot (0.6 s, the silence before the music); at the clock's times below (those of a browser
+    // where it stalled, and others), a lane could begin a hair before that, and the passage
+    // would wait for ever for sound that had come: 'preparing' after 'playing', or 'playing'
     // and nothing after.
     const opening: PassageRequest = { from: 0, to: 1440, elaboration: 0.86, emphasis: EMPHASIS };
     const clocks = [

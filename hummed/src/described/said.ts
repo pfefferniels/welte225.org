@@ -1,9 +1,7 @@
-// What the page says over the roll and beside the pointer: of a remark, of a note. Each is a
-// name, at most one sentence, and buttons (`Said`): one for each call of the reconstruction it
-// comes of, named by what the call wrote and opening MPM Desk at it. Here they are made for a
-// remark and for a note of the roll as the MPM renders it, and put into the page's panels and its
-// tip. What is said at
-// the stops after the ideas is made in base-said.ts.
+// What the page says in its panels and its tip (`Said`): a name, at most one sentence, and a button
+// for each call of the reconstruction it comes of, opening MPM Desk there. This makes it for an idea
+// and for a note as the MPM renders it, and puts it into the page; base-said.ts and paper-said.ts
+// make it for the stops past the ideas.
 import {
   CORRECTIONS,
   INSTRUCTION_KINDS,
@@ -17,7 +15,7 @@ import { stretch, where, type Bar } from './piece.ts';
 import { nameOf } from './staff.ts';
 import type { Marked, RollNote } from './types.ts';
 
-/** A button of the focus line: what it is listed under (a dimension of the performance, or nothing), its words, where it opens. */
+/** A button: what it is listed under (a dimension of the performance, or ''), its words, where it opens. */
 export interface Button {
   readonly under: string;
   readonly label: string;
@@ -25,27 +23,24 @@ export interface Button {
   readonly title: string;
 }
 
-/** What is said: a name, a sentence, buttons, and the same in short for beside the pointer. */
+/** What is said: a name, a sentence, buttons, and lines for the tip beside the pointer. */
 export interface Said {
   readonly said: string;
   readonly where: string;
   readonly buttons: readonly Button[];
-  /** Lines for beside the pointer: a label and what it is. */
+  /** The tip's lines: a label and what it is. */
   readonly tip: readonly (readonly [string, string])[];
-  /** Where it is, in short, for beside the pointer; a note of the roll says its own. */
+  /** Where it is, in short, for the tip; a note of the roll says its own. */
   readonly at?: string;
 }
 
-/** The dimensions the calls are listed under (shared/instructions.ts), in its order, the corrections last. */
+/** The dimensions the calls are listed under (shared/instructions.ts), in order, the corrections last. */
 const ROWS: ReadonlyMap<InstructionKind, { readonly name: string; readonly order: number }> = new Map(
   [...INSTRUCTION_KINDS, CORRECTIONS].map(([kind, name], order) => [kind, { name, order }]),
 );
 export const CORRECTIONS_ROW = CORRECTIONS[1];
 
-/**
- * The button of a call: its words, and MPM Desk at that call behind it.
- * `more` is added to what it says when pointed at.
- */
+/** The button of a call, opening MPM Desk at it; `more` is added to its title. */
 export const callButton = (under: string, label: string, call: string, more = ''): Button => ({
   under,
   label,
@@ -53,25 +48,28 @@ export const callButton = (under: string, label: string, call: string, more = ''
   title: `${instructionIri(call.slice(0, 8))}: open in MPM Desk${more && ` · ${more}`}`,
 });
 
-/** Where a remark is about: its notes or its passage, in bars and beats. */
+/** A count of things, in the singular or the plural. */
+export const plural = (count: number, one: string, many = `${one}s`): string =>
+  `${count} ${count === 1 ? one : many}`;
+
+/** The hand a note of the roll is played with, by its part. */
+export const handOf = (part: number): string => (part === 1 ? 'right hand' : 'left hand');
+
+/** Where an idea is about, in bars and beats: its notes or its passage. */
 function whereOf(marked: Marked, bars: readonly Bar[]): string {
   const { about } = marked.remark;
   if (about.kind === 'piece') return 'the whole piece';
   if (about.kind === 'arrow' && marked.ends)
     return `${nameOf(marked.ends[0])} → ${nameOf(marked.ends[1])}, ${where(bars, marked.ends[0].date)} to ${where(bars, marked.ends[1].date)}`;
-  const hands = new Set(marked.own.map((note) => note.part));
-  const hand =
-    about.kind !== 'span' && hands.size === 1 ? (hands.has(1) ? ', right hand' : ', left hand') : '';
+  const hands = [...new Set(marked.own.map((note) => note.part))];
+  const hand = about.kind !== 'span' && hands.length === 1 ? `, ${handOf(hands[0])}` : '';
   if (about.kind !== 'span' && marked.own.length === 1)
     return `${nameOf(marked.own[0])}, ${where(bars, marked.own[0].date)}${hand}`;
   const count = about.kind === 'span' ? '' : `${marked.own.length} notes, `;
   return `${count}${stretch(bars, about.from, about.to)}${hand}`;
 }
 
-/**
- * A remark: its words, and what it became: a button for each instruction it wrote, in the order
- * and under the names they are listed under. Where it is, the roll shows.
- */
+/** What is said of an idea: its words, and a button for each instruction it wrote, by dimension. */
 export function remarkSaid(
   marked: Marked,
   bars: readonly Bar[],
@@ -93,7 +91,7 @@ export function remarkSaid(
   };
 }
 
-/** A note of the roll as the MPM renders it, for beside the pointer at the ideas: nothing there of how it was played. */
+/** The tip's lines for a note of the roll at the ideas: as the MPM renders it. */
 export const rendered = (note: RollNote): [string, string][] => [
   [
     'the MPM',
@@ -101,16 +99,13 @@ export const rendered = (note: RollNote): [string, string][] => [
   ],
 ];
 
-/**
- * Put what is said into a panel: the name, the sentence where the panel has room for one, and
- * the buttons, those listed under one name together after it.
- */
+/** Put what is said into a panel: the name, the sentence where it has room for one, the buttons grouped. */
 export function putSaid(
   line: { readonly said: HTMLElement; readonly where?: HTMLElement; readonly calls: HTMLElement },
   { said, where: sentence, buttons, at }: Said,
 ): void {
   line.said.textContent = said;
-  // where a remark is, its words say when asked: the roll shows it
+  // the roll shows where an idea is; its title says it too
   line.said.title = at && sentence === '' ? `${said} (${at})` : said;
   if (line.where) line.where.textContent = sentence;
   const groups: HTMLElement[] = [];
@@ -140,15 +135,15 @@ export function putSaid(
   line.calls.scrollLeft = 0;
 }
 
-/** A note's name and its place in short, for beside the pointer. */
+/** A note's name and its place in short, for the tip. */
 export const headOf = (note: RollNote, bars: readonly Bar[]): { name: string; at: string } => ({
   name: nameOf(note),
-  at: `${where(bars, note.date)} · ${note.part === 1 ? 'right hand' : 'left hand'}`,
+  at: `${where(bars, note.date)} · ${handOf(note.part)}`,
 });
 
 /**
- * Put something beside the pointer: its name and place, and under them what is said of it, line by
- * line. `frame` is the roll the tip must stay within.
+ * Show the tip beside the pointer: a name and place, and lines under them; `frame` is what it stays
+ * within.
  */
 export function putTip(
   tip: HTMLElement,

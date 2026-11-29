@@ -1,27 +1,23 @@
 // A level of elaboration laid on the roll: what the piano plays at a setting of the elaboration
-// table (shared/shape.ts) and the line the voice hums over it (the player's picture of that
-// setting, passage.ts), put where the roll has their places in the score. A chosen idea's passage
-// is shown so, at the settings its slider goes through (local.ts).
+// table and the line the voice hums over it (the player's picture of that setting, passage.ts),
+// put where the roll has their places in the score.
 //
-// The levels do not share a clock: the bare ones go at a tempo of their own, each is exaggerated
-// and struck as inexactly as the table has it. So a level is laid by score date: a time of its
-// performance is taken back to the place in the score its own clock has there, and that place is
-// where the roll's clock has it. The bars so stay where they are whatever is played over them, and
-// what a performance does between two points of its clock (a chord rolled, a note held back) is
-// kept, in proportion. A picture with an idea brought out goes by another clock again; it is put
-// on the clock of the level as it is, where the idea's passage begins, so that what the bringing
-// out moves is seen to move against the bars.
+// The levels do not share a clock (each goes at a tempo of its own, as exaggerated as the table has
+// it), so a level is laid by score date: a time of its performance is taken back to the place in
+// the score its own clock has there, and drawn where the roll's clock has that place. The bars stay
+// where they are, and what a performance does between two points of its clock (a chord rolled, a
+// note held back) is kept in proportion. A picture with an idea brought out goes by another clock
+// again; it is laid through the clock of the level as it is, from where the idea's passage begins,
+// so that what the bringing out moves is seen to move against the bars.
 import type { Picture, PictureClock } from '../shared/played.ts';
-import { voiceDb } from '../shared/shape.ts';
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
 import { along, clamp } from './geometry.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { spell, stepOf, type Signature, type Spelled } from './staff.ts';
 import type { Marked, RollNote } from './types.ts';
 
-/** How much of the voice there is to hear at a setting, 0 to 1: its line is drawn as strongly. */
-export const voicedAt = (elaboration: number): number =>
-  clamp(1.25 * 10 ** (voiceDb(elaboration) / 40), 0, 1);
+/** How strongly the voice's line is drawn, 0 to 1, where it hums as loud as a gain. */
+export const voicedOf = (hum: number): number => clamp(1.25 * Math.sqrt(hum), 0, 1);
 
 /** A note of a level as the roll draws it: spelled, at its staff position, where the roll's clock has it. */
 export interface LevelNote extends Spelled {
@@ -91,10 +87,9 @@ const MIDDLE_C: Midi = 60;
 const GRACE: Ticks = 30;
 
 /**
- * Lay a picture on the roll. `through` is the clock its times are read by (its own, unless it is
- * one with an idea brought out, which goes through the clock of the level as it is), and `from`
- * the place in the score where the two are set together: there a note of the picture stands where
- * the roll has that place.
+ * Lay a picture on the roll. `through` is the clock its times are read by (its own, or for a
+ * picture with an idea brought out the clock of the level as it is), and `from` the place in the
+ * score where the two are set together.
  */
 export function layLevel(
   picture: Picture,
@@ -119,9 +114,8 @@ export function layLevel(
 
   const notes = picture.piano.map((note): LevelNote => {
     const sounded = { ms: laid(note.on), msEnd: laid(note.off), velocity: note.velocity };
-    // by its id where it is a note of the score, one of its strikes again by which it is; a note
-    // that is none of the score's by where it is written (a grace note the MPM makes is written
-    // nowhere, and played under a date of its own at each level, a little apart)
+    // a note of the score by its id (a strike again by which one it is); any other by where it is
+    // written, since a grace note the MPM makes has a slightly different date at each level
     const key = keyed(
       note.id === undefined
         ? `${note.part}:${Math.round(note.date / GRACE) * GRACE}:${note.pitch}`
@@ -155,7 +149,7 @@ export function layLevel(
     )
     .sort((a, b) => a.ms - b.ms);
 
-  // the player reckons the line by a clock of its own: a tick it says is a time of the performance
+  // the player reports the playhead by a clock of its own: a tick it reports is a time of the performance
   const head = columns(picture.playhead);
   return { notes, voice, pedals, headAt: (tick) => laid(along(head.dates, head.ms, tick)) };
 }
@@ -165,10 +159,9 @@ const pedalBefore = (moves: readonly LevelPedal[], kind: PedalKind, date: Ticks)
   moves.findLast((move) => move.kind === kind && move.date < date)?.value ?? 0;
 
 /**
- * A level with an idea brought out in it: over the stretch that is played for the idea, the notes
- * where the picture with it brought out has them (`brought`, laid through the level's own clock);
- * everywhere else the level as it is. The pedals likewise: and where the stretch begins they are
- * as the picture with the idea brought out has them by then, where it ends as the level has them.
+ * A level with an idea brought out in it: over the stretch played for the idea, `brought` (laid
+ * through the level's own clock); everywhere else the level as it is. The pedals likewise, joined
+ * where the stretch begins and ends.
  */
 export function broughtOut(
   plain: Level,
@@ -192,7 +185,7 @@ export function broughtOut(
     voice: [...plain.voice.filter((note) => !within(note)), ...brought.voice.filter(within)].sort(
       (a, b) => a.ms - b.ms,
     ),
-    // (what joins the two comes before a move of its own time: it says where the pedal is until then)
+    // a joining move comes before another of the same time: it says where the pedal is until then
     pedals: [...joined, ...plain.pedals.filter((move) => !within(move)), ...brought.pedals.filter(within)]
       .map((move, index) => ({ move, index }))
       .sort((a, b) => a.move.ms - b.move.ms || a.move.date - b.move.date || a.index - b.index)
@@ -226,9 +219,9 @@ export function pair<T extends { readonly key: string }>(left: readonly T[], rig
 export type Standing = 'own' | 'around' | 'beside';
 
 /**
- * How the notes of any level stand to an idea. Its own are the notes of the score it is about,
- * and what a level plays in their place within its passage: the chords of a reduction, a note of
- * its own struck again. Around it is whatever else is played with its passage (context.ts).
+ * How the notes of any level stand to an idea. Its own are the notes of the score it is about, and
+ * what a level plays in their place within its passage (a reduction's chords, a note struck again);
+ * around it is whatever else is played with its passage (context.ts).
  */
 export function standingTo(
   marked: Marked,
@@ -249,10 +242,8 @@ export function standingTo(
 }
 
 /**
- * A level as far as a stretch of the score goes (`to` exclusive): what it plays there, and no
- * more. A chosen idea is shown at a level over its passage and what is played around it; the rest
- * of the roll stays as it is. The pedals are left whole: a pedal is down from a move before the
- * stretch on, and whoever draws them does so over the stretch.
+ * A level as far as a stretch of the score goes (`to` exclusive). The pedals are left whole: one
+ * may be down from a move before the stretch, and whoever draws them does so over the stretch.
  */
 export function within(level: Level, { from, to }: { readonly from: Ticks; readonly to: Ticks }): Level {
   const inside = ({ date }: { readonly date: Ticks }): boolean => date >= from && date < to;

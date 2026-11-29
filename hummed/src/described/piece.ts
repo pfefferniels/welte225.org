@@ -1,13 +1,13 @@
-// The piece as the roll shows it: the notes of the score that the roll plays, each as it is
-// written (its spelling, from ../mpm/score.msm) and as it was recorded
-// (../mpm/transcription.mei, read by the site's own reader with the work file's corrections); the
-// grace notes, which only the recording has; the pedals as they were pressed; the bars.
-import { readRoll, withCorrections, type Correction, type Roll } from '../take/roll.ts';
+// The piece as the roll shows it: the notes of the score the roll plays, each as written
+// (../mpm/score.msm) and as recorded (../mpm/transcription.mei, read by take/roll.ts with the work
+// file's corrections); the grace notes, which only the recording has; the pedals; the bars.
 import type { Ms, Ticks } from '../shared/units.ts';
+import { readRoll, TICKS_PER_QUARTER, withCorrections, type Correction, type Roll } from '../take/roll.ts';
+import { attribute } from './parse.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { isLetter, signatureOf, stepOf, type Signature, type Spelled } from './staff.ts';
 
-/** A note of the score that the roll plays. Times are in ms from the roll's first note. */
+/** A note of the score that the roll plays; times in ms from the roll's first note. */
 export interface PieceNote extends Spelled {
   readonly id: string;
   readonly date: Ticks;
@@ -65,9 +65,6 @@ export interface WorkFile {
   })[];
 }
 
-const attribute = (tag: string, name: string): string | null =>
-  new RegExp(`(?:^|\\s)${name.replace('.', '\\.')}="([^"]*)"`).exec(tag)?.[1] ?? null;
-
 /** How each note of the score is written: its letter and accidentals, and the part it is in. */
 function writtenIn(msm: string): Map<string, { letter: string; alter: number; part: number }> {
   const written = new Map<string, { letter: string; alter: number; part: number }>();
@@ -91,19 +88,19 @@ function beatsIn(msm: string): { date: Ticks; beat: Ticks }[] {
   const signatures = [...msm.matchAll(/<timeSignature\b[^>]*\/>/g)]
     .map(([tag]) => ({
       date: Number(attribute(tag, 'date')),
-      beat: (4 * 720) / Number(attribute(tag, 'denominator')),
+      beat: (4 * TICKS_PER_QUARTER) / Number(attribute(tag, 'denominator')),
     }))
     .filter((signature) => signature.beat > 0 && Number.isFinite(signature.beat))
     .sort((a, b) => a.date - b.date);
-  return signatures.length > 0 ? signatures : [{ date: 0, beat: 720 }];
+  return signatures.length > 0 ? signatures : [{ date: 0, beat: TICKS_PER_QUARTER }];
 }
 
 const ALTERS: Readonly<Record<string, number>> = { s: 1, f: -1, n: 0, ss: 2, x: 2, ff: -2 };
 const NATURALS: Readonly<Record<string, number>> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 
 /**
- * The grace notes as the transcription writes them, by id: the letter, the accidental (written, or
- * only sounding as the key has it) and the key.
+ * The grace notes as the transcription spells them, by id: letter, accidental (written or
+ * sounding), pitch.
  */
 function gracesIn(mei: string): Map<string, Spelled> {
   const graces = new Map<string, Spelled>();
@@ -129,7 +126,7 @@ function gracesIn(mei: string): Map<string, Spelled> {
   return graces;
 }
 
-/** What the take recorded of notes the score does not have: when, and how loud. */
+/** The notes the take recorded that the score does not have: when, and how loud. */
 function unwritten(
   mei: string,
   source: string | undefined,
@@ -152,7 +149,7 @@ function unwritten(
     .map(({ id, at, velocity }) => ({ id, ms: at - zero, velocity }));
 }
 
-/** The piece, from the texts of the reconstruction as the site publishes them. */
+/** The piece, from the reconstruction's published texts. */
 export function readPiece(msm: string, mei: string, work: WorkFile): Piece {
   const prefer = work.provenance.find((call) => call.name === 'MakeChoice')?.options.prefer;
   const roll = withCorrections(readRoll(mei, msm, prefer), work.provenance);
@@ -215,7 +212,7 @@ export function readPiece(msm: string, mei: string, work: WorkFile): Piece {
 }
 
 /** The bar a score position is in. */
-export function barAt(bars: readonly Bar[], tick: Ticks): Bar | undefined {
+function barAt(bars: readonly Bar[], tick: Ticks): Bar | undefined {
   return bars.findLast((bar) => tick >= bar.from - 1e-6) ?? bars.at(0);
 }
 
