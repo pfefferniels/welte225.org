@@ -69,14 +69,16 @@ browser code in Node.
   (`spectrogram.ts`, `fft.ts`, `greys.ts`, `picture.ts`); the notes and pictures of what a setting
   plays (`notes.ts`, `played.ts`).
 - `hummer/`: from a performance and a sung line to VocalTractLab's two gestural scores (below).
-- `vtl/`: VocalTractLab's module, typed (`module.ts`), and the streaming engine around it (`engine.ts`).
+- `vtl/`: VocalTractLab's module, typed (`module.ts`), loaded by both workers (`load.ts`), and the
+  streaming engine around it (`engine.ts`).
 - `reduction/`: reading `reduction/reduction.mei`, what the voice hums.
 - `shared/`: what the page and the workers share: the elaboration table (`shape.ts`) and the mix at a
   point of it (`mix.ts`), the messages (`protocol.ts`), the order of a rendering's chunks
   (`chunks.ts`), emphases (`emphasis.ts`), the reconstruction's calls as instructions
   (`instructions.ts`), the piano's parts and their MIDI messages (`piano.ts`), what a setting plays
   (`played.ts`), the spectrogram's styles (`spectrogram.ts`), the recordings' manifests
-  (`recordings.ts`, `voice-recordings.ts`), and units, maths, MPM, DOM and JSON helpers.
+  (`recordings.ts`, `voice-recordings.ts`), fetching (`files.ts`), reading attributes and JSON
+  (`parse.ts`), and units, maths, MPM and DOM helpers.
 - `take/`: the `/take/` prototype (below); `take/roll.ts` is also the front page's reader of the
   transcription.
 
@@ -85,7 +87,7 @@ browser code in Node.
 - **Material**: `assemble.ts` builds the roll from the site's texts: `piece.ts` (score and
   transcription), `rendering.ts` (the MPM performed and laid on the recording's clock), `remarks.ts`
   and `segments.ts` (the ideas), `context.ts` (how much music around a passage is played with it);
-  `types.ts`, `files.ts` and `parse.ts` are the types and the fetching and reading helpers.
+  `types.ts` holds the types they share.
 - **Drawing**: `roll.ts` holds the view's state, layout, zoom and frame loop; a frame is painted on
   `sheet.ts` by `ruler.ts`, `notes.ts`, `level-notes.ts`, `base-notes.ts`, `paper-roll.ts` and the
   `words*.ts`; `pointer.ts` hit-tests what was painted. `geometry.ts`, `staff.ts` (spelling, one
