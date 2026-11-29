@@ -1,0 +1,271 @@
+// The picture of what is played at a setting (worker/played.ts, shared/played.ts), held against what
+// `play()` plays there: the plans of the voice rendered ahead (voice/), which a plain passage is
+// played from, and for instructions brought out the piano and the humming as a worker prepares them.
+// And its tempo clock, against espressivo's own performance of the tempo alone.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { performMsmToData } from 'espressivo';
+import { mix, voiceElaboration } from '../src/page/mix.ts';
+import type { Emphasis } from '../src/shared/emphasis.ts';
+import { interp } from '../src/shared/math.ts';
+import type { Key } from '../src/shared/piano.ts';
+import type { Picture, PictureClock, PictureNote } from '../src/shared/played.ts';
+import type { PlanBody } from '../src/shared/protocol.ts';
+import { settingName } from '../src/shared/recordings.ts';
+import { ELABORATION } from '../src/shared/shape.ts';
+import { PAD_MS } from '../src/shared/units.ts';
+import { emphasised } from '../src/worker/emphasis.ts';
+import { shapeOf } from '../src/worker/levels.ts';
+import { performPiano, pianoMpm } from '../src/worker/piano.ts';
+import { pictureOf, pictureTexts, tempoAt, tempoClock } from '../src/worker/played.ts';
+import { hum, performDynamics, performNotes, voiceMpm } from '../src/worker/prepare.ts';
+import { humAt, loadHumData, loadMaterials, loadReduction, loadScore, ROOT } from '../tools/node-support.ts';
+
+const read = (path: string): string => readFileSync(join(ROOT, path), 'utf8');
+const texts = pictureTexts(
+  {
+    ...loadScore(),
+    halves: read('reduction/halves.mei'),
+    quarters: read('reduction/quarters.mei'),
+    accompaniment: read('reduction/harmonies.mei'),
+    melody: JSON.parse(read('data/melody.json')) as string[],
+  },
+  loadReduction(),
+);
+const planAt = (elaboration: number): PlanBody =>
+  JSON.parse(read(`voice/${settingName(elaboration)}.json`)) as PlanBody;
+const pairs = (clock: { readonly ticks: readonly number[]; readonly ms: readonly number[] }): number[][] =>
+  clock.ticks.map((tick, k) => [tick, clock.ms[k]]);
+const ascending = (clock: PictureClock): boolean =>
+  clock.every(([date, ms], k) => k === 0 || (date > clock[k - 1][0] && ms > clock[k - 1][1]));
+/** A clock's ms at a date, and back: straight between its points. */
+const msAt = (clock: PictureClock, date: number): number =>
+  interp(
+    date,
+    clock.map(([d]) => d),
+    clock.map(([, ms]) => ms),
+  );
+
+/** That a picture's keys are a part's as the plan has them: struck and let go at the same times, as hard. */
+function assertKeys(piano: readonly PictureNote[], keys: readonly Key[], what: string): void {
+  assert.equal(piano.length, keys.length, what);
+  piano.forEach((note, k) => {
+    const key = keys[k];
+    assert.equal(note.pitch, key.pitch, `${what}, key ${k}`);
+    assert.equal(note.velocity, key.velocity, `${what}, key ${k}`);
+    // a plan's time is the performance's, in seconds, after the silence before the music
+    assert.ok(Math.abs(note.on / 1000 + PAD_MS / 1000 - key.on) < 1e-9, `${what}, key ${k} on`);
+    assert.ok(Math.abs(note.off / 1000 + PAD_MS / 1000 - key.off) < 1e-9, `${what}, key ${k} off`);
+  });
+}
+
+describe('the picture of what is played', () => {
+  const written = new Map(
+    [...loadScore().msm.matchAll(/<note\b[^>]*>/g)].map(([tag]) => [
+      /\sxml:id="([^"]*)"/.exec(tag)?.[1] ?? '',
+      Number(/\sdate="([^"]*)"/.exec(tag)?.[1]),
+    ]),
+  );
+  const pictures = new Map<number, Picture>(
+    ELABORATION.points.map((point) => [point, pictureOf(texts, point)]),
+  );
+
+  it('is of the setting play() plays at an elaboration: at the table’s points, seven settings', () => {
+    assert.deepEqual(
+      [...pictures.values()].map((picture) => picture.elaboration),
+      [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9],
+    );
+    for (const [point, picture] of pictures) assert.equal(picture.elaboration, voiceElaboration(point));
+  });
+
+  it('has the keys of the piano’s part that sounds there, as the plan a passage is played from has them', () => {
+    for (const picture of pictures.values()) {
+      const plan = planAt(picture.elaboration);
+      const heard = mix(picture.elaboration);
+      // one of the two parts sounds at each setting; the silent one is not in the picture
+      const [part] = (['piece', 'harmonies'] as const).filter((name) => heard[name] > 0);
+      assert.deepEqual([...new Set(picture.piano.map((note) => note.part))], [part]);
+      assertKeys(picture.piano, plan[part].keys, `${picture.elaboration} ${part}`);
+    }
+  });
+
+  it('names the score’s note wherever the piano plays the piece, and none in a reduction', () => {
+    for (const picture of pictures.values()) {
+      const named = picture.piano.filter((note) => note.id !== undefined);
+      if (picture.piano[0]?.part === 'harmonies') {
+        assert.equal(named.length, 0, `${picture.elaboration}`);
+        continue;
+      }
+      // every note of the score is there, at its date; what is not named is the eight grace notes
+      // the MPM's ornaments make
+      const own = named.filter((note) => note.again === undefined);
+      assert.equal(own.length, written.size);
+      for (const note of own) assert.equal(note.date, written.get(note.id ?? ''), note.id);
+      assert.equal(picture.piano.length - named.length, 8);
+      // struck again on a grid, a note is there once for each strike, each later than the one before
+      const again = named.filter((note) => note.again !== undefined);
+      assert.equal(again.length > 0, picture.elaboration < 0.9, `${picture.elaboration}`);
+      for (const note of again) {
+        assert.ok(written.has(note.id ?? ''));
+        assert.ok(note.date > (written.get(note.id ?? '') ?? Infinity));
+      }
+    }
+    assert.equal(pictures.get(0.57)?.piano.length, 1150);
+    assert.equal(pictures.get(0.86)?.piano.length, 484);
+  });
+
+  it('has the line the voice hums there: each note where the hummer takes it up', () => {
+    for (const picture of pictures.values()) {
+      const voice = humAt(picture.elaboration);
+      // what the voice's gestures are made of: a pitch for each sung note, with the note it follows
+      const sung = voice.events.filter((event) => event.tag === 'pitch');
+      assert.equal(picture.voice.length, sung.length, `${picture.elaboration}`);
+      picture.voice.forEach((note, k) => {
+        assert.equal(note.pitch, sung[k].pitch);
+        assert.equal(note.on, sung[k].note.onMs);
+        assert.ok(note.off > note.on && note.end > note.date);
+        // legato, or let go of before the next
+        if (k > 0) assert.ok(picture.voice[k - 1].off <= note.on + 1e-9);
+      });
+      assert.ok(picture.voice.length > 50);
+    }
+  });
+
+  it('has the clock play() reckons the playhead by: the plan’s', () => {
+    for (const picture of pictures.values()) {
+      assert.deepEqual(picture.playhead, pairs(planAt(picture.elaboration).clock), `${picture.elaboration}`);
+      assert.ok(ascending(picture.playhead));
+    }
+  });
+
+  it('is of the piano and the humming a worker prepares where instructions are brought out', () => {
+    const emphasis: Emphasis = {
+      ids: ['tempo_2160', 'tempo_2880', 'dynamics_2520'],
+      factor: 1.5,
+      attenuation: 0.35,
+    };
+    for (const point of [0.29, 0.86]) {
+      const picture = pictureOf(texts, point, emphasis);
+      const setting = { elaboration: picture.elaboration, emphasis };
+      const shape = shapeOf(setting);
+      // as worker.ts prepares the setting: the materials of the MPM brought out, performed and hummed
+      const made = loadMaterials().withMpm(emphasised(loadScore().mpm, emphasis));
+      const piano = performPiano(made.pianoScore(setting.elaboration).score, shape);
+      const part = picture.piano[0].part;
+      assert.equal(part, point < 0.5 ? 'harmonies' : 'piece');
+      assertKeys(picture.piano, piano[part].keys, `${point} brought out`);
+      const followed = made.voiceScore(setting.elaboration);
+      const mpm = voiceMpm(followed, shape);
+      const voice = hum(
+        { performance: performNotes(followed, mpm, shape), dynamics: performDynamics(followed, mpm) },
+        made.sung(setting.elaboration, loadReduction()),
+        loadHumData(),
+        shape,
+      );
+      assert.deepEqual(picture.playhead, pairs(voice.clock));
+      const sung = voice.events.filter((event) => event.tag === 'pitch');
+      assert.deepEqual(
+        picture.voice.map((note) => [note.pitch, note.on]),
+        sung.map((event) => [event.pitch, event.note.onMs]),
+      );
+      // and it is another performance than the plain one: the piece takes longer
+      const plain = pictures.get(point);
+      assert.ok((picture.clock.at(-1)?.[1] ?? 0) > (plain?.clock.at(-1)?.[1] ?? Infinity) + 5000);
+    }
+  });
+
+  it('takes an emphasis within its bounds, and none that changes nothing', () => {
+    const beyond = pictureOf(texts, 0.86, { ids: ['tempo_2160'], factor: 7, attenuation: 0.35 });
+    const at = pictureOf(texts, 0.9, { ids: ['tempo_2160'], factor: 1.9, attenuation: 0.35 });
+    assert.deepEqual(beyond, at);
+    assert.deepEqual(
+      pictureOf(texts, 0.86, { ids: ['tempo_2160'], factor: 1, attenuation: 1 }),
+      pictures.get(0.86),
+    );
+  });
+});
+
+describe('the picture’s tempo clock', () => {
+  const { msm, mpm } = loadScore();
+  const END = 92880;
+  /** An MPM with its tempo map and nothing else that moves a note. */
+  const tempoAlone = (text: string): string =>
+    text.replace(
+      /<(rubatoMap|asynchronyMap|articulationMap|ornamentationMap|metricalAccentuationMap|dynamicsMap|movementMap|imprecisionMap\.\w+)\b[^>]*(?:\/>|>[\s\S]*?<\/\1>)/g,
+      '',
+    );
+
+  it('is espressivo’s own reckoning of the tempo: a score performed with it alone lies on it', () => {
+    for (const [elaboration, emphasis] of [
+      [0.9, undefined],
+      [0.3, undefined],
+      [0.9, { ids: ['tempo_2160'], factor: 1.9, attenuation: 0.35 }],
+    ] as const) {
+      const picture = pictureOf(texts, elaboration, emphasis);
+      const performed = pianoMpm(emphasised(mpm, emphasis), shapeOf({ elaboration }));
+      const alone = tempoAlone(performed);
+      assert.ok(!alone.includes('<rubato ') && alone.includes('<tempo '));
+      const notes = performMsmToData({ msm, mpm: alone }, { expandOrnaments: false }).parts.flatMap(
+        (part) => part.notes,
+      );
+      assert.equal(notes.length, 476);
+      const at = tempoAt(performed);
+      for (const note of notes) assert.ok(Math.abs(note.milliseconds.date - at(note.date)) < 1e-6);
+      // and the clock has a point on every date a note of the picture is written on
+      const dates = new Set(picture.clock.map(([date]) => date));
+      const missing = picture.piano.filter((note) => !dates.has(note.date));
+      // (but for a few where espressivo's reckoning steps back, and the clock goes on)
+      assert.ok(missing.length <= 12, `${missing.length} dates without a point`);
+      for (const [date, ms] of picture.clock) assert.equal(ms, at(date));
+    }
+  });
+
+  it('runs from the piece’s first date to its last, through every tempo, always on', () => {
+    for (const picture of [pictureOf(texts, 0), pictureOf(texts, 0.86)]) {
+      const { clock } = picture;
+      assert.deepEqual(clock[0], [0, 0]);
+      assert.equal(clock.at(-1)?.[0], END);
+      assert.ok(ascending(clock));
+      const dates = new Set(clock.map(([date]) => date));
+      const tempi = [...mpm.matchAll(/<tempo\b[^>]*\sdate="([^"]*)"/g)].map((m) => Number(m[1]));
+      assert.equal(tempi.length, 60);
+      assert.ok(tempi.filter((date) => !dates.has(date)).length <= 2);
+      // as long as the piece is at the setting: the half notes gone through in 1:12, the piece in 2:44
+      assert.ok(Math.abs((clock.at(-1)?.[1] ?? 0) / 1000 - (picture.elaboration === 0 ? 72.6 : 164.6)) < 0.1);
+      assert.ok(clock.length > 1500 && clock.length < 2000, `${clock.length} points`);
+    }
+  });
+
+  it('follows the tempo’s transitions: straight between two points it is within a few ms of it', () => {
+    for (const elaboration of [0.9, 0.3]) {
+      const clock = pictureOf(texts, elaboration).clock;
+      const at = tempoAt(pianoMpm(mpm, shapeOf({ elaboration })));
+      const off: number[] = [];
+      for (let date = 0; date <= END; date += 7) off.push(Math.abs(msAt(clock, date) - at(date)));
+      off.sort((a, b) => a - b);
+      // within 2 ms, but where espressivo's reckoning leaps from one sixteenth to the next
+      assert.ok(
+        off[Math.floor(off.length * 0.99)] <= 2,
+        `99th percentile ${off[Math.floor(off.length * 0.99)]}`,
+      );
+      assert.ok((off.at(-1) ?? Infinity) < 12, `at the most ${off.at(-1)}`);
+    }
+    // sixty points alone, one for each tempo, would stray by a quarter of a second
+    const coarse = tempoClock(pianoMpm(mpm, shapeOf({ elaboration: 0.9 })), 0, END, []);
+    assert.ok(coarse.length > 1500);
+  });
+
+  it('is not a line through the notes: what a note departs from it by is its rubato, its roll, its touch', () => {
+    const picture = pictureOf(texts, 0.86);
+    const off = picture.piano.map((note) => Math.abs(note.on - msAt(picture.clock, note.date)));
+    // some notes nothing moves, most are moved, a rolled chord's by a good part of a second
+    assert.ok(off.filter((ms) => ms < 0.01).length > 100);
+    assert.ok(off.filter((ms) => ms > 10).length > picture.piano.length / 2);
+    assert.ok(Math.max(...off) > 300);
+    // the playhead's clock goes through the onsets, and so is another
+    const apart = picture.playhead.map(([date, ms]) => Math.abs(ms - msAt(picture.clock, date)));
+    assert.ok(apart.filter((ms) => ms > 10).length > picture.playhead.length / 3);
+  });
+});

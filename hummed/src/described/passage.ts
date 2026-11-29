@@ -13,6 +13,10 @@
 //
 // One passage is kept at a time: the recording decoded last, the passage rendered last, and in the
 // worker that prepares them one setting (some 27 MB). Asking for another lets go of them.
+//
+// For a page that shows what it plays, a worker of its own, which loads no VocalTractLab, performs
+// the piece note by note (`notes`) and makes the picture of what is played at a setting (`picture`,
+// shared/played.ts): asked for without a gesture, and without stopping anything that plays.
 import { createAudioGraph, type AudioGraph } from '../page/audio-graph.ts';
 import { Weight } from '../page/blend.ts';
 import { Lane } from '../page/lane.ts';
@@ -24,8 +28,10 @@ import { Recordings } from '../page/recordings.ts';
 import { Rendering, renderingId, type PianoPartName } from '../page/rendering.ts';
 import { marginOf } from '../page/timeline.ts';
 import { readReduction } from '../reduction/mei.ts';
+import type { Reduction } from '../reduction/types.ts';
 import { emphasisKey, emphasisOf } from '../shared/emphasis.ts';
 import { clip } from '../shared/math.ts';
+import type { Picture } from '../shared/played.ts';
 import { ELABORATION } from '../shared/shape.ts';
 import {
   plain,
@@ -33,6 +39,8 @@ import {
   VOICE_WORKER,
   type NotesAnswer,
   type NotesRequest,
+  type PlayedAnswer,
+  type PlayedRequest,
   type Setting,
 } from '../shared/protocol.ts';
 import type { Seconds, Ticks } from '../shared/units.ts';
@@ -76,6 +84,8 @@ export interface PerformedNote {
   velocity: number;
 }
 
+export type { Picture, PictureClock, PictureNote, PictureVoice } from '../shared/played.ts';
+
 export interface PassagePlayer {
   /**
    * Play a passage; a new one stops the one before. Resolves when its sound starts, or when it was
@@ -85,6 +95,11 @@ export interface PassagePlayer {
   stop(): void;
   /** The whole piece as espressivo performs the MPM, as it is or brought out, by note id. */
   notes(emphasis?: Emphasis): Promise<ReadonlyMap<string, PerformedNote>>;
+  /**
+   * What `play()` plays at an elaboration, over the whole piece: the piano's keys and the line the
+   * voice hums, as the MPM is or with an emphasis brought out (shared/played.ts says what each is).
+   */
+  picture(elaboration: number, emphasis?: Emphasis): Promise<Picture>;
   /** To be called from a user gesture: opens the audio, and loads what a passage will need. */
   unlock(): void;
 }
@@ -128,6 +143,12 @@ const PACE = 1.15;
 const WORKERS = 3;
 /** How many performances of the piece are kept for drawing, beside the piece as it is: a slider's worth. */
 const NOTES_KEPT = 12;
+/**
+ * How many pictures with something brought out are kept, beside those of the MPM as it is, which
+ * all stay (one for each setting asked for: seven where a page has the table's points). A picture
+ * is some 0.1 to 0.25 MB.
+ */
+const PICTURES_KEPT = 8;
 /** The setting of the table's last point: the piece as Grünfeld plays it, which a page plays first. */
 const PIECE = voiceElaboration(ELABORATION.points[ELABORATION.points.length - 1]);
 
@@ -219,6 +240,41 @@ async function get(url: string): Promise<Response> {
   return response;
 }
 
+/** What was made for whoever asked, kept by what it is of; `always`: never let go of. */
+type Kept<T> = Map<string, { readonly made: Promise<T>; readonly always: boolean }>;
+
+/**
+ * What is kept under a key, or what `make` makes, kept from now on: of those not kept always, the
+ * `most` asked for last. One that fails is not kept: it is made anew when asked for again.
+ */
+function keptOr<T>(
+  kept: Kept<T>,
+  key: string,
+  always: boolean,
+  most: number,
+  make: () => Promise<T>,
+): Promise<T> {
+  let entry = kept.get(key);
+  // asked for again, it is the last to be let go of
+  kept.delete(key);
+  if (!entry) {
+    const fresh = { made: make(), always };
+    fresh.made.catch(() => {
+      if (kept.get(key) === fresh) kept.delete(key);
+    });
+    entry = fresh;
+  }
+  kept.set(key, entry);
+  let passing = [...kept.values()].filter((other) => !other.always).length;
+  for (const [other, { always: stays }] of [...kept]) {
+    if (passing <= most) break;
+    if (stays || other === key) continue;
+    kept.delete(other);
+    passing--;
+  }
+  return entry.made;
+}
+
 /** What sounds: the audio graph and the piano, once a gesture has opened them. */
 interface Stage {
   readonly graph: AudioGraph;
@@ -282,19 +338,22 @@ class Passages implements PassagePlayer {
   #hushed = false;
   /** Whoever waits for something to come: a plan, sound, a stop. */
   readonly #waiting = new Set<() => void>();
+  /** What is hummed, once it is read: the workers are set up with it, and a picture is made of it. */
+  #reduction: Promise<Reduction> | null = null;
   /**
-   * The worker that performs the piece for drawing; what is asked of it, of which it is sent one at
-   * a time, the last asked first (a slider asks faster than it performs, and wants the latest); and
-   * the performances kept.
+   * The worker that performs the piece and makes the pictures for whoever shows them; what is asked
+   * of it, of which it is sent one thing at a time, the last asked first (a slider asks faster than
+   * it performs, and wants the latest); and what it made, kept.
    */
   #performer: Worker | null = null;
   readonly #asked = new Map<
     number,
-    { resolve: (notes: ReadonlyMap<string, PerformedNote>) => void; reject: (error: Error) => void }
+    { answer: (answer: NotesAnswer | PlayedAnswer) => void; reject: (error: Error) => void }
   >();
-  readonly #toPerform: NotesRequest[] = [];
+  readonly #toPerform: (NotesRequest | PlayedRequest)[] = [];
   #performing = false;
-  readonly #notes = new Map<string, Promise<ReadonlyMap<string, PerformedNote>>>();
+  readonly #notes: Kept<ReadonlyMap<string, PerformedNote>> = new Map();
+  readonly #pictures: Kept<Picture> = new Map();
   #lastAsked = 0;
 
   constructor(base: string) {
@@ -355,33 +414,32 @@ class Passages implements PassagePlayer {
   }
 
   notes(emphasis?: Emphasis): Promise<ReadonlyMap<string, PerformedNote>> {
-    const asked = emphasisOf(emphasis);
-    const key = asked ? emphasisKey(asked) : '';
-    let notes = this.#notes.get(key);
-    // asked for again, it is the last to be let go of
-    this.#notes.delete(key);
-    if (!notes) {
-      const request: NotesRequest = {
-        type: 'notes',
-        id: ++this.#lastAsked,
-        ...(asked && { emphasis: asked }),
-      };
-      const performed = new Promise<ReadonlyMap<string, PerformedNote>>((resolve, reject) => {
-        this.#asked.set(request.id, { resolve, reject });
-        this.#toPerform.push(request);
-        this.#perform();
-      });
-      // one that failed is asked for anew
-      performed.catch(() => {
-        if (this.#notes.get(key) === performed) this.#notes.delete(key);
-      });
-      notes = performed;
-    }
-    this.#notes.set(key, notes);
+    const brought = emphasisOf(emphasis);
     // the piece as it is stays; of those brought out, the ones asked for last
-    for (const other of [...this.#notes.keys()])
-      if (this.#notes.size > NOTES_KEPT + 1 && other !== '' && other !== key) this.#notes.delete(other);
-    return notes;
+    return keptOr(this.#notes, brought ? emphasisKey(brought) : '', !brought, NOTES_KEPT, () =>
+      this.#ask({ type: 'notes', id: ++this.#lastAsked, ...(brought && { emphasis: brought }) }, (answer) =>
+        answer.type === 'notes' ? new Map(answer.notes) : null,
+      ),
+    );
+  }
+
+  async picture(elaboration: number, emphasis?: Emphasis): Promise<Picture> {
+    if (!Number.isFinite(elaboration)) throw new RangeError('a picture is of an elaboration from 0 to 1');
+    // of the setting `play()` plays there: the same picture for every elaboration that comes to it
+    const at = voiceElaboration(elaboration);
+    const brought = emphasisOf(emphasis);
+    const setting: Setting = brought ? { elaboration: at, emphasis: brought } : { elaboration: at };
+    return keptOr(this.#pictures, settingKey(setting), !brought, PICTURES_KEPT, async () => {
+      const reduction = await this.#hummed();
+      const request: PlayedRequest = {
+        type: 'played',
+        id: ++this.#lastAsked,
+        elaboration: at,
+        ...(brought && { emphasis: brought }),
+        reduction,
+      };
+      return this.#ask(request, (answer) => (answer.type === 'played' ? answer.picture : null));
+    });
   }
 
   /** The audio graph and the piano; the first ask makes them (the context sounds once a gesture resumes it). */
@@ -448,17 +506,29 @@ class Passages implements PassagePlayer {
       failed: null,
     };
     this.#voices = voices;
-    // what is hummed, as the front page reads it; the first worker keeps one prepared setting
-    get(`${this.#base}reduction/reduction.mei`)
-      .then((response) => response.text())
-      .then((mei) => {
-        const reduction = new DOMParser().parseFromString(mei, 'application/xml');
-        voices.pool.setup(readReduction(reduction.documentElement), 'melodic', 1);
-      })
-      .catch((error: unknown) => {
+    // the first worker keeps one prepared setting
+    this.#hummed().then(
+      (reduction) => {
+        voices.pool.setup(reduction, 'melodic', 1);
+      },
+      (error: unknown) => {
         failed(messageOf(error));
-      });
+      },
+    );
     return voices;
+  }
+
+  /** What is hummed, as the front page reads it; asked for again where it did not load. */
+  #hummed(): Promise<Reduction> {
+    if (this.#reduction) return this.#reduction;
+    const reading = get(`${this.#base}reduction/reduction.mei`)
+      .then((response) => response.text())
+      .then((mei) => readReduction(new DOMParser().parseFromString(mei, 'application/xml').documentElement));
+    reading.catch(() => {
+      if (this.#reduction === reading) this.#reduction = null;
+    });
+    this.#reduction = reading;
+    return reading;
   }
 
   /** What the workers send of the passage they render. */
@@ -735,7 +805,29 @@ class Passages implements PassagePlayer {
     this.#over(playing);
   }
 
-  /** Send the worker the performance asked for last, once it is free. */
+  /**
+   * Ask the worker that performs for something; `read` takes what was asked for out of its answer
+   * (null where the answer says it could not be had).
+   */
+  #ask<T>(
+    request: NotesRequest | PlayedRequest,
+    read: (answer: NotesAnswer | PlayedAnswer) => T | null,
+  ): Promise<T> {
+    return new Promise((resolve, reject) => {
+      this.#asked.set(request.id, {
+        answer: (answer) => {
+          const made = read(answer);
+          if (made !== null) resolve(made);
+          else reject(new Error('message' in answer ? answer.message : 'the worker answered something else'));
+        },
+        reject,
+      });
+      this.#toPerform.push(request);
+      this.#perform();
+    });
+  }
+
+  /** Send the worker what was asked for last, once it is free. */
   #perform(): void {
     if (this.#performing) return;
     const request = this.#toPerform.pop();
@@ -748,7 +840,7 @@ class Passages implements PassagePlayer {
     }
   }
 
-  /** Nothing asked for is performed: the worker is gone, or cannot be started. */
+  /** Nothing asked for is made: the worker is gone, or cannot be started. */
   #unperformed(reason: string): void {
     this.#performer?.terminate();
     this.#performer = null;
@@ -760,15 +852,17 @@ class Passages implements PassagePlayer {
     }
   }
 
-  /** The worker that performs the piece for drawing: one that loads the score and the MPM alone. */
+  /**
+   * The worker that performs the piece and makes the pictures: one that loads the texts alone (for
+   * the notes, the score and the MPM) and no VocalTractLab.
+   */
   #performerOf(): Worker {
     if (this.#performer) return this.#performer;
     const worker = new Worker(`${this.#base}worker.js`);
-    worker.onmessage = ({ data }: MessageEvent<NotesAnswer>) => {
+    worker.onmessage = ({ data }: MessageEvent<NotesAnswer | PlayedAnswer>) => {
       const asked = this.#asked.get(data.id);
       this.#asked.delete(data.id);
-      if (data.type === 'notes') asked?.resolve(new Map(data.notes));
-      else asked?.reject(new Error(data.message));
+      asked?.answer(data);
       this.#performing = false;
       this.#perform();
     };

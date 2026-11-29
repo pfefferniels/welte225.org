@@ -24,6 +24,9 @@ export interface Palette {
   readonly grace: string;
   readonly ghost: string;
   readonly apart: string;
+  /** The piano's ink where it plays a reduction under the voice, and the humming's: as the front page has them. */
+  readonly piano: string;
+  readonly hum: string;
   readonly sans: string;
   readonly serif: string;
 }
@@ -76,6 +79,8 @@ export class Sheet {
       grace: get('--grace', '#6b3fa0'),
       ghost: get('--ghost', '#74808e'),
       apart: get('--apart', '#a3232f'),
+      piano: get('--piano', '#344860'),
+      hum: get('--hum', '#b81c2c'),
       sans: get('--sans', 'Helvetica, Arial, sans-serif'),
       serif: get('--serif', 'Georgia, serif'),
     };

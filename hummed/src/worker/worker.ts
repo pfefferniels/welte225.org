@@ -6,7 +6,8 @@
 // setting, with the help of the next two, and answers with the plan; the others are handed what it
 // prepared. One more worker only draws the piano's sound as the page hands it over (picture.ts):
 // that one loads nothing else. And any worker performs the piece note by note for whoever draws it
-// (notes.ts), which needs the score and the MPM alone.
+// (notes.ts), which needs the score and the MPM alone, and makes the picture of what is played at a
+// setting (played.ts), which needs the texts and no VocalTractLab.
 import { parseCalibration, parseHumStyle } from '../hummer/data.ts';
 import { voiceStyle } from '../hummer/style.ts';
 import { dynamicsRange, readDynamics, turningPoints } from '../hummer/index.ts';
@@ -25,6 +26,8 @@ import {
   type PictureColumns,
   type PictureRequest,
   type PictureSamples,
+  type PlayedAnswer,
+  type PlayedRequest,
   type Setting,
   type Timings,
   type ToWorker,
@@ -41,6 +44,7 @@ import { materials, type Materials } from './materials.ts';
 import { performedNotes } from './notes.ts';
 import { performPiano } from './piano.ts';
 import { drawPicture, type Arriving } from './picture.ts';
+import { pictureOf } from './played.ts';
 import {
   copyLevel,
   hum,
@@ -60,9 +64,15 @@ import { maxStatesOf, scoreStates } from './voice-states.ts';
 
 interface WorkerScope {
   readonly name: string;
-  postMessage(message: FromWorker | PictureColumns | NotesAnswer, transfer?: Transferable[]): void;
+  postMessage(
+    message: FromWorker | PictureColumns | NotesAnswer | PlayedAnswer,
+    transfer?: Transferable[],
+  ): void;
   onmessage:
-    ((event: MessageEvent<ToWorker | PictureRequest | PictureSamples | NotesRequest>) => void) | null;
+    | ((
+        event: MessageEvent<ToWorker | PictureRequest | PictureSamples | NotesRequest | PlayedRequest>,
+      ) => void)
+    | null;
 }
 const scope = self as unknown as WorkerScope;
 const post = (message: FromWorker, transfer: Transferable[] = []): void => {
@@ -194,8 +204,12 @@ async function loadEngine(): Promise<VtlEngine> {
   return new VtlEngine(module, speaker);
 }
 
+let textsLoading: Promise<Texts> | null = null;
+/** The texts, loaded once: all that a worker asked only for pictures of what is played loads. */
+const loadedTexts = (): Promise<Texts> => (textsLoading ??= loadTexts());
+
 function load(): Resources {
-  resources ??= { texts: loadTexts(), engine: loadEngine() };
+  resources ??= { texts: loadedTexts(), engine: loadEngine() };
   // a failure is reported with the request that meets it
   resources.texts.catch(nothing);
   resources.engine.catch(nothing);
@@ -505,11 +519,29 @@ async function answerNotes({ id, emphasis }: NotesRequest): Promise<void> {
   }
 }
 
+/** Make the picture of what is played at a setting, and answer with it. */
+async function answerPlayed({ id, elaboration, emphasis, reduction }: PlayedRequest): Promise<void> {
+  try {
+    const { materials: made, mpm } = await loadedTexts();
+    const picture = pictureOf({ materials: made, mpm, melodic: reduction }, elaboration, emphasis);
+    scope.postMessage({ type: 'played', id, picture });
+  } catch (error) {
+    scope.postMessage({
+      type: 'played-failed',
+      id,
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
 scope.onmessage = (event) => {
   const message = event.data;
   switch (message.type) {
     case 'notes':
       void answerNotes(message);
+      return;
+    case 'played':
+      void answerPlayed(message);
       return;
     case 'picture': {
       picture = message.id;
