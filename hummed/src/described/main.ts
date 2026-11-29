@@ -23,11 +23,12 @@ import { along, clamp } from './geometry.ts';
 import { wantMusicFont } from './glyphs.ts';
 import { nextAt, remarksAt, standingTo } from './levels.ts';
 import {
+  COARSE,
   elaborationOf,
+  FINE,
   Local,
   settingAt,
   START,
-  STEPS,
   STRETCHES,
   WRITTEN,
   WRITTEN_STRENGTH,
@@ -624,7 +625,9 @@ function choose(marked: Marked | null): void {
 
 /**
  * The slider moved: the notes go to where the rendering now has them. One rendering is worked out
- * at a time, and of the moves made meanwhile only the latest counts.
+ * at a time, each for where the slider is when the one before has come, and each is shown as it
+ * comes: the roll follows the slider as fast as that goes, and never shows an older one after a
+ * newer. Between two the notes stay where the last has them.
  */
 let moves = 0;
 let strengthening = false;
@@ -641,7 +644,7 @@ async function strengthen(): Promise<void> {
     const mine = turn;
     showOwn(true);
     const rendering = await render(marked);
-    if (rendering && mine === turn && seen === moves) show(rendering);
+    if (rendering && mine === turn) show(rendering);
   }
   strengthening = false;
   showState();
@@ -796,7 +799,7 @@ ui.roll.addEventListener(
 /** The slider as it stands: its place, the strength there, and which of its stretches it is in. */
 function showStrength(): void {
   const { stretch, strength } = settingAt(position);
-  ui.bring.value = String(Math.round(position * STEPS));
+  ui.bring.value = String(position);
   ui.bring.setAttribute('aria-valuetext', `${STRETCHES[stretch].name}, × ${strength.toFixed(2)}`);
   ui.bringValue.value = `× ${strength.toFixed(2)}`;
   setFill(ui.bring, position);
@@ -805,7 +808,6 @@ function showStrength(): void {
   });
 }
 // the slider's stretches by their names, each as wide as it is on the slider
-ui.bring.max = String(STEPS);
 ui.bringNames.replaceChildren(
   ...STRETCHES.map(({ name, to }, index) => {
     const part = document.createElement('span');
@@ -814,15 +816,40 @@ ui.bringNames.replaceChildren(
     return part;
   }),
 );
-ui.bring.addEventListener('input', () => {
-  position = clamp(Number(ui.bring.value) / STEPS, 0, 1);
+/** The slider is at a place, anywhere along it: the strength and the roll follow it there. */
+function slideTo(to: number): void {
+  position = clamp(to, 0, 1);
   showStrength();
   void strengthen();
-});
-// let go of, the slider's remark is played as it now stands
-ui.bring.addEventListener('change', () => {
+}
+/** Let go of, the slider's idea is played as it now stands: not at every movement. */
+function slid(): void {
   const marked = view.chosen ?? view.brought;
   if (marked && unlocked) void bring(marked);
+}
+ui.bring.addEventListener('input', () => {
+  slideTo(Number(ui.bring.value));
+});
+ui.bring.addEventListener('change', slid);
+// with the keys it moves finely, by a larger step with Shift or the page keys, and to its ends
+const KEYS: Readonly<Record<string, number>> = {
+  ArrowRight: FINE,
+  ArrowUp: FINE,
+  ArrowLeft: -FINE,
+  ArrowDown: -FINE,
+  PageUp: COARSE,
+  PageDown: -COARSE,
+  Home: -1,
+  End: 1,
+};
+ui.bring.addEventListener('keydown', (event) => {
+  if (!(event.key in KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
+  event.preventDefault();
+  const by = KEYS[event.key];
+  slideTo(position + (event.shiftKey && Math.abs(by) === FINE ? Math.sign(by) * COARSE : by));
+});
+ui.bring.addEventListener('keyup', (event) => {
+  if (event.key in KEYS) slid();
 });
 ui.bringRow.addEventListener('pointerenter', () => {
   sliding = true;

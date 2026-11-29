@@ -1020,7 +1020,15 @@ table has these as its steps accompaniment, piece and piece on sixteenths: `shar
 The strength of the bringing out, by how much the instructions the idea wrote are exaggerated
 while everything else is held back to 0.35, rises along the whole of it, from ×1.3 to ×1.9. The
 tie between the two is one table (`STRETCHES`: a stretch of the slider, what is played there, the
-strength at its two ends), and the slider has twelve steps. The setting is the idea's own:
+strength at its two ends). The slider has no steps: the thumb rests anywhere, the strength
+follows it to a hundredth, and what is played changes at the two places where the stretches
+meet. While it is dragged the roll follows as fast as pictures come: one is made at a time,
+each for where the slider is when the one before has come, and each is shown as it comes, eased,
+so that none is shown after a newer one; between two, the notes stay where the last one has them
+while the thumb and the figure of the strength go on (on a slow machine the notes so lag behind
+the thumb, and catch up when it rests). The passage is played again when the thumb is let go, or
+a key that moved it, not at every movement. The keys move it by a hundredth of its length, with
+Shift or the page keys by a tenth, and Home and End to its ends. The setting is the idea's own:
 another idea starts at the left again. A remark that is only pointed at shows its notes as
 written, and is played so, ×1.5.
 
