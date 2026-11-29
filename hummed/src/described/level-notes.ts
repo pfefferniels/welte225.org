@@ -3,7 +3,6 @@
 // and over them the line the voice hums, in the humming's colour. Between two stops of the fader
 // both levels are drawn: what both play once, on its way from the one's place to the other's, and
 // what only one of them plays as much as the fader has of it there (fader.ts).
-import type { Stage } from './fader.ts';
 import { pair, type Level, type LevelNote, type LevelVoice, type Paired, type Standing } from './levels.ts';
 import { AROUND, ELSEWHERE, paintBox, paintLedgers } from './notes.ts';
 import type { Sounded } from './rendering.ts';
@@ -47,13 +46,24 @@ const mixed = (a: Sounded, b: Sounded, t: number): Sounded => ({
 const sung = ({ ms, msEnd }: LevelVoice): Sounded => ({ ms, msEnd, velocity: 0 });
 
 /**
+ * How much there is of what only the left level plays and of what only the right one does, how far
+ * what both play has moved from the left's place to the right's, and how much of the voice's line.
+ */
+export interface Amounts {
+  readonly left: number;
+  readonly right: number;
+  readonly move: number;
+  readonly voiced: number;
+}
+
+/**
  * The levels at a place of the fader. `standing` says how a note stands to the idea that is
  * chosen (null where none is: the whole level is there alike).
  */
 export function paintLevels(
   sheet: Sheet,
   { left, right, notes, sungToo }: Between,
-  stage: Pick<Stage, 'left' | 'right' | 'move' | 'voiced'>,
+  amounts: Amounts,
   standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null,
   where: Where,
   signature: Signature,
@@ -62,8 +72,8 @@ export function paintLevels(
   const strength = (note: LevelNote | LevelVoice): number =>
     standing ? STRENGTH[standing('id' in note ? note : { ...note, id: null })] : 1;
   const sides = [
-    { level: left, amount: stage.left?.amount ?? 0, only: notes.left },
-    { level: right, amount: stage.right?.amount ?? 0, only: notes.right },
+    { level: left, amount: amounts.left, only: notes.left },
+    { level: right, amount: amounts.right, only: notes.right },
   ] as const;
 
   // the piano: what only one of the two plays, as much as there is of it; what both play, once
@@ -75,7 +85,7 @@ export function paintLevels(
   }
   if (left && right)
     for (const [a, b] of notes.both) {
-      const sounded = mixed(where(left, a.key, a.sounded), where(right, b.key, b.sounded), stage.move);
+      const sounded = mixed(where(left, a.key, a.sounded), where(right, b.key, b.sounded), amounts.move);
       drawn.push({ note: b, sounded, alpha: strength(b) });
     }
   const seen = drawn.flatMap(({ note, sounded, alpha }) => {
@@ -96,14 +106,14 @@ export function paintLevels(
         const [a, b] = side === 0 ? [note, too] : [too, note];
         const at =
           left && right && a && b
-            ? mixed(where(left, a.key, sung(a)), where(right, b.key, sung(b)), stage.move)
+            ? mixed(where(left, a.key, sung(a)), where(right, b.key, sung(b)), amounts.move)
             : where(level, note.key, sung(note));
         return { note, ...at, alpha: (too ? 1 : amount) * strength(note), drawn: !(too && side === 0) };
       }),
     ];
   });
-  const width = lerp(2, 5, stage.voiced);
-  const voiced = Math.min(1, 0.25 + stage.voiced);
+  const width = lerp(2, 5, amounts.voiced);
+  const voiced = Math.min(1, 0.25 + amounts.voiced);
   c.strokeStyle = palette.hum;
   c.lineCap = 'round';
   c.lineJoin = 'round';

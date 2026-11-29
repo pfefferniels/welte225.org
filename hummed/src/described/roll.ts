@@ -23,7 +23,7 @@ import {
   zoomAbout,
   type StaffReach,
 } from './geometry.ts';
-import { stageAt, type Stage } from './fader.ts';
+import { stageAt, STOPS, voicedAt, type Stage } from './fader.ts';
 import { between, paintLevels, type Between } from './level-notes.ts';
 import type { Level, LevelNote, Standing } from './levels.ts';
 import { ease, Eased, GLIDE } from './motion.ts';
@@ -489,15 +489,18 @@ export class RollView {
 
   /** The levels the fader lies between, as far as they are there. */
   #paintLevels(now: number): void {
-    const { left, right } = this.#stage;
-    const [a, b] = [left, right].map((side) => (side ? this.levelAt(side.level) : null));
+    const { left, right, move } = this.#stage;
+    const [a, b] = [left, right].map(({ stop }) => {
+      const { level } = STOPS[stop];
+      return level === undefined ? null : this.levelAt(level);
+    });
     for (const [level, { start }] of this.#relaid) if (now - start >= GLIDE) this.#relaid.delete(level);
     if (!this.#data || (!a && !b)) return;
     if (this.#between?.left !== a || this.#between.right !== b) this.#between = between(a, b);
     paintLevels(
       this.#sheet,
       this.#between,
-      this.#stage,
+      { left: left.amount, right: right.amount, move, voiced: voicedAt(this.#stage) },
       this.#standing,
       (level, key, to) => this.#whereAt(level, key, to, now),
       this.#data.signature,

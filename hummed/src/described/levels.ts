@@ -72,6 +72,8 @@ function columns(clock: PictureClock): { readonly dates: Ticks[]; readonly ms: M
 }
 
 const staffAt = (pitch: Midi): StaffName => (pitch >= 60 ? 'treble' : 'bass');
+/** Notes that are none of the score's are the same from level to level where they are written this close. */
+const GRACE: Ticks = 30;
 
 /**
  * Lay a picture on the roll. `through` is the clock its times are read by (its own, unless it is
@@ -102,19 +104,27 @@ export function layLevel(
 
   const notes = picture.piano.map((note): LevelNote => {
     const sounded = { ms: laid(note.on), msEnd: laid(note.off), velocity: note.velocity };
-    const common = { id: note.id ?? null, date: note.date, sounded };
-    // a note of the score, or one of its strikes again: written as that note is
+    // by its id where it is a note of the score, one of its strikes again by which it is; a note
+    // that is none of the score's by where it is written (a grace note the MPM makes is written
+    // nowhere, and played under a date of its own at each level, a little apart)
+    const key = keyed(
+      note.id === undefined
+        ? `${note.part}:${Math.round(note.date / GRACE) * GRACE}:${note.pitch}`
+        : note.again === undefined
+          ? note.id
+          : `${note.id}+${note.again}`,
+    );
+    const common = { key, id: note.id ?? null, date: note.date, sounded };
+    // a note the roll plays is written as the roll has it; the others are spelled in the key
     const its = note.id === undefined ? undefined : written.get(note.id);
-    if (its && note.id !== undefined) {
+    if (its) {
       const { letter, alter, pitch, staff, step } = its;
-      const key = keyed(note.again === undefined ? note.id : `${note.id}+${note.again}`);
-      return { ...common, key, letter, alter, pitch, staff, step, hand: its.part === 1 ? 1 : 2 };
+      return { ...common, letter, alter, pitch, staff, step, hand: its.part === 1 ? 1 : 2 };
     }
     const spelled = spell(note.pitch, ground.signature);
     const staff = staffAt(note.pitch);
     const hand = note.part === 'harmonies' ? 0 : staff === 'treble' ? 1 : 2;
-    const key = keyed(`${note.part}:${note.date}:${note.pitch}`);
-    return { ...common, key, ...spelled, staff, step: stepOf(spelled), hand };
+    return { ...common, ...spelled, staff, step: stepOf(spelled), hand };
   });
   notes.sort((a, b) => b.sounded.velocity - a.sounded.velocity);
 

@@ -1,8 +1,9 @@
-// The fader under the roll: where it stops, and what the roll shows at any place of it. At the far
-// left the ideas, what was said of the playing; then the levels of elaboration of the front page's
-// table (shared/shape.ts), from the barest to the piece. More is to follow on the right (the
-// corrections, the base text, the roll's versions, the copy): a stop is a row of the table here,
-// and what happens between two stops a row of the other.
+// The fader under the roll, as a table: its stops in their groups, and what the roll shows on the
+// way from each stop to the next. It runs from the ideas, what was said of the playing, through the
+// reconstructed performance as it is built up, level by level of the front page's table
+// (shared/shape.ts), to the piece; and it is to go on to the paper rolls (the reconstruction's
+// ground, then the rolls and their copies). A further stop is a row of `STOPS` and a row of `WAYS`;
+// the track that is drawn of them (track.ts) knows of neither what they show.
 import { ELABORATION, pianoPlays, voiceDb } from '../shared/shape.ts';
 import { clamp, smoothstep } from './geometry.ts';
 
@@ -29,14 +30,60 @@ export interface Stop {
   readonly key: string;
   readonly label: string;
   readonly group: string;
-  /** The level that is drawn and played there; null at the ideas, where the piece is played. */
-  readonly level: number | null;
+  /** The level of elaboration that is drawn and played there, where it is one. */
+  readonly level?: number;
 }
 
+const PERFORMED = 'The performance, reconstructed';
+
 export const STOPS: readonly Stop[] = [
-  { key: 'ideas', label: 'Ideas', group: 'Described', level: null },
-  ...LEVELS.map(({ key, name }, level): Stop => ({ key, label: name, group: 'Hummed', level })),
+  { key: 'ideas', label: 'Ideas', group: 'Ideas' },
+  ...LEVELS.map(({ key, name }, level): Stop => ({ key, label: name, group: PERFORMED, level })),
 ];
+
+/** How much of something there is along the way between two stops: from one amount to another, over a part of the way. */
+export interface Ramp {
+  readonly from: number;
+  readonly to: number;
+  readonly over: readonly [number, number];
+}
+
+/**
+ * What the roll shows on the way from one stop to the next, by kind: the words and arrows of the
+ * remarks that are not chosen; the roll's own notes (what the MPM renders, with the shadows); what
+ * only the stop on the left shows, and what only the one on the right does; and how far what both
+ * show has moved from where the left has it to where the right does.
+ */
+export interface Way {
+  readonly words: Ramp;
+  readonly roll: Ramp;
+  readonly left: Ramp;
+  readonly right: Ramp;
+  readonly move: Ramp;
+}
+
+const held = (amount: number): Ramp => ({ from: amount, to: amount, over: [0, 1] });
+const ALL_THE_WAY = [0, 1] as const;
+
+/** Leaving the ideas: the words go first and the roll's notes with them, the first level comes in behind. */
+const FROM_IDEAS: Way = {
+  words: { from: 1, to: 0, over: [0, 0.5] },
+  roll: { from: 1, to: 0, over: [0.05, 0.6] },
+  left: held(0),
+  right: { from: 0, to: 1, over: [0.3, 1] },
+  move: held(1),
+};
+/** From a level to the next: what both play stays and moves to its new place, the rest goes and comes. */
+const LEVEL_TO_LEVEL: Way = {
+  words: held(0),
+  roll: held(0),
+  left: { from: 1, to: 0, over: ALL_THE_WAY },
+  right: { from: 0, to: 1, over: ALL_THE_WAY },
+  move: { from: 0, to: 1, over: ALL_THE_WAY },
+};
+
+/** The ways, from each stop to the next: one fewer than there are stops. */
+export const WAYS: readonly Way[] = [FROM_IDEAS, ...LEVELS.slice(1).map(() => LEVEL_TO_LEVEL)];
 
 /** The stop a place of the fader is nearest: places are counted in stops, 0 the first. */
 export const nearest = (at: number): number => clamp(Math.round(at), 0, STOPS.length - 1);
@@ -52,52 +99,6 @@ export function placesOf(stops: readonly Pick<Stop, 'group'>[]): number[] {
   return stops.map((_, i) => (i === 0 ? 0 : (gone += ways[i - 1]) / whole));
 }
 
-/** How much of something there is along the way between two stops: from one amount to another, over a part of the way. */
-export interface Ramp {
-  readonly from: number;
-  readonly to: number;
-  readonly over: readonly [number, number];
-}
-
-/**
- * What the roll shows on the way from one stop to the next, by kind: the words and arrows of the
- * remarks that are not chosen; the roll's own notes (what the MPM renders, with the shadows); what
- * only the level on the left plays, and what only the one on the right does; and how far what both
- * play has moved from where the left has it to where the right does.
- */
-export interface Phase {
-  readonly words: Ramp;
-  readonly roll: Ramp;
-  readonly left: Ramp;
-  readonly right: Ramp;
-  readonly move: Ramp;
-}
-
-const held = (amount: number): Ramp => ({ from: amount, to: amount, over: [0, 1] });
-const WHOLE_WAY = [0, 1] as const;
-
-/** Leaving the ideas: the words go first and the roll's notes with them, the first level comes in behind. */
-const FROM_IDEAS: Phase = {
-  words: { from: 1, to: 0, over: [0, 0.5] },
-  roll: { from: 1, to: 0, over: [0.05, 0.6] },
-  left: held(0),
-  right: { from: 0, to: 1, over: [0.3, 1] },
-  move: held(1),
-};
-/** From a level to the next: what both play stays and moves to its new place, the rest goes and comes. */
-const BETWEEN_LEVELS: Phase = {
-  words: held(0),
-  roll: held(0),
-  left: { from: 1, to: 0, over: WHOLE_WAY },
-  right: { from: 0, to: 1, over: WHOLE_WAY },
-  move: { from: 0, to: 1, over: WHOLE_WAY },
-};
-
-/** The table: the way from each stop to the next. */
-export const PHASES: readonly Phase[] = STOPS.slice(1).map((_, i) =>
-  STOPS[i].level === null ? FROM_IDEAS : BETWEEN_LEVELS,
-);
-
 const along = ({ from, to, over }: Ramp, way: number): number =>
   from + (to - from) * smoothstep(over[0], over[1], way);
 
@@ -105,32 +106,33 @@ const along = ({ from, to, over }: Ramp, way: number): number =>
 export interface Stage {
   readonly words: number;
   readonly roll: number;
-  /** The level on either side of the place, and how much of what only it plays; null where none is. */
-  readonly left: { readonly level: number; readonly amount: number } | null;
-  readonly right: { readonly level: number; readonly amount: number } | null;
+  /** The stops on either side of the place, and how much there is of what only each of them shows. */
+  readonly left: { readonly stop: number; readonly amount: number };
+  readonly right: { readonly stop: number; readonly amount: number };
   readonly move: number;
-  /** How much of the voice's line, as the two levels have it. */
-  readonly voiced: number;
 }
 
-export function stageAt(at: number): Stage {
-  const place = clamp(at, 0, STOPS.length - 1);
-  const first = Math.min(Math.floor(place), STOPS.length - 2);
-  const way = place - first;
-  const phase = PHASES[first];
-  const side = (stop: Stop, ramp: Ramp): Stage['left'] =>
-    stop.level === null ? null : { level: stop.level, amount: along(ramp, way) };
-  const left = side(STOPS[first], phase.left);
-  const right = side(STOPS[first + 1], phase.right);
-  const move = along(phase.move, way);
-  const voiceOf = (one: Stage['left']): number | null => (one ? LEVELS[one.level].voiced : null);
-  const [a, b] = [voiceOf(left), voiceOf(right)];
+/** The stage at a place, read off the table. */
+export function stageAt(at: number, ways: readonly Way[] = WAYS): Stage {
+  const place = clamp(at, 0, ways.length);
+  const first = Math.min(Math.floor(place), ways.length - 1);
+  const gone = place - first;
+  const way = ways[first];
   return {
-    words: along(phase.words, way),
-    roll: along(phase.roll, way),
-    left,
-    right,
-    move,
-    voiced: a === null ? (b ?? 0) : b === null ? a : a + (b - a) * move,
+    words: along(way.words, gone),
+    roll: along(way.roll, gone),
+    left: { stop: first, amount: along(way.left, gone) },
+    right: { stop: first + 1, amount: along(way.right, gone) },
+    move: along(way.move, gone),
   };
+}
+
+/** How much of the voice's line there is at a stage: as the levels it lies between have it. */
+export function voicedAt({ left, right, move }: Stage): number {
+  const of = (stop: number): number | null => {
+    const { level } = STOPS[stop];
+    return level === undefined ? null : LEVELS[level].voiced;
+  };
+  const [a, b] = [of(left.stop), of(right.stop)];
+  return a === null ? (b ?? 0) : b === null ? a : a + (b - a) * move;
 }

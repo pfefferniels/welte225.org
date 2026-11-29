@@ -181,15 +181,22 @@ export class Track {
     this.#width = svg.clientWidth;
     svg.replaceChildren();
     if (this.#width <= 2 * PAD) return;
-    // each group's name over its stops, with a bracket where it has more than one
+    // each group's name over its stops, with a bracket where it has more than one; a group of one
+    // stop that is called as the stop is has its name there. A name that has not the room up to
+    // the next group's is cut short.
     let first = 0;
     this.#stops.forEach((stop, i) => {
       if (this.#stops.at(i + 1)?.group === stop.group) return;
       const [xa, xb] = [this.#x(first), this.#x(i)];
+      const room = (i + 1 < this.#stops.length ? this.#x(i + 1) : this.#width) - xa - APART;
       if (i > first)
         make('path', svg, { class: 'bracket', d: `M${xa} ${BRACKET + 4}V${BRACKET}H${xb}V${BRACKET + 4}` });
-      const name = make('text', svg, { class: 'group', x: first === 0 ? xa - 4 : xa, y: BRACKET - 5 });
-      name.textContent = stop.group;
+      if (i > first || stop.group !== stop.label) {
+        const name = make('text', svg, { class: 'group', x: first === 0 ? xa - 4 : xa, y: BRACKET - 5 });
+        name.textContent = stop.group;
+        for (let cut = stop.group.length - 1; cut > 0 && name.getComputedTextLength() > room; cut--)
+          name.textContent = `${stop.group.slice(0, cut).trimEnd()}…`;
+      }
       first = i + 1;
     });
     make('line', svg, {
@@ -232,9 +239,12 @@ export class Track {
     const near = this.#nearest;
     this.#fill.setAttribute('x2', String(x));
     this.#thumb.setAttribute('cx', String(x));
-    // the names that have room, the one the thumb is nearest first and then outwards from it
+    // the names that have room: the one the thumb is nearest first, then the two ends, then the
+    // others outwards from the thumb
     const taken: (readonly [number, number])[] = [];
-    const order = this.#marks.map((_, i) => i).sort((a, b) => Math.abs(a - near) - Math.abs(b - near));
+    const last = this.#marks.length - 1;
+    const rank = (i: number): number => (i === near ? -2 : i === 0 || i === last ? -1 : Math.abs(i - near));
+    const order = this.#marks.map((_, i) => i).sort((a, b) => rank(a) - rank(b));
     const shown = new Set<number>();
     for (const i of order) {
       const { wide } = this.#marks[i];

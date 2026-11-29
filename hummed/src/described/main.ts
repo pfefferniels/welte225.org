@@ -13,17 +13,12 @@ import type { Ms, Ticks } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
 import { LEVELS, PIECE, placesOf, stageAt, STOPS } from './fader.ts';
 import { along, clamp } from './geometry.ts';
-import { broughtOut, layLevel, nextAt, remarksAt, standingTo, type Ground, type Level } from './levels.ts';
+import { nextAt, remarksAt, standingTo } from './levels.ts';
+import { Pictures } from './pictures.ts';
 import { stretch, where } from './piece.ts';
 import type { Sounded } from './rendering.ts';
 import { RollView } from './roll.ts';
-import {
-  createPassagePlayer,
-  type Emphasis,
-  type PassageListeners,
-  type PassagePlayer,
-  type Picture,
-} from './passage.ts';
+import { createPassagePlayer, type Emphasis, type PassageListeners, type PassagePlayer } from './passage.ts';
 import { silentPlayer } from './sound.ts';
 import { nameOf } from './staff.ts';
 import { Track } from './track.ts';
@@ -42,9 +37,6 @@ const REST: Ms = 300;
 const STILL = 4;
 /** How long the notes of a rendering are waited for before its passage is played without them. */
 const NOTES_WAIT: Ms = 6000;
-
-/** How many levels with an idea brought out are kept: a slider's worth at a few stops. */
-const BROUGHT_KEPT = 24;
 
 const ui = {
   roll: element('roll', HTMLCanvasElement),
@@ -130,7 +122,7 @@ function showFocus(): void {
     ui.said.textContent = '';
     ui.where.textContent = !described
       ? ''
-      : level === null
+      : level === undefined
         ? `${count} ${count === 1 ? 'remark' : 'remarks'} on the playing, those on the longer passages from afar, the others as you zoom in. Point at one for its notes; rest on it, or click, to hear it.`
         : `The ${LEVELS[level].name}: what the piano plays there, and the line the voice hums. Click on the roll for what was said of that place, and again for the larger passage round it.`;
     ui.calls.replaceChildren();
@@ -198,7 +190,7 @@ function showState(): void {
   else if (on) ui.hint.textContent = `Playing from the line, as ${LEVELS[levelNow()].name}.`;
   else if (view.brought)
     ui.hint.textContent = `The notes show “${shown(view.brought.remark.text)}” brought out ${strength}.`;
-  else if (STOPS[stop].level === null)
+  else if (STOPS[stop].level === undefined)
     ui.hint.textContent = 'Notes: what the MPM renders. Shadows: what was played. Space plays.';
   else ui.hint.textContent = 'Boxes: what the piano plays. The line: what the voice hums. Space plays.';
 }
@@ -297,96 +289,46 @@ function show(rendering: Rendering): void {
 /** Where the player's place in the score is on the roll, as the notes are drawn now. */
 function msNow(tick: Ticks): Ms {
   const level = STOPS[stop].level;
-  const drawn = level === null ? null : view.levelAt(level);
+  const drawn = level === undefined ? null : view.levelAt(level);
   if (drawn) return drawn.headAt(tick);
   return clock && bringing ? along(clock.dates, clock.ms, tick) : (described?.laid.msAt(tick) ?? 0);
 }
 
 /* ---------- the levels ---------- */
 
-/** The pictures of the levels as they are, once they have come, and each laid on the roll. */
-const pictures: (Picture | null)[] = LEVELS.map(() => null);
-const plain: (Level | null)[] = LEVELS.map(() => null);
-/** The levels with an idea brought out, by level, idea and strength; and those that are asked for. */
-const brought = new Map<string, Level>();
-const asked = new Set<string>();
+/** The levels' pictures, laid on the roll; one that has come is shown where the fader is at it. */
+const pictures = new Pictures(
+  player,
+  LEVELS.map(({ elaboration }) => elaboration),
+  (level, glide) => {
+    showLevel(level, glide);
+  },
+);
 
-/** What of the roll a level is laid on. */
-const groundOf = (d: Described): Ground => ({
-  msAt: d.laid.msAt,
-  notes: d.roll.notes,
-  signature: d.roll.signature,
-});
-
-/** Ask for a level's picture, once; when it has come it is laid on the roll and shown. */
-async function want(index: number): Promise<void> {
-  const d = described;
-  if (!d || asked.has(String(index))) return;
-  asked.add(String(index));
-  try {
-    const picture = await player.picture(LEVELS[index].elaboration);
-    pictures[index] = picture;
-    plain[index] = layLevel(picture, groundOf(d));
-    showLevel(index, false);
-  } catch (error) {
-    console.warn(`The level “${LEVELS[index].name}” could not be drawn.`, error);
-  }
-}
-
-/**
- * A level as it is to be drawn now: with the chosen idea brought out in it where that picture has
- * come (asked for here where it has not), else as it is.
- */
-function levelToShow(index: number): Level | null {
-  const d = described;
-  const level = plain[index];
-  const picture = pictures[index];
+/** A level as it is to be drawn now: with the chosen idea brought out in it, or as it is. */
+function showLevel(level: number, glide: boolean): void {
   const marked = view.chosen;
   const emphasis = marked ? emphasisOf(marked) : undefined;
-  if (!d || !level || !picture || !marked?.heard || !emphasis) return level;
-  const { heard } = marked;
-  const key = `${index} ${marked.remark.id} ${factor}`;
-  const made = brought.get(key);
-  if (made) return made;
-  if (!asked.has(key)) {
-    asked.add(key);
-    player
-      .picture(LEVELS[index].elaboration, emphasis)
-      .then((out) => {
-        // through the clock of the level as it is, set together where the passage begins
-        brought.set(key, broughtOut(level, layLevel(out, groundOf(d), picture.clock, heard.from), heard));
-        const oldest = brought.keys().next();
-        if (brought.size > BROUGHT_KEPT && !oldest.done) {
-          brought.delete(oldest.value);
-          asked.delete(oldest.value);
-        }
-        showLevel(index, true);
-      })
-      .catch((error: unknown) => {
-        console.warn('The idea could not be brought out in the picture.', error);
-      });
-  }
-  return level;
-}
-
-function showLevel(index: number, glide: boolean): void {
-  view.level(index, levelToShow(index), glide);
+  view.level(level, pictures.laid(level, marked && emphasis ? { marked, emphasis } : null), glide);
 }
 
 /** The levels the fader lies between, as they are to be drawn now. */
 function showLevels(glide: boolean): void {
-  for (const side of [view.stage.left, view.stage.right]) if (side) showLevel(side.level, glide);
+  for (const { stop: side } of [view.stage.left, view.stage.right]) {
+    const { level } = STOPS[side];
+    if (level !== undefined) showLevel(level, glide);
+  }
 }
 
 /** The fader is at a place: the roll shows what it has there. */
 function moved(place: number): void {
   const stage = stageAt(place);
   view.stage = stage;
-  for (const side of [stage.left, stage.right]) {
-    if (!side) continue;
-    void want(side.level);
-    showLevel(side.level, false);
+  for (const { stop: side } of [stage.left, stage.right]) {
+    const { level } = STOPS[side];
+    if (level !== undefined) void pictures.want(level);
   }
+  showLevels(false);
   // the words are going: nothing of them is pointed at any more
   if (stage.words < 0.5 && view.pointed) {
     settle(null);
@@ -834,20 +776,19 @@ const inOrder = (): Marked[] =>
 
 document.addEventListener('keydown', (event) => {
   const target = event.target;
-  // the bring-out slider and the fader have the arrow keys for themselves
-  const typing = target instanceof HTMLInputElement || target === ui.fader;
   if (!described || event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.key === 'Escape') {
     if (view.chosen) choose(null);
     return;
   }
-  if (typing) return;
+  if (target instanceof HTMLInputElement) return;
   if (event.key === ' ' && !(target instanceof HTMLButtonElement) && !(target instanceof HTMLAnchorElement)) {
     event.preventDefault();
     toggle();
     return;
   }
-  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+  // the fader has the arrow keys for itself
+  if (target !== ui.fader && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
     const order = inOrder();
     if (order.length === 0) return;
     event.preventDefault();
@@ -894,6 +835,11 @@ async function load(): Promise<void> {
   view.staff = recall('described.staff') !== 'off';
   ui.staff.setAttribute('aria-pressed', String(view.staff));
   view.set(described.roll, described.marked);
+  pictures.ground = {
+    msAt: described.laid.msAt,
+    notes: described.roll.notes,
+    signature: described.roll.signature,
+  };
   ui.loading.hidden = true;
   ui.play.disabled = false;
   showStrength();
@@ -903,7 +849,7 @@ async function load(): Promise<void> {
   showState();
   const level = levelNow();
   for (const index of LEVELS.map((_, i) => i).sort((a, b) => Math.abs(a - level) - Math.abs(b - level)))
-    await want(index);
+    await pictures.want(index);
 }
 
 /** Go to the stop the page's address names, if it names one. */
