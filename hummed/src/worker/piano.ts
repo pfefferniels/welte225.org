@@ -46,23 +46,34 @@ export function pianoMpm(mpm: string, shape: Shape): string {
   return atTempo(factors ? exaggerateMpm(mpm, { factors }).mpm : mpm, tempoFactor(shape));
 }
 
+/**
+ * A score as espressivo performs it with an MPM in a shape, struck as inexactly as the shape has it,
+ * its notes put right: each with its id and its date, which a part's keys no longer have.
+ */
+export function performedPart(msm: string, mpm: string, shape: Shape, expandOrnaments: boolean): Performance {
+  const performance = readPerformance(imprecise(performMsmToData({ msm, mpm }, { expandOrnaments }), shape));
+  repair(performance.notes);
+  return performance;
+}
+
+/**
+ * The piano's two parts as they are performed in a shape. The piece's grace notes are MPM v3
+ * ornaments on the piece's notes; the harmonies' MPM has none, and its arpeggios are v2, which the
+ * flag leaves alone: each chord rolled as the piece rolls it where it stands in the piece.
+ */
+export const performedParts = (
+  score: PianoScore,
+  shape: Shape,
+): { readonly piece: () => Performance; readonly harmonies: () => Performance } => ({
+  piece: () => performedPart(score.msm, pianoMpm(score.mpm, shape), shape, true),
+  harmonies: () => performedPart(score.harmonies, pianoMpm(score.harmoniesMpm, shape), shape, false),
+});
+
 /** The piano's two parts in a shape. */
 export function performPiano(
   score: PianoScore,
   shape: Shape,
 ): { readonly piece: PianoPart; readonly harmonies: PianoPart } {
-  const part = (msm: string, mpm: string, expandOrnaments: boolean): PianoPart => {
-    const performance = readPerformance(
-      imprecise(performMsmToData({ msm, mpm }, { expandOrnaments }), shape),
-    );
-    repair(performance.notes);
-    return pianoPart(performance);
-  };
-  // The piece's grace notes are MPM v3 ornaments on the piece's notes; the harmonies' MPM has none,
-  // and its arpeggios are v2, which the flag leaves alone: each chord rolled as the piece rolls it
-  // where it stands in the piece.
-  return {
-    piece: part(score.msm, pianoMpm(score.mpm, shape), true),
-    harmonies: part(score.harmonies, pianoMpm(score.harmoniesMpm, shape), false),
-  };
+  const performed = performedParts(score, shape);
+  return { piece: pianoPart(performed.piece()), harmonies: pianoPart(performed.harmonies()) };
 }

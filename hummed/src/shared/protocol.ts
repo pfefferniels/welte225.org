@@ -4,6 +4,7 @@ import type { DynamicsCurve } from '../hummer/performance.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { emphasisKey, type Emphasis } from './emphasis.ts';
 import type { PianoPart } from './piano.ts';
+import type { Picture } from './played.ts';
 import type { SpectrogramScale, SpectrogramStyleName } from './spectrogram.ts';
 import type { Ms, Seconds, Ticks } from './units.ts';
 
@@ -312,3 +313,24 @@ export type NotesAnswer =
       readonly notes: readonly (readonly [id: string, note: PerformedNote])[];
     }
   | { readonly type: 'notes-failed'; readonly id: number; readonly message: string };
+
+/**
+ * Any worker makes the picture of what is played at a setting for whoever shows it
+ * (described/passage.ts): the piano's keys and the voice's line over the whole piece
+ * (worker/played.ts, `pictureOf`, with what is hummed handed along: a worker reads no MEI). Asked
+ * as the notes are: beside the requests for the voice, with ids of the same kind, stopping none of
+ * them; a worker asked only this loads the texts and no VocalTractLab.
+ */
+export interface PlayedRequest {
+  readonly type: 'played';
+  readonly id: number;
+  /** As the page was asked: the worker takes it to the setting there is, as `play()` does. */
+  readonly elaboration: number;
+  readonly emphasis?: Emphasis;
+  readonly reduction: Reduction;
+}
+
+/** The picture; or why it could not be made. */
+export type PlayedAnswer =
+  | { readonly type: 'played'; readonly id: number; readonly picture: Picture }
+  | { readonly type: 'played-failed'; readonly id: number; readonly message: string };

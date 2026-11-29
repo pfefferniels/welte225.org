@@ -23,6 +23,9 @@ import {
   zoomAbout,
   type StaffReach,
 } from './geometry.ts';
+import { stageAt, STOPS, voicedAt, type Stage } from './fader.ts';
+import { between, paintLevels, type Between } from './level-notes.ts';
+import type { Level, LevelNote, Standing } from './levels.ts';
 import { ease, Eased, GLIDE } from './motion.ts';
 import { lightOf, paintGraces, paintNotes, paintPedals } from './notes.ts';
 import { hitAt, noTargets, type Targets } from './pointer.ts';
@@ -69,9 +72,19 @@ export class RollView {
     readonly scroll: number;
     readonly anchor: number | null;
   } | null = null;
-  /** Whether all notes are in sight all the time, and whether the piece plays from the line. */
-  readonly #every = new Eased(0);
+  /** Whether the piece plays from the line: the roll's notes are then in sight around it. */
   readonly #following = new Eased(0);
+  /** What the fader has the roll show, the levels it lies between as they are laid, and what they share. */
+  #stage: Stage = stageAt(0);
+  #levels: (Level | null)[] = [];
+  #between: Between | null = null;
+  /** How a level's notes stand to the idea that is chosen. */
+  #standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null = null;
+  /** The levels laid anew, with where their notes stood before: they glide from there. */
+  readonly #relaid = new Map<
+    Level,
+    { readonly from: ReadonlyMap<string, Sounded>; readonly start: number }
+  >();
   #pointed: Marked | null = null;
   #chosen: Marked | null = null;
   #pointedNote: string | null = null;
@@ -137,13 +150,58 @@ export class RollView {
     this.draw();
   }
 
-  /** Whether all notes are in sight all the time, not only those of the remark in hand. */
-  get allNotes(): boolean {
-    return this.#every.target === 1;
+  /** What the roll shows where the fader is. */
+  get stage(): Stage {
+    return this.#stage;
   }
-  set allNotes(on: boolean) {
-    this.#every.aim(on ? 1 : 0, performance.now(), this.#glide);
+  set stage(stage: Stage) {
+    this.#stage = stage;
     this.draw();
+  }
+
+  /**
+   * A level of the table as it is to be drawn: laid on the roll, an idea brought out in it or not;
+   * null as long as it is not there. With `glide` its notes move there from where they stood.
+   */
+  level(index: number, level: Level | null, glide: boolean): void {
+    const before = this.#levels[index] ?? null;
+    if (before === level) return;
+    if (before && level && glide && this.#glide > 0) {
+      const now = performance.now();
+      const from = new Map<string, Sounded>();
+      for (const note of before.notes) from.set(note.key, this.#whereAt(before, note.key, note.sounded, now));
+      for (const note of before.voice)
+        from.set(note.key, this.#whereAt(before, note.key, { ...note, velocity: 0 }, now));
+      this.#relaid.set(level, { from, start: now });
+    }
+    if (before) this.#relaid.delete(before);
+    this.#levels[index] = level;
+    this.draw();
+  }
+
+  /** The level that is drawn for an index of the table, if it is there. */
+  levelAt(index: number): Level | null {
+    return this.#levels[index] ?? null;
+  }
+
+  /** How the notes of the levels stand to the idea that is chosen; null where none is. */
+  stand(standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null): void {
+    this.#standing = standing;
+    this.draw();
+  }
+
+  /** Where a note of a level laid anew is on its way to where it now belongs. */
+  #whereAt(level: Level, key: string, to: Sounded, now: number): Sounded {
+    const moved = this.#relaid.get(level);
+    const from = moved?.from.get(key);
+    const t = moved ? (now - moved.start) / GLIDE : 1;
+    if (!from || t >= 1) return to;
+    const s = ease(t);
+    return {
+      ms: lerp(from.ms, to.ms, s),
+      msEnd: lerp(from.msEnd, to.msEnd, s),
+      velocity: lerp(from.velocity, to.velocity, s),
+    };
   }
 
   get chosen(): Marked | null {
@@ -392,7 +450,8 @@ export class RollView {
     const shown = this.#remarks.arrange(sheet, now, this.#fresh ? 0 : this.#glide, sounded);
     const { lit, whole } = this.#remarks.lit(shown, now);
     const { ms, playing } = this.#playhead;
-    const light = lightOf(lit, whole, this.#every.at(now), this.#following.at(now), ms);
+    const stage = this.#stage;
+    const light = lightOf(lit, whole, this.#following.at(now), ms, stage.roll);
     const notes = paintNotes(sheet, this.#loudFirst, light, data.signature, sounded, this.#pointedNote);
     paintPedals(sheet, data, this.#pedals, light);
     paintGraces(sheet, data.graces, light);
@@ -400,11 +459,12 @@ export class RollView {
     c.beginPath();
     c.rect(sheet.gutter, sheet.top - 4, sheet.view, sheet.height - sheet.top + 4);
     c.clip();
-    const remarks = this.#remarks.paint(sheet, shown, light.any, this.#pointed, this.#chosen);
+    this.#paintLevels(now);
+    const remarks = this.#remarks.paint(sheet, shown, light.any, this.#pointed, this.#chosen, stage.words);
     c.restore();
 
     paintHeader(sheet);
-    const above = this.#remarks.paintWhole(sheet, lanes, light.any, now);
+    const above = this.#remarks.paintWhole(sheet, lanes, light.any, now, stage.words);
     paintRuler(sheet, this.#bars, data.total);
     // the roll scrolls a page when the playhead comes to the edge
     const head = sheet.x(ms);
@@ -421,9 +481,29 @@ export class RollView {
       this.#zooming ||
       this.#tween ||
       playing ||
-      this.#every.moving(now) ||
+      this.#relaid.size > 0 ||
       this.#following.moving(now)
     )
       this.draw();
+  }
+
+  /** The levels the fader lies between, as far as they are there. */
+  #paintLevels(now: number): void {
+    const { left, right, move } = this.#stage;
+    const [a, b] = [left, right].map(({ stop }) => {
+      const { level } = STOPS[stop];
+      return level === undefined ? null : this.levelAt(level);
+    });
+    for (const [level, { start }] of this.#relaid) if (now - start >= GLIDE) this.#relaid.delete(level);
+    if (!this.#data || (!a && !b)) return;
+    if (this.#between?.left !== a || this.#between.right !== b) this.#between = between(a, b);
+    paintLevels(
+      this.#sheet,
+      this.#between,
+      { left: left.amount, right: right.amount, move, voiced: voicedAt(this.#stage) },
+      this.#standing,
+      (level, key, to) => this.#whereAt(level, key, to, now),
+      this.#data.signature,
+    );
   }
 }

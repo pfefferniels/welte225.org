@@ -1,19 +1,20 @@
-// The notes on the roll, as far as they are in sight: a box where the MPM renders each, behind it
+// The roll's own notes, as far as they are in sight: a box where the MPM renders each, behind it
 // its shadow, gray and dashed, where it was played; the grace notes; under the keys the pedals.
-// At rest none of them is seen. They come into sight for the remark that is lit, around the line
-// while the piece plays from it, or all of them when that is asked for (`Light`).
+// At rest none of them is seen. They come into sight for the remark that is lit, and around the
+// line while the piece plays from it (`Light`); and they go as the fader leaves the ideas for the
+// levels, whose notes played.ts draws.
 import type { Ms } from '../shared/units.ts';
 import { clamp, smoothstep } from './geometry.ts';
 import { accidental } from './glyphs.ts';
 import type { Grace } from './piece.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { PEDAL, type NoteRect, type Sheet } from './sheet.ts';
-import { ledgersOf, linesOf, type Signature } from './staff.ts';
+import { ledgersOf, linesOf, type Signature, type Spelled, type StaffName } from './staff.ts';
 import type { RollData, RollNote } from './types.ts';
 
-/** How solid the notes played around a remark's own are beside them; and, with all notes shown, the rest. */
-const AROUND = 0.38;
-const ELSEWHERE = 0.22;
+/** How solid the notes played around a remark's own are beside them, and the rest of a level beside both. */
+export const AROUND = 0.38;
+export const ELSEWHERE = 0.22;
 /**
  * While the piece plays from the line, the notes are in sight from so long behind the line to so
  * long ahead of it, coming and going over the first and the last part of each.
@@ -41,7 +42,7 @@ export interface Light {
   readonly at: (ms: Ms) => number;
   /** What is in sight everywhere, whatever is lit. */
   readonly rest: number;
-  /** How lit the most lit remark is. */
+  /** How lit the most lit remark is, whatever of the notes is in sight. */
   readonly any: number;
   /** The stretches the pedals are in sight over, beyond what is in sight everywhere. */
   readonly stretches: readonly {
@@ -55,15 +56,16 @@ export interface Light {
 
 /**
  * What is in sight: the notes of the remarks that are lit (`whole`: of one about the whole
- * piece), all notes as far as `every` asks for them, and those around the playhead as far as the
- * piece plays from it (`following`).
+ * piece), and those around the playhead as far as the piece plays from it (`following`); all of it
+ * by as much as the roll's own notes are shown at all (`share`: wholly at the ideas, not at a
+ * level).
  */
 export function lightOf(
   lit: readonly Lit[],
   whole: number,
-  every: number,
   following: number,
   head: Ms,
+  share: number,
 ): Light {
   const own = new Map<string, number>();
   let any = whole;
@@ -72,8 +74,7 @@ export function lightOf(
     for (const note of one.around) own.set(note.id, Math.max(own.get(note.id) ?? 0, AROUND * one.lit));
     for (const note of one.own) own.set(note.id, Math.max(own.get(note.id) ?? 0, one.lit));
   }
-  // with all notes in sight, those that are no part of what is lit step back
-  const rest = Math.max(whole, every * (1 - (1 - ELSEWHERE) * (any - whole)));
+  const rest = whole * share;
   const lantern = (from: Ms, to: Ms): number => {
     if (following <= 0) return 0;
     const ahead = head < from ? from - head : 0;
@@ -85,10 +86,11 @@ export function lightOf(
   return {
     any,
     rest,
-    note: (note) => Math.max(rest, own.get(note.id) ?? 0, lantern(note.mpm.ms, note.mpm.msEnd)),
+    note: (note) => share * Math.max(whole, own.get(note.id) ?? 0, lantern(note.mpm.ms, note.mpm.msEnd)),
     at: (ms) =>
+      share *
       Math.max(
-        rest,
+        whole,
         lantern(ms, ms),
         ...lit.map((one) =>
           ms >= one.from && ms < one.to
@@ -99,15 +101,56 @@ export function lightOf(
         ),
       ),
     stretches: [
-      ...lit.map((one) => ({ from: one.heard[0], to: one.heard[1], alpha: one.lit - rest, fade: null })),
+      ...lit.map((one) => ({
+        from: one.heard[0],
+        to: one.heard[1],
+        alpha: (one.lit - whole) * share,
+        fade: null,
+      })),
       {
         from: head - BEHIND[0],
         to: head + AHEAD[1],
-        alpha: following - rest,
+        alpha: (following - whole) * share,
         fade: [BEHIND[0] - BEHIND[1], AHEAD[1] - AHEAD[0]] as const,
       },
     ].filter((stretch) => stretch.alpha > 0.01),
   };
+}
+
+/** A note as it is written, for drawing it on its staff. */
+type Written = Spelled & { readonly staff: StaffName; readonly step: number };
+
+/** A note's ledger lines, where it is drawn on the staves. */
+export function paintLedgers(sheet: Sheet, note: Written, r: NoteRect, alpha: number): void {
+  const { c, palette } = sheet;
+  c.strokeStyle = palette.muted;
+  c.lineWidth = 1;
+  c.globalAlpha = 0.75 * alpha;
+  for (const line of ledgersOf(note.step, linesOf(note.staff)))
+    sheet.staffLine(line + sheet.lift(note.staff), r.x - 5, r.x + r.w + 5);
+}
+
+/** A note's box in a colour, its beginning marked, with an accidental where it departs from the key. */
+export function paintBox(
+  sheet: Sheet,
+  note: Written,
+  r: NoteRect,
+  colour: string,
+  alpha: number,
+  signature: Signature,
+): void {
+  const { c } = sheet;
+  c.globalAlpha = r.ink * alpha;
+  c.fillStyle = colour;
+  sheet.rounded(r.x, r.y, r.w, r.h, 2.5);
+  c.fill();
+  c.globalAlpha = Math.min(1, r.ink + 0.25) * alpha;
+  c.fillRect(r.x, r.y, Math.min(2, r.w), r.h);
+  if (sheet.staff && note.alter !== (signature.get(note.letter) ?? 0)) {
+    c.strokeStyle = colour;
+    c.lineWidth = 1;
+    accidental(c, note.alter, r.x - 2.5, r.y + r.h / 2, clamp(sheet.rows.rowH * 2, 8, 15));
+  }
 }
 
 /** A note as it was drawn, for the pointer. */
@@ -159,28 +202,9 @@ export function paintNotes(
     if (alpha >= POINTED_FROM) shades.push({ note, ...was });
   }
 
-  if (sheet.staff) {
-    c.strokeStyle = palette.muted;
-    for (const { note, r, alpha } of drawn) {
-      c.globalAlpha = 0.75 * alpha;
-      for (const line of ledgersOf(note.step, linesOf(note.staff)))
-        sheet.staffLine(line + sheet.lift(note.staff), r.x - 5, r.x + r.w + 5);
-    }
-  }
-  const space = clamp(sheet.rows.rowH * 2, 8, 15);
+  if (sheet.staff) for (const { note, r, alpha } of drawn) paintLedgers(sheet, note, r, alpha);
   for (const { note, r, alpha } of drawn) {
-    const colour = note.part === 1 ? palette.right : palette.left;
-    c.globalAlpha = r.ink * alpha;
-    c.fillStyle = colour;
-    sheet.rounded(r.x, r.y, r.w, r.h, 2.5);
-    c.fill();
-    c.globalAlpha = Math.min(1, r.ink + 0.25) * alpha;
-    c.fillRect(r.x, r.y, Math.min(2, r.w), r.h);
-    // an accidental where the note departs from the key signature
-    if (sheet.staff && note.alter !== (signature.get(note.letter) ?? 0)) {
-      c.strokeStyle = colour;
-      accidental(c, note.alter, r.x - 2.5, r.y + r.h / 2, space);
-    }
+    paintBox(sheet, note, r, note.part === 1 ? palette.right : palette.left, alpha, signature);
     if (alpha >= POINTED_FROM) rects.push({ note, ...r });
   }
   c.globalAlpha = 1;
