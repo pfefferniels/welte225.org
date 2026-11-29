@@ -1,49 +1,45 @@
-// The take as Music Performance Markup: what the reading comes to, written out, so that it can be
-// performed (espressivo), exaggerated and heard. The tempo and dynamics instructions of its
-// movements, the rubato of its beats, the accents of its chords, the spread chords with their
-// beats where they were placed, and the roll's pedal. MPM Desk's chain writes its own MPM from
-// the calls; this is the same reading without the desk.
+// The take's reading written as MPM (Music Performance Markup), and performed by espressivo with
+// its expression scaled. MPM Desk writes its own MPM from the reading's calls; this needs no desk.
 import { exaggerateMpm, performMsmToData, weightedFactors } from 'espressivo';
+import { clip, fixed } from '../shared/math.ts';
 import { heldNotes, type HeldNote } from '../shared/piano.ts';
 import type { Seconds, Ticks } from '../shared/units.ts';
-import type { Reading } from './reading.ts';
+import { powerOf, type Reading } from './reading.ts';
 import { dateAt, TICKS_PER_QUARTER, type Roll, type Section } from './roll.ts';
 
 const STYLE = 'take';
-const number = (x: number): string => String(Number(x.toFixed(4)));
-/** A span as MPM v3 writes a time value: the number with its unit. */
+type Attributes = Readonly<Record<string, string | number | undefined>>;
+const number = (x: number): string => String(fixed(x, 4));
+/** A duration as an MPM v3 time value, with its unit. */
 const milliseconds = (span: Seconds): string => `${number(span * 1000)}ms`;
-const attributes = (values: Readonly<Record<string, string | number | undefined>>): string =>
+const attributes = (values: Attributes): string =>
   Object.entries(values)
     .filter((entry): entry is [string, string | number] => entry[1] !== undefined)
     .map(([name, value]) => ` ${name}="${typeof value === 'number' ? number(value) : value}"`)
     .join('');
-const element = (name: string, values: Readonly<Record<string, string | number | undefined>>): string =>
-  `<${name}${attributes(values)} />`;
-
-/** How unevenly a spread's notes follow each other: their places between first and last as a power of even steps. */
-function spreadIntensity(onsets: readonly number[]): number | undefined {
-  const [first, last] = [onsets[0], onsets[onsets.length - 1]];
-  let xy = 0;
-  let xx = 0;
-  onsets.slice(1, -1).forEach((onset, k) => {
-    const x = Math.log((k + 1) / (onsets.length - 1));
-    const y = Math.log(Math.min(0.999, Math.max(0.001, (onset - first) / (last - first))));
-    xy += x * y;
-    xx += x * x;
-  });
-  return xx > 0 ? Math.min(5, Math.max(0.1, xy / xx)) : undefined;
-}
+const emptyElement = (name: string, values: Attributes): string => `<${name}${attributes(values)} />`;
 
 /**
- * The take's MPM over its section. `title` goes into the metadata's comment. Beats are counted in
- * quarters (the accentuation patterns' unit in a time signature over 4).
+ * How unevenly a spread's notes follow each other: the power of evenly spaced steps that their
+ * positions between the first and the last note fit; undefined for fewer than three notes.
  */
+function spreadIntensity(onsets: readonly number[]): number | undefined {
+  const [first, last] = [onsets[0], onsets[onsets.length - 1]];
+  const points = onsets
+    .slice(1, -1)
+    .map((onset, k): [number, number] => [
+      (k + 1) / (onsets.length - 1),
+      clip((onset - first) / (last - first), 0.001, 0.999),
+    ]);
+  return points.length > 0 ? clip(powerOf(points), 0.1, 5) : undefined;
+}
+
+/** The take's MPM over its section; `title` goes into the metadata. Beats are counted in quarters. */
 export function takeMpm(roll: Roll, section: Section, reading: Reading, title: string): string {
   const within = (date: Ticks): boolean => date >= section.from && date < section.to;
 
-  // spread chords: the notes in the order they sound, from the first to the last about the beat,
-  // the way up (or down) to the chord's loudest note as the spread's own gradient
+  // spread chords: their notes in the order they sound, around the beat, with a dynamics gradient
+  // up (or down) to the loudest note
   const ornamentDefs: string[] = [];
   const ornaments: string[] = [];
   for (const spread of reading.spreads) {
@@ -56,11 +52,11 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
     const name = `spread-${spread.date}`;
     ornamentDefs.push(
       `<ornamentDef name="${name}">` +
-        element('dynamicsGradient', {
+        emptyElement('dynamicsGradient', {
           'transition.from': gradient(velocities[0]),
           'transition.to': gradient(velocities[velocities.length - 1]),
         }) +
-        element('temporalSpread', {
+        emptyElement('temporalSpread', {
           'frame.offset': milliseconds(spread.first - spread.beat),
           frameLength: milliseconds(spread.last - spread.first),
           intensity: spreadIntensity(chord.notes.map((n) => n.onset)),
@@ -68,7 +64,7 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
         '</ornamentDef>',
     );
     ornaments.push(
-      element('ornament', {
+      emptyElement('ornament', {
         date: spread.date,
         'name.ref': name,
         scale: range,
@@ -77,10 +73,10 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
     );
   }
 
-  // each movement's tempo; where none follows, the tempo it arrived at is stated, or its
-  // transition would have nowhere to end and the renderer would hold its beginning
+  // where no instruction follows, the tempo arrived at is stated, or the renderer would hold a
+  // transition's beginning
   const tempos = reading.instructions.tempo.flatMap((t) => {
-    const own = element('tempo', {
+    const own = emptyElement('tempo', {
       date: t.date,
       bpm: t.bpm,
       'transition.to': t.transitionTo,
@@ -88,7 +84,7 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
       beatLength: t.beatLength,
     });
     const followed = reading.instructions.tempo.some((other) => other.date === t.endDate);
-    const arrived = element('tempo', {
+    const arrived = emptyElement('tempo', {
       date: t.endDate,
       bpm: t.transitionTo ?? t.bpm,
       beatLength: t.beatLength,
@@ -97,13 +93,13 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
   });
 
   const rubatos = reading.rubatos.map((r) =>
-    element('rubato', { date: r.date, frameLength: r.length, intensity: r.intensity, loop: 'false' }),
+    emptyElement('rubato', { date: r.date, frameLength: r.length, intensity: r.intensity, loop: 'false' }),
   );
 
-  // each movement's curve, and where the last of a run ends, the level it arrives at
+  // likewise the level arrived at where no dynamics instruction follows
   const fits = reading.instructions.dynamics.filter((d) => d.endDate > d.date);
   const dynamics = fits.flatMap((d) => {
-    const own = element('dynamics', {
+    const own = emptyElement('dynamics', {
       date: d.date,
       volume: d.volume,
       'transition.to': d.transitionTo,
@@ -113,10 +109,10 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
     const followed = fits.some((other) => other.date === d.endDate);
     return followed
       ? [own]
-      : [own, element('dynamics', { date: d.endDate, volume: d.transitionTo ?? d.volume })];
+      : [own, emptyElement('dynamics', { date: d.endDate, volume: d.transitionTo ?? d.volume })];
   });
 
-  // the accents of each movement as a pattern of its own, its chords where they are written
+  // each gesture's accents as a pattern of its own
   const patternDefs: string[] = [];
   const patterns: string[] = [];
   for (const accents of reading.accents) {
@@ -126,7 +122,7 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
       `<accentuationPatternDef name="${name}" length="${number((accents.to - accents.from) / TICKS_PER_QUARTER)}">` +
         accents.values
           .map((v, i) =>
-            element('accentuation', {
+            emptyElement('accentuation', {
               beat: beat(v.date),
               value: v.value,
               'transition.from': v.value,
@@ -137,7 +133,7 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
         '</accentuationPatternDef>',
     );
     patterns.push(
-      element('accentuationPattern', {
+      emptyElement('accentuationPattern', {
         date: accents.from,
         'name.ref': name,
         scale: accents.scale,
@@ -146,7 +142,7 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
     );
   }
 
-  // the pedal as the roll has it, each press where the roll is in the score
+  // the roll's sustain pedal, at the score positions the roll is at
   const movements = roll.presses
     .filter((p) => p.kind === 'sustain')
     .flatMap((p) => [
@@ -155,9 +151,9 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
     ])
     .filter((m) => within(m.date) || m.position === 0)
     .sort((a, b) => a.date - b.date)
-    .map((m) => element('movement', { date: m.date, position: m.position, controller: 'sustain' }));
+    .map((m) => emptyElement('movement', { date: m.date, position: m.position, controller: 'sustain' }));
 
-  const style = element('style', { date: 0, 'name.ref': STYLE });
+  const style = emptyElement('style', { date: 0, 'name.ref': STYLE });
   const escaped = title.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   return (
     '<?xml version="1.0"?>\n<mpm xmlns="http://www.cemfi.de/mpm/ns/1.0">' +
@@ -177,9 +173,8 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
 }
 
 /**
- * The MPM performed against the score, its expression exaggerated by `factor` in every dimension
- * (1: as it stands; 0: none of it; 2: every departure doubled): the section's notes as the sampler
- * holds them, counted from the first of them, and how long they last.
+ * The MPM performed against the score, its expression scaled by `factor` (1 as written, 0 none, 2
+ * doubled): the section's notes as the sampler plays them, from the first, and their length.
  */
 export function performTake(
   msm: string,
@@ -200,7 +195,7 @@ export function performTake(
       on: seconds(n.milliseconds.date),
       off: seconds(n.milliseconds.end),
       pitch: n.pitch,
-      velocity: Math.min(127, Math.max(1, n.velocity)),
+      velocity: clip(n.velocity, 1, 127),
     }))
     .sort((a, b) => a.on - b.on);
   const pedal = data.parts[0]?.controlChanges.find((c) => c.controller === 'sustain');

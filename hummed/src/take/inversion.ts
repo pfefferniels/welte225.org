@@ -1,34 +1,31 @@
-// A recorded voice taken apart: the course of the body's four movements (body.ts) under which
-// VocalTractLab sounds as the recording does. The pitch is read off the recording. The other three
-// are found by synthesis: the model sings, its sound is compared with the recording's, and each
-// movement is corrected by what it alone changes: the lungs by how loud the voice is, the folds by
-// its highest band, the lips by its middle one. A few rounds bring the copy onto the recording.
+// A recorded voice inverted into the body's tracks (body.ts). The pitch is read off the recording;
+// lung pressure, adduction and lip opening are found by analysis by synthesis: the model sings,
+// and each round corrects each track by the error it alone explains (level, high band, mid band).
 import { clip } from '../shared/math.ts';
+import type { VtlEngine } from '../vtl/engine.ts';
 import { analyse, voicedFrames, type Sound } from './acoustics.ts';
 import { emptyTracks, MAX_PRESSURE, soundOf, type Body, type Tracks } from './body.ts';
-import type { VtlEngine } from '../vtl/engine.ts';
+import { median, percentile } from './stats.ts';
 
 export interface InversionOptions {
   /** Rounds of synthesis and correction. */
   readonly passes?: number;
   /**
-   * The lung pressure (dPa) of the voice's loudest moments (the level 90 % of its frames stay
-   * under). A microphone does not tell how loud a voice was, so the pressure is known only against
-   * this; what the voice does is in its course.
+   * The lung pressure (dPa) of the voice's loud frames (its 90th percentile of level). A recording
+   * does not tell absolute loudness, so the pressure is known only relative to this.
    */
   readonly anchor?: number;
   /**
-   * Whether the bands' balance is read against the voice's own middle: the recording's median
-   * balance is taken for the model's (half-closed folds, lips shut), and the folds and the lips
-   * move by what departs from it. A real voice through a real microphone is coloured otherwise than
-   * the model, and without this the colour would be read as movement. Off for sound the model made.
+   * Whether the recording's median band balance is taken as the model's resting one (folds half
+   * closed, lips shut), so that a real voice and microphone's colouring is not read as movement.
+   * Off for sound the model made.
    */
   readonly equalize?: boolean;
-  /** Told after each round how far the copy still is from the recording. */
+  /** Called after each round with how far the copy still is from the recording. */
   readonly onPass?: (pass: number, misfit: Misfit) => void;
 }
 
-/** How far the copy is from the recording, over the voiced frames: median absolute dB. */
+/** How far the copy is from the recording over the voiced frames: median absolute dB. */
 export interface Misfit {
   readonly level: number;
   readonly mid: number;
@@ -39,42 +36,43 @@ export interface Inversion {
   readonly tracks: Tracks;
   /** The frames in which the recorded voice sounds. */
   readonly voiced: Uint8Array;
-  /** The recording, read frame by frame. */
-  readonly target: Sound;
-  /** The model's copy and how it reads. */
+  /** The model's copy of the recording. */
   readonly copy: Float32Array;
-  readonly model: Sound;
   /** The misfit before each round's correction, and after the last. */
   readonly misfits: readonly Misfit[];
 }
 
-/** What a doubling of lung pressure adds to the model's level: 22 dB for ten times the pressure. */
+/** The model's level gain per tenfold lung pressure, dB. */
 const DB_PER_DECADE = 22;
-/** What closing the folds from breathy to modal adds to the high band against the low one, dB. */
+/** What adduction from 0 to 1 adds to the high band against the low one, dB. */
 const HIGH_PER_ADDUCTION = 10;
-/** What parting the lips from a hum to an "a" adds to the middle band against the low one, dB. */
+/** What lip opening from 0 to 1 adds to the mid band against the low one, dB. */
 const MID_PER_OPENING = 16;
-/** How much of a round's correction is applied. */
+/** The share of a round's correction applied. */
 const GAIN = { pressure: 0.9, adduction: 0.6, opening: 0.6 } as const;
 /**
- * Frames over which each correction is smoothed: 40 ms for the lungs, which shape every note; half
- * a second for the folds, which change their closing slowly (and whose band is the one a tract of
- * another shape than the model's colours most); 100 ms for the lips.
+ * Frames each correction is smoothed over: 40 ms for the pressure, which shapes every note; half a
+ * second for adduction, which changes slowly and whose band a differently shaped tract colours
+ * most; 100 ms for the lips.
  */
 const SMOOTH = { pressure: 8, adduction: 100, opening: 20 } as const;
-/** How far the folds and the lips may be moved in one round. */
+/** The largest error a round corrects, dB. */
+const ERROR_LIMIT = { level: 12, high: 15, mid: 20 } as const;
+/** The furthest a round moves adduction and opening. */
 const STEP = { adduction: 0.15, opening: 0.3 } as const;
-/** Frames at either end of a stretch of voice in which its bands say nothing: it comes and goes. */
+/** Frames at either end of a voiced stretch whose bands are ignored: the voice comes and goes there. */
 const EDGE = 6;
-/** The lowest pressure of a sounding voice: under it the model's folds do not swing. */
+/** The lowest pressure at which the model's folds vibrate. */
 const MIN_PRESSURE = 300;
-
-const percentile = (values: Float32Array, q: number): number => {
-  if (values.length === 0) return 0;
-  const sorted = Float32Array.from(values).sort();
-  return sorted[Math.round(q * (sorted.length - 1))];
-};
-const median = (values: Float32Array): number => percentile(values, 0.5);
+/** The percentile of level taken as the voice's loud frames. */
+const LOUD = 0.9;
+/** Frames of silence needed to measure the noise floor. */
+const MIN_SILENCE = 20;
+/** How far above the noise floor a band must be to count, dB. */
+const NOISE_MARGIN = 6;
+/** Frames the pressure fades in and out over at the edges of the voice: 25 ms. */
+const GATE = 5;
+const START_ADDUCTION = 0.5;
 
 /** The values of `track` at the frames where `mask` is set. */
 const where = (track: ArrayLike<number>, mask: Uint8Array): Float32Array => {
@@ -83,7 +81,7 @@ const where = (track: ArrayLike<number>, mask: Uint8Array): Float32Array => {
   return Float32Array.from(out);
 };
 
-/** A running mean over `width` frames. */
+/** A running mean over `width` frames, shortened at the ends. */
 function smooth(values: Float32Array, width: number): Float32Array {
   const out = new Float32Array(values.length);
   const half = width >> 1;
@@ -98,7 +96,7 @@ function smooth(values: Float32Array, width: number): Float32Array {
   return out;
 }
 
-/** `values` where `mask` is set, and between such frames a straight line (held at the ends). */
+/** `values` where `mask` is set, linearly interpolated between such frames and held beyond them. */
 function bridged(values: ArrayLike<number>, mask: Uint8Array): Float32Array {
   const out = new Float32Array(mask.length);
   let last = -1;
@@ -115,7 +113,17 @@ function bridged(values: ArrayLike<number>, mask: Uint8Array): Float32Array {
   return out;
 }
 
-/** The recording's pitch as the folds' track: steadied over 25 ms, carried through the silences. */
+/** A round's correction from an error: limited, bridged over the frames outside `mask`, smoothed. */
+const correction = (error: Float32Array, mask: Uint8Array, limit: number, width: number): Float32Array =>
+  smooth(
+    bridged(
+      error.map((e) => clip(e, -limit, limit)),
+      mask,
+    ),
+    width,
+  );
+
+/** The recording's pitch as a track: a median over 25 ms of voiced frames, bridged over silences. */
 function pitchTrack(target: Sound, voiced: Uint8Array): Float32Array {
   const log = Float32Array.from(target.f0, (hz) => Math.log2(Math.max(hz, 1)));
   const steady = new Float32Array(log.length);
@@ -130,9 +138,7 @@ function pitchTrack(target: Sound, voiced: Uint8Array): Float32Array {
   return bridged(steady, voiced).map((l) => 2 ** l);
 }
 
-/**
- * The body's movements under which the model sounds as `samples` do (mono, 44.1 kHz).
- */
+/** The tracks under which the model sounds as `samples` (mono, 44.1 kHz) do. */
 export function invert(
   engine: VtlEngine,
   body: Body,
@@ -145,33 +151,28 @@ export function invert(
   const n = target.count;
   const tracks = emptyTracks(n);
   const misfits: Misfit[] = [];
-  if (!voiced.includes(1)) {
-    const copy = new Float32Array(samples.length);
-    return { tracks, voiced, target, copy, model: analyse(copy, false), misfits };
-  }
+  if (!voiced.includes(1)) return { tracks, voiced, copy: new Float32Array(samples.length), misfits };
 
   tracks.f0.set(pitchTrack(target, voiced));
-  // the lungs push while the voice sounds, coming and going over 25 ms
-  const gate = smooth(Float32Array.from(voiced), 5);
-  const loud = percentile(where(target.level, voiced), 0.9);
+  const gate = smooth(Float32Array.from(voiced), GATE);
+  const loud = percentile(where(target.level, voiced), LOUD);
   for (let i = 0; i < n; i++) {
     const p = anchor * 10 ** ((target.level[i] - loud) / DB_PER_DECADE);
     tracks.pressure[i] = voiced[i] ? clip(p, MIN_PRESSURE, MAX_PRESSURE) : 0;
   }
-  tracks.adduction.fill(0.5);
+  tracks.adduction.fill(START_ADDUCTION);
 
-  // where a band of the recording lies in its noise, it says nothing about the voice
+  // a band is compared only where it stands above the recording's noise, away from voice edges
   const silent = Uint8Array.from(voiced, (v) => 1 - v);
-  const enoughSilence = where(target.level, silent).length >= 20;
-  const noise = (band: Float32Array): number =>
-    enoughSilence ? percentile(where(band, silent), 0.5) : -Infinity;
+  const enoughSilence = where(target.level, silent).length >= MIN_SILENCE;
+  const noise = (band: Float32Array): number => (enoughSilence ? median(where(band, silent)) : -Infinity);
   const steady = Uint8Array.from(voiced, (v, i) => {
     if (!v) return 0;
     for (let k = Math.max(0, i - EDGE); k <= Math.min(n - 1, i + EDGE); k++) if (!voiced[k]) return 0;
     return 1;
   });
   const heard = (band: Float32Array): Uint8Array => {
-    const floor = noise(band) + 6;
+    const floor = noise(band) + NOISE_MARGIN;
     return Uint8Array.from(steady, (v, i) => (v && band[i] > floor ? 1 : 0));
   };
   const midHeard = heard(target.mid);
@@ -181,12 +182,11 @@ export function invert(
   let offsetMid = 0;
   let offsetHigh = 0;
   let copy: Float32Array = new Float32Array(0);
-  let model = target;
   for (let pass = 0; pass <= passes; pass++) {
     const gated = { ...tracks, pressure: tracks.pressure.map((p, i) => p * gate[i]) };
     copy = soundOf(engine, body, gated);
-    model = analyse(copy, false);
-    const modelLoud = percentile(where(model.level, voiced), 0.9);
+    const model = analyse(copy, false);
+    const modelLoud = percentile(where(model.level, voiced), LOUD);
     const errLevel = new Float32Array(n);
     const errMid = new Float32Array(n);
     const errHigh = new Float32Array(n);
@@ -212,17 +212,11 @@ export function invert(
     onPass?.(pass, misfit);
     if (pass === passes) break;
 
-    const correction = (err: Float32Array, mask: Uint8Array, limit: number, width: number): Float32Array =>
-      smooth(
-        bridged(
-          err.map((e) => clip(e, -limit, limit)),
-          mask,
-        ),
-        width,
-      );
-    const dLevel = correction(errLevel, voiced, 12, SMOOTH.pressure);
-    const dHigh = highHeard.includes(1) ? correction(errHigh, highHeard, 15, SMOOTH.adduction) : null;
-    const dMid = midHeard.includes(1) ? correction(errMid, midHeard, 20, SMOOTH.opening) : null;
+    const dLevel = correction(errLevel, voiced, ERROR_LIMIT.level, SMOOTH.pressure);
+    const dHigh = highHeard.includes(1)
+      ? correction(errHigh, highHeard, ERROR_LIMIT.high, SMOOTH.adduction)
+      : null;
+    const dMid = midHeard.includes(1) ? correction(errMid, midHeard, ERROR_LIMIT.mid, SMOOTH.opening) : null;
     for (let i = 0; i < n; i++) {
       if (!voiced[i]) continue;
       tracks.pressure[i] = clip(
@@ -243,5 +237,5 @@ export function invert(
     }
   }
   for (let i = 0; i < n; i++) tracks.pressure[i] *= gate[i];
-  return { tracks, voiced, target, copy, model, misfits };
+  return { tracks, voiced, copy, misfits };
 }

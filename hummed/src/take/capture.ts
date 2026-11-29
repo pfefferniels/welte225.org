@@ -1,17 +1,17 @@
-// A take as it is recorded: the microphone's sound and the taps on the keyboard, both in the time
-// of the audio context that plays the roll, so that they lie where they were heard.
+// Records the microphone and the keyboard taps, both stamped in the time of the audio context that
+// plays the roll.
 
-/** What a recording holds, in the audio context's time. */
+/** A recording, its times in the audio context's time. */
 export interface Capture {
   readonly samples: Float32Array;
   readonly sampleRate: number;
-  /** The context time at which the first sample was taken. */
+  /** When the first sample was taken. */
   readonly startedAt: number;
-  /** The context time of the sound that was being heard at each tap. */
+  /** For each tap, when the sound heard at that moment was played. */
   readonly taps: readonly number[];
 }
 
-/** The worklet that hands the microphone's blocks over, each with the frame it began at. */
+/** An audio worklet that posts each block of the microphone's samples with its first frame. */
 const PROCESSOR = `
 class TakeCapture extends AudioWorkletProcessor {
   process(inputs) {
@@ -32,6 +32,7 @@ export class Recorder {
   readonly #context: AudioContext;
   #node: AudioWorkletNode | null = null;
   #stream: MediaStream | null = null;
+  /** The blocks recorded so far; null while not recording. */
   #blocks: Block[] | null = null;
   #taps: number[] = [];
 
@@ -39,7 +40,7 @@ export class Recorder {
     this.#context = context;
   }
 
-  /** Ask for the microphone (once), as it is: no echo cancelling, no levelling, no noise gate. */
+  /** Opens the microphone (once), unprocessed: no echo cancelling, noise suppression or gain control. */
   async open(): Promise<void> {
     if (this.#node) return;
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -51,23 +52,23 @@ export class Recorder {
     } finally {
       URL.revokeObjectURL(url);
     }
-    const node = new AudioWorkletNode(this.#context, 'take-capture', { numberOfOutputs: 1 });
+    const node = new AudioWorkletNode(this.#context, 'take-capture');
     node.port.onmessage = (event: MessageEvent<Block>) => {
       this.#blocks?.push(event.data);
     };
-    // the worklet runs only while it leads somewhere: into a gain of nothing
-    const silence = this.#context.createGain();
-    silence.gain.value = 0;
+    // a worklet only runs while connected to the destination: through a muted gain
+    const muted = this.#context.createGain();
+    muted.gain.value = 0;
     this.#context
       .createMediaStreamSource(stream)
       .connect(node)
-      .connect(silence)
+      .connect(muted)
       .connect(this.#context.destination);
     this.#stream = stream;
     this.#node = node;
   }
 
-  /** How long the microphone's sound takes to reach the context, as far as the browser says. */
+  /** The microphone's latency as the browser reports it, or 0. */
   get inputLatency(): number {
     const settings = this.#stream?.getAudioTracks().at(0)?.getSettings() as { latency?: number } | undefined;
     return settings?.latency ?? 0;
@@ -82,7 +83,7 @@ export class Recorder {
     this.#taps = [];
   }
 
-  /** A key pressed while recording: the context time of what was being heard just then. */
+  /** Records a key press: the context time of the sound being heard at that moment. */
   tap(event: KeyboardEvent): void {
     if (!this.#blocks) return;
     const stamp = this.#context.getOutputTimestamp();
@@ -100,7 +101,7 @@ export class Recorder {
     const first = blocks.at(0)?.frame ?? 0;
     const last = blocks.at(-1);
     const samples = new Float32Array(last ? last.frame - first + last.samples.length : 0);
-    // each block where its frame says: a block that was dropped leaves silence, not a shift
+    // each block at its own frame, so that a dropped block leaves silence rather than a shift
     for (const block of blocks) samples.set(block.samples, block.frame - first);
     return { samples, sampleRate, startedAt: first / sampleRate, taps: this.#taps };
   }

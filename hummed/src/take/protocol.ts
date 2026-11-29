@@ -1,70 +1,69 @@
-// What the take's page and its worker say to each other.
+// The messages between the take's page and its worker.
 import type { HeldNote } from '../shared/piano.ts';
+import type { Seconds } from '../shared/units.ts';
+import type { Tracks } from './body.ts';
 import type { Misfit } from './inversion.ts';
 import type { MovementOptions, Movements } from './movements.ts';
-import type { Reading, TakeTiming } from './reading.ts';
+import type { Reading, ReadingOptions, TakeTiming } from './reading.ts';
 import type { Roll } from './roll.ts';
+
+/** The reading options the page sets. */
+export type ReadingChoices = Pick<ReadingOptions, 'between' | 'tapLead'>;
 
 /** The page to the worker. */
 export type TakeRequest =
   | {
       readonly type: 'analyse';
-      /** The take's sound: mono, 44.1 kHz. */
+      /** Numbers the take, so that the page can ignore answers about an earlier one. */
+      readonly take: number;
+      /** Mono, 44.1 kHz. */
       readonly samples: Float32Array;
       readonly timing: TakeTiming;
       readonly roll: Roll;
-      /** Whether the sound is a real voice's (see `InversionOptions.equalize`). */
+      /** Whether the sound is a real voice's (`InversionOptions.equalize`). */
       readonly equalize: boolean;
       readonly movements: MovementOptions;
-      /** The tapper's lead as an earlier take found it (`ReadingOptions.tapLead`). */
-      readonly tapLead?: number;
-      /** How much the voice counts between the notes (`ReadingOptions.between`). */
-      readonly between?: number;
+      readonly reading: ReadingChoices;
     }
-  /** The last take's movements read anew, with other options; its sound is not taken apart again. */
+  /** The last take's movements read again with other options, without inverting it again. */
   | {
       readonly type: 'reread';
       readonly movements: MovementOptions;
-      readonly tapLead?: number;
-      readonly between?: number;
+      readonly reading: ReadingChoices;
     }
-  /** The last take's MPM performed, its expression exaggerated by `factor` (1: as it was read). */
+  /** The last take's MPM performed, its expression scaled by `factor` (1 as read). */
   | { readonly type: 'perform'; readonly factor: number };
 
-/** A take taken apart and read, as the page shows it. */
+/** A take inverted and read, as the page shows it. */
 export interface TakeResult {
-  readonly frames: number;
-  readonly f0: Float32Array;
-  readonly pressure: Float32Array;
-  readonly adduction: Float32Array;
-  readonly opening: Float32Array;
+  readonly tracks: Tracks;
   readonly voiced: Uint8Array;
-  /** The recording's level per frame, dB. */
-  readonly level: Float32Array;
   /** The model's copy of the voice: mono, 44.1 kHz. */
   readonly copy: Float32Array;
   readonly misfits: readonly Misfit[];
   readonly movements: Movements;
   readonly reading: Reading;
-  /** The take as Music Performance Markup (mpm.ts). */
+  /** The take as MPM (mpm.ts). */
   readonly mpm: string;
 }
 
-/** The worker to the page. */
+/** The worker to the page; `take` is the number of the take an answer is about. */
 export type TakeResponse =
-  | { readonly type: 'round'; readonly pass: number; readonly passes: number; readonly misfit: Misfit }
-  | { readonly type: 'done'; readonly result: TakeResult }
+  | {
+      readonly type: 'round';
+      readonly take: number;
+      readonly pass: number;
+      readonly passes: number;
+      readonly misfit: Misfit;
+    }
+  | { readonly type: 'done'; readonly take: number; readonly result: TakeResult }
   | {
       readonly type: 'reread';
+      readonly take: number;
       readonly movements: Movements;
       readonly reading: Reading;
       readonly mpm: string;
     }
-  /** The MPM as espressivo performs it: the bars' notes as the sampler holds them, from 0. */
-  | {
-      readonly type: 'performed';
-      readonly factor: number;
-      readonly notes: readonly HeldNote[];
-      readonly length: number;
-    }
+  /** The MPM as performed: the section's notes as the sampler plays them, from 0. */
+  | { readonly type: 'performed'; readonly notes: readonly HeldNote[]; readonly length: Seconds }
   | { readonly type: 'failed'; readonly message: string };

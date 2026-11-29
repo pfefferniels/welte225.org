@@ -1,30 +1,35 @@
-// A take's sound as a WAV file: written by the page, read by the tools.
+// WAV files for saved takes (written by the page, read by the page and the tools), and resampling.
 
 export class WavError extends Error {
   override name = 'WavError';
 }
 
+const HEADER_BYTES = 44;
+const PCM = 1;
+const FLOAT = 3;
+
 /** Mono samples as a 16-bit PCM WAV file. */
 export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(44 + samples.length * 2);
+  const dataBytes = samples.length * 2;
+  const bytes = new Uint8Array(HEADER_BYTES + dataBytes);
   const view = new DataView(bytes.buffer);
   const text = (at: number, s: string): void => {
     for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i));
   };
   text(0, 'RIFF');
-  view.setUint32(4, 36 + samples.length * 2, true);
+  view.setUint32(4, HEADER_BYTES - 8 + dataBytes, true);
   text(8, 'WAVEfmt ');
   view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
+  view.setUint16(20, PCM, true);
   view.setUint16(22, 1, true);
   view.setUint32(24, sampleRate, true);
   view.setUint32(28, sampleRate * 2, true);
   view.setUint16(32, 2, true);
   view.setUint16(34, 16, true);
   text(36, 'data');
-  view.setUint32(40, samples.length * 2, true);
+  view.setUint32(40, dataBytes, true);
   for (let i = 0; i < samples.length; i++)
-    view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), true);
+    view.setInt16(HEADER_BYTES + i * 2, Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), true);
   return bytes;
 }
 
@@ -48,8 +53,8 @@ export function decodeWav(bytes: Uint8Array): {
       sampleRate = view.getUint32(at + 12, true);
       bits = view.getUint16(at + 22, true);
     } else if (tag(at) === 'data') {
-      const float = format === 3 && bits === 32;
-      if (!float && !(format === 1 && bits === 16))
+      const float = format === FLOAT && bits === 32;
+      if (!float && !(format === PCM && bits === 16))
         throw new WavError(`WAV format ${format}/${bits} is not read`);
       const width = bits / 8;
       const frames = Math.floor(Math.min(size, bytes.length - at - 8) / (width * channels));
@@ -64,12 +69,16 @@ export function decodeWav(bytes: Uint8Array): {
       }
       return { samples, sampleRate };
     }
+    // chunks are padded to an even length
     at += 8 + size + (size & 1);
   }
   throw new WavError('the WAV file has no sound');
 }
 
-/** Samples at another rate, by straight lines between them (the voice lies far below either rate). */
+/**
+ * Samples at another rate, linearly interpolated. There is no anti-aliasing filter: a voice has
+ * little energy near either rate's Nyquist frequency.
+ */
 export function resample(samples: Float32Array, from: number, to: number): Float32Array {
   if (from === to) return samples;
   const out = new Float32Array(Math.floor((samples.length * to) / from));

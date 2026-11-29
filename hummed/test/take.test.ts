@@ -1,5 +1,5 @@
-// A take: the sound read frame by frame, taken apart into the body's movements, and read against
-// the roll.
+// The take's analysis: acoustics, WAV files, movements, the roll, the reading, the inversion and
+// the MPM.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,8 +44,8 @@ function tone(seconds: number, hz: (t: number) => number, amplitude: (t: number)
   return out;
 }
 
-describe('the sound, frame by frame', () => {
-  it('finds a pitch that moves, to a few cents', () => {
+describe('acoustics', () => {
+  it('tracks a gliding pitch within 10 cents', () => {
     const sound = analyse(
       tone(
         1.2,
@@ -60,7 +60,7 @@ describe('the sound, frame by frame', () => {
     }
   });
 
-  it('follows the level, and tells voice from silence', () => {
+  it('reads level, voicing and bands', () => {
     const samples = tone(
       1.5,
       () => 150,
@@ -80,8 +80,8 @@ describe('the sound, frame by frame', () => {
   });
 });
 
-describe('a take as a WAV file', () => {
-  it('comes back as it was written, to 16 bits', () => {
+describe('WAV files', () => {
+  it('round-trip at 16 bits', () => {
     const samples = tone(
       0.1,
       () => 220,
@@ -94,36 +94,36 @@ describe('a take as a WAV file', () => {
       assert.ok(Math.abs(back.samples[i] - samples[i]) < 1 / 16384);
   });
 
-  it('is brought to another rate', () => {
-    const at48 = tone(
+  it('resample to another rate', () => {
+    const samples = tone(
       0.5,
       () => 200,
       () => 0.2,
     );
-    const at44 = resample(at48, SAMPLE_RATE, 40000);
-    assert.equal(at44.length, Math.floor((at48.length * 40000) / SAMPLE_RATE));
+    const resampled = resample(samples, SAMPLE_RATE, 40000);
+    assert.equal(resampled.length, Math.floor((samples.length * 40000) / SAMPLE_RATE));
   });
 });
 
-describe('the turns of a curve', () => {
+describe('turnsOf', () => {
   const turns = (values: number[]): string =>
     turnsOf(Float32Array.from(values), 1.5)
       .map((t) => `${t.kind}@${t.at}`)
       .join(' ');
 
-  it('are its peaks and troughs that stand out on both sides', () => {
+  it('finds alternating extremes prominent on both sides', () => {
     assert.equal(turns([0, 1, 2, 3, 2, 1, 0]), 'peak@3');
     assert.equal(turns([0, 0.5, -2, -3, -1, 1, 3, 2.5, 0]), 'trough@3 peak@6');
     assert.equal(turns([0, 3, 2.9, 3.1, 0, 2, 0]), 'peak@3 trough@4 peak@5');
   });
 
-  it('are none where the curve only falls, or only wavers', () => {
+  it('finds none in a monotone or wavering curve', () => {
     assert.equal(turns([3, 2, 1, 0]), '');
     assert.equal(turns([0, 1, 0.2, 1.1, 0.1, 1]), '');
   });
 });
 
-/** Tracks of a voice that sings two phrases with a breath between: a swell, then a fall. */
+/** Tracks of two phrases with a breath between: a swell, then a fall. */
 function twoPhrases(): { tracks: Tracks; voiced: Uint8Array } {
   const n = Math.round(6 * FRAME_RATE);
   const tracks = emptyTracks(n);
@@ -142,11 +142,11 @@ function twoPhrases(): { tracks: Tracks; voiced: Uint8Array } {
   return { tracks, voiced };
 }
 
-describe('the movements of a voice', () => {
+describe('movementsOf', () => {
   const { tracks, voiced } = twoPhrases();
-  const movements = movementsOf(tracks, voiced, new Float32Array(tracks.count).fill(-30));
+  const movements = movementsOf(tracks, voiced);
 
-  it('has its phrases and the breath between them', () => {
+  it('finds the phrases and the breath between them', () => {
     assert.equal(movements.phrases.length, 2);
     assert.equal(movements.breaths.length, 1);
     assert.ok(
@@ -154,7 +154,7 @@ describe('the movements of a voice', () => {
     );
   });
 
-  it('has the swell, its turn, and the fall', () => {
+  it('finds the swell, its peak and the fall', () => {
     assert.deepEqual(
       movements.swells.map((s) => s.kind),
       ['grow', 'shrink', 'shrink'],
@@ -166,7 +166,7 @@ describe('the movements of a voice', () => {
     assert.ok(movements.swells[0].halfAt < 0.45);
   });
 
-  it('has the notes, the second by a slide', () => {
+  it('finds the notes, the second by a slide', () => {
     assert.deepEqual(
       movements.notes.map((note) => note.onset),
       ['breath', 'slide', 'breath'],
@@ -174,18 +174,18 @@ describe('the movements of a voice', () => {
     assert.ok(Math.abs(movements.notes[1].from - 1.8) < 0.05);
   });
 
-  it('runs over a dip that only begins a note', () => {
+  it('ignores a short pressure dip at a note onset', () => {
     const dipped = { ...tracks, pressure: tracks.pressure.slice() };
     for (let i = frameOf(1.0); i < frameOf(1.08); i++) dipped.pressure[i] *= 0.2;
-    const again = movementsOf(dipped, voiced, new Float32Array(tracks.count).fill(-30));
+    const again = movementsOf(dipped, voiced);
     assert.equal(again.turns.length, 1);
   });
 });
 
-describe('the roll', () => {
+describe('roll', () => {
   const roll = loadRoll();
 
-  it('has the recorded notes with the notes they play', () => {
+  it('aligns the recorded notes with the score', () => {
     assert.equal(roll.notes.length, 450);
     assert.equal(roll.notes[0].onset, 0);
     assert.equal(roll.notes[0].date, 0);
@@ -200,7 +200,7 @@ describe('the roll', () => {
     assert.equal(sectionOf(roll, 2, 2).from, 3600);
   });
 
-  it("takes the reconstruction's corrections of the velocities, as the dynamics are fitted to them", () => {
+  it("applies the reconstruction's velocity corrections", () => {
     const work = JSON.parse(readFileSync(join(ROOT, '../mpm/work.json'), 'utf8')) as {
       provenance: Correction[];
     };
@@ -216,7 +216,7 @@ describe('the roll', () => {
     assert.ok(Math.abs(at(corrected, 1440) - 14) < 1e-9);
   });
 
-  it('maps along an expansion before it shifts, whatever order the calls come in', () => {
+  it('maps before it shifts, whatever the order of the calls', () => {
     const points: [number, number][] = [
       [35, 20],
       [54, 46],
@@ -235,12 +235,9 @@ describe('the roll', () => {
 
     assert.ok(Math.abs(velocityOf([expansion, shift]) - (mapped - 6)) < 1e-9);
     assert.ok(Math.abs(velocityOf([shift, expansion]) - (mapped - 6)) < 1e-9);
-    // an expansion saved before November 2026 goes by the name it had then
-    const older: Correction = { ...expansion, name: 'Expand' };
-    assert.equal(velocityOf([older, shift]), velocityOf([expansion, shift]));
   });
 
-  it('shifts every note where a shift names none, and none where it names presses', () => {
+  it('shifts every note without a selection, and none for pedal corrections', () => {
     const all: Correction = {
       name: 'Modify',
       options: { scope: 'global', aspect: 'velocity', change: -2 },
@@ -261,22 +258,22 @@ describe('the roll', () => {
     );
   });
 
-  it('tells the time of a score position and back', () => {
+  it('converts between score dates and times', () => {
     for (const date of [0, 1000, 5000, 40000])
       assert.ok(Math.abs(dateAt(roll, timeAt(roll, date)) - date) < 1e-6);
     assert.equal(timeAt(roll, roll.chords[3].date), roll.chords[3].first);
   });
 });
 
-describe('a tempo fitted to a clock', () => {
-  it('is constant where the clock is', () => {
+describe('fitTempo', () => {
+  it('fits a constant tempo', () => {
     const points = [0, 720, 1440, 2160].map((date) => ({ date, time: date / 720 }));
     const tempo = fitTempo(points, 0, 2160, 0.25);
     assert.ok(tempo && tempo.transitionTo === undefined);
     assert.ok(Math.abs(tempo.bpm - 60) < 1e-6);
   });
 
-  it('slows down where the clock does', () => {
+  it('fits a slowing tempo', () => {
     // beats of 1, 1.1, 1.25, 1.45 s
     const times = [0, 1, 2.1, 3.35, 4.8];
     const tempo = fitTempo(
@@ -290,8 +287,8 @@ describe('a tempo fitted to a clock', () => {
   });
 });
 
-describe('the dynamics fitted through points, as the desk fits them', () => {
-  it('is a constant for one point and a straight ramp for two', () => {
+describe('fitDynamics', () => {
+  it('is constant for one point and linear for two', () => {
     assert.deepEqual(fitDynamics([{ date: 0, velocity: 30 }]), { date: 0, endDate: 0, volume: 30 });
     const ramp = fitDynamics([
       { date: 0, velocity: 30 },
@@ -307,7 +304,7 @@ describe('the dynamics fitted through points, as the desk fits them', () => {
     });
   });
 
-  it('bends to points that lie off the ramp, the same way every time', () => {
+  it('bends to points off the line, deterministically', () => {
     // most of the way up within the first quarter of the stretch
     const points = [0, 180, 360, 720, 1440].map((date, i) => ({ date, velocity: [20, 32, 37, 39, 40][i] }));
     const bent = fitDynamics(points);
@@ -317,7 +314,7 @@ describe('the dynamics fitted through points, as the desk fits them', () => {
   });
 });
 
-describe('a take read against the roll', () => {
+describe('read', () => {
   const roll = loadRoll();
   const section = sectionOf(roll, 1, 4);
   // the take begins half a second before the roll; the voice breathes at the second bar's downbeat
@@ -338,7 +335,7 @@ describe('a take read against the roll', () => {
       : -8 * ((t - downbeat) / (end - downbeat));
     tracks.pressure[i] = 7000 * 10 ** (db / 20);
   }
-  const movements: Movements = movementsOf(tracks, voiced, new Float32Array(n).fill(-30));
+  const movements: Movements = movementsOf(tracks, voiced);
   // taps on every quarter, 40 ms early; on a spread chord, on its last note
   const beats = Array.from({ length: 16 }, (_, k) => 720 + k * 720).filter((date) => date < section.to);
   const taps = beats.map((date) => {
@@ -349,7 +346,7 @@ describe('a take read against the roll', () => {
   let count = 0;
   const reading = read(roll, timing, movements, { id: () => `call-${++count}` });
 
-  it('knows how the tapper taps, and where the beat falls where no note sounds', () => {
+  it("reads the tapper's lead and the beats tapped where no note sounds", () => {
     assert.ok(Math.abs(reading.tapLead + 0.04) < 0.005, `the taps' lead read as ${reading.tapLead}`);
     assert.deepEqual(
       reading.silentOnsets.map((s) => s.date),
@@ -359,7 +356,7 @@ describe('a take read against the roll', () => {
     assert.ok(Math.abs(reading.silentOnsets[0].onset - timeAt(roll, 2160)) < 0.005);
   });
 
-  it("takes the tapper's lead from an earlier take where this one has too few chords struck at once", () => {
+  it("uses an earlier take's lead when this one cannot tell", () => {
     const short: TakeTiming = { ...timing, section: sectionOf(roll, 1, 1), taps: taps.slice(0, 4) };
     assert.equal(read(roll, short, movements).tapLeadFrom, 'none');
     const told = read(roll, short, movements, { tapLead: -0.04 });
@@ -367,13 +364,13 @@ describe('a take read against the roll', () => {
     assert.equal(told.tapLead, -0.04);
   });
 
-  it('places the spread chords by the taps', () => {
+  it('places spread chords by the taps', () => {
     const tapped = reading.spreads.filter((s) => s.position !== null);
     assert.ok(tapped.length >= 3);
     assert.ok(tapped.every((s) => s.placement === 'before-beat'));
   });
 
-  it('writes the spread chords in MPM v3 notation, and they roll when performed', () => {
+  it('writes spread chords in MPM v3 notation, and performs them spread', () => {
     const mpm = takeMpm(roll, section, reading, 'a test');
     const spreads = mpm.match(/<temporalSpread [^>]*\/>/g) ?? [];
     assert.ok(spreads.length > 0);
@@ -387,7 +384,7 @@ describe('a take read against the roll', () => {
     assert.ok(onsets(mpm) > onsets(mpm.replace(/<temporalSpread [^>]*\/>/g, '')));
   });
 
-  it('begins a movement where the voice turns and where it breathes', () => {
+  it('sets boundaries at turns and breaths', () => {
     assert.deepEqual(
       reading.boundaries.map((b) => b.kind),
       ['start', 'peak', 'breath', 'end'],
@@ -399,7 +396,7 @@ describe('a take read against the roll', () => {
     );
   });
 
-  it('writes each movement as a tempo and a dynamics call over the same stretch', () => {
+  it('writes a tempo and a dynamics call per gesture', () => {
     const of = (name: string): string[] =>
       reading.calls.filter((c) => c.name === name).map((c) => `${c.range.from}-${c.range.to}`);
     assert.deepEqual(of('InsertTempo'), of('InsertDynamics'));
@@ -414,7 +411,7 @@ describe('a take read against the roll', () => {
     assert.equal(new Set(reading.calls.map((c) => c.id)).size, reading.calls.length);
   });
 
-  it("draws what the calls come to: a tempo and a dynamics curve for each movement, and each spread's beat", () => {
+  it('samples the fitted curves and places each spread beat within its chord', () => {
     assert.equal(reading.fitted.tempo.length, 3);
     assert.equal(reading.fitted.dynamics.length, 3);
     for (const curve of [...reading.fitted.tempo, ...reading.fitted.dynamics]) {
@@ -425,9 +422,9 @@ describe('a take read against the roll', () => {
     for (const s of reading.spreads) assert.ok(s.beat >= s.first && s.beat <= s.last);
   });
 
-  it('gives a movement a value where it ends, even where the voice is silent', () => {
+  it('gives a boundary a dynamics value where the voice is silent', () => {
     // nothing but a boundary at a silent beat: the voice breathes through the first bar's third beat
-    const silent = movementsOf(emptyTracks(n), new Uint8Array(n), new Float32Array(n).fill(-30));
+    const silent = movementsOf(emptyTracks(n), new Uint8Array(n));
     const marked: Movements = { ...silent, turns: [{ at: timeAt(roll, 2160) - start, kind: 'peak', db: 0 }] };
     const told = read(roll, timing, marked);
     assert.deepEqual(
@@ -437,7 +434,7 @@ describe('a take read against the roll', () => {
     assert.equal(told.betweens[0].velocity, Math.round(told.betweens[0].line));
   });
 
-  it('says what the voice does between the notes: the swell where no note sounds', () => {
+  it('reads the swell between the notes as a dynamics guide', () => {
     const guides = reading.calls
       .filter((c) => c.name === 'InsertDynamics')
       .flatMap((c) => (c.options['guides'] as { value: [number, number][] }).value);
@@ -455,8 +452,8 @@ describe('a take read against the roll', () => {
   });
 });
 
-describe('a voice taken apart', () => {
-  it('gives back the lungs, the folds, the lips and the pitch of a voice the model sang', async () => {
+describe('invert', () => {
+  it('recovers the tracks of a voice the model sang', async () => {
     const engine = await loadEngine();
     const body = readBody(loadSpeaker());
     const n = Math.round(2.4 * FRAME_RATE);
@@ -492,7 +489,7 @@ describe('a voice taken apart', () => {
   });
 });
 
-/** A roll of one voice in 4/4: a note at each date, sounding at the time given, all as loud. */
+/** A one-voice roll in 4/4: a note at each date, sounding at the time given. */
 function smallRoll(notes: readonly { date: number; time: number; velocity?: number }[]): {
   roll: Roll;
   msm: string;
@@ -519,7 +516,7 @@ function smallRoll(notes: readonly { date: number; time: number; velocity?: numb
   return { roll: readRoll(mei, msm, 's'), msm };
 }
 
-describe('what the tempo and the dynamics leave', () => {
+describe('rubato and accents', () => {
   // two bars at 60 beats a minute; within each beat the eighth comes late or early by a power
   const intensity = 1.3;
   const eighth = 0.5 ** intensity;
@@ -533,10 +530,10 @@ describe('what the tempo and the dynamics leave', () => {
     })),
   );
   const section = sectionOf(roll, 1, 2);
-  const silent = movementsOf(emptyTracks(10), new Uint8Array(10), new Float32Array(10).fill(-30));
+  const silent = movementsOf(emptyTracks(10), new Uint8Array(10));
   const reading = read(roll, { section, start: 0, taps: [], pulse: 720 }, silent);
 
-  it('is a rubato over each beat, by what its notes do against the tempo', () => {
+  it('reads a rubato over each beat', () => {
     assert.equal(reading.instructions.tempo.length, 1);
     assert.ok(Math.abs(reading.instructions.tempo[0].bpm - 60) < 0.01);
     assert.equal(reading.rubatos.length, 8);
@@ -544,7 +541,7 @@ describe('what the tempo and the dynamics leave', () => {
       assert.ok(Math.abs(r.intensity - intensity) < 0.01, `read as ${r.intensity}`);
   });
 
-  it('is accents at the chords, by what they do against the dynamics', () => {
+  it('reads accents against the dynamics curve', () => {
     assert.equal(reading.accents.length, 1);
     const [accents] = reading.accents;
     assert.ok(Math.abs(accents.scale - 8) < 0.01);
@@ -555,7 +552,7 @@ describe('what the tempo and the dynamics leave', () => {
     );
   });
 
-  it('is named to the desk as calls of its own', () => {
+  it('writes rubato and accentuation calls', () => {
     assert.equal(reading.calls.filter((c) => c.name === 'InsertRubato').length, 8);
     assert.deepEqual(reading.calls.find((c) => c.name === 'InsertRubato')?.options, {
       scope: 'global',
@@ -565,7 +562,7 @@ describe('what the tempo and the dynamics leave', () => {
     assert.equal(reading.calls.filter((c) => c.name === 'InsertMetricalAccentuation').length, 1);
   });
 
-  it("comes back when the take's MPM is performed, and goes with its expression", () => {
+  it('performs them from the MPM, scaled with its expression', () => {
     const mpm = takeMpm(roll, section, reading, 'a test');
     const asRead = performTake(msm, mpm, section, 1).notes;
     assert.equal(asRead.length, 16);

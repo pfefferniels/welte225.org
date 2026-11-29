@@ -1,8 +1,7 @@
-// A take read against the roll. The body's movements say where one instruction ends and the next
-// begins and what happens between the notes; the taps say where the beat falls where no note
-// sounds, and on which note of a spread chord; the roll says everything else. What comes out are
-// calls in MPM Desk's own form (its work.json), which its chain turns into MPM: the hum decides
-// their ranges and the values between the notes, the fitting to the roll stays the desk's.
+// A take read against the roll, as calls in MPM Desk's work.json form. The voice's movements set
+// where each tempo and dynamics instruction begins and ends and the dynamics between the notes;
+// the taps place the beat where no note sounds and within spread chords; the rest is fitted to the
+// roll, and what the fits leave is read as rubato and accents.
 import {
   computeMillisecondsAt,
   fitTransitionCurve,
@@ -10,66 +9,67 @@ import {
   innerControlPointsXPositions,
   transitionValueAt,
 } from 'espressivo';
+import { clip, seededRandom } from '../shared/math.ts';
 import type { Seconds, Ticks } from '../shared/units.ts';
 import { FRAME_RATE, frameOf } from './body.ts';
 import type { Movements } from './movements.ts';
-import { dateAt, SPREAD, TICKS_PER_QUARTER, timeAt, type Chord, type Roll, type Section } from './roll.ts';
+import { SPREAD, TICKS_PER_QUARTER, timeAt, type Chord, type Roll, type Section } from './roll.ts';
+import { median } from './stats.ts';
 
-/** What was recorded, beside the sound. */
+/** What is recorded beside a take's sound. */
 export interface TakeTiming {
   readonly section: Section;
   /** The roll's time (seconds from its first note) at the take's first sample. */
   readonly start: Seconds;
-  /** When the keys were tapped, in seconds of the take. */
+  /** The taps, in seconds from the take's first sample. */
   readonly taps: readonly Seconds[];
-  /** The pulse tapped, in ticks (720: quarters). */
+  /** The tapped pulse (720: quarters). */
   readonly pulse: Ticks;
 }
 
 /** A beat of the tapped pulse. */
 export interface Beat {
   readonly date: Ticks;
-  /** When the roll is there: its chord's first note, or between its neighbours. */
+  /** When the roll is there: the middle of its chord, or interpolated between chords. */
   readonly expected: Seconds;
-  /** The chord written there, if any. */
   readonly chord: Chord | null;
-  /** The tap that fell nearest, in the roll's time, with the tapper's own lead taken off. */
+  /** The nearest tap in the roll's time, the tapper's lead taken off; null if none is near. */
   readonly tap: Seconds | null;
 }
 
+/** Where a spread chord's beat falls, in MPM Desk's terms. */
 export type Placement = 'on-beat' | 'before-beat' | 'estimate';
 
-/** A spread chord and where the tap fell in it. */
 export interface Spread {
   readonly date: Ticks;
   readonly first: Seconds;
   readonly last: Seconds;
-  /** Where between the first note (0) and the last (1) the beat was tapped; null: not tapped. */
+  /** Where between the first note (0) and the last (1) the beat was tapped; null if not tapped. */
   readonly position: number | null;
   readonly placement: Placement;
-  /** When the beat falls, as the placement has it: what the tempo is fitted to. */
+  /** When the beat falls by its placement: what the tempo is fitted to. */
   readonly beat: Seconds;
 }
 
-/** The dynamics at a place where no note sounds. */
+/** The dynamics at a date where no note sounds. */
 export interface Between {
   readonly date: Ticks;
-  /** On the roll's scale of velocities. */
+  /** On the roll's velocity scale. */
   readonly velocity: number;
-  /** What a straight line between the chords on either side would give there. */
+  /** A straight line between the neighbouring chords' velocities. */
   readonly line: number;
-  /** Whether the voice sounded there and at both chords, and so had a say. */
+  /** Whether the voice sounded here and at both neighbouring chords. */
   readonly voiced: boolean;
 }
 
-/** A fitted curve over one movement, sampled: the roll's time and the value (bpm, or velocity). */
+/** A fitted curve over one gesture, sampled in the roll's time (value: bpm or velocity). */
 export interface Fitted {
   readonly from: Ticks;
   readonly to: Ticks;
   readonly points: readonly { readonly time: Seconds; readonly value: number }[];
 }
 
-/** A tempo instruction as the MPM holds it, with where the next takes over. */
+/** A tempo instruction as the MPM holds it. */
 export interface TempoInstruction {
   readonly date: Ticks;
   readonly endDate: Ticks;
@@ -79,10 +79,19 @@ export interface TempoInstruction {
   readonly beatLength: number;
 }
 
+/** A dynamics instruction as MPM Desk fits one (its `approximateDynamics`). */
+export interface FittedDynamics {
+  readonly date: Ticks;
+  readonly endDate: Ticks;
+  readonly volume: number;
+  readonly transitionTo?: number;
+  readonly curvature?: number;
+  readonly protraction?: number;
+}
+
 /**
- * A rubato over one beat: what the notes within the beat do against the tempo curve. A note
- * written a part x of the way through the beat sounds where the curve has x to the power of
- * `intensity`: under 1 later than written, over 1 sooner.
+ * A rubato over one beat: a note written at fraction x of the beat sounds where the tempo curve is
+ * at x to the power `intensity` (under 1 later than written, over 1 sooner).
  */
 export interface Rubato {
   readonly date: Ticks;
@@ -91,8 +100,8 @@ export interface Rubato {
 }
 
 /**
- * The accents of one movement: what its chords do against the dynamics curve. Each chord's
- * velocity off the curve as a part of the largest (`scale`, in velocity steps), from -1 to 1.
+ * The accents of one gesture: each chord's velocity off the dynamics curve, as a fraction (-1 to 1)
+ * of the largest deviation, `scale` velocity steps.
  */
 export interface Accents {
   readonly from: Ticks;
@@ -101,15 +110,15 @@ export interface Accents {
   readonly values: readonly { readonly date: Ticks; readonly value: number }[];
 }
 
-/** Where one movement ends and the next begins. */
+/** Where one gesture ends and the next begins. */
 export interface Boundary {
   readonly date: Ticks;
-  /** When the voice turned, in the roll's time. */
+  /** When the voice turned or breathed, in the roll's time. */
   readonly at: Seconds;
   readonly kind: 'start' | 'breath' | 'peak' | 'trough' | 'end';
 }
 
-/** One movement of the voice over a stretch of the score. */
+/** A stretch of the score over which the effort goes one way. */
 export interface Gesture {
   readonly from: Ticks;
   readonly to: Ticks;
@@ -126,98 +135,102 @@ export interface Call {
 }
 
 export interface Reading {
-  /** How far the voice's notes lie behind the roll's, median, in seconds (negative: ahead). */
+  /** The median offset of the sung notes from the roll's, s (negative: ahead). */
   readonly lag: Seconds;
   readonly beats: readonly Beat[];
   /**
-   * The tapper against the chords that are struck at once: how early (negative) or late, and how
-   * widely. Where the take has too few such chords on its beats, the lead is the one an earlier
-   * take gave (`ReadingOptions.tapLead`), or nothing.
+   * How early (negative) or late the taps fall against chords struck at once, and their scatter.
+   * A take with too few such taps uses an earlier take's lead (`ReadingOptions.tapLead`), or none.
    */
   readonly tapLead: Seconds;
   readonly tapLeadFrom: 'take' | 'earlier' | 'none';
   readonly tapScatter: Seconds;
-  /** The taps on beats where no note sounds, as the desk's tempo data holds them. */
+  /** Beats tapped where no note sounds, as MPM Desk's tempo data holds them. */
   readonly silentOnsets: readonly { readonly date: Ticks; readonly onset: Seconds }[];
   readonly spreads: readonly Spread[];
   readonly boundaries: readonly Boundary[];
   readonly gestures: readonly Gesture[];
   /**
-   * The voice's effort against the roll's dynamics at the chords: how many of the roll's velocity
-   * steps a decibel of effort counts for (the two spreads against each other, between 0.3 and 3),
-   * and how far the two go together (their correlation; the voice follows one line, the roll's
-   * chords have several).
+   * The effort against the roll's velocities at the chords: how many velocity steps a decibel
+   * counts as (the ratio of their spreads), and their correlation.
    */
   readonly velocity: { readonly scale: number; readonly r: number };
-  /** The dynamics the voice gives where no note sounds; each is a guide of the calls it lies in. */
+  /** The dynamics the voice gives where no note sounds: the guides of the dynamics calls. */
   readonly betweens: readonly Between[];
-  /**
-   * The roll's clock within the bars: when each chord's beat falls (a spread chord's where it was
-   * placed) and each beat tapped where no note sounds. What the tempo is fitted to.
-   */
+  /** The roll's beat times within the section, which the tempo is fitted to. */
   readonly clock: readonly { readonly date: Ticks; readonly time: Seconds }[];
-  /**
-   * The curves the calls come to: each movement's tempo as its instruction runs, and its dynamics
-   * as the desk fits them through the chords and the values between them.
-   */
+  /** The curves the calls come to, for drawing. */
   readonly fitted: { readonly tempo: readonly Fitted[]; readonly dynamics: readonly Fitted[] };
-  /** The instructions themselves, as the take's MPM holds them (mpm.ts). */
+  /** The instructions as the take's MPM holds them (mpm.ts). */
   readonly instructions: {
     readonly tempo: readonly TempoInstruction[];
     readonly dynamics: readonly FittedDynamics[];
   };
-  /** What the curves leave: the notes within a beat against the tempo, the chords against the dynamics. */
   readonly rubatos: readonly Rubato[];
   readonly accents: readonly Accents[];
   readonly calls: readonly Call[];
 }
 
 export interface ReadingOptions {
-  /** A chord whose notes sound further apart than this is spread. */
-  readonly spread?: Seconds;
   /**
-   * How much the voice counts between the notes: 1, a decibel of its effort as many of the roll's
-   * velocity steps as the two spread against each other at the chords; 2, twice that; 0, not at all.
+   * How much the voice counts between the notes: 1 counts a decibel of effort as `velocity.scale`
+   * velocity steps, 2 twice that, 0 not at all.
    */
   readonly between?: number;
   /** The tapper's lead as an earlier take found it, for a take that cannot tell. */
   readonly tapLead?: Seconds;
-  /** A rubato is written from this far off 1 in intensity; an accent pattern from this many velocity steps. */
-  readonly minRubato?: number;
-  readonly minAccent?: number;
   /** Names a call; by default a random UUID. */
   readonly id?: () => string;
 }
 
-/** How far from a chord the voice may set in, or die away, and still be taken as the voice at that chord. */
+/** How far from a chord the voice may begin or end and still count as the voice at that chord. */
 const REACH: Seconds = 0.3;
-/** The fewest and the most of the roll's velocity steps a decibel of effort is counted as. */
+/** The range of velocity steps a decibel of effort may count as. */
 const SCALE = { least: 0.3, most: 3 } as const;
-const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
+/** The fewest points a lag, a tapper's lead or the effort's scale is taken from. */
+const MIN_POINTS = 3;
+/** A sung note further than this from every note of the roll is left out of the lag. */
+const MAX_LAG: Seconds = 0.2;
+/** Scales a median absolute deviation to a standard deviation. */
+const MAD_TO_SD = 1.4826;
+/** A tap in a spread chord under this fraction places the beat on its first note, over the other on its last. */
+const PLACEMENT = { onBeat: 0.35, beforeBeat: 0.65 } as const;
+/** Which of two boundaries closer than a pulse is kept. */
+const PRECEDENCE = { breath: 3, trough: 2, peak: 1 } as const;
+/** The least departure from 1 for which a rubato is written. */
+const MIN_RUBATO = 0.03;
+/** The least deviation (velocity steps) for which accents are written. */
+const MIN_ACCENT = 0.5;
+const RUBATO_RANGE = { least: 0.2, most: 5 } as const;
+/** How many points a fitted curve is sampled at. */
+const SAMPLES = 24;
 
-const median = (values: readonly number[]): number => {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted.length > 0 ? sorted[sorted.length >> 1] : 0;
-};
-
-/** The beats of the pulse over the section, counted from the first full bar. */
-function beatsOf(roll: Roll, timing: TakeTiming): { date: Ticks; expected: Seconds; chord: Chord | null }[] {
-  const origin = roll.bars.find((b) => b.number === 1)?.date ?? 0;
-  const { from, to } = timing.section;
-  const out: { date: Ticks; expected: Seconds; chord: Chord | null }[] = [];
-  const first = origin + Math.ceil((from - origin) / timing.pulse) * timing.pulse;
-  for (let date = first; date < to; date += timing.pulse) {
-    const chord = roll.chords.find((c) => c.date === date) ?? null;
-    out.push({ date, expected: chord ? (chord.first + chord.last) / 2 : timeAt(roll, date), chord });
-  }
-  return out;
-}
+/** The value in `values` nearest `target`; Infinity for none. */
+const nearest = (values: readonly number[], target: number): number =>
+  values.reduce((a, b) => (Math.abs(b - target) < Math.abs(a - target) ? b : a), Infinity);
 
 /**
- * A tempo instruction fitted to (date, seconds) points from `from` to `to`. The stretch from the
- * first point to the last takes as long as it does on the roll, exactly: only how the tempo goes
- * within it is fitted (where it begins against where it ends, and where between the two it is half
- * way), so that one movement's misfit is not carried into the next.
+ * The exponent p for which y ≈ x^p, fitted by least squares on the logarithms through the origin;
+ * NaN for no points. `x` and `y` are fractions in (0, 1).
+ */
+export function powerOf(points: readonly (readonly [number, number])[]): number {
+  let xy = 0;
+  let xx = 0;
+  for (const [x, y] of points) {
+    xy += Math.log(x) * Math.log(y);
+    xx += Math.log(x) * Math.log(x);
+  }
+  return xy / xx;
+}
+
+/** The score date the tapped pulse counts from: the first full bar. */
+const pulseOrigin = (roll: Roll): Ticks => roll.bars.find((b) => b.number === 1)?.date ?? 0;
+
+/**
+ * A tempo instruction fitted to (date, time) points from `from` to `to`. It takes exactly as long
+ * as the roll from the first point to the last; only its shape is fitted (the ratio of its end to
+ * its start, and where its mean tempo falls), so that one gesture's misfit is not carried into the
+ * next.
  */
 export function fitTempo(
   points: readonly { readonly date: Ticks; readonly time: Seconds }[],
@@ -235,14 +248,14 @@ export function fitTempo(
   const mean = ((last.date - first.date) / beat / length) * 60;
   if (inside.length < 3) return { bpm: mean };
 
-  // the instruction's own clock, as the renderer runs it: it stands at `from` and gives way at `to`
+  /** The instruction's clock, s, as espressivo renders it from `from` to `to`. */
   const clockAt = (date: Ticks, bpm: number, transitionTo: number, meanTempoAt: number): number =>
     computeMillisecondsAt(
       date,
       { date: from, endDate: to, bpm, beatLength, transitionTo, meanTempoAt },
       TICKS_PER_QUARTER,
     ) / 1000;
-  /** The tempo of a shape (end against beginning, and where half way) that takes the roll's time. */
+  /** The tempos of a shape scaled to take the roll's time from the first point to the last. */
   const scaled = (ratio: number, meanTempoAt: number): { bpm: number; transitionTo: number } => {
     const took =
       clockAt(last.date, mean, mean * ratio, meanTempoAt) -
@@ -260,7 +273,7 @@ export function fitTempo(
     }
     return sum;
   };
-  // every shape on a grid, then the best of them refined; three points do not tell where half way is
+  // a grid of shapes, then the best refined; three points cannot place the mean tempo
   const shapes = inside.length > 3 ? [0.15, 0.25, 0.35, 0.5, 0.65, 0.75, 0.85] : [0.5];
   let best = { ratio: 1, meanTempoAt: 0.5, error: error(1, 0.5) };
   for (const meanTempoAt of shapes)
@@ -284,43 +297,26 @@ export function fitTempo(
     stepRatio = Math.sqrt(stepRatio);
     stepMean /= 2;
   }
-  // a transition that changes the tempo by less than a hundredth is none
+  // a change of tempo under 1 % is none
   if (Math.abs(best.ratio - 1) < 0.01) return { bpm: mean };
   return { ...scaled(best.ratio, best.meanTempoAt), meanTempoAt: best.meanTempoAt };
 }
 
-/** A dynamics instruction as MPM Desk fits one (its `approximateDynamics`). */
-export interface FittedDynamics {
-  readonly date: Ticks;
-  readonly endDate: Ticks;
-  readonly volume: number;
-  readonly transitionTo?: number;
-  readonly curvature?: number;
-  readonly protraction?: number;
-}
-
-/** The desk's generator of the fit's draws, seeded from the points: mulberry32 over an FNV-1a hash. */
-function seeded(text: string): () => number {
+/** FNV-1a: MPM Desk seeds its dynamics fit with this hash of the points. */
+function fnv1a(text: string): number {
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
-  let state = hash >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  return hash;
 }
 
 /**
- * The dynamics instruction through a movement's points (its chords and the values between them),
- * as MPM Desk's `InsertDynamics` fits it: the first and the last point are its ends;
- * one point is a constant, two a straight ramp; more bend it, by espressivo's search, as far as
- * five velocity steps in all are left unexplained, with the desk's own seed.
+ * The dynamics instruction through a gesture's points (its chords and the values between them), as
+ * MPM Desk's `InsertDynamics` fits it: from the first point to the last, constant for one point,
+ * linear for two, and for more bent by espressivo's search (with the desk's seed) until at most
+ * five velocity steps are left unexplained.
  */
 export function fitDynamics(
   points: readonly { readonly date: Ticks; readonly velocity: number }[],
@@ -334,80 +330,66 @@ export function fitDynamics(
   const ends = { date: first.date, endDate: last.date, volume: first.velocity };
   if (points.length === 2 || equal)
     return { ...ends, ...(equal ? {} : { transitionTo: last.velocity }), ...straight };
+  const random = seededRandom(
+    fnv1a(JSON.stringify(points.map((p) => ({ date: p.date, velocity: p.velocity })))),
+  );
   const { curvature, protraction } = fitTransitionCurve(
     { startDate: first.date, endDate: last.date, from: first.velocity, to: last.velocity },
     points.map((p) => ({ date: p.date, value: p.velocity })),
-    {
-      initial: straight,
-      random: seeded(JSON.stringify(points.map((p) => ({ date: p.date, velocity: p.velocity })))),
-      maxIterations: 5000,
-      tolerance: 5,
-    },
+    { initial: straight, random: () => random.uniform(0, 1), maxIterations: 5000, tolerance: 5 },
   );
   return { ...ends, transitionTo: last.velocity, curvature, protraction };
 }
 
-/** How many points a fitted curve is sampled at. */
-const SAMPLES = 24;
-
-/**
- * The take read against the roll: `movements` in the take's own time, `effort` the voice's effort
- * per frame (movements.ts).
- */
-export function read(
-  roll: Roll,
-  timing: TakeTiming,
-  movements: Movements,
-  options: ReadingOptions = {},
-): Reading {
-  const {
-    spread: spreadAt = SPREAD,
-    between: voiceCounts = 1,
-    minRubato = 0.03,
-    minAccent = 0.5,
-    id = () => crypto.randomUUID(),
-  } = options;
-  const { section, start } = timing;
-  const inSection = (date: Ticks): boolean => date >= section.from && date < section.to;
-  const chords = roll.chords.filter((c) => inSection(c.date));
-
-  // the voice against the roll: each sung note's beginning against the nearest note of the roll
+/** The median offset of the sung notes from the nearest note of the roll, or 0 for too few. */
+function voiceLag(roll: Roll, start: Seconds, movements: Movements): Seconds {
   const onsets = roll.notes.map((n) => n.onset);
   const offsets = movements.notes
-    .map((note) => {
-      const t = note.from + start;
-      const nearest = onsets.reduce((a, b) => (Math.abs(b - t) < Math.abs(a - t) ? b : a), Infinity);
-      return t - nearest;
-    })
-    .filter((d) => Math.abs(d) < 0.2);
-  const lag = offsets.length >= 3 ? median(offsets) : 0;
-  /** A moment of the take in the roll's time, the voice's lag taken off. */
-  const voiceTime = (t: Seconds): Seconds => t + start - lag;
+    .map((note) => note.from + start - nearest(onsets, note.from + start))
+    .filter((d) => Math.abs(d) < MAX_LAG);
+  return offsets.length >= MIN_POINTS ? median(offsets) : 0;
+}
 
-  // the taps, each to the beat it falls nearest
-  const grid = beatsOf(roll, timing);
-  const taps = timing.taps.map((t) => t + start);
+/** The beats of the pulse over the section. */
+function pulseBeats(roll: Roll, timing: TakeTiming): Omit<Beat, 'tap'>[] {
+  const origin = pulseOrigin(roll);
+  const { from, to } = timing.section;
+  const out: Omit<Beat, 'tap'>[] = [];
+  const first = origin + Math.ceil((from - origin) / timing.pulse) * timing.pulse;
+  for (let date = first; date < to; date += timing.pulse) {
+    const chord = roll.chords.find((c) => c.date === date) ?? null;
+    out.push({ date, expected: chord ? (chord.first + chord.last) / 2 : timeAt(roll, date), chord });
+  }
+  return out;
+}
+
+/** The taps matched to the beats, and the tapper's lead read from the chords struck at once. */
+function readTaps(
+  roll: Roll,
+  timing: TakeTiming,
+  earlierLead: Seconds | undefined,
+): Pick<Reading, 'beats' | 'tapLead' | 'tapLeadFrom' | 'tapScatter' | 'silentOnsets'> {
+  const grid = pulseBeats(roll, timing);
+  const taps = timing.taps.map((t) => t + timing.start);
+  // each beat's nearest tap, if within half the way to a neighbouring beat
   const nearestTap = grid.map((beat, i) => {
     const reach = Math.min(
       i > 0 ? beat.expected - grid[i - 1].expected : Infinity,
       i + 1 < grid.length ? grid[i + 1].expected - beat.expected : Infinity,
     );
-    const tap = taps.reduce(
-      (a, b) => (Math.abs(b - beat.expected) < Math.abs(a - beat.expected) ? b : a),
-      Infinity,
-    );
+    const tap = nearest(taps, beat.expected);
     return Math.abs(tap - beat.expected) < reach / 2 ? tap : null;
   });
-  // how the tapper taps where there is no doubt about the beat: chords struck at once
   const sure = grid.flatMap((beat, i) => {
     const tap = nearestTap[i];
-    return beat.chord && beat.chord.last - beat.chord.first < spreadAt && tap !== null
+    return beat.chord && beat.chord.last - beat.chord.first < SPREAD && tap !== null
       ? [tap - beat.chord.first]
       : [];
   });
-  const tapLeadFrom = sure.length >= 3 ? 'take' : options.tapLead !== undefined ? 'earlier' : 'none';
-  const tapLead = sure.length >= 3 ? median(sure) : (options.tapLead ?? 0);
-  const tapScatter = sure.length >= 3 ? 1.4826 * median(sure.map((d) => Math.abs(d - tapLead))) : NaN;
+  const fromTake = sure.length >= MIN_POINTS;
+  const tapLeadFrom = fromTake ? 'take' : earlierLead !== undefined ? 'earlier' : 'none';
+  const tapLead = fromTake ? median(sure) : (earlierLead ?? 0);
+  const tapScatter = fromTake ? MAD_TO_SD * median(sure.map((d) => Math.abs(d - tapLead))) : NaN;
   const beats = grid.map((beat, i): Beat => {
     const tap = nearestTap[i];
     return { ...beat, tap: tap === null ? null : tap - tapLead };
@@ -415,18 +397,22 @@ export function read(
   const silentOnsets = beats.flatMap((b) =>
     b.chord === null && b.tap !== null ? [{ date: b.date, onset: b.tap }] : [],
   );
+  return { beats, tapLead, tapLeadFrom, tapScatter, silentOnsets };
+}
 
-  const spreads = chords
-    .filter((c) => c.last - c.first >= spreadAt)
+/** The spread chords, each placed by where in it its beat was tapped. */
+function spreadsOf(chords: readonly Chord[], beats: readonly Beat[]): Spread[] {
+  return chords
+    .filter((c) => c.last - c.first >= SPREAD)
     .map((c): Spread => {
       const tap = beats.find((b) => b.date === c.date)?.tap ?? null;
       const position = tap === null ? null : (tap - c.first) / (c.last - c.first);
       const placement: Placement =
         position === null
           ? 'estimate'
-          : position < 0.35
+          : position < PLACEMENT.onBeat
             ? 'on-beat'
-            : position > 0.65
+            : position > PLACEMENT.beforeBeat
               ? 'before-beat'
               : 'estimate';
       const beat =
@@ -439,11 +425,12 @@ export function read(
               : (c.first + c.last) / 2;
       return { date: c.date, first: c.first, last: c.last, position, placement, beat };
     });
+}
 
-  // where the movements turn, each at the nearest place something can begin: a chord, or a
-  // subdivision of the tapped pulse
-  const half = timing.pulse / 2;
-  const sites = [
+/** The dates in the section where an instruction can begin: the chords and every half pulse. */
+function sitesOf(chords: readonly Chord[], section: Section, pulse: Ticks): Ticks[] {
+  const half = pulse / 2;
+  return [
     ...new Set([
       ...chords.map((c) => c.date),
       ...Array.from(
@@ -454,6 +441,20 @@ export function read(
   ]
     .filter((d) => d >= section.from && d <= section.to)
     .sort((a, b) => a - b);
+}
+
+/**
+ * The gestures' boundaries: the breaths and turns, each at the nearest site, at least a pulse apart
+ * and from the section's ends.
+ */
+function boundariesOf(
+  roll: Roll,
+  timing: TakeTiming,
+  movements: Movements,
+  sites: readonly Ticks[],
+  toRoll: (t: Seconds) => Seconds,
+): Boundary[] {
+  const { section, pulse } = timing;
   const siteTimes = sites.map((d) => timeAt(roll, d));
   const snap = (time: Seconds): Ticks => {
     let best = 0;
@@ -461,74 +462,168 @@ export function read(
       if (Math.abs(siteTimes[i] - time) < Math.abs(siteTimes[best] - time)) best = i;
     return sites[best];
   };
-  const marks: Boundary[] = [];
-  movements.phrases.forEach((phrase, i) => {
-    if (i > 0) marks.push({ date: snap(voiceTime(phrase.from)), at: voiceTime(phrase.from), kind: 'breath' });
-  });
-  for (const turn of movements.turns)
-    marks.push({ date: snap(voiceTime(turn.at)), at: voiceTime(turn.at), kind: turn.kind });
-  // a movement lasts a beat of the tapped pulse at least: of turns closer than that the one that
-  // says more stays, a breath before a trough before a peak
-  const weight = { breath: 3, trough: 2, peak: 1, start: 4, end: 4 } as const;
-  const inner: Boundary[] = [];
+  type Mark = Boundary & { readonly kind: keyof typeof PRECEDENCE };
+  const marks: Mark[] = [
+    ...movements.phrases
+      .slice(1)
+      .map((p): Mark => ({ date: snap(toRoll(p.from)), at: toRoll(p.from), kind: 'breath' })),
+    ...movements.turns.map((t): Mark => ({ date: snap(toRoll(t.at)), at: toRoll(t.at), kind: t.kind })),
+  ];
+  const inner: Mark[] = [];
   for (const mark of marks
-    .filter((m) => m.date >= section.from + timing.pulse && m.date <= section.to - timing.pulse)
+    .filter((m) => m.date >= section.from + pulse && m.date <= section.to - pulse)
     .sort((a, b) => a.date - b.date || a.at - b.at)) {
     const before = inner.at(-1);
-    if (!before || mark.date - before.date >= timing.pulse) inner.push(mark);
-    else if (weight[mark.kind] > weight[before.kind]) inner[inner.length - 1] = mark;
+    if (!before || mark.date - before.date >= pulse) inner.push(mark);
+    else if (PRECEDENCE[mark.kind] > PRECEDENCE[before.kind]) inner[inner.length - 1] = mark;
   }
-  const boundaries: Boundary[] = [
+  return [
     { date: section.from, at: timeAt(roll, section.from), kind: 'start' },
     ...inner,
     { date: section.to, at: timeAt(roll, section.to), kind: 'end' },
   ];
+}
 
-  // which way the effort goes over each stretch
-  const gestures = boundaries.slice(0, -1).map((b, i): Gesture => {
+/** Each stretch between boundaries, with the way the effort goes at its middle. */
+function gesturesOf(
+  roll: Roll,
+  boundaries: readonly Boundary[],
+  movements: Movements,
+  toTake: (time: Seconds) => Seconds,
+): Gesture[] {
+  return boundaries.slice(0, -1).map((b, i): Gesture => {
     const next = boundaries[i + 1];
-    const middle = (timeAt(roll, b.date) + timeAt(roll, next.date)) / 2 - start + lag;
+    const middle = toTake((timeAt(roll, b.date) + timeAt(roll, next.date)) / 2);
     const swell = movements.swells.find((s) => s.from <= middle && middle < s.to);
     return { from: b.date, to: next.date, kind: swell?.kind ?? 'hold' };
   });
+}
 
-  // the voice's effort against the roll's dynamics, where both are there: at the chords
-  const fineAt = (time: Seconds): number => {
-    const frame = frameOf(time - start + lag);
+/** The effort against the velocity at the chords where the voice sounds. */
+function velocityOf(chords: readonly Chord[], effortAt: (time: Seconds) => number): Reading['velocity'] {
+  const pairs = chords
+    .map((c) => [effortAt(c.first), c.velocity] as const)
+    .filter(([e, v]) => Number.isFinite(e) && Number.isFinite(v));
+  if (pairs.length < MIN_POINTS) return { scale: 1, r: 0 };
+  const meanE = pairs.reduce((s, p) => s + p[0], 0) / pairs.length;
+  const meanV = pairs.reduce((s, p) => s + p[1], 0) / pairs.length;
+  const see = pairs.reduce((s, p) => s + (p[0] - meanE) ** 2, 0);
+  const svv = pairs.reduce((s, p) => s + (p[1] - meanV) ** 2, 0);
+  const sev = pairs.reduce((s, p) => s + (p[0] - meanE) * (p[1] - meanV), 0);
+  if (see <= 0 || svv <= 0) return { scale: 1, r: 0 };
+  return { scale: clip(Math.sqrt(svv / see), SCALE.least, SCALE.most), r: sev / Math.sqrt(see * svv) };
+}
+
+/** The roll's clock: each chord's beat (a spread chord's as placed) and each beat tapped where no note sounds. */
+function clockOf(
+  roll: Roll,
+  beatTime: (c: Chord) => Seconds,
+  silentOnsets: Reading['silentOnsets'],
+): { readonly date: Ticks; readonly time: Seconds }[] {
+  return [
+    ...roll.chords.map((c) => ({ date: c.date, time: beatTime(c) })),
+    ...silentOnsets.map((s) => ({ date: s.date, time: s.onset })),
+  ].sort((a, b) => a.date - b.date);
+}
+
+/**
+ * The rubato over each beat: where the notes inside it fall against the tempo curve, fitted as a
+ * power of their written positions.
+ */
+function rubatosOf(
+  beats: readonly Beat[],
+  chords: readonly Chord[],
+  tempos: readonly TempoInstruction[],
+  pulse: Ticks,
+  clockTime: (date: Ticks) => Seconds,
+  beatTime: (c: Chord) => Seconds,
+): Rubato[] {
+  const rubatos: Rubato[] = [];
+  for (const beat of beats) {
+    const end = beat.date + pulse;
+    const tempo = tempos.find((t) => t.date <= beat.date && end <= t.endDate);
+    const inner = chords.filter((c) => c.date > beat.date && c.date < end);
+    if (!tempo || inner.length === 0) continue;
+    const curve = (date: Ticks): Seconds => computeMillisecondsAt(date, tempo, TICKS_PER_QUARTER) / 1000;
+    const [t0, t1] = [clockTime(beat.date), clockTime(end)];
+    if (t1 <= t0) continue;
+    // the roll's proportions within the beat, on the curve's own time for it
+    const stretch = (curve(end) - curve(beat.date)) / (t1 - t0);
+    const points = inner.map((c): [number, number] => {
+      const target = curve(beat.date) + (beatTime(c) - t0) * stretch;
+      // the date at which the curve reaches that time, by bisection
+      let [lo, hi] = [beat.date, end];
+      for (let k = 0; k < 30; k++) {
+        const middle = (lo + hi) / 2;
+        if (curve(middle) < target) lo = middle;
+        else hi = middle;
+      }
+      return [(c.date - beat.date) / pulse, clip(((lo + hi) / 2 - beat.date) / pulse, 1e-3, 1 - 1e-3)];
+    });
+    const intensity = clip(powerOf(points), RUBATO_RANGE.least, RUBATO_RANGE.most);
+    if (Math.abs(intensity - 1) >= MIN_RUBATO) rubatos.push({ date: beat.date, length: pulse, intensity });
+  }
+  return rubatos;
+}
+
+/** A fitted curve sampled at `SAMPLES` + 1 points in the roll's time. */
+function sampled(
+  from: Ticks,
+  to: Ticks,
+  clockTime: (date: Ticks) => Seconds,
+  value: (date: Ticks) => number,
+): Fitted {
+  return {
+    from,
+    to,
+    points: Array.from({ length: SAMPLES + 1 }, (_, k) => {
+      const date = from + (k / SAMPLES) * (to - from);
+      return { time: clockTime(date), value: value(date) };
+    }),
+  };
+}
+
+/** The take read against the roll; `movements` are in the take's time. */
+export function read(
+  roll: Roll,
+  timing: TakeTiming,
+  movements: Movements,
+  options: ReadingOptions = {},
+): Reading {
+  const { between: voiceWeight = 1, id = () => crypto.randomUUID() } = options;
+  const { section, start, pulse } = timing;
+  const chords = roll.chords.filter((c) => c.date >= section.from && c.date < section.to);
+  const lag = voiceLag(roll, start, movements);
+  /** A moment of the take in the roll's time, the voice's lag taken off, and back. */
+  const toRoll = (t: Seconds): Seconds => t + start - lag;
+  const toTake = (time: Seconds): Seconds => time - start + lag;
+
+  const taps = readTaps(roll, timing, options.tapLead);
+  const spreads = spreadsOf(chords, taps.beats);
+  const sites = sitesOf(chords, section, pulse);
+  const boundaries = boundariesOf(roll, timing, movements, sites, toRoll);
+  const gestures = gesturesOf(roll, boundaries, movements, toTake);
+
+  /** The fine effort at a moment of the roll's time; NaN where the voice is silent. */
+  const effortAt = (time: Seconds): number => {
+    const frame = frameOf(toTake(time));
     return frame >= 0 && frame < movements.fine.length ? movements.fine[frame] : NaN;
   };
-  /** The effort at `time`, or the nearest there is on the way towards `towards`, within `REACH`. */
-  const nearAt = (time: Seconds, towards: Seconds): number => {
+  /** The effort at `time`, or the nearest within `REACH` on the way towards `towards`. */
+  const effortNear = (time: Seconds, towards: Seconds): number => {
     const step = Math.sign(towards - time) / FRAME_RATE;
     const limit = Math.min(REACH, Math.abs(towards - time));
     for (let t = time; Math.abs(t - time) <= limit; t += step) {
-      const e = fineAt(t);
+      const e = effortAt(t);
       if (Number.isFinite(e) || step === 0) return e;
     }
     return NaN;
   };
-  const pairs = chords
-    .map((c) => [fineAt(c.first), c.velocity] as const)
-    .filter(([e, v]) => Number.isFinite(e) && Number.isFinite(v));
-  let scale = 1;
-  let r = 0;
-  if (pairs.length >= 3) {
-    const meanE = pairs.reduce((s, p) => s + p[0], 0) / pairs.length;
-    const meanV = pairs.reduce((s, p) => s + p[1], 0) / pairs.length;
-    const see = pairs.reduce((s, p) => s + (p[0] - meanE) ** 2, 0);
-    const svv = pairs.reduce((s, p) => s + (p[1] - meanV) ** 2, 0);
-    const sev = pairs.reduce((s, p) => s + (p[0] - meanE) * (p[1] - meanV), 0);
-    if (see > 0 && svv > 0) {
-      scale = clamp(Math.sqrt(svv / see), SCALE.least, SCALE.most);
-      r = sev / Math.sqrt(see * svv);
-    }
-  }
+  const velocity = velocityOf(chords, effortAt);
   /**
-   * The dynamics at a place where no note sounds. The roll says nothing there, so it is the voice's
-   * to say: the roll's own dynamics, a straight line between the chords on either side, and on top
-   * of it what the voice does between those two chords beyond a straight line of its own (a swell
-   * through a held note, a sinking away), a decibel of effort counted as `scale` of the roll's
-   * velocity steps. Where the voice is silent there or at either chord, the straight line alone.
+   * The dynamics where no note sounds: the line between the neighbouring chords, plus how far the
+   * voice departs there from its own line between them (a swell through a held note, a sinking
+   * away). Where the voice is silent there or at either chord, the line alone.
    */
   const between = (date: Ticks): Between | null => {
     const before = roll.chords.findLast((c) => c.date < date);
@@ -537,81 +632,66 @@ export function read(
     const part = (date - before.date) / (after.date - before.date);
     const line = before.velocity + part * (after.velocity - before.velocity);
     const at = timeAt(roll, date);
-    // the voice at each chord, or where it sets in just after the one and dies away just before
-    // the other: a voice begins with a note, not ahead of it
-    const [e0, e1, e] = [nearAt(before.first, at), nearAt(after.first, at), fineAt(at)];
+    // the voice at each chord, or where it begins just after the first or ends just before the second
+    const [e0, e1, e] = [effortNear(before.first, at), effortNear(after.first, at), effortAt(at)];
     const voiced = Number.isFinite(e0) && Number.isFinite(e1) && Number.isFinite(e);
-    const beyond = voiced ? voiceCounts * scale * (e - (e0 + part * (e1 - e0))) : 0;
+    const beyond = voiced ? voiceWeight * velocity.scale * (e - (e0 + part * (e1 - e0))) : 0;
     return { date, velocity: Math.max(1, Math.round(line + beyond)), line, voiced };
   };
-  // everywhere between the chords that something can begin, and wherever a movement begins or ends
+  // at every site and boundary without a chord; a boundary needs a value even where the voice is silent
   const betweens = [...new Set([...sites, ...boundaries.map((b) => b.date)])]
     .filter((date) => !roll.chords.some((c) => c.date === date))
     .sort((a, b) => a - b)
     .flatMap((date) => {
       const value = between(date);
-      // a movement needs a value where it begins and ends; elsewhere only the voice gives one
       return value && (value.voiced || boundaries.some((b) => b.date === date)) ? [value] : [];
     });
 
-  // the calls: each gesture a tempo and a dynamics instruction over the same stretch
-  const beatLength = timing.pulse / (4 * TICKS_PER_QUARTER);
+  const beatLength = pulse / (4 * TICKS_PER_QUARTER);
   const beatTime = (c: Chord): Seconds => spreads.find((x) => x.date === c.date)?.beat ?? c.first;
-  const origin = roll.bars.find((b) => b.number === 1)?.date ?? 0;
-  const onPulse = (date: Ticks): boolean => (date - origin) % timing.pulse === 0;
-  const clock = [
-    ...roll.chords.map((c) => ({ date: c.date, time: beatTime(c) })),
-    ...silentOnsets.map((s) => ({ date: s.date, time: s.onset })),
-  ].sort((a, b) => a.date - b.date);
-  /** When the clock is at a score position: between its points, a straight line. */
+  const origin = pulseOrigin(roll);
+  const onPulse = (date: Ticks): boolean => (date - origin) % pulse === 0;
+  const clock = clockOf(roll, beatTime, taps.silentOnsets);
+  /** When the clock is at a score position, linearly interpolated. */
   const clockTime = (date: Ticks): Seconds => {
     let i = 0;
     while (i + 2 < clock.length && clock[i + 1].date <= date) i++;
     const [a, b] = [clock[i], clock[i + 1]];
     return a.time + ((date - a.date) / (b.date - a.date)) * (b.time - a.time);
   };
-  const sampled = (from: Ticks, to: Ticks, value: (date: Ticks) => number): Fitted => ({
-    from,
-    to,
-    points: Array.from({ length: SAMPLES + 1 }, (_, k) => {
-      const date = from + (k / SAMPLES) * (to - from);
-      return { time: clockTime(date), value: value(date) };
-    }),
-  });
-  const fittedTempo: Fitted[] = [];
-  const fittedDynamics: Fitted[] = [];
+
   const calls: Call[] = [];
   const tempos: TempoInstruction[] = [];
-  const dynamics: FittedDynamics[] = [];
-  const accents: Accents[] = [];
+  const fittedTempo: Fitted[] = [];
   for (const g of gestures) {
-    // the tempo is the beats': the chords on the tapped pulse, the beats tapped where no note
-    // sounds, and the movement's own ends; what the notes within a beat do is the rubato's
+    // the tempo follows the beats (the rubato takes what happens within them) and the gesture's ends
     const beatwise = clock.filter((p) => onPulse(p.date) || p.date === g.from || p.date === g.to);
     const tempo = fitTempo(beatwise, g.from, g.to, beatLength);
-    if (tempo) {
-      const instruction: TempoInstruction = { date: g.from, endDate: g.to, beatLength, ...tempo };
-      tempos.push(instruction);
-      fittedTempo.push(sampled(g.from, g.to, (date) => getTempoAt(date, instruction)));
-      calls.push({
-        id: id(),
-        name: 'InsertTempo',
-        options: { from: g.from, to: g.to, ...tempo, beatLength, scope: 'global' },
-        range: { from: g.from, to: g.to },
-      });
-    }
+    if (!tempo) continue;
+    const instruction: TempoInstruction = { date: g.from, endDate: g.to, beatLength, ...tempo };
+    tempos.push(instruction);
+    fittedTempo.push(sampled(g.from, g.to, clockTime, (date) => getTempoAt(date, instruction)));
+    calls.push({
+      id: id(),
+      name: 'InsertTempo',
+      options: { from: g.from, to: g.to, ...tempo, beatLength, scope: 'global' },
+      range: { from: g.from, to: g.to },
+    });
   }
+
+  const dynamics: FittedDynamics[] = [];
+  const fittedDynamics: Fitted[] = [];
+  const accents: Accents[] = [];
   for (const g of gestures) {
     const guides = betweens
       .filter((v) => v.date >= g.from && v.date <= g.to)
       .map((v): [Ticks, number] => [v.date, v.velocity]);
-    // the curve the desk fits through the movement's chords and the values between them
     const fit = fitDynamics(
       [
         ...roll.chords
           .filter((c) => c.date >= g.from && c.date <= g.to)
           .map((c) => ({ date: c.date, velocity: c.velocity })),
-        ...guides.map(([date, velocity]) => ({ date, velocity })),
+        ...guides.map(([date, value]) => ({ date, velocity: value })),
       ].sort((a, b) => a.date - b.date),
     );
     if (fit) dynamics.push(fit);
@@ -620,13 +700,12 @@ export function read(
       const target = fit.transitionTo ?? fit.volume;
       const curve = (date: Ticks): number =>
         transitionValueAt(x1, x2, fit.date, fit.endDate, fit.volume, target, date);
-      fittedDynamics.push(sampled(fit.date, fit.endDate, curve));
-      // what the chords do against the curve: the movement's accents
+      fittedDynamics.push(sampled(fit.date, fit.endDate, clockTime, curve));
       const off = chords
         .filter((c) => c.date >= g.from && c.date < g.to && c.date >= fit.date && c.date <= fit.endDate)
         .map((c) => ({ date: c.date, value: c.velocity - curve(c.date) }));
       const largest = Math.max(0, ...off.map((v) => Math.abs(v.value)));
-      if (largest >= minAccent)
+      if (largest >= MIN_ACCENT)
         accents.push({
           from: g.from,
           to: g.to,
@@ -637,47 +716,12 @@ export function read(
     calls.push({
       id: id(),
       name: 'InsertDynamics',
-      options: {
-        from: g.from,
-        to: g.to,
-        guides: { dataType: 'Map', value: guides },
-        scope: 'global',
-      },
+      options: { from: g.from, to: g.to, guides: { dataType: 'Map', value: guides }, scope: 'global' },
       range: { from: g.from, to: g.to },
     });
   }
-  // what the notes within each beat do against the tempo curve: a rubato over the beat
-  const rubatos: Rubato[] = [];
-  for (const beat of beats) {
-    const end = beat.date + timing.pulse;
-    const tempo = tempos.find((t) => t.date <= beat.date && end <= t.endDate);
-    const inner = chords.filter((c) => c.date > beat.date && c.date < end);
-    if (!tempo || inner.length === 0) continue;
-    const curve = (date: Ticks): Seconds => computeMillisecondsAt(date, tempo, TICKS_PER_QUARTER) / 1000;
-    const [t0, t1] = [clockTime(beat.date), clockTime(end)];
-    if (t1 <= t0) continue;
-    // the roll's proportions within the beat, on the curve's own time for it
-    const stretch = (curve(end) - curve(beat.date)) / (t1 - t0);
-    let xy = 0;
-    let xx = 0;
-    for (const c of inner) {
-      const target = curve(beat.date) + (beatTime(c) - t0) * stretch;
-      // the date at which the curve is at that time
-      let [lo, hi] = [beat.date, end];
-      for (let k = 0; k < 30; k++) {
-        const middle = (lo + hi) / 2;
-        if (curve(middle) < target) lo = middle;
-        else hi = middle;
-      }
-      const x = Math.log((c.date - beat.date) / timing.pulse);
-      const y = Math.log(clamp(((lo + hi) / 2 - beat.date) / timing.pulse, 1e-3, 1 - 1e-3));
-      xy += x * y;
-      xx += x * x;
-    }
-    const intensity = clamp(xy / xx, 0.2, 5);
-    if (Math.abs(intensity - 1) >= minRubato)
-      rubatos.push({ date: beat.date, length: timing.pulse, intensity });
-  }
+
+  const rubatos = rubatosOf(taps.beats, chords, tempos, pulse, clockTime, beatTime);
   for (const r of rubatos)
     calls.push({
       id: id(),
@@ -710,15 +754,11 @@ export function read(
 
   return {
     lag,
-    beats,
-    tapLead,
-    tapLeadFrom,
-    tapScatter,
-    silentOnsets: silentOnsets.map((s) => ({ date: s.date, onset: s.onset })),
+    ...taps,
     spreads,
     boundaries,
     gestures,
-    velocity: { scale, r },
+    velocity,
     betweens,
     clock: clock.filter((p) => p.date >= section.from && p.date <= section.to),
     fitted: { tempo: fittedTempo, dynamics: fittedDynamics },
@@ -728,7 +768,3 @@ export function read(
     calls,
   };
 }
-
-/** The roll's position at a moment of the take, for drawing the take over the score. */
-export const scoreDateAt = (roll: Roll, timing: TakeTiming, t: Seconds): Ticks =>
-  dateAt(roll, t + timing.start);

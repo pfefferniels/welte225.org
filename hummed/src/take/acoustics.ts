@@ -1,7 +1,8 @@
-// What is heard of a voice, frame by frame: how loud it is, whether the folds swing and at what
-// pitch, and how its sound is spread over three bands. The recording and the model's copy of it are
-// both read this way, and the inversion compares the two.
+// A voice's sound read frame by frame: its level, pitch and periodicity, and the levels of three
+// frequency bands. The inversion reads both the recording and the model's copy this way.
+import { clip } from '../shared/math.ts';
 import { SAMPLE_RATE } from '../shared/units.ts';
+import { makeSpectrum } from '../worker/fft.ts';
 import { HOP } from './body.ts';
 
 export interface Sound {
@@ -9,77 +10,44 @@ export interface Sound {
   readonly count: number;
   /** Level in dB (RMS over 30 ms). */
   readonly level: Float32Array;
-  /** The pitch in Hz, as found whether or not the frame is voiced. */
+  /** Pitch in Hz, found whether or not the frame is voiced. */
   readonly f0: Float32Array;
   /** How periodic the frame is, 0 to 1. */
   readonly periodicity: Float32Array;
-  /** Band levels in dB: where a hum has its sound, where an open mouth adds, where closed folds do. */
+  /**
+   * Band levels in dB: the low band carries a hum, the mid band grows as the lips open, the high
+   * band as the vocal folds close.
+   */
   readonly low: Float32Array;
   readonly mid: Float32Array;
   readonly high: Float32Array;
 }
 
-/** The bands' edges in Hz: low to `BANDS[1]`, mid to `BANDS[2]`, high to `BANDS[3]`. */
-export const BANDS = [70, 350, 2500, 5000] as const;
-/** The pitches looked for. */
-export const PITCH_RANGE = { low: 65, high: 520 } as const;
-
+/** The bands' edges in Hz: each band lies between two consecutive edges. */
+const BANDS = [70, 350, 2500, 5000] as const;
+/** The pitch range searched, Hz. */
+const PITCH_RANGE = { low: 65, high: 520 } as const;
 const LEVEL_WINDOW = Math.round(0.03 * SAMPLE_RATE);
 const FFT_SIZE = 2048;
+/** Added to every power before its logarithm, so that silence has a finite level. */
 const FLOOR = 1e-12;
 const db = (power: number): number => 10 * Math.log10(power + FLOOR);
 
-/** In-place radix-2 FFT of `re`, `im` (their length a power of two). */
-export function fft(re: Float64Array, im: Float64Array): void {
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) {
-      [re[i], re[j]] = [re[j], re[i]];
-      [im[i], im[j]] = [im[j], im[i]];
-    }
-  }
-  for (let size = 2; size <= n; size <<= 1) {
-    const half = size >> 1;
-    const step = (-2 * Math.PI) / size;
-    for (let start = 0; start < n; start += size)
-      for (let k = 0; k < half; k++) {
-        const c = Math.cos(step * k);
-        const s = Math.sin(step * k);
-        const a = start + k;
-        const b = a + half;
-        const tr = re[b] * c - im[b] * s;
-        const ti = re[b] * s + im[b] * c;
-        re[b] = re[a] - tr;
-        im[b] = im[a] - ti;
-        re[a] += tr;
-        im[a] += ti;
-      }
-  }
-}
-
-/** The band levels of every frame. */
+/** The band levels of every frame, from a Hann-windowed FFT centred on it. */
 function bands(samples: Float32Array, count: number): Pick<Sound, 'low' | 'mid' | 'high'> {
   const window = Float64Array.from(
     { length: FFT_SIZE },
     (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_SIZE),
   );
-  const bin = (hz: number): number => Math.round((hz * FFT_SIZE) / SAMPLE_RATE);
-  const edges = BANDS.map(bin);
+  const edges = BANDS.map((hz) => Math.round((hz * FFT_SIZE) / SAMPLE_RATE));
+  const spectrum = makeSpectrum(FFT_SIZE, window, edges[edges.length - 1]);
+  // silence of half a window at either end, so that every frame's window is there in full
+  const padded = new Float32Array(samples.length + FFT_SIZE);
+  padded.set(samples, FFT_SIZE / 2);
   const out = [new Float32Array(count), new Float32Array(count), new Float32Array(count)];
-  const re = new Float64Array(FFT_SIZE);
-  const im = new Float64Array(FFT_SIZE);
   for (let f = 0; f < count; f++) {
-    const start = f * HOP - FFT_SIZE / 2;
-    for (let i = 0; i < FFT_SIZE; i++) {
-      const k = start + i;
-      re[i] = k >= 0 && k < samples.length ? samples[k] * window[i] : 0;
-      im[i] = 0;
-    }
-    fft(re, im);
-    for (let b = 0; b < 3; b++) {
+    const { re, im } = spectrum(padded, f * HOP);
+    for (let b = 0; b < out.length; b++) {
       let power = 0;
       for (let k = edges[b]; k < edges[b + 1]; k++) power += re[k] * re[k] + im[k] * im[k];
       out[b][f] = db(power / (FFT_SIZE * FFT_SIZE));
@@ -90,7 +58,7 @@ function bands(samples: Float32Array, count: number): Pick<Sound, 'low' | 'mid' 
 
 /** The level of every frame. */
 function levels(samples: Float32Array, count: number): Float32Array {
-  // running sums of squares, so that each frame's window is two reads
+  // running sums of squares: each frame's window is the difference of two
   const sums = new Float64Array(samples.length + 1);
   for (let i = 0; i < samples.length; i++) sums[i + 1] = sums[i] + samples[i] * samples[i];
   const out = new Float32Array(count);
@@ -102,8 +70,10 @@ function levels(samples: Float32Array, count: number): Float32Array {
   return out;
 }
 
-/** The sound at a quarter of the rate, low-passed by two running means. */
+/** The factor the pitch search lowers the sample rate by. */
 const DECIMATION = 4;
+
+/** The sound at a quarter of the rate, low-passed by two running means first. */
 function decimate(samples: Float32Array): Float32Array {
   const mean = (x: Float32Array): Float32Array => {
     const out = new Float32Array(x.length);
@@ -123,13 +93,13 @@ function decimate(samples: Float32Array): Float32Array {
   return out;
 }
 
-/** Below this the normalized difference counts as a period found (YIN's threshold). */
+/** YIN's threshold: a normalized difference under it is a period found. */
 const YIN_THRESHOLD = 0.15;
 
 /**
- * Pitch and periodicity of every frame, after de Cheveigné and Kawahara's YIN: the lag at which the
- * sound differs least from itself, the first such dip rather than the deepest, so that a period is
- * not taken for two.
+ * Pitch and periodicity of every frame, by de Cheveigné and Kawahara's YIN: the first dip of the
+ * normalized difference under the threshold rather than the deepest, so that a period is not
+ * taken for two.
  */
 function pitches(samples: Float32Array, count: number): Pick<Sound, 'f0' | 'periodicity'> {
   const x = decimate(samples);
@@ -158,7 +128,6 @@ function pitches(samples: Float32Array, count: number): Pick<Sound, 'f0' | 'peri
     }
     for (let lag = minLag; lag <= maxLag; lag++) {
       if (d[lag] < YIN_THRESHOLD) {
-        // down to the bottom of this dip
         while (lag + 1 <= maxLag && d[lag + 1] < d[lag]) lag++;
         best = lag;
         bestValue = d[lag];
@@ -170,21 +139,21 @@ function pitches(samples: Float32Array, count: number): Pick<Sound, 'f0' | 'peri
       }
     }
     if (best < 0) continue;
-    // the dip's bottom between the lags, by a parabola through its three points
+    // the dip's bottom between lags, by a parabola through its three points
     const a = d[best - 1];
     const b = d[best];
     const c = d[best + 1];
     const curve = a - 2 * b + c;
-    const shift = curve > 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (a - c)) / curve)) : 0;
+    const shift = curve > 0 ? clip((0.5 * (a - c)) / curve, -0.5, 0.5) : 0;
     f0[f] = rate / (best + shift);
-    periodicity[f] = Math.max(0, Math.min(1, 1 - bestValue));
+    periodicity[f] = clip(1 - bestValue, 0, 1);
   }
   return { f0, periodicity };
 }
 
 /**
- * A sound (at 44.1 kHz), read frame by frame. Without `pitch` the pitch is not looked for (the
- * model's copy is given its pitch, and looking for it is most of the work).
+ * A sound (at 44.1 kHz), read frame by frame. With `pitch` false the pitch search, most of the
+ * work, is skipped (the model's copy is given its pitch).
  */
 export function analyse(samples: Float32Array, pitch = true): Sound {
   const count = Math.floor(samples.length / HOP);
@@ -197,21 +166,25 @@ export function analyse(samples: Float32Array, pitch = true): Sound {
   };
 }
 
-/** The frames in which the folds swing: periodic, and no more than `range` dB under the loudest. */
-export function voicedFrames(sound: Sound, range = 45, periodicity = 0.7): Uint8Array {
+/** A voiced frame lies no further than this under the loudest frames, dB. */
+const VOICED_RANGE = 45;
+const MIN_PERIODICITY = 0.7;
+/** A run of frames shorter than this inside the opposite is taken for its surroundings. */
+const MIN_RUN = 4;
+
+/** The frames in which the vocal folds vibrate: periodic and loud enough. */
+export function voicedFrames(sound: Sound): Uint8Array {
   const sorted = Float32Array.from(sound.level).sort();
   const top = sorted[Math.floor(0.98 * (sorted.length - 1))];
   const raw = Uint8Array.from({ length: sound.count }, (_, i) =>
-    sound.periodicity[i] >= periodicity && sound.level[i] > top - range ? 1 : 0,
+    sound.periodicity[i] >= MIN_PERIODICITY && sound.level[i] > top - VOICED_RANGE ? 1 : 0,
   );
-  // a frame or two that drop out inside a note, or stand alone in a silence, are no change of voice
   const out = raw.slice();
-  const run = 4;
   let i = 0;
   while (i < raw.length) {
     let j = i;
     while (j < raw.length && raw[j] === raw[i]) j++;
-    if (j - i < run && i > 0 && j < raw.length) out.fill(1 - raw[i], i, j);
+    if (j - i < MIN_RUN && i > 0 && j < raw.length) out.fill(1 - raw[i], i, j);
     i = j;
   }
   return out;

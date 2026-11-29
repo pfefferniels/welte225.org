@@ -1,7 +1,5 @@
-// What the roll gives: the recorded notes, each with the written note it plays, as MPM Desk's
-// alignment has them (../mpm/transcription.mei, one <recording> per take of the roll) and the
-// score positions of those notes (../mpm/score.msm). This is what a take is hummed along with and
-// what its movements are fitted to: the performance's MPM is not read.
+// The roll as MPM Desk's alignment has it: the recorded notes (../mpm/transcription.mei) with the
+// score positions of the notes they play (../mpm/score.msm), its pedalling, chords and bars.
 import { groupBy } from '../shared/math.ts';
 import type { Midi, Seconds, Ticks } from '../shared/units.ts';
 
@@ -9,7 +7,7 @@ export interface RollNote {
   /** The written note's `xml:id` (the repeat's notes end in `-rend2`). */
   readonly id: string;
   readonly pitch: Midi;
-  /** Where the note is written, and for how long, in ticks (720 a quarter). */
+  /** The written note's position and length. */
   readonly date: Ticks;
   readonly duration: Ticks;
   /** When the roll plays it, in seconds from its first note. */
@@ -25,17 +23,16 @@ export interface Press {
   readonly end: Seconds;
 }
 
-/** The notes written at one date, as the roll plays them, in the order they sound. */
+/** The notes written at one date, in the order they sound. */
 export interface Chord {
   readonly date: Ticks;
   readonly notes: readonly RollNote[];
-  /** The first and the last of its notes to sound. */
+  /** When its first and its last note sound. */
   readonly first: Seconds;
   readonly last: Seconds;
   /**
-   * How loud the chord is, as the dynamics are fitted to it: the mean of its notes; of a spread
-   * chord the loudest, since the desk explains the way up to it as the spread's own gradient
-   * (its `InsertDynamicsGradient`) and leaves the dynamics the note the spread arrives at.
+   * The velocity the dynamics are fitted to: the mean of its notes, or for a spread chord the
+   * loudest, as MPM Desk leaves the way up to it to the spread's dynamics gradient.
    */
   readonly velocity: number;
 }
@@ -60,17 +57,14 @@ export class RollError extends Error {
 }
 
 export const TICKS_PER_QUARTER = 720;
-/** A chord whose notes sound further apart than this is spread. */
+/** A chord whose first and last notes sound at least this far apart is spread. */
 export const SPREAD: Seconds = 0.03;
 
 const attribute = (tag: string, name: string): string | null =>
   new RegExp(`(?:^|\\s)${name.replace('.', '\\.')}="([^"]*)"`).exec(tag)?.[1] ?? null;
 const numberOf = (tag: string, name: string): number => Number(attribute(tag, name) ?? NaN);
 
-/**
- * The roll's take `source` (the one the reconstruction prefers; the first if none is named) against
- * the score.
- */
+/** The recording `source` of the roll (the first if it is not found), against the score. */
 export function readRoll(mei: string, msm: string, source?: string): Roll {
   const written = new Map<string, { pitch: Midi; date: Ticks; duration: Ticks }>();
   for (const [tag] of msm.matchAll(/<note\b[^>]*>/g)) {
@@ -118,7 +112,7 @@ export function readRoll(mei: string, msm: string, source?: string): Roll {
 
   const chords = chordsOf(notes);
 
-  // bars: by the time signatures; a first bar shorter than the next is the upbeat, bar 0
+  // bars by the time signatures; a first bar shorter than the next is an upbeat, bar 0
   const signatures = [...msm.matchAll(/<timeSignature\b[^>]*\/>/g)]
     .map(([tag]) => ({
       date: numberOf(tag, 'date'),
@@ -140,7 +134,7 @@ export function readRoll(mei: string, msm: string, source?: string): Roll {
   return { notes, chords, presses, bars, end };
 }
 
-/** The notes written at each date as chords, in the order of the score. */
+/** The notes grouped by date into chords, in score order. */
 function chordsOf(notes: readonly RollNote[]): Chord[] {
   return [...groupBy(notes, (n) => n.date)]
     .map(([date, members]): Chord => ({
@@ -156,7 +150,7 @@ function chordsOf(notes: readonly RollNote[]): Chord[] {
     .sort((a, b) => a.date - b.date);
 }
 
-/** A call of the reconstruction that corrects what was recorded (MPM Desk's `Modify`). */
+/** A call of the reconstruction (MPM Desk's work.json); `Modify` calls correct the recording. */
 export interface Correction {
   readonly name: string;
   readonly options: {
@@ -172,25 +166,19 @@ export interface Correction {
 }
 
 /**
- * The roll with the reconstruction's corrections of its velocities, as MPM Desk's chain makes
- * them before anything is fitted. A `Modify` corrects in one of two ways: an expansion states
- * `points` (the recorded velocities mapped onto another scale, by straight lines through its
- * points and on beyond the outermost), a shift states a `change` (so many steps added). Every
- * expansion runs before every shift, whatever order the calls come in, and either reaches the
- * notes it names, those of a stretch, or, naming neither, every note. Until November 2026 an
- * expansion was a call of its own name, `Expand`, and one saved so is read as what it is. The
- * dynamics are fitted to these, so the values between the notes have to be on their scale. Only
- * velocities of the whole piece (scope `global`) are corrected here: the published
- * reconstruction has no others of notes, and its pedals' corrections (`CorrectPedal`, a `Modify`
- * of a press) are not the take's, which pedals as the roll has it.
+ * The roll with the reconstruction's velocity corrections applied, as MPM Desk applies them before
+ * fitting, so that a take is read on the scale the dynamics are fitted on. A `Modify` with `points`
+ * maps velocities piecewise linearly (extrapolated beyond the outer points); one with a `change`
+ * shifts them. All mappings run before all shifts. Each applies to the notes it names, else to a
+ * date range, else to every note. Only global note corrections are applied: pedal corrections
+ * name `pedalIDs`, and the take keeps the roll's pedalling.
  */
 export function withCorrections(roll: Roll, calls: readonly Correction[]): Roll {
   const velocities = calls.filter(
     (c) =>
-      (c.name === 'Modify' || c.name === 'Expand') &&
+      c.name === 'Modify' &&
       c.options.aspect === 'velocity' &&
       c.options.scope === 'global' &&
-      // a press has no velocity: a call that names presses is about no note
       !c.options.pedalIDs,
   );
   const selects = ({ noteIDs, from, to }: Correction['options'], note: RollNote): boolean =>
@@ -200,30 +188,32 @@ export function withCorrections(roll: Roll, calls: readonly Correction[]): Roll 
         ? note.date >= from && note.date <= to
         : true;
   let notes = roll.notes;
-  for (const { options } of velocities.filter((c) => c.options.points !== undefined)) {
-    const points = options.points ?? [];
-    if (points.length < 2) continue;
-    const map = (value: number): number => {
-      let k = 1;
-      while (k < points.length - 1 && value > points[k][0]) k++;
-      const [x0, y0] = points[k - 1];
-      const [x1, y1] = points[k];
-      return y0 + ((value - x0) * (y1 - y0)) / (x1 - x0);
-    };
-    notes = notes.map((n) => (selects(options, n) ? { ...n, velocity: Math.max(0, map(n.velocity)) } : n));
-  }
-  for (const { options } of velocities.filter((c) => c.options.points === undefined)) {
-    const change = options.change ?? 0;
+  const correct = (options: Correction['options'], velocity: (recorded: number) => number): void => {
     notes = notes.map((n) =>
-      selects(options, n) ? { ...n, velocity: Math.max(0, n.velocity + change) } : n,
+      selects(options, n) ? { ...n, velocity: Math.max(0, velocity(n.velocity)) } : n,
     );
+  };
+  for (const { options } of velocities) {
+    const { points } = options;
+    if (points && points.length >= 2) correct(options, (v) => piecewiseLinear(points, v));
   }
+  for (const { options } of velocities)
+    if (!options.points) correct(options, (v) => v + (options.change ?? 0));
   return { ...roll, notes, chords: chordsOf(notes) };
 }
 
+/** The line through `points` (sorted by x) at `x`, extended beyond the outer points. */
+function piecewiseLinear(points: readonly (readonly [number, number])[], x: number): number {
+  let k = 1;
+  while (k < points.length - 1 && x > points[k][0]) k++;
+  const [x0, y0] = points[k - 1];
+  const [x1, y1] = points[k];
+  return y0 + ((x - x0) * (y1 - y0)) / (x1 - x0);
+}
+
 /**
- * When the roll is at a score position: the chords' first notes, and a straight line between them
- * (and beyond the ends, at the pace of the nearest two).
+ * When the roll is at a score position: linear between the chords' first notes, extrapolated from
+ * the nearest two beyond the ends.
  */
 export function timeAt(roll: Roll, date: Ticks): Seconds {
   const c = roll.chords;
@@ -234,7 +224,7 @@ export function timeAt(roll: Roll, date: Ticks): Seconds {
   return a.first + ((date - a.date) / (b.date - a.date)) * (b.first - a.first);
 }
 
-/** The score position the roll is at, at a time: the inverse of `timeAt`. */
+/** The score position the roll is at at a time: the inverse of `timeAt`. */
 export function dateAt(roll: Roll, time: Seconds): Ticks {
   const c = roll.chords;
   let i = 0;
@@ -245,7 +235,7 @@ export function dateAt(roll: Roll, time: Seconds): Ticks {
   return a.date + ((time - a.first) / (b.first - a.first)) * (b.date - a.date);
 }
 
-/** A stretch of the piece to hum along with: whole bars, the first bar and the last, counted from 1. */
+/** A stretch of whole bars, `firstBar` to `lastBar` (counted from 1), and its score range. */
 export interface Section {
   readonly firstBar: number;
   readonly lastBar: number;
@@ -257,7 +247,7 @@ export function sectionOf(roll: Roll, firstBar: number, lastBar: number): Sectio
   const first = roll.bars.find((b) => b.number === firstBar);
   const last = roll.bars.find((b) => b.number === lastBar);
   if (!first || !last || lastBar < firstBar) throw new RollError(`no bars ${firstBar} to ${lastBar}`);
-  // an upbeat belongs to the first bar
+  // an upbeat belongs to bar 1
   const upbeat = roll.bars.find((b) => b.number === 0);
   return {
     firstBar,

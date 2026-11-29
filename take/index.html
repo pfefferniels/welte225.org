@@ -3,13 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>A take: WM 225 hummed and tapped along with</title>
+    <title>A take: humming along with WM 225</title>
     <meta
       name="description"
-      content="A prototype: a few bars of Welte-Mignon roll 225 are played, a listener hums and taps along, and the voice is read back into the movements of a body by VocalTractLab and brought together with the roll as Music Performance Markup."
+      content="A prototype: hum and tap along with a few bars of Welte-Mignon roll 225. VocalTractLab reads the voice as breathing, effort and lip movements, which are combined with the roll into MPM Desk calls and MPM."
     />
     <meta name="author" content="Niels Pfeffer" />
-    <!-- the page's code lives in /hummed/, with the voice it shares (src/take/) -->
+    <!-- the page's script and data are under /hummed/ (source: hummed/src/take/) -->
     <base href="/hummed/" />
     <style>
       :root {
@@ -135,11 +135,10 @@
     <main>
       <h1>A take</h1>
       <p>
-        A few bars of the roll are played. Listen to them some times; then
-        record, and while they play, hum the voice you hear leading and tap the
-        beat on any key. The pitch does not matter: how the voice swells, where
-        it turns, where you breathe. Wear headphones, so that the microphone
-        hears only you.
+        Choose a few bars of the roll and listen to them. Then record: while
+        they play, hum the leading voice and tap the beat on any key. Pitch does
+        not matter; what counts is where the voice swells, turns and breathes.
+        Use headphones so the microphone hears only you.
       </p>
 
       <div class="bar">
@@ -172,7 +171,7 @@
           ><input id="with-roll" type="checkbox" checked /> with the roll</label
         >
         <label
-          >the effort smoothed over
+          >effort smoothing
           <input
             id="smoothing"
             type="number"
@@ -184,7 +183,7 @@
           s</label
         >
         <label
-          >a turn from
+          >turn threshold
           <input
             id="prominence"
             type="number"
@@ -196,7 +195,7 @@
           dB</label
         >
         <label
-          >the voice between the notes ×
+          >voice between notes ×
           <input
             id="between"
             type="number"
@@ -211,7 +210,7 @@
       <div id="performance" class="bar" hidden>
         <button id="play-mpm" type="button">Hear the MPM</button>
         <label
-          >its expression
+          >expression
           <input
             id="exaggeration"
             type="range"
@@ -229,18 +228,16 @@
       <pre id="report"></pre>
 
       <p>
-        The voice is read back into a body: VocalTractLab sings the take again
-        and again, its lungs, vocal folds and lips corrected each time by how
-        its sound differs from yours, until the copy lies on the take. What the
-        body did then, where its effort grew and turned and where it breathed,
-        says where one instruction ends and the next begins and what happens
-        between the notes; the taps say where the beat falls where no note
-        sounds, and on which note of a spread chord. The rest is fitted to the
-        roll. The calls saved are MPM Desk's own, for its chain to write the MPM
-        from. What the tempo and the dynamics leave is read too: the notes
-        within a beat against the tempo as rubato, the chords against the
-        dynamics as accents. All of it is written as MPM, which espressivo
-        performs with its expression as it was read, taken away, or exaggerated.
+        How it works: VocalTractLab sings the take repeatedly, adjusting its
+        lung pressure, vocal folds and lips each round until its copy matches
+        your recording. Where the modelled effort grows, turns or pauses for
+        breath, one tempo and dynamics instruction ends and the next begins; the
+        effort also gives the dynamics between the notes. The taps place the
+        beat where no note sounds and within spread chords. Everything else is
+        fitted to the roll, and what the tempo and dynamics leave is read as
+        rubato and accents. The result is saved as MPM Desk calls and as MPM,
+        which espressivo plays with its expression as read, removed or
+        exaggerated.
       </p>
 
       <footer>

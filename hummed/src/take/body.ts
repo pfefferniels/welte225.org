@@ -1,34 +1,35 @@
-// The body a hum is read back into: VocalTractLab's speaker, moved by four things a hummer does.
-// The lungs push (pressure), the vocal folds close more or less (adduction, from breathy to modal),
-// they are tensed to a pitch, and the lips part (opening). A sound is taken apart by finding the
-// course of these four that makes the model sound as the recording does (inversion.ts).
+// The body a hum is read back into: VocalTractLab's speaker, driven frame by frame by lung pressure,
+// vocal-fold adduction, pitch and lip opening, and the sound those tracks make.
 import { clip } from '../shared/math.ts';
 import { SAMPLE_RATE, STATE_STEP, type Seconds } from '../shared/units.ts';
 import type { StatePair, VtlEngine } from '../vtl/engine.ts';
 
-/** Samples between two frames of a track: 5 ms, two of VocalTractLab's tract states. */
+/** Samples per track frame: two tract states, 5 ms. */
 export const HOP = 2 * STATE_STEP;
-/** Frames a second. */
+/** Track frames per second. */
 export const FRAME_RATE = SAMPLE_RATE / HOP;
 export const frameOf = (t: Seconds): number => Math.round(t * FRAME_RATE);
 export const timeOf = (frame: number): Seconds => frame / FRAME_RATE;
 
-/** What the body does, frame by frame. */
+/** The body's movements, frame by frame. */
 export interface Tracks {
   readonly count: number;
-  /** The folds' pitch in Hz, carried through where they do not sound. */
+  /** Pitch in Hz, carried through the silences. */
   readonly f0: Float32Array;
-  /** Lung pressure in dPa (VocalTractLab's unit; a spoken voice has some 8000). 0: no air pushed. */
+  /** Lung pressure in dPa (a speaking voice has about 8000); 0 pushes no air. */
   readonly pressure: Float32Array;
-  /** How far the folds are closed: 0 breathy, 1 modal. */
+  /** Vocal-fold adduction: 0 breathy, 1 modal. */
   readonly adduction: Float32Array;
-  /** How far the lips are parted: 0 a hum, 1 an open "a". */
+  /** Lip opening: 0 a hum, 1 an open "a". */
   readonly opening: Float32Array;
 }
 
+/** The pitch of tracks before one is known, Hz. */
+const RESTING_F0 = 120;
+
 export const emptyTracks = (count: number): Tracks => ({
   count,
-  f0: new Float32Array(count).fill(120),
+  f0: new Float32Array(count).fill(RESTING_F0),
   pressure: new Float32Array(count),
   adduction: new Float32Array(count),
   opening: new Float32Array(count),
@@ -36,11 +37,11 @@ export const emptyTracks = (count: number): Tracks => ({
 
 /** The speaker's shapes the body moves between. */
 export interface Body {
-  /** The tract humming: lips closed, the velum low. */
+  /** The tract humming: lips closed, velum lowered. */
   readonly closed: Float64Array;
-  /** The tract on an "a", the lips parted, the nose shut. */
+  /** The tract on an "a": lips open, nose closed. */
   readonly open: Float64Array;
-  /** The glottis from breathy to modal, in equal steps; each shape the 11 control parameters. */
+  /** Glottis shapes from breathy to modal in equal steps, each its control parameters. */
   readonly glottis: readonly Float64Array[];
 }
 
@@ -48,14 +49,19 @@ export class BodyError extends Error {
   override name = 'BodyError';
 }
 
-/** The hum's shape: the middle of the three hums fitted to the recorded one. */
+/** The humming tract: the middle of three hums fitted to a recorded one. */
 const CLOSED_SHAPE = 'c3_3';
 const OPEN_SHAPE = 'ah';
+/** The glottis shapes g00 to g20. */
 const GLOTTIS_STEPS = 21;
-/** Where the lung pressure sits among the glottis's control parameters, and the pitch. */
-const F0 = 0;
-const PR = 1;
+/** Indices of the pitch and the lung pressure among a glottis shape's control parameters. */
+const F0_PARAM = 0;
+const PRESSURE_PARAM = 1;
+/** The pitch range the folds are driven over, Hz. */
+const F0_RANGE = { low: 40, high: 600 } as const;
 export const MAX_PRESSURE = 15000;
+/** Tract states per synthesized block. */
+const BLOCK_STATES = 40;
 
 function shape(xml: string, name: string, param: 'param' | 'control_param'): Float64Array {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -79,17 +85,11 @@ export function readBody(speakerXml: string): Body {
 }
 
 /**
- * The tracks as VocalTractLab's states, one every 2.5 ms, and the lips' opening per ms. Frames
- * [from, to) only; the tract holds the hum's shape and the "a"'s, the engine blends their tubes.
+ * The tracks as VocalTractLab's states (two a frame) and the lip opening per millisecond, which
+ * weights the engine's blend of the closed and the open tract.
  */
-export function statesOf(
-  body: Body,
-  tracks: Tracks,
-  from = 0,
-  to = tracks.count,
-): { readonly states: StatePair; readonly weight: Float32Array } {
-  const frames = to - from;
-  const count = frames * 2;
+function statesOf(body: Body, tracks: Tracks): { readonly states: StatePair; readonly weight: Float32Array } {
+  const count = tracks.count * 2;
   const tractParams = body.closed.length;
   const glottisParams = body.glottis[0].length;
   const closed = new Float64Array(count * tractParams);
@@ -97,9 +97,10 @@ export function statesOf(
   const glottis = new Float64Array(count * glottisParams);
   const msPerState = (STATE_STEP / SAMPLE_RATE) * 1000;
   const weight = new Float32Array(Math.ceil(count * msPerState) + 1);
+  /** A track at fractional frame `x`, linearly interpolated. */
   const at = (track: Float32Array, x: number): number => {
-    const i = Math.min(to - 1, from + Math.floor(x));
-    const j = Math.min(to - 1, i + 1);
+    const i = Math.min(tracks.count - 1, Math.floor(x));
+    const j = Math.min(tracks.count - 1, i + 1);
     return track[i] + (x - Math.floor(x)) * (track[j] - track[i]);
   };
   for (let s = 0; s < count; s++) {
@@ -112,25 +113,21 @@ export function statesOf(
     const g = s * glottisParams;
     for (let k = 0; k < glottisParams; k++)
       glottis[g + k] = body.glottis[lo][k] + f * (body.glottis[lo + 1][k] - body.glottis[lo][k]);
-    glottis[g + F0] = clip(at(tracks.f0, x), 40, 600);
-    glottis[g + PR] = clip(at(tracks.pressure, x), 0, MAX_PRESSURE);
+    glottis[g + F0_PARAM] = clip(at(tracks.f0, x), F0_RANGE.low, F0_RANGE.high);
+    glottis[g + PRESSURE_PARAM] = clip(at(tracks.pressure, x), 0, MAX_PRESSURE);
   }
   for (let ms = 0; ms < weight.length; ms++) weight[ms] = clip(at(tracks.opening, ms / msPerState / 2), 0, 1);
   return { states: { closed: { count, tract: closed, glottis }, open: { count, tract: open } }, weight };
 }
 
-/** The sound of the tracks' frames [from, to): `HOP` samples a frame. */
-export function soundOf(
-  engine: VtlEngine,
-  body: Body,
-  tracks: Tracks,
-  from = 0,
-  to = tracks.count,
-): Float32Array {
-  const { states, weight } = statesOf(body, tracks, from, to);
-  const out = new Float32Array((to - from) * HOP);
+/** The sound of the tracks, `HOP` samples a frame. */
+export function soundOf(engine: VtlEngine, body: Body, tracks: Tracks): Float32Array {
+  const { states, weight } = statesOf(body, tracks);
+  const out = new Float32Array(tracks.count * HOP);
   let filled = 0;
-  for (const block of engine.synthesize(states, weight, 0, states.closed.count, { blockStates: 40 })) {
+  for (const block of engine.synthesize(states, weight, 0, states.closed.count, {
+    blockStates: BLOCK_STATES,
+  })) {
     out.set(block.samples.subarray(0, Math.min(block.samples.length, out.length - filled)), filled);
     filled += block.samples.length;
   }

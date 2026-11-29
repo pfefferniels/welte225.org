@@ -1,17 +1,22 @@
-// The take's worker: VocalTractLab, into which a take's sound is read back (inversion.ts), and the
-// reading of its movements against the roll. It keeps the last take taken apart, so that its
-// movements can be read anew without singing it again.
+// The take's worker: inverts a take with VocalTractLab and reads it against the roll. It keeps the
+// last take's inversion, so that its movements can be read again with other options.
 import { VtlEngine } from '../vtl/engine.ts';
 import type { CreateVtl } from '../vtl/module.ts';
 import { readBody, type Body } from './body.ts';
+import { readTake } from './index.ts';
 import { invert, type Inversion } from './inversion.ts';
-import { movementsOf } from './movements.ts';
 import { performTake, takeMpm } from './mpm.ts';
 import type { TakeRequest, TakeResponse } from './protocol.ts';
-import { read, type ReadingOptions, type TakeTiming } from './reading.ts';
+import type { TakeTiming } from './reading.ts';
 import type { Roll } from './roll.ts';
 
 const PASSES = 4;
+const TITLE = 'A take: hummed and tapped along with the roll';
+
+const scope = self as unknown as { postMessage(message: TakeResponse): void };
+const post = (message: TakeResponse): void => {
+  scope.postMessage(message);
+};
 
 const get = async (url: string): Promise<Response> => {
   const response = await fetch(url);
@@ -37,83 +42,38 @@ async function load(): Promise<{ engine: VtlEngine; body: Body }> {
 }
 
 let loaded: ReturnType<typeof load> | null = null;
-let last: { inversion: Inversion; roll: Roll; timing: TakeTiming; mpm: string } | null = null;
 let score: Promise<string> | null = null;
-const TITLE = 'A take: hummed and tapped along with the roll';
-
-const post = (message: TakeResponse, transfer: Transferable[] = []): void => {
-  (self as unknown as { postMessage(m: TakeResponse, t: Transferable[]): void }).postMessage(
-    message,
-    transfer,
-  );
-};
-
-const readingOf = (request: Extract<TakeRequest, { type: 'analyse' | 'reread' }>): ReadingOptions => ({
-  ...(request.tapLead === undefined ? {} : { tapLead: request.tapLead }),
-  ...(request.between === undefined ? {} : { between: request.between }),
-});
+let last: { take: number; inversion: Inversion; roll: Roll; timing: TakeTiming; mpm: string } | null = null;
 
 async function handle(request: TakeRequest): Promise<void> {
   if (request.type === 'perform') {
     if (!last) throw new Error('no take to perform');
     const msm = await (score ??= get('../mpm/score.msm').then((r) => r.text()));
-    post({
-      type: 'performed',
-      factor: request.factor,
-      ...performTake(msm, last.mpm, last.timing.section, request.factor),
-    });
+    post({ type: 'performed', ...performTake(msm, last.mpm, last.timing.section, request.factor) });
     return;
   }
   if (request.type === 'reread') {
-    if (!last) throw new Error('no take to read anew');
-    const { inversion, roll, timing } = last;
-    const movements = movementsOf(
-      inversion.tracks,
-      inversion.voiced,
-      inversion.target.level,
-      request.movements,
-    );
-    const reading = read(roll, timing, movements, readingOf(request));
+    if (!last) throw new Error('no take to read again');
+    const { take, inversion, roll, timing } = last;
+    const { movements, reading } = readTake(inversion, roll, timing, request);
     last.mpm = takeMpm(roll, timing.section, reading, TITLE);
-    post({ type: 'reread', movements, reading, mpm: last.mpm });
+    post({ type: 'reread', take, movements, reading, mpm: last.mpm });
     return;
   }
+  const { take, roll, timing } = request;
   const { engine, body } = await (loaded ??= load());
   const inversion = invert(engine, body, request.samples, {
     passes: PASSES,
     equalize: request.equalize,
     onPass: (pass, misfit) => {
-      post({ type: 'round', pass, passes: PASSES, misfit });
+      post({ type: 'round', take, pass, passes: PASSES, misfit });
     },
   });
-  const movements = movementsOf(
-    inversion.tracks,
-    inversion.voiced,
-    inversion.target.level,
-    request.movements,
-  );
-  const reading = read(request.roll, request.timing, movements, readingOf(request));
-  const mpm = takeMpm(request.roll, request.timing.section, reading, TITLE);
-  last = { inversion, roll: request.roll, timing: request.timing, mpm };
-  const { tracks } = inversion;
-  post({
-    type: 'done',
-    result: {
-      frames: tracks.count,
-      f0: tracks.f0,
-      pressure: tracks.pressure,
-      adduction: tracks.adduction,
-      opening: tracks.opening,
-      voiced: inversion.voiced,
-      level: inversion.target.level,
-      // a copy of its own, so that the worker keeps what it reads anew from
-      copy: inversion.copy.slice(),
-      misfits: inversion.misfits,
-      movements,
-      reading,
-      mpm,
-    },
-  });
+  const { movements, reading } = readTake(inversion, roll, timing, request);
+  const mpm = takeMpm(roll, timing.section, reading, TITLE);
+  last = { take, inversion, roll, timing, mpm };
+  const { tracks, voiced, copy, misfits } = inversion;
+  post({ type: 'done', take, result: { tracks, voiced, copy, misfits, movements, reading, mpm } });
 }
 
 self.addEventListener('message', (event: MessageEvent<TakeRequest>) => {
