@@ -27,6 +27,8 @@ export interface Palette {
   /** The piano's ink where it plays a reduction under the voice, and the humming's: as the front page has them. */
   readonly piano: string;
   readonly hum: string;
+  /** The takes' colours, in their order, as MPM Desk has them. */
+  readonly takes: readonly string[];
   readonly sans: string;
   readonly serif: string;
 }
@@ -81,6 +83,7 @@ export class Sheet {
       apart: get('--apart', '#a3232f'),
       piano: get('--piano', '#344860'),
       hum: get('--hum', '#b81c2c'),
+      takes: [get('--take-1', '#e6194b'), get('--take-2', '#3cb44b')],
       sans: get('--sans', 'Helvetica, Arial, sans-serif'),
       serif: get('--serif', 'Georgia, serif'),
     };

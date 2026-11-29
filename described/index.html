@@ -32,6 +32,9 @@
         /* at a level of elaboration: the piano under the voice, and the humming, as the front page inks them */
         --piano: #344860;
         --hum: #b81c2c;
+        /* the takes of the roll, the preferred one first, as MPM Desk colours them */
+        --take-1: #e6194b;
+        --take-2: #3cb44b;
         --sans: Helvetica, Arial, sans-serif;
         --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
       }
@@ -242,13 +245,17 @@
         font-weight: 600;
         font-size: 1.1rem;
       }
+      /* a long sentence gives way to the links after it, which keep some room */
       .where {
-        flex: 0 0 auto;
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
         color: var(--muted);
       }
       .calls {
         flex: 1 1 0;
-        min-width: 0;
+        min-width: 9rem;
         overflow: hidden;
         text-overflow: ellipsis;
         font-size: 0.9rem;
@@ -398,7 +405,7 @@
         Alfred Grünfeld plays Schumann on Welte-Mignon roll 225 (1905): what was
         said of the playing, where it was said of, and for each remark its
         notes; and along the fader, from these ideas, how the reconstructed
-        performance is built up to the piece.
+        performance is built up to the piece, and what the piece rests on.
       </p>
     </header>
 
@@ -408,7 +415,7 @@
           id="roll"
           tabindex="0"
           role="img"
-          aria-label="The recording as a roll over a grand staff, with what was said of the playing where the notes are it was said of; a remark's notes come into sight when it is pointed at or chosen: what the reconstruction's MPM renders, each with a gray shadow where it was played otherwise. With the fader under it at a level of elaboration, it shows what the piano plays there and the line the voice hums. The arrow keys go from one remark to the next and play its passage; Space plays and pauses."
+          aria-label="The recording as a roll over a grand staff, with what was said of the playing where the notes are it was said of; a remark's notes come into sight when it is pointed at or chosen: what the reconstruction's MPM renders, each with a gray shadow where it was played otherwise. With the fader under it at a level of elaboration, it shows what the piano plays there and the line the voice hums; right of the piece, what the roll gave as the reconstruction corrects it, and every take's reading of each note. The arrow keys go from one remark to the next and play its passage; Space plays and pauses."
         ></canvas>
         <div class="spacer" id="spacer"></div>
       </div>
@@ -419,7 +426,7 @@
     <div class="fader">
       <svg
         id="fader"
-        aria-label="What the roll shows and plays: the ideas, then the levels of elaboration up to the piece. Left and right move it; Page Up and Page Down go to the next stop and the one before."
+        aria-label="What the roll shows and plays: the ideas, then the levels of elaboration up to the piece, then what the piece rests on, the roll as it was read and corrected and every take's reading of it. Left and right move it; Page Up and Page Down go to the next stop and the one before."
       ></svg>
     </div>
 

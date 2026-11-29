@@ -5,7 +5,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble } from '../src/described/assemble.ts';
-import { LEVELS, nearest, PIECE, placesOf, stageAt, STOPS, voicedAt, WAYS } from '../src/described/fader.ts';
+import {
+  levelAt,
+  LEVELS,
+  nearest,
+  PIECE,
+  placesOf,
+  stageAt,
+  STOPS,
+  voicedAt,
+  WAYS,
+} from '../src/described/fader.ts';
 import {
   broughtOut,
   layLevel,
@@ -56,7 +66,7 @@ const pictureAt = (level: number): Picture => {
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
 
 describe('the fader’s table', () => {
-  it('begins at the ideas and goes through the seven levels by their names, to the piece', () => {
+  it('begins at the ideas, goes through the seven levels by their names to the piece, and on to what it rests on', () => {
     assert.deepEqual(
       STOPS.map(({ label }) => label),
       [
@@ -68,17 +78,26 @@ describe('the fader’s table', () => {
         'piece on eighths',
         'piece on sixteenths',
         'piece',
+        'Corrections',
+        'Base Text',
       ],
     );
-    assert.equal(STOPS[0].level, undefined);
+    assert.deepEqual(STOPS[0].shows, { the: 'ideas' });
     assert.deepEqual(
-      STOPS.slice(1).map(({ level }) => level),
-      [0, 1, 2, 3, 4, 5, 6],
+      STOPS.map((_, stop) => levelAt(stop)),
+      [undefined, 0, 1, 2, 3, 4, 5, 6, undefined, undefined],
     );
     assert.equal(STOPS[PIECE + 1].label, 'piece');
     assert.equal(new Set(STOPS.map(({ key }) => key)).size, STOPS.length);
     for (const { key } of STOPS) assert.match(key, /^[a-z-]+$/);
-    assert.equal(new Set(STOPS.map(({ group }) => group)).size, 2);
+    assert.deepEqual(
+      [...new Set(STOPS.map(({ group }) => group))],
+      ['Ideas', 'The performance, reconstructed', 'What it rests on'],
+    );
+    assert.deepEqual(
+      STOPS.slice(PIECE + 2).map(({ shows }) => shows.the),
+      ['corrected', 'readings'],
+    );
   });
   it('has a way from each stop to the next', () => {
     assert.equal(WAYS.length, STOPS.length - 1);
@@ -90,10 +109,12 @@ describe('the fader’s table', () => {
     for (let i = 1; i < places.length; i++) assert.ok(places[i] > places[i - 1]);
     const [across, within] = [places[1] - places[0], places[2] - places[1]];
     assert.ok(across > within * 1.2);
-    for (let i = 2; i < places.length; i++)
-      assert.ok(Math.abs(places[i] - places[i - 1] - within) < 1e-12, `stop ${i}`);
+    for (let i = 2; i < places.length; i++) {
+      const way = STOPS[i].group === STOPS[i - 1].group ? within : across;
+      assert.ok(Math.abs(places[i] - places[i - 1] - way) < 1e-12, `stop ${i}`);
+    }
     // further groups to the right take their room from all alike
-    const more = placesOf([...STOPS, { group: 'ground' }, { group: 'ground' }, { group: 'rolls' }]);
+    const more = placesOf([...STOPS, { group: 'rolls' }, { group: 'rolls' }, { group: 'rolls' }]);
     assert.equal(more.length, STOPS.length + 3);
     assert.ok(Math.abs(more[more.length - 1] - 1) < 1e-12);
     for (let i = 1; i < more.length; i++) assert.ok(more[i] > more[i - 1]);

@@ -912,8 +912,9 @@ and the words stay where they are.
 **The fader** (`fader.ts`, `track.ts`) lies under the roll, and all of the above is its left end:
 the ideas. From there it goes through the reconstructed performance as it is built up, the seven
 levels of the front page's table (`shared/shape.ts`) by their names, from the harmonies in half
-notes to the piece; and it is to go on to the paper rolls (the reconstruction's ground, the rolls
-and their copies), which are not built yet. It is a table: `STOPS`, each stop with its name, its
+notes to the piece; then to what the piece rests on, the roll as it was read and corrected and the
+takes' readings of it (below); and it is to go on to the paper rolls and their copies, which are
+not built yet. It is a table: `STOPS`, each stop with its name, its
 group and what is drawn and played there, and `WAYS`, for each way from a stop to the next how
 much there is, from where to where along it, of five things: the words and arrows of the remarks
 that are not chosen, the roll's own notes, what only the stop on the left shows, what only the one
@@ -962,6 +963,45 @@ passage holds that place, a further click the next larger, and after the largest
 again; a click on the ruler leaves the line there. The arrow keys go from remark to remark at any
 place, and Escape lets go.
 
+**What the piece rests on** (`base.ts`, `base-notes.ts`, `base-said.ts`). Right of the piece the
+fader has two stops in a group of their own. What they show is made of the layers under the
+reconstruction (`layers/layers.ts`: `layersOf`, of the score, the transcription and the work file,
+which the page has; some 12 ms, when the fader first goes right of the piece). At **Corrections**
+the reconstruction's notes give way to what the roll gave: each note where the preferred take
+plays it, as long as it holds it and as loud as the corrections leave it (the page's own
+`played`), in the hands' colours. A note of both stays and moves from the one's place to the
+other's, as between two levels; what only the reconstruction plays goes. The grace notes, to
+which the score gives no date and which the reconstruction does not play, come in as the take
+plays them, in their own colour (no correction names them, so for drawing them among the others
+their loudness is put on the mapping's scale). The pedals come back in their rows as the take
+presses them. A note that a shift changed has a dotted outline at the loudness it was read at, as
+the mapping has it before the shift, beside its box at the loudness it was corrected to, as MPM
+Desk's describe roll draws a note that arrived otherwise. The focus line says what the corrections
+come to: the mapping's points, how many notes are shifted in how many places, with the mapping and
+the choice of take to open in MPM Desk. A note pointed at says its own (read at, mapped to,
+shifted by), each of its calls to open, and stays in the line, so that its links can be reached,
+until another is pointed at, an idea is chosen, the fader comes to rest elsewhere, or Escape.
+
+At **Base Text** each note comes apart into its readings, one for each take, as MPM Desk's base
+text draws them: a bar each, half a row tall, one under the other; the reading taken solid, the
+one set aside faint (0.35) and dashed; in the take's colour (MPM Desk's two, by the takes' order),
+as strong as its velocity on the roll ((v + 40) / 127); a brace at their left where they differ. On
+the way there a note's box becomes the bar of the reading taken, the hand's colour giving way to
+the take's, and the reading set aside comes out from under it; the dotted outlines go, and each
+pedal's row parts in two, a take each. A note of the score that no take plays is a dotted place
+where the score has it. The focus line says how many notes the takes play, in how many they agree
+and differ and in what, and how many the roll does not play; a note pointed at, how each take
+reads it and which reading is taken, with its hole to open on the site (both, where the takes read
+different holes). The takes are called by the sigla of the versions they emulate, which are in
+`../described/rolls.json`: it is asked for when the fader first comes to the way to Base Text and
+never waited for; without it they are the preferred take and the other.
+
+An idea that is chosen stays brought out at both stops: its notes or their readings at full ink,
+what is played around it at 0.38, the rest at 0.22, its words out of the way. The ruler, the line
+and the zoom work as everywhere, and a click on the roll chooses a remark as at a level. What
+sounds right of the piece is still the piece, the reconstruction as it is performed (the hint says
+so): the takes themselves are not played.
+
 The page takes the remarks from `../mpm/work.json` where it has any. Until MPM Desk publishes
 some, it takes them from `../described/remarks.json`: **the reconstruction's 109 hand-made segments
 of 8 November 2026, carried over**. The work file then grouped its calls into segments, each with a
@@ -997,12 +1037,13 @@ Of the prototype's own reading side, the page leaves out: hearing the roll as it
 both at once; the figure of how well the MPM matches the playing, and its four parts; the MPM as
 text; the reconstruction's dashed, assumed tempo (the published MPM assumes none); the height of
 loud notes as a setting, and the shadows as a switch. `test/described.test.ts`,
-`test/staff.test.ts`, `test/geometry.test.ts`, `test/motion.test.ts`, `test/context.test.ts` and
-`test/fader.test.ts` hold the material, the laying on the clock (under 25 ms in the median, over
-the published files), the remarks' file against today's work file and the score, the carrying
-over, the rules, how much a remark is there at a width, where words are placed, the easing, the
-fader's table and what it has the roll show from end to end, and the levels as they are laid on
-the roll from the player's pictures.
+`test/staff.test.ts`, `test/geometry.test.ts`, `test/motion.test.ts`, `test/context.test.ts`,
+`test/fader.test.ts` and `test/base.test.ts` hold the material, the laying on the clock (under 25
+ms in the median, over the published files), the remarks' file against today's work file and the
+score, the carrying over, the rules, how much a remark is there at a width, where words are
+placed, the easing, the fader's table and what it has the roll show from end to end, the levels as
+they are laid on the roll from the player's pictures, and what the two stops after the piece show
+and say, against the layers and the published files.
 
 ## The piano
 
