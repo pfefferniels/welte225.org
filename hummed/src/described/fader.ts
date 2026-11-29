@@ -1,43 +1,16 @@
-// The fader, as a table: its stops in their groups, and what the roll shows on the way from each
-// stop to the next. It runs from the ideas, what was said of the playing, to what the
-// reconstruction rests on: the roll as it was read and corrected, and every take's reading of it
-// (base.ts). There it forks, a branch for each of the two takes, and at the end of each stands a
-// copy of the roll on paper: the copy that shows the version the take emulates, or the nearest
-// there is (paper.ts). A further stop on the way is a row of `STOPS` and a row of `WAYS`; the
-// track that is drawn of them (track.ts) knows of neither what they show.
+// The fader under the roll, as a table: its stops in their groups, and what the roll shows on the
+// way from each stop to the next. It runs from the ideas, what was said of the playing, to what
+// the reconstruction rests on: the roll as it was read and corrected, and every take's reading of
+// it (base.ts); the copies of the roll are to follow. A further stop is a row of `STOPS` and a row
+// of `WAYS`; the track that is drawn of them (track.ts) knows of neither what they show.
 import { clamp, smoothstep } from './geometry.ts';
-
-/**
- * A copy of the roll at the end of a branch: its siglum, the version its paper shows, and the
- * version it stands for there, which a take emulates. The two are one where a copy shows that
- * version at first hand.
- */
-export interface CopyNamed {
-  readonly copy: string;
-  readonly shows: string;
-  readonly for: string;
-}
-
-/**
- * The copies after the fork, the upper branch's first. St2 shows R4, the preferred take's
- * version. No copy shows r1, the other take's: Wi1 shows R1.1, which is nine edits from it, and
- * is the nearest paper there is.
- */
-export const COPIES: readonly CopyNamed[] = [
-  { copy: 'St2', shows: 'R4', for: 'R4' },
-  { copy: 'Wi1', shows: 'R1.1', for: 'r1' },
-];
 
 /**
  * What a stop shows of its own: the ideas (the words on the roll, and the notes of the remark
  * that is lit); what the roll gave, as the reconstruction corrects it; every take's reading of
- * each note; a copy's paper under the holes of its version.
+ * each note.
  */
-export type Shows =
-  | { readonly the: 'ideas' }
-  | { readonly the: 'corrected' }
-  | { readonly the: 'readings' }
-  | ({ readonly the: 'copy' } & CopyNamed);
+export type Shows = { readonly the: 'ideas' } | { readonly the: 'corrected' } | { readonly the: 'readings' };
 
 export interface Stop {
   /** Its name in the page's address. */
@@ -45,35 +18,15 @@ export interface Stop {
   readonly label: string;
   readonly group: string;
   readonly shows: Shows;
-  /** After the fork: which branch it ends, the upper 0. */
-  readonly branch?: number;
 }
 
 const RESTS_ON = 'What it rests on';
-const ON_PAPER = 'On paper';
 
 export const STOPS: readonly Stop[] = [
   { key: 'ideas', label: 'Ideas', group: 'Ideas', shows: { the: 'ideas' } },
   { key: 'corrections', label: 'Corrections', group: RESTS_ON, shows: { the: 'corrected' } },
   { key: 'base-text', label: 'Base Text', group: RESTS_ON, shows: { the: 'readings' } },
-  ...COPIES.map((copy, branch): Stop => ({
-    key: copy.copy.toLowerCase(),
-    label: `${copy.for} · ${copy.copy}`,
-    group: ON_PAPER,
-    shows: { the: 'copy', ...copy },
-    branch,
-  })),
 ];
-
-/** The stop the track forks at, and the place of a branch's end: places are counted in stops along the way taken. */
-export const FORK = STOPS.findIndex((stop) => stop.branch !== undefined) - 1;
-export const END = FORK + 1;
-/** The stop at the end of a branch. */
-export const endOf = (branch: number): number =>
-  STOPS.findIndex((stop, index) => index > FORK && stop.branch === branch);
-/** The place a stop stands at, and the branch it is on, if it is on one. */
-export const placeOf = (stop: number): { readonly at: number; readonly branch: number | null } =>
-  stop <= FORK ? { at: stop, branch: null } : { at: END, branch: STOPS[stop].branch ?? 0 };
 
 /** How much of something there is along the way between two stops: from one amount to another, over a part of the way. */
 export interface Ramp {
@@ -122,28 +75,17 @@ const ONE_TO_THE_NEXT: Way = {
   move: { from: 0, to: 1, over: ALL_THE_WAY },
 };
 
-/**
- * The ways, from each stop to the next along the trunk, and last the way out of the fork, which
- * is the same along either branch: the readings of the take followed become the holes of its
- * version, the other take's go, and the paper comes.
- */
-export const WAYS: readonly Way[] = [FROM_IDEAS, ONE_TO_THE_NEXT, ONE_TO_THE_NEXT];
+/** The ways, from each stop to the next: one fewer than there are stops. */
+export const WAYS: readonly Way[] = [FROM_IDEAS, ONE_TO_THE_NEXT];
 
-/** The stop a place of the fader is nearest, on the branch taken: places are counted in stops, 0 the first. */
-export const nearest = (at: number, branch = 0): number => {
-  const place = clamp(Math.round(at), 0, END);
-  return place <= FORK ? place : endOf(branch);
-};
+/** The stop a place of the fader is nearest: places are counted in stops, 0 the first. */
+export const nearest = (at: number): number => clamp(Math.round(at), 0, STOPS.length - 1);
 
 /** How much wider than the others the way from one group to the next is on the track. */
 const APART = 1.35;
 
-/**
- * Where the stops stand on the track, from 0 to 1: the stops of the trunk and one end of a
- * branch, the ends of the branches standing one over the other.
- */
-export function placesOf(all: readonly Pick<Stop, 'group' | 'branch'>[]): number[] {
-  const stops = all.filter((stop) => (stop.branch ?? 0) === 0);
+/** Where the stops stand on the track, from 0 to 1. */
+export function placesOf(stops: readonly Pick<Stop, 'group'>[]): number[] {
   const ways = stops.slice(1).map((stop, i) => (stop.group === stops[i].group ? 1 : APART));
   const whole = ways.reduce((sum, way) => sum + way, 0) || 1;
   let gone = 0;
@@ -163,8 +105,8 @@ export interface Stage {
   readonly move: number;
 }
 
-/** The stage at a place on the way taken, read off the table: past the fork, on a branch. */
-export function stageAt(at: number, branch = 0, ways: readonly Way[] = WAYS): Stage {
+/** The stage at a place, read off the table. */
+export function stageAt(at: number, ways: readonly Way[] = WAYS): Stage {
   const place = clamp(at, 0, ways.length);
   const first = Math.min(Math.floor(place), ways.length - 1);
   const gone = place - first;
@@ -173,7 +115,7 @@ export function stageAt(at: number, branch = 0, ways: readonly Way[] = WAYS): St
     words: along(way.words, gone),
     roll: along(way.roll, gone),
     left: { stop: first, amount: along(way.left, gone) },
-    right: { stop: first < FORK ? first + 1 : endOf(branch), amount: along(way.right, gone) },
+    right: { stop: first + 1, amount: along(way.right, gone) },
     move: along(way.move, gone),
   };
 }
