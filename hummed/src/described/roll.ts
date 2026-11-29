@@ -100,6 +100,8 @@ export class RollView {
   #base: Base | null = null;
   #corrected: Between | null = null;
   #byId: ReadonlyMap<string, RollNote> | null = null;
+  /** The shift whose hull is emphasized at Corrections, by its call. */
+  #shift: string | null = null;
   readonly #paper: PaperOnRoll;
   /** Told when a scan turns out unavailable: the caption of its stop changes. */
   scansChanged: () => void = () => undefined;
@@ -240,6 +242,13 @@ export class RollView {
   set base(base: Base) {
     this.#base = base;
     this.#corrected = between(null, base.corrected.level);
+    this.draw();
+  }
+
+  /** The shift whose hull is emphasized at Corrections, by its call; null for none. */
+  set shift(call: string | null) {
+    if (call === this.#shift) return;
+    this.#shift = call;
     this.draw();
   }
 
@@ -698,12 +707,22 @@ export class RollView {
         this.#pedals,
         { left: left.amount, right: right.amount, move },
         data.signature,
+        this.#shift,
       );
     if (to.the !== 'corrected' || !this.#corrected || right.amount <= 0.003) return none;
-    paintCorrected(sheet, base.corrected, this.#corrected, right.amount, this.#pedals, data.signature);
+    const hulls = paintCorrected(
+      sheet,
+      base.corrected,
+      this.#corrected,
+      right.amount,
+      this.#pedals,
+      data.signature,
+      this.#shift,
+    );
     if (right.amount < 0.5) return none;
     this.#byId ??= new Map(data.notes.map((note) => [note.id, note]));
-    return correctedRects(sheet, base.corrected, this.#byId);
+    const found = correctedRects(sheet, base.corrected, this.#byId);
+    return { rects: found.rects, things: [...found.things, ...hulls] };
   }
 
   /** Tells `lineAt` where the chosen idea's panel stands, when that changes. */

@@ -6,6 +6,7 @@ import {
   along,
   BACK,
   CLOSEST,
+  enclosed,
   FARTHEST,
   fitted,
   HULL,
@@ -131,6 +132,59 @@ describe('a hull', () => {
     const cut = hullOf(rects, 150, 200);
     assert.ok(Math.min(...cut.map((p) => p.x)) >= 150);
     assert.ok(Math.max(...cut.map((p) => p.x)) <= 204);
+  });
+  it('holds its notes and the margin round them, and nothing far from them', () => {
+    for (const r of rects) {
+      assert.ok(enclosed(points, r.x + r.w / 2, r.y + r.h / 2));
+      assert.ok(enclosed(points, r.x + r.w / 2, r.y - 6));
+      assert.ok(enclosed(points, r.x + r.w / 2, r.y + r.h + 6));
+    }
+    for (const [x, y] of [
+      [100 - HULL - 2, 205],
+      [130, 160 - HULL],
+      [400, 160],
+      [160, 120 - 2 * HULL],
+    ])
+      assert.ok(!enclosed(points, x, y), `${x} ${y}`);
+  });
+});
+
+describe('enclosed', () => {
+  const square = [
+    { x: 0, y: 0 },
+    { x: 10, y: 0 },
+    { x: 10, y: 10 },
+    { x: 0, y: 10 },
+  ];
+  it('tells what lies within an outline from what lies outside it', () => {
+    assert.ok(enclosed(square, 5, 5));
+    assert.ok(enclosed(square, 0.5, 9.5));
+    for (const [x, y] of [
+      [-1, 5],
+      [11, 5],
+      [5, -1],
+      [5, 11],
+    ])
+      assert.ok(!enclosed(square, x, y));
+  });
+  it('leaves out a hollow the outline goes round', () => {
+    // a U: open at the top between x 3 and 7
+    const u = [
+      { x: 0, y: 0 },
+      { x: 3, y: 0 },
+      { x: 3, y: 7 },
+      { x: 7, y: 7 },
+      { x: 7, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 0, y: 10 },
+    ];
+    assert.ok(!enclosed(u, 5, 3));
+    assert.ok(enclosed(u, 5, 9));
+    assert.ok(enclosed(u, 1, 3));
+  });
+  it('holds nothing without an outline', () => {
+    assert.ok(!enclosed([], 0, 0));
   });
 });
 

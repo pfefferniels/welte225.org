@@ -8,6 +8,7 @@ import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
 import {
   correctedNote,
+  correctedShift,
   correctionsIdle,
   named,
   namedGrace,
@@ -16,7 +17,7 @@ import {
   takeNames,
   unplayedNote,
 } from './base-said.ts';
-import { baseOf, type Base } from './base.ts';
+import { baseOf, innermost, shiftedNotes, type Base, type Hulled } from './base.ts';
 import { COPIES, STOPS, type Shows } from './fader.ts';
 import { layersOf } from './layers/layers.ts';
 import { rollsFrom } from './layers/read.ts';
@@ -144,6 +145,26 @@ export class Under {
     this.#view.paper = all;
   }
 
+  /** What a shift did, of its hull, the note `pointed` at in it marked. */
+  #shiftSaid(hull: Hulled, pointed: string | null): Said | null {
+    const layers = this.#layers;
+    const d = this.#described;
+    if (!layers || !d) return null;
+    const notes = shiftedNotes(hull, layers.notes, layers.all.corrections.shifts);
+    return correctedShift(hull.shift, notes, d.piece.bars, this.#labelOf, pointed);
+  }
+
+  /**
+   * The shift spoken of with what is pointed at, by its call: at Corrections, a hull, or the
+   * innermost round a note.
+   */
+  shiftOf(stop: number, pointed: Pointed | null): string | null {
+    const hulls = this.#base?.corrected.shifts;
+    if (!pointed || !hulls || STOPS[stop].shows.the !== 'corrected') return null;
+    if (isThing(pointed)) return pointed.kind === 'shift' ? pointed.id : null;
+    return innermost(hulls, pointed.id)?.shift.call ?? null;
+  }
+
   /** Whose the copies' scans are; none until the rolls are read. */
   get credits(): { readonly siglum: string; readonly label: string; readonly href: string }[] {
     return (this.#paper?.all.copies ?? []).map((copy) => {
@@ -182,9 +203,16 @@ export class Under {
     const layer = layers.notes.get(pointed.id);
     if (!isThing(pointed)) {
       if (!layer) return null;
-      return shows.the === 'corrected'
-        ? correctedNote(named(pointed, bars), layer, layers.all, bars, this.#labelOf)
-        : readNote(named(pointed, bars), layer, names);
+      if (shows.the !== 'corrected') return readNote(named(pointed, bars), layer, names);
+      const said = correctedNote(named(pointed, bars), layer, layers.all, bars, this.#labelOf);
+      // a note a shift changes: the tip speaks of the shift
+      const hull = this.#base && innermost(this.#base.corrected.shifts, pointed.id);
+      const shift = hull && this.#shiftSaid(hull, pointed.id);
+      return shift ? { ...said, head: { name: shift.said, at: shift.at ?? '' }, tip: shift.tip } : said;
+    }
+    if (pointed.kind === 'shift') {
+      const hull = this.#base?.corrected.shifts.find(({ shift }) => shift.call === pointed.id);
+      return shows.the === 'corrected' && hull ? this.#shiftSaid(hull, null) : null;
     }
     if (pointed.kind === 'grace') {
       const grace = this.#base?.corrected.graces.find((one) => one.grace.id === pointed.id);

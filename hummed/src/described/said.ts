@@ -32,6 +32,8 @@ export interface Said {
   readonly tip: readonly (readonly [string, string])[];
   /** Where it is, in short, for the tip; a note of the roll says its own. */
   readonly at?: string;
+  /** The tip's head where the tip speaks of more than what is pointed at: a shift's, for a note it changes. */
+  readonly head?: { readonly name: string; readonly at: string };
 }
 
 /** The dimensions the calls are listed under (shared/instructions.ts), in order, the corrections last. */

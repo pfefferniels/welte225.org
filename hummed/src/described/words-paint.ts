@@ -1,7 +1,7 @@
 // Drawing the remarks as laid out by words.ts: arrows quiet at rest, braces and hulls while lit,
 // words on a pale ground, lit words last and in full above their mark; and the remarks about the
 // whole piece above the ruler. Returns what the pointer can find.
-import { hullOf, lerp, LEAST, smoothstep, type Rect } from './geometry.ts';
+import { HULL_REACH, hullOf, lerp, LEAST, smoothstep, type Rect } from './geometry.ts';
 import { arrow, brace, soft } from './marks.ts';
 import { LANE, type Sheet } from './sheet.ts';
 import type { Marked } from './types.ts';
@@ -18,8 +18,6 @@ const BESIDE = { words: 0.3, ground: 0.12, arrow: 0.5 } as const;
 const GROUND = '#ffffff';
 /** Where a copy's paper replaces the staff, lit words stand this far below the ruler. */
 const ON_PAPER = 9;
-/** How far beyond the canvas a hull is still traced, so its rounded ends stay off-screen. */
-const HULL_REACH = 60;
 
 /** What the pointer finds: remarks' words and arrows, and the areas that keep a lit remark under it. */
 export interface Painted {

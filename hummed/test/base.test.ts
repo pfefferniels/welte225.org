@@ -7,19 +7,31 @@ import { describe, it } from 'node:test';
 import { assemble } from '../src/described/assemble.ts';
 import {
   correctedNote,
+  correctedShift,
   correctionsIdle,
+  listed,
   named,
   readingsIdle,
   readNote,
   symbolIri,
   takeNames,
 } from '../src/described/base-said.ts';
-import { baseOf, correctionsSaid, readingsSaid } from '../src/described/base.ts';
+import {
+  baseOf,
+  correctionsSaid,
+  hulledOf,
+  innermost,
+  readingsSaid,
+  shiftedNotes,
+  type Hulled,
+} from '../src/described/base.ts';
 import { mapped } from '../src/described/layers/corrections.ts';
 import { layersOf } from '../src/described/layers/layers.ts';
 import { rollsFrom } from '../src/described/layers/read.ts';
-import type { LayerNote } from '../src/described/layers/types.ts';
+import type { LayerNote, Shift } from '../src/described/layers/types.ts';
+import type { LevelNote } from '../src/described/levels.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
+import { nameOf } from '../src/described/staff.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
@@ -83,6 +95,87 @@ describe('the corrected roll', () => {
       assert.ok(Math.abs(was - layer.velocity.corrected) > 1e-6);
       assert.ok(layers.corrections.shifts.some(({ call }) => layer.calls.includes(call)));
     }
+  });
+  it('has a hull for each shift, round the notes it reaches', () => {
+    const { shifts } = base.corrected;
+    assert.equal(shifts.length, layers.corrections.shifts.length);
+    const played = new Set(roll.notes.map((note) => note.id));
+    for (const { shift, notes } of shifts) {
+      assert.ok(layers.corrections.shifts.includes(shift));
+      assert.deepEqual(
+        notes.map((note) => note.key),
+        shift.notes.filter((id) => played.has(id)),
+      );
+      assert.ok(notes.every((note) => base.corrected.level.notes.includes(note)));
+    }
+    // together they hold every note a shift changed, and nothing else
+    assert.deepEqual(
+      new Set(shifts.flatMap(({ notes }) => notes.map((note) => note.key))),
+      new Set(base.corrected.read.keys()),
+    );
+  });
+  it('leaves out a shift that reaches none of the notes drawn', () => {
+    const note = (key: string): LevelNote => ({
+      key,
+      id: key,
+      date: 0,
+      letter: 'c',
+      alter: 0,
+      pitch: 60,
+      step: 28,
+      hand: 1,
+      sounded: { ms: 0, msEnd: 100, velocity: 40 },
+    });
+    const laid = new Map(['a', 'b', 'c'].map((key) => [key, note(key)]));
+    const shift = (call: string, notes: string[]): Shift => ({
+      call,
+      change: -2,
+      reach: { kind: 'named', ids: notes },
+      notes,
+    });
+    const hulls = hulledOf([shift('one', ['c', 'x', 'a']), shift('none', ['x', 'y'])], laid);
+    assert.deepEqual(
+      hulls.map(({ shift: { call }, notes }) => [call, notes.map(({ key }) => key)]),
+      [['one', ['c', 'a']]],
+    );
+  });
+  it('speaks of a note in several hulls with the innermost', () => {
+    const { shifts } = base.corrected;
+    const within = shifts.find(({ notes }, k) =>
+      shifts.some((other, j) => j !== k && notes.every((note) => other.notes.includes(note))),
+    );
+    assert.ok(within);
+    const around = shifts.filter(({ notes }) => notes.includes(within.notes[0]));
+    assert.ok(around.length > 1);
+    assert.equal(innermost(shifts, within.notes[0].key), within);
+    const unshifted = roll.notes.find((note) => !base.corrected.read.has(note.id));
+    assert.ok(unshifted);
+    assert.equal(innermost(shifts, unshifted.id), null);
+  });
+  it('gives each note of a hull its velocity as read, mapped and corrected', () => {
+    const { shifts } = base.corrected;
+    const all = layers.corrections.shifts;
+    let besides = 0;
+    for (const hull of shifts) {
+      const numbers = shiftedNotes(hull, layerOf, all);
+      assert.equal(numbers.length, hull.notes.length);
+      for (const { note, read, mapped: was, corrected, besides: more } of numbers) {
+        const layer = layerAt(note.key);
+        assert.deepEqual(
+          [read, was, corrected],
+          [layer.velocity?.read, layer.velocity?.mapped, layer.velocity?.corrected],
+        );
+        assert.ok(Math.abs(corrected - note.sounded.velocity) < 1e-3);
+        assert.ok(Math.abs(corrected - Math.max(0, was + hull.shift.change + more)) < 1e-6);
+        const others = all.filter(({ call, notes }) => call !== hull.shift.call && notes.includes(note.key));
+        assert.equal(
+          more,
+          others.reduce((sum, { change }) => sum + change, 0),
+        );
+        if (more !== 0) besides++;
+      }
+    }
+    assert.ok(besides > 0);
   });
   it('has the grace notes as the preferred take plays them, mapped like the others', () => {
     const { graces } = base.corrected;
@@ -226,6 +319,64 @@ describe('the captions', () => {
     const asRead = correctedNote(named(shifted, bars), layer, layers, bars, () => 'Velocity −6');
     assert.equal(asRead.buttons[1].label, 'Velocity −6');
     assert.match(correctedNote(named(plain, bars), layerAt(plain.id), layers, bars).where, /not shifted\.$/);
+  });
+  it('say what a shift did, linking its call, and list its notes around the one pointed at', () => {
+    const hullOf = (which: (hull: Hulled) => boolean): Hulled => {
+      const hull = base.corrected.shifts.find(which);
+      assert.ok(hull);
+      return hull;
+    };
+    const alone = ({ shift, notes }: Hulled): boolean =>
+      notes.length === 1 && layerAt(notes[0].key).calls.filter((call) => call !== shift.call).length === 1;
+    const one = hullOf(alone);
+    const single = correctedShift(one.shift, shiftedNotes(one, layerOf, layers.corrections.shifts), bars);
+    assert.match(single.said, /^Velocity −\d+$/);
+    assert.match(single.at ?? '', /^1 note · bar \d+(, beat [\d.]+)?$/);
+    assert.match(single.where, /^1 note at bar \d+(, beat [\d.]+)?: shifted by −\d+ after the mapping\.$/);
+    assert.deepEqual(
+      single.buttons.map(({ under, label, href }) => [under, label, href]),
+      [['Corrections', single.said, `https://mpmdesk.welte225.org/#${one.shift.call}`]],
+    );
+    const [note] = one.notes;
+    const layer = layerAt(note.key);
+    assert.deepEqual(single.tip, [
+      ['velocity', 'read → mapped → corrected'],
+      [
+        nameOf(note),
+        `${layer.velocity?.read} → ${Math.round((layer.velocity?.mapped ?? 0) * 10) / 10} → ${Math.round((layer.velocity?.corrected ?? 0) * 10) / 10}`,
+      ],
+    ]);
+
+    // the most notes: listed around the one pointed at, the rest counted
+    const many = hullOf(({ notes }) => notes.length > 12);
+    const numbers = shiftedNotes(many, layerOf, layers.corrections.shifts);
+    const middle = many.notes[10];
+    const twice = hullOf((hull) => hull.notes.length === 1 && !alone(hull));
+    assert.match(
+      correctedShift(twice.shift, shiftedNotes(twice, layerOf, layers.corrections.shifts), bars).where,
+      /: shifted by −\d+ after the mapping and by another shift\.$/,
+    );
+    const said = correctedShift(many.shift, numbers, bars, () => 'As read', middle.key);
+    assert.equal(said.said, 'As read');
+    assert.match(
+      said.where,
+      new RegExp(`^${many.notes.length} notes from bar \\d+.* to bar \\d+.*: shifted by`),
+    );
+    assert.match(said.where, /, 1 of them by another shift too\.$/);
+    const { from, to } = listed(many.notes.length, 10);
+    assert.deepEqual(said.tip.at(1), ['', `… ${from} before`]);
+    assert.deepEqual(said.tip.at(-1), ['', `… ${many.notes.length - to} more`]);
+    assert.equal(said.tip.length, 1 + 1 + (to - from) + 1);
+    const marked = said.tip.filter(([, text]) => text.endsWith('◂'));
+    assert.equal(marked.length, 1);
+    assert.equal(marked[0][0], nameOf(middle));
+  });
+  it('list at most so many rows, around the one pointed at', () => {
+    assert.deepEqual(listed(5, 3, 8), { from: 0, to: 5 });
+    assert.deepEqual(listed(19, -1, 8), { from: 0, to: 8 });
+    assert.deepEqual(listed(19, 10, 8), { from: 6, to: 14 });
+    assert.deepEqual(listed(19, 1, 8), { from: 0, to: 8 });
+    assert.deepEqual(listed(19, 18, 8), { from: 11, to: 19 });
   });
   it('say how far the takes agree, and how each reads a note, linking its hole', () => {
     const idle = readingsIdle(layers, names);

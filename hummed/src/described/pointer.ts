@@ -1,8 +1,13 @@
 // Hit-testing the roll as last drawn: a remark's words or arrow, the lit remark whose place the
 // pointer is over, a note, and at the stops after the ideas anything else drawn there.
-import type { Rect } from './geometry.ts';
+import { enclosed, type Point, type Rect } from './geometry.ts';
 import type { Drawn } from './notes.ts';
 import type { Hit, Marked, Thing } from './types.ts';
+
+/** A box, and the outline within it of what is not a box (a hull). */
+type Outlined = Rect & { readonly outline?: readonly Point[] };
+/** A thing drawn past the ideas. */
+export type ThingAt = Outlined & { readonly thing: Thing };
 
 /** What was drawn where. */
 export interface Targets {
@@ -12,7 +17,7 @@ export interface Targets {
   holds: (Rect & { readonly marked: Marked })[];
   rects: Drawn[];
   /** Things drawn at the stops after the ideas that are not notes of the roll. */
-  things: (Rect & { readonly thing: Thing })[];
+  things: ThingAt[];
 }
 
 export const noTargets = (): Targets => ({ marks: [], holds: [], rects: [], things: [] });
@@ -20,8 +25,10 @@ export const noTargets = (): Targets => ({ marks: [], holds: [], rects: [], thin
 /** The slack around a note or thing that still counts as on it. */
 const SLACK = 2;
 
-const near = (r: Rect, x: number, y: number): boolean =>
-  x >= r.x - SLACK && x <= r.x + r.w + SLACK && y >= r.y - SLACK && y <= r.y + r.h + SLACK;
+const near = (r: Outlined, x: number, y: number): boolean =>
+  r.outline
+    ? enclosed(r.outline, x, y)
+    : x >= r.x - SLACK && x <= r.x + r.w + SLACK && y >= r.y - SLACK && y <= r.y + r.h + SLACK;
 
 /** What is at a point; `top` is the ruler's lower edge, `gutter` the roll's left edge. */
 export function hitAt(targets: Targets, x: number, y: number, top: number, gutter: number): Hit {
@@ -31,7 +38,7 @@ export function hitAt(targets: Targets, x: number, y: number, top: number, gutte
   const direct = targets.marks.findLast(within)?.marked ?? null;
   const held = targets.holds.find(within)?.marked ?? null;
   // of several notes or things, the smallest
-  const smallest = <T extends Rect>(rects: readonly T[]): T | null => {
+  const smallest = <T extends Outlined>(rects: readonly T[]): T | null => {
     let best: T | null = null;
     for (const r of rects) if (near(r, x, y) && (!best || r.w * r.h < best.w * best.h)) best = r;
     return best;
