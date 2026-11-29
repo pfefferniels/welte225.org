@@ -141,18 +141,6 @@
           max(12px, env(safe-area-inset-bottom, 0px)) + var(--scrollbar)
         );
       }
-      /* the transport: the play button and the status beside it */
-      .transport {
-        flex: 0 1 auto;
-      }
-      #status {
-        grid-column: auto;
-        max-width: 17em;
-      }
-      #status:empty {
-        display: none;
-      }
-
       /* the zoom, under the ruler at the right */
       .zoom {
         position: fixed;
@@ -427,12 +415,8 @@
         outline-offset: 1px;
       }
       @media (max-width: 640px) {
-        .transport,
         .mix {
           flex-basis: 100%;
-        }
-        #status {
-          max-width: none;
         }
         /* the zoom beside the info button, leaving the stop's panel the width under the ruler */
         .zoom {
@@ -519,7 +503,7 @@
         ></div>
       </section>
 
-      <section class="panel transport" aria-label="Transport">
+      <section class="transport" aria-label="Transport">
         <button id="play" type="button" aria-label="Play" disabled>
           <svg id="icon-play" viewBox="0 0 18 18" aria-hidden="true">
             <path d="M4 2.5v13l11-6.5z" />

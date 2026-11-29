@@ -1,5 +1,5 @@
-/* The roll's panels over it, the cards they open and their buttons: the transport and the fader at
-   the bottom edge, on panels the roll shows through; its colours and breakpoints. */
+/* The roll's controls over it, the cards they open and their buttons: the fader on a panel the roll
+   shows through and the play button floating beside it at the bottom edge; colours and breakpoints. */
 :root {
   color-scheme: light;
   --bg: #ffffff;
@@ -49,28 +49,35 @@ body {
   padding: 10px 14px;
 }
 
+/* the transport floats: a round play button raised over the roll, and a word of what goes on beside it */
 .transport {
-  flex: 0 1 460px;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  margin-left: auto;
+  display: flex;
   align-items: center;
-  gap: 6px 14px;
+  gap: 10px;
+  min-width: 0;
 }
 
 #play {
-  width: 44px;
-  height: 44px;
+  pointer-events: auto;
+  flex: none;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
-  border: 1.5px solid var(--accent);
-  background: transparent;
+  border: none;
+  background: var(--bg);
   color: var(--accent);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 4px 14px rgb(0 0 0 / 0.16);
   display: grid;
   place-items: center;
   cursor: pointer;
 }
 #play:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow:
+    0 2px 4px rgb(0 0 0 / 0.14),
+    0 8px 22px rgb(0 0 0 / 0.2);
 }
 #play:focus-visible {
   outline: 2px solid var(--accent);
@@ -81,21 +88,40 @@ body {
   cursor: progress;
 }
 #play svg {
-  width: 17px;
-  height: 17px;
+  width: 19px;
+  height: 19px;
   fill: currentColor;
 }
 #play svg[hidden] {
   display: none;
 }
+@media (prefers-reduced-motion: no-preference) {
+  #play {
+    transition:
+      box-shadow 0.15s,
+      transform 0.15s;
+  }
+  #play:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
 
+/* only when there is something to say, on a pill the roll shows through */
 #status {
-  grid-column: 1 / -1;
+  pointer-events: auto;
+  order: -1;
+  max-width: 17em;
   margin: 0;
+  padding: 5px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
   color: var(--muted);
   font-size: 12px;
 }
-#status[hidden] {
+#status:empty {
   display: none;
 }
 
@@ -180,7 +206,6 @@ body {
 }
 
 @media (max-width: 640px) {
-  .transport,
   .mix {
     flex-basis: 100%;
   }
