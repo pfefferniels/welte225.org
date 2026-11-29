@@ -19,6 +19,7 @@ const MM_PER_INCH = 25.4;
 const DRIFT_STRETCH: OwnMm = 250;
 const DRIFT_HOLES = 3;
 
+/** The middle value; of an even count, the mean of the two middle ones (shared/math.ts takes the upper). */
 const median = (values: readonly number[]): number => {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = sorted.length >> 1;

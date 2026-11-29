@@ -9,7 +9,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { pianoLevel, pianoPlays, shapeAt, voiceLevel, type Plays } from '../src/worker/levels.ts';
+import { pianoPlays, shapeAt, type Plays } from '../src/shared/shape.ts';
 import { ROOT } from './node-support.ts';
 
 const { values } = parseArgs({ options: { out: { type: 'string', default: 'figures/elaboration.tex' } } });
@@ -93,8 +93,8 @@ for (const [level, text] of [
 fig.node('uebertreibung', pt(X0 - 24, (Y0 + TOP) / 2), 'Übertreibung', 'lab=7.5, anchor=east');
 
 // the piano's exaggeration, solid; the voice's, dashed
-curve('klavier', (e) => pianoLevel(shapeAt(e)));
-curve('stimme', (e) => voiceLevel(shapeAt(e)));
+curve('klavier', (e) => shapeAt(e).pianoExaggeration);
+curve('stimme', (e) => shapeAt(e).voiceExaggeration);
 
 // under the fader, what the piano plays (none: the humming alone), each harmonic reduction and each
 // version of the piece (struck again on every eighth; its melody on every sixteenth), the reductions
@@ -149,7 +149,7 @@ writeFileSync(
   out,
   fig.text(
     [
-      'Drawn by tools/elaboration-figure.ts (npm run figure) from levels.ts and mix.ts.',
+      'Drawn by tools/elaboration-figure.ts (npm run figure) from the elaboration table (shared/shape.ts).',
       'Not to be changed by hand: draw it again.',
       'In the dialect of the dissertation’s figures/tikz: needs keynotefigures.sty.',
     ],

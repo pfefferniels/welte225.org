@@ -1,7 +1,7 @@
 // The voice rendered ahead (`npm run voices`): its manifest, voice/manifest.json, and finding a
 // rendering's first sample in its decoded MP3. The contract between the tool that writes them and
 // the page that plays them.
-import { field, isNumber, isObject, isString, ManifestError, optional, type Json } from './json.ts';
+import { field, isNumber, isObject, isString, ManifestError, optional, type Json } from './parse.ts';
 import type { PlanBody } from './protocol.ts';
 import { ELABORATION } from './shape.ts';
 

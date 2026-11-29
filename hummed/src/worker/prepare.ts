@@ -24,7 +24,7 @@ import {
   type StartAt,
   type Timings,
 } from '../shared/protocol.ts';
-import { pianoLevel, shapeOf, threshold, voiceLevel, type Shape } from '../shared/shape.ts';
+import { shapeOf, threshold, type Shape } from '../shared/shape.ts';
 import { MS_PER_STATE, PAD_MS, SAMPLE_RATE, STATE_STEP, type Seconds } from '../shared/units.ts';
 import type { Reduction } from '../reduction/types.ts';
 import type { StatePair } from '../vtl/engine.ts';
@@ -42,7 +42,7 @@ export interface VoicePerformance {
 /** The MPM as the voice performs it: exaggerated as the piano's in timing, its own way otherwise, and as fast. */
 export const voiceMpm = (score: Score, shape: Shape): string =>
   atTempo(
-    exaggerateMpm(score.mpm, { factors: voiceFactors(pianoLevel(shape), voiceLevel(shape)) }).mpm,
+    exaggerateMpm(score.mpm, { factors: voiceFactors(shape.pianoExaggeration, shape.voiceExaggeration) }).mpm,
     shape.tempo,
   );
 
@@ -117,8 +117,8 @@ export function makeLevel(
     plan: {
       type: 'plan',
       setting,
-      pianoLevel: pianoLevel(shape),
-      voiceLevel: voiceLevel(shape),
+      pianoLevel: shape.pianoExaggeration,
+      voiceLevel: shape.voiceExaggeration,
       // states i..j sound from i to j−1
       duration: ((count - 1) * STATE_STEP) / SAMPLE_RATE,
       bars: voice.bars,

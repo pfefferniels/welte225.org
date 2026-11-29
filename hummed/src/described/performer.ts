@@ -3,9 +3,10 @@
 // pictures what is played at a setting (`picture`, shared/played.ts) and draws the spectrogram of a
 // recorded voice (passage-voice.ts). It is sent one request at a time, the latest first: a page asks
 // faster than it performs, and wants the latest.
-import { voiceElaboration } from '../playback/mix.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { emphasisKey, emphasisOf, type Emphasis } from '../shared/emphasis.ts';
+import { messageOf } from '../shared/files.ts';
+import { voiceElaboration } from '../shared/mix.ts';
 import type { Picture } from '../shared/played.ts';
 import {
   settingKey,
@@ -17,7 +18,6 @@ import {
   type PlayedRequest,
   type Setting,
 } from '../shared/protocol.ts';
-import { messageOf } from './files.ts';
 import { keptOr, type Kept } from './kept.ts';
 
 /** How many performances with something brought out are kept, beside the piece as it is. */

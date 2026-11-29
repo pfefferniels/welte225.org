@@ -1,9 +1,9 @@
 // The piece as the roll shows it: the notes of the score the roll plays, each as written
 // (../mpm/score.msm) and as recorded (../mpm/transcription.mei, read by take/roll.ts with the work
 // file's corrections); the grace notes, which only the recording has; the pedals; the bars.
-import type { Ms, Ticks } from '../shared/units.ts';
-import { readRoll, TICKS_PER_QUARTER, withCorrections, type Correction, type Roll } from '../take/roll.ts';
-import { attribute } from './parse.ts';
+import { attribute } from '../shared/parse.ts';
+import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
+import { readRoll, withCorrections, type Correction, type Roll } from '../take/roll.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { isLetter, signatureOf, stepOf, type Signature, type Spelled } from './staff.ts';
 
@@ -88,11 +88,11 @@ function beatsIn(msm: string): { date: Ticks; beat: Ticks }[] {
   const signatures = [...msm.matchAll(/<timeSignature\b[^>]*\/>/g)]
     .map(([tag]) => ({
       date: Number(attribute(tag, 'date')),
-      beat: (4 * TICKS_PER_QUARTER) / Number(attribute(tag, 'denominator')),
+      beat: (4 * QUARTER) / Number(attribute(tag, 'denominator')),
     }))
     .filter((signature) => signature.beat > 0 && Number.isFinite(signature.beat))
     .sort((a, b) => a.date - b.date);
-  return signatures.length > 0 ? signatures : [{ date: 0, beat: TICKS_PER_QUARTER }];
+  return signatures.length > 0 ? signatures : [{ date: 0, beat: QUARTER }];
 }
 
 const ALTERS: Readonly<Record<string, number>> = { s: 1, f: -1, n: 0, ss: 2, x: 2, ff: -2 };

@@ -1,6 +1,6 @@
 // The Pianoteq recordings of the piano (`npm run pianoteq`): their manifest, piano/pianoteq/manifest.json,
 // and whether a recording is of the performance as it is now.
-import { field, isNumber, isObject, isString, ManifestError } from './json.ts';
+import { field, isNumber, isObject, isString, ManifestError } from './parse.ts';
 import { fingerprint, midiEvents, type PianoPart } from './piano.ts';
 
 /** One part of one setting, as it was rendered. */

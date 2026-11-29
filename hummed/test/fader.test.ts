@@ -32,6 +32,7 @@ import {
 } from '../src/described/levels.ts';
 import { BRING, elaborationOf, SIXTEENTHS } from '../src/described/local.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
+import { median } from '../src/shared/math.ts';
 import type { Picture } from '../src/shared/played.ts';
 import { pianoPlays, voiceDb } from '../src/shared/shape.ts';
 import { pictureOf, pictureTexts } from '../src/worker/played.ts';
@@ -72,7 +73,6 @@ const pictureAt = (elaboration: number): Picture => {
   made.set(elaboration, picture);
   return picture;
 };
-const median = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
 /** Where a stop stands: its place along the way, and its branch past the fork. */
 const placeOf = (stop: number): { at: number; branch: number } =>
   stop <= FORK ? { at: stop, branch: 0 } : { at: END, branch: STOPS[stop].branch ?? 0 };

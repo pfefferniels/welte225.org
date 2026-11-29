@@ -3,9 +3,9 @@
 import { exaggerateMpm, performMsmToData, weightedFactors } from 'espressivo';
 import { clip, fixed } from '../shared/math.ts';
 import { heldNotes, type HeldNote } from '../shared/piano.ts';
-import type { Seconds, Ticks } from '../shared/units.ts';
+import { QUARTER, type Seconds, type Ticks } from '../shared/units.ts';
 import { powerOf, type Reading } from './reading.ts';
-import { dateAt, TICKS_PER_QUARTER, type Roll, type Section } from './roll.ts';
+import { dateAt, type Roll, type Section } from './roll.ts';
 
 const STYLE = 'take';
 type Attributes = Readonly<Record<string, string | number | undefined>>;
@@ -33,6 +33,9 @@ function spreadIntensity(onsets: readonly number[]): number | undefined {
     ]);
   return points.length > 0 ? clip(powerOf(points), 0.1, 5) : undefined;
 }
+
+/** The title of a take's MPM. */
+export const TAKE_TITLE = 'A take: hummed and tapped along with the roll';
 
 /** The take's MPM over its section; `title` goes into the metadata. Beats are counted in quarters. */
 export function takeMpm(roll: Roll, section: Section, reading: Reading, title: string): string {
@@ -117,9 +120,9 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
   const patterns: string[] = [];
   for (const accents of reading.accents) {
     const name = `accents-${accents.from}`;
-    const beat = (date: Ticks): number => 1 + (date - accents.from) / TICKS_PER_QUARTER;
+    const beat = (date: Ticks): number => 1 + (date - accents.from) / QUARTER;
     patternDefs.push(
-      `<accentuationPatternDef name="${name}" length="${number((accents.to - accents.from) / TICKS_PER_QUARTER)}">` +
+      `<accentuationPatternDef name="${name}" length="${number((accents.to - accents.from) / QUARTER)}">` +
         accents.values
           .map((v, i) =>
             emptyElement('accentuation', {
@@ -158,7 +161,7 @@ export function takeMpm(roll: Roll, section: Section, reading: Reading, title: s
   return (
     '<?xml version="1.0"?>\n<mpm xmlns="http://www.cemfi.de/mpm/ns/1.0">' +
     `<metadata><comment>${escaped}</comment></metadata>` +
-    `<performance name="take" pulsesPerQuarter="${TICKS_PER_QUARTER}"><global><header>` +
+    `<performance name="take" pulsesPerQuarter="${QUARTER}"><global><header>` +
     `<ornamentationStyles><styleDef name="${STYLE}">${ornamentDefs.join('')}</styleDef></ornamentationStyles>` +
     `<metricalAccentuationStyles><styleDef name="${STYLE}">${patternDefs.join('')}</styleDef></metricalAccentuationStyles>` +
     '</header><dated>' +

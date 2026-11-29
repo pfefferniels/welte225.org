@@ -1,5 +1,5 @@
 // The piano rendered ahead by Pianoteq, for the roll to play: for each setting rendered ahead
-// (playback/mix.ts: `RENDERED`, those the roll plays with nothing brought out), the piano as
+// (shared/mix.ts: `RENDERED`, those the roll plays with nothing brought out), the piano as
 // exaggerated and as fast as that elaboration has it, both of its parts (the piece and its
 // harmonies) as MIDI; Pianoteq renders each to sound, which is moved into place against the messages
 // (to the millisecond, so that it plays with the voice), given one gain for all settings, made mono
@@ -25,8 +25,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { RENDERED } from '../src/shared/mix.ts';
 import { fingerprint, midiEvents, type MidiEvent, type PianoPart } from '../src/shared/piano.ts';
-import { RENDERED } from '../src/playback/mix.ts';
 import {
   parseManifest,
   settingName,
@@ -35,10 +35,11 @@ import {
   type RecordingsManifest,
 } from '../src/shared/recordings.ts';
 import { SAMPLER_LEVEL } from '../src/playback/piano.ts';
+import { pianoPlays, shapeAt } from '../src/shared/shape.ts';
 import { SAMPLE_RATE } from '../src/shared/units.ts';
-import { pianoLevel, pianoPlays, shapeAt } from '../src/worker/levels.ts';
 import { performPiano } from '../src/worker/piano.ts';
 import { expectedOnsets, findLag, lagDrift, loudness, onsetStrength, peak } from './audio.ts';
+import { decodeWithFfmpeg, hasFfmpeg, writeMp3 } from './mp3.ts';
 import { loadPianoScore, ROOT } from './node-support.ts';
 import { midiFile } from './smf.ts';
 
@@ -82,12 +83,11 @@ if (command === 'render') {
   if (!values.pianoteq) fail(`Where is Pianoteq? --pianoteq <program>, or PIANOTEQ\n${USAGE}`);
   if (!existsSync(values.pianoteq)) fail(`There is no Pianoteq at ${values.pianoteq}.\n${USAGE}`);
   if (!values.preset && !values.fxp) fail(`Which preset? --preset <name>, or --fxp <file>\n${USAGE}`);
-  if (spawnSync('ffmpeg', ['-version']).error)
-    fail('The recordings need ffmpeg (on a Mac: brew install ffmpeg).');
+  if (!hasFfmpeg()) fail('The recordings need ffmpeg (on a Mac: brew install ffmpeg).');
 }
 
 /**
- * The elaborations rendered ahead (playback/mix.ts: `RENDERED`), each one the voice is rendered for
+ * The elaborations rendered ahead (shared/mix.ts: `RENDERED`), each one the voice is rendered for
  * (`voiceElaboration`, in steps of 0.05 but within a step of the table): that step goes into the
  * manifest.
  */
@@ -101,7 +101,7 @@ if (offStep.length > 0)
 
 /** Each setting's parts as the page plays them (the harmonies as the setting has them), and their messages. */
 const performed = elaborations.map((elaboration) => {
-  const level = pianoLevel(shapeAt(elaboration));
+  const level = shapeAt(elaboration).pianoExaggeration;
   const parts = performPiano(loadPianoScore(elaboration), shapeAt(elaboration));
   const events = (part: PianoPart): readonly MidiEvent[] => midiEvents(part);
   return {
@@ -124,44 +124,10 @@ function writeMidi(dir: string): void {
       );
 }
 
-function run(program: string, args: readonly string[], input?: Buffer): Buffer {
-  const result = spawnSync(program, args, { input, maxBuffer: 1 << 30 });
+function run(program: string, args: readonly string[]): void {
+  const result = spawnSync(program, args, { maxBuffer: 1 << 30 });
   if (result.error) fail(`${program}: ${result.error.message}`);
   if (result.status !== 0) fail(`${program} ${args.join(' ')} failed:\n${result.stderr.toString()}`);
-  return result.stdout;
-}
-
-/** A sound file as mono samples at the page's rate. */
-function readSound(file: string): Float32Array {
-  const bytes = run('ffmpeg', [
-    '-v',
-    'error',
-    '-i',
-    file,
-    '-ac',
-    '1',
-    '-ar',
-    String(SAMPLE_RATE),
-    '-f',
-    'f32le',
-    '-',
-  ]);
-  return new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4).slice();
-}
-
-function writeMp3(samples: Float32Array, file: string): void {
-  const input = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
-  run(
-    'ffmpeg',
-    ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(SAMPLE_RATE), '-ac', '1', '-i', '-'].concat([
-      '-codec:a',
-      'libmp3lame',
-      '-q:a',
-      '4',
-      file,
-    ]),
-    input,
-  );
 }
 
 /** The sound moved by the lag: what came `lagMs` late now comes on time. */
@@ -218,7 +184,7 @@ function render(): void {
         console.log(`elaboration ${elaboration.toFixed(2)} (×${level.toFixed(2)}) ${part}: rendering`);
         run(program, ['--headless', ...preset, '--midi', mid, '--wav', wav, '--rate', String(SAMPLE_RATE)]);
         if (!existsSync(wav)) fail(`Pianoteq wrote no ${wav}`);
-        const sound = readSound(wav);
+        const sound = decodeWithFfmpeg(wav);
         rmSync(wav);
         const strength = onsetStrength(sound, SAMPLE_RATE);
         const onsets = expectedOnsets(events[part]);

@@ -4,10 +4,11 @@
 // (worker/played.ts). No worker is started.
 import { readReduction } from '../reduction/mei.ts';
 import { emphasisKey, type Emphasis } from '../shared/emphasis.ts';
+import { fetchedText } from '../shared/files.ts';
+import { attribute } from '../shared/parse.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { emphasised } from '../worker/emphasis.ts';
 import { pictureOf, pictureTexts, type PictureTexts } from '../worker/played.ts';
-import { fetchedText } from './files.ts';
 import { along } from './geometry.ts';
 import { keptOr, type Kept } from './kept.ts';
 import type { PassageListeners, PassagePlayer, PerformedNote, Picture } from './passage.ts';
@@ -24,9 +25,9 @@ const keyOf = (emphasis?: Emphasis): string => (emphasis ? emphasisKey(emphasis)
 function clockOf(msm: string, performed: ReadonlyMap<string, PerformedNote>): { ticks: Ticks[]; ms: Ms[] } {
   const struck = new Map<Ticks, Ms>();
   for (const [tag] of msm.matchAll(/<note\b[^>]*>/g)) {
-    const id = /\sxml:id="([^"]*)"/.exec(tag)?.[1];
-    const date = Number(/\sdate="([^"]*)"/.exec(tag)?.[1]);
-    const note = id === undefined ? undefined : performed.get(id);
+    const id = attribute(tag, 'xml:id');
+    const date = Number(attribute(tag, 'date') ?? NaN);
+    const note = id === null ? undefined : performed.get(id);
     if (note && Number.isFinite(date)) struck.set(date, Math.min(struck.get(date) ?? Infinity, note.on));
   }
   const ticks: Ticks[] = [];

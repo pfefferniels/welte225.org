@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { performMsmToData } from 'espressivo';
 import { readPerformance } from '../src/hummer/performance.ts';
 import { heldNotes } from '../src/shared/piano.ts';
+import { QUARTER } from '../src/shared/units.ts';
 import { emphasised } from '../src/worker/emphasis.ts';
 import { shapeOf } from '../src/shared/shape.ts';
 import { PEDALLED } from '../src/worker/materials.ts';
@@ -13,7 +14,6 @@ import { performPiano } from '../src/worker/piano.ts';
 import { chordsOf, reductionMpm, reductions } from '../src/worker/reductions.ts';
 import { loadMaterials, loadReduction, loadReductions, loadScore } from '../tools/node-support.ts';
 
-const QUARTER = 720;
 const r = loadReductions();
 const halves = chordsOf(r.reduced('halves').msm);
 const quarters = chordsOf(r.reduced('halves on quarters').msm);

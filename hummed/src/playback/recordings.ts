@@ -1,5 +1,6 @@
 // The Pianoteq recordings on the page: each part of a setting fetched and decoded when it is first
 // wanted. A decoded part is some 30 MB, so only those of the setting that plays are kept (`keep`).
+import { fetched } from '../shared/files.ts';
 import { parseManifest, type RecordedSetting, type RecordingsManifest } from '../shared/recordings.ts';
 import type { PianoPartName } from './rendering.ts';
 
@@ -58,23 +59,20 @@ export class Recordings {
   #bytes(elaboration: number, part: PianoPartName, entry: RecordedSetting): Promise<ArrayBuffer> {
     const held = this.#part(elaboration, part);
     if (held.bytes) return Promise.resolve(held.bytes);
-    held.fetching ??= (async () => {
-      const file = entry[part].file;
-      const response = await fetch(this.#directory + file);
-      if (!response.ok) throw new Error(`${file}: ${response.status}`);
-      return response.arrayBuffer();
-    })().then(
-      (bytes) => {
-        held.bytes = bytes;
-        held.fetching = null;
-        return bytes;
-      },
-      (error: unknown) => {
-        held.fetching = null;
-        this.#fail(elaboration, error);
-        throw error;
-      },
-    );
+    held.fetching ??= fetched(this.#directory + entry[part].file)
+      .then((response) => response.arrayBuffer())
+      .then(
+        (bytes) => {
+          held.bytes = bytes;
+          held.fetching = null;
+          return bytes;
+        },
+        (error: unknown) => {
+          held.fetching = null;
+          this.#fail(elaboration, error);
+          throw error;
+        },
+      );
     return held.fetching;
   }
 

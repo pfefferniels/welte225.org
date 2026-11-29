@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { renderVoice } from '../src/hummer/index.ts';
 import { seededRandom } from '../src/shared/math.ts';
-import { PAD_MS, SAMPLE_RATE, STATE_STEP, type Seconds } from '../src/shared/units.ts';
+import { PAD_MS, QUARTER, SAMPLE_RATE, STATE_STEP, type Seconds } from '../src/shared/units.ts';
 import {
   analyseTake,
   readBody,
@@ -20,9 +20,9 @@ import {
   type Correction,
   type Roll,
   type Section,
+  type TakeTiming,
 } from '../src/take/index.ts';
-import type { TakeTiming } from '../src/take/reading.ts';
-import { performTake, takeMpm } from '../src/take/mpm.ts';
+import { performTake, TAKE_TITLE, takeMpm } from '../src/take/mpm.ts';
 import { decodeWav, encodeWav, resample } from '../src/take/wav.ts';
 import { voiceStates } from '../src/worker/voice-states.ts';
 import {
@@ -95,12 +95,13 @@ function hummedTake(
   const random = seededRandom(7);
   const taps: Seconds[] = [];
   const origin = roll.bars.find((b) => b.number === 1)?.date ?? 0;
-  for (let date = origin + Math.ceil((section.from - origin) / 720) * 720; date < section.to; date += 720) {
+  const onQuarter = origin + Math.ceil((section.from - origin) / QUARTER) * QUARTER;
+  for (let date = onQuarter; date < section.to; date += QUARTER) {
     const chord = roll.chords.find((c) => c.date === date);
     const beat = chord ? chord.last : timeAt(roll, date);
     taps.push(beat - 0.03 + random.normal(0, 1) * 0.02 - start);
   }
-  return { samples, timing: { section, start, taps, pulse: 720 } };
+  return { samples, timing: { section, start, taps, pulse: QUARTER } };
 }
 
 const engine = await loadEngine();
@@ -193,7 +194,7 @@ console.log(
 );
 
 // the take as MPM, performed: how far its notes lie from the roll's, as it stands and exaggerated
-const mpm = takeMpm(roll, timing.section, reading, 'A take: hummed and tapped along with the roll');
+const mpm = takeMpm(roll, timing.section, reading, TAKE_TITLE);
 const msm = readFileSync(join(ROOT, '../mpm/score.msm'), 'utf8');
 const sounded = roll.notes.filter((n) => n.date >= timing.section.from && n.date < timing.section.to);
 const origin = Math.min(...sounded.map((n) => n.onset));

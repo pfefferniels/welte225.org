@@ -1,4 +1,7 @@
-// Reading an MPM document (the browser's or xmldom's): its title, and its elements by xml:id.
+// Reading an MPM: as a document (the browser's or xmldom's), its title and its elements by xml:id;
+// as text, its tempos.
+import { numberAttribute } from './parse.ts';
+import type { Ticks } from './units.ts';
 
 const MPM_NAMESPACE = 'http://www.cemfi.de/mpm/ns/1.0';
 
@@ -40,4 +43,35 @@ export function mpmElements(doc: MpmElementsDocument): Map<string, (name: string
     if (id) byId.set(id, (name) => element.getAttribute(name));
   }
   return byId;
+}
+
+/** An MPM <tempo>, as espressivo reckons with it. */
+export interface Tempo {
+  readonly date: Ticks;
+  readonly bpm: number;
+  readonly beatLength: number;
+  readonly transitionTo?: number;
+  readonly meanTempoAt?: number;
+}
+
+/** The MPM's tempo instructions in score order. */
+export function temposOf(mpm: string): Tempo[] {
+  return [...mpm.matchAll(/<tempo\b[^>]*>/g)]
+    .flatMap(([tag]): Tempo[] => {
+      const date = numberAttribute(tag, 'date');
+      const bpm = numberAttribute(tag, 'bpm');
+      if (date === undefined || bpm === undefined) return [];
+      const transitionTo = numberAttribute(tag, 'transition.to');
+      const meanTempoAt = numberAttribute(tag, 'meanTempoAt');
+      return [
+        {
+          date,
+          bpm,
+          beatLength: numberAttribute(tag, 'beatLength') ?? 0.25,
+          ...(transitionTo !== undefined && { transitionTo }),
+          ...(meanTempoAt !== undefined && { meanTempoAt }),
+        },
+      ];
+    })
+    .sort((a, b) => a.date - b.date);
 }

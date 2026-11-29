@@ -2,10 +2,9 @@
 // starting at zero; the rendering is re-anchored at every <tempo> on the chord where that tempo
 // starts, as MPM Desk's chain does, so one stretch's timing error does not carry into the next.
 import { computeMillisecondsAt, performMsmToData } from 'espressivo';
-import type { Ms, Ticks } from '../shared/units.ts';
-
-/** Ticks per quarter note in the MSM and the MPM. */
-const TICKS_PER_QUARTER = 720;
+import { groupBy } from '../shared/math.ts';
+import type { Tempo } from '../shared/mpm.ts';
+import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
 
 /** A note as it sounds: struck, released, and how loud. */
 export interface Sounded {
@@ -74,43 +73,6 @@ export function perform(msm: string, mpm: string): Performance {
   return { notes, pedals: [...pedals.values()].sort((a, b) => a.ms - b.ms) };
 }
 
-/** An MPM <tempo>. */
-export interface Tempo {
-  readonly date: Ticks;
-  readonly bpm: number;
-  readonly beatLength: number;
-  readonly transitionTo?: number;
-  readonly meanTempoAt?: number;
-}
-
-/** The MPM's tempo instructions in score order. */
-export function temposOf(mpm: string): Tempo[] {
-  return [...mpm.matchAll(/<tempo\b[^>]*>/g)]
-    .flatMap(([tag]) => {
-      const number = (name: string): number | undefined => {
-        const value = new RegExp(`\\s${name.replace('.', '\\.')}="([^"]*)"`).exec(tag)?.[1];
-        return value === undefined || value === '' || !Number.isFinite(Number(value))
-          ? undefined
-          : Number(value);
-      };
-      const date = number('date');
-      const bpm = number('bpm');
-      if (date === undefined || bpm === undefined) return [];
-      const transitionTo = number('transition.to');
-      const meanTempoAt = number('meanTempoAt');
-      return [
-        {
-          date,
-          bpm,
-          beatLength: number('beatLength') ?? 0.25,
-          ...(transitionTo !== undefined && { transitionTo }),
-          ...(meanTempoAt !== undefined && { meanTempoAt }),
-        },
-      ];
-    })
-    .sort((a, b) => a.date - b.date);
-}
-
 /** The stretch a tempo governs, and where it lies on both clocks. */
 export interface TempoSpan {
   readonly tempo: Tempo;
@@ -147,8 +109,7 @@ export function placeTempos(
       const rendered = performed.get(note.id);
       return rendered ? [note.ms - rendered.on] : [];
     });
-  const chords = new Map<Ticks, Recorded[]>();
-  for (const note of recorded) chords.set(note.date, [...(chords.get(note.date) ?? []), note]);
+  const chords = groupBy(recorded, (note) => note.date);
   const opening = Math.min(...recorded.map((note) => note.date));
   let lead = mean(late(chords.get(opening) ?? [])) || 0;
   let rendered = 0;
@@ -157,7 +118,7 @@ export function placeTempos(
     const chord = late(chords.get(tempo.date) ?? []);
     if (chord.length > 0) lead = mean(chord);
     const segment = { tempo, until, rendered, lead };
-    rendered += computeMillisecondsAt(until, { ...tempo, endDate: until }, TICKS_PER_QUARTER);
+    rendered += computeMillisecondsAt(until, { ...tempo, endDate: until }, QUARTER);
     return segment;
   });
 }
@@ -208,7 +169,7 @@ export function lay(
     const segment = governing(segments, date);
     if (!segment) return date;
     const { tempo, until, rendered, lead } = segment;
-    return lead + rendered + computeMillisecondsAt(date, { ...tempo, endDate: until }, TICKS_PER_QUARTER);
+    return lead + rendered + computeMillisecondsAt(date, { ...tempo, endDate: until }, QUARTER);
   };
   // the clock jumps where a tempo is re-anchored; the inverse keeps only forward steps, so a time
   // inside a jump maps to the tempo's own date

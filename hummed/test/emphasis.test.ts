@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { canonicalMpm } from 'espressivo';
 import { EMPHASIS, emphasisKey, emphasisOf, type Emphasis } from '../src/shared/emphasis.ts';
+import { attribute } from '../src/shared/parse.ts';
 import { plain, sameSetting, settingKey } from '../src/shared/protocol.ts';
 import { bringOut, emphasised } from '../src/worker/emphasis.ts';
 import { loadScore } from '../tools/node-support.ts';
@@ -93,8 +94,7 @@ describe('the MPM with instructions brought out', () => {
   const { mpm } = loadScore();
   const tags = (text: string, name: string): string[] =>
     [...text.matchAll(new RegExp(`<${name}\\b[^>]*>`, 'g'))].map((m) => m[0]);
-  const number = (tag: string, name: string): number =>
-    Number(new RegExp(`\\s${name.replace('.', '\\.')}="([^"]*)"`).exec(tag)?.[1]);
+  const number = (tag: string, name: string): number => Number(attribute(tag, name) ?? NaN);
   /** How far a dynamics instruction goes, from where it begins to where it arrives. */
   const swing = (tag: string): number =>
     /\stransition\.to=/.test(tag)

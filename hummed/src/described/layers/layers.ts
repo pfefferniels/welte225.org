@@ -4,8 +4,8 @@
 // makes them itself and no file holds them. The MPM is not read: these layers are what it was
 // fitted to.
 import { fixed } from '../../shared/math.ts';
+import { attribute } from '../../shared/parse.ts';
 import type { Midi, Ms, Ticks } from '../../shared/units.ts';
-import { attribute } from '../parse.ts';
 import { readPiece, type WorkFile } from '../piece.ts';
 import { correctorOf, preferredAmong, readCorrections } from './corrections.ts';
 import { LayersError } from './read.ts';

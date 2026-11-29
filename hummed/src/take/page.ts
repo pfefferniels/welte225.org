@@ -2,6 +2,7 @@
 // sends the take to the worker, and draws and plays what comes back.
 import { PianoSampler } from '../playback/piano.ts';
 import { element } from '../shared/dom.ts';
+import { fetchedText, messageOf } from '../shared/files.ts';
 import { heldNotes, type HeldNote } from '../shared/piano.ts';
 import { SAMPLE_RATE, type Seconds, type Ticks } from '../shared/units.ts';
 import { Recorder } from './capture.ts';
@@ -26,8 +27,6 @@ const LEAD_IN: Seconds = 1.5;
 const TAIL: Seconds = 1;
 /** How far ahead playback is scheduled. */
 const AHEAD: Seconds = 0.25;
-/** How often to check whether the piano's samples have loaded, ms. */
-const SAMPLER_POLL = 100;
 
 /** MPM Desk's work file, as far as the page reads it. */
 interface Work {
@@ -98,7 +97,7 @@ const say = (text: string): void => {
   ui.status.textContent = text;
 };
 const fail = (error: unknown): void => {
-  say(error instanceof Error ? error.message : String(error));
+  say(messageOf(error));
 };
 
 function section(): Section {
@@ -145,19 +144,12 @@ async function audio(): Promise<{ context: AudioContext; sampler: PianoSampler }
   context ??= new AudioContext({ latencyHint: 'interactive' });
   await context.resume();
   sampler ??= new PianoSampler(context, fail);
-  const piano = sampler;
-  if (!piano.ready()) {
+  if (!sampler.ready()) {
     say('loading the piano …');
-    await new Promise<void>((resolve) => {
-      const poll = setInterval(() => {
-        if (!piano.ready()) return;
-        clearInterval(poll);
-        resolve();
-      }, SAMPLER_POLL);
-    });
+    await sampler.loaded();
     say('');
   }
-  return { context, sampler: piano };
+  return { context, sampler };
 }
 
 /** A roll's notes as the sampler plays them, held by its sustain pedal. */
@@ -463,15 +455,10 @@ async function open(files: FileList): Promise<void> {
 }
 
 async function load(): Promise<void> {
-  const text = async (name: string): Promise<string> => {
-    const response = await fetch(`../mpm/${name}`);
-    if (!response.ok) throw new Error(`${name}: ${response.status}`);
-    return response.text();
-  };
   const [mei, msm, workJson] = await Promise.all([
-    text('transcription.mei'),
-    text('score.msm'),
-    text('work.json'),
+    fetchedText('../mpm/transcription.mei'),
+    fetchedText('../mpm/score.msm'),
+    fetchedText('../mpm/work.json'),
   ]);
   const work = JSON.parse(workJson) as Work;
   const played = readRoll(mei, msm, work.provenance.find((p) => p.name === 'MakeChoice')?.options.prefer);

@@ -1,5 +1,5 @@
 // The voice rendered ahead, for the roll to play (src/shared/voice-recordings.ts), as Pianoteq renders
-// the piano ahead (tools/pianoteq.ts): for each setting rendered ahead (playback/mix.ts: `RENDERED`,
+// the piano ahead (tools/pianoteq.ts): for each setting rendered ahead (shared/mix.ts: `RENDERED`,
 // those the roll plays with nothing brought out), the setting prepared as a voice worker prepares it
 // alone, and the whole voice rendered chunk by chunk as the workers render it when the page plays
 // from the beginning, sample for
@@ -20,9 +20,10 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
-import { RENDERED } from '../src/playback/mix.ts';
+import { RENDERED } from '../src/shared/mix.ts';
 import type { PlanBody } from '../src/shared/protocol.ts';
 import { settingName } from '../src/shared/recordings.ts';
+import { DEFAULT_ELABORATION } from '../src/shared/shape.ts';
 import { SAMPLE_RATE, STATE_STEP } from '../src/shared/units.ts';
 import {
   alignVoice,
@@ -34,7 +35,6 @@ import {
   type RecordedVoice,
   type VoiceManifest,
 } from '../src/shared/voice-recordings.ts';
-import { DEFAULT_ELABORATION } from '../src/worker/levels.ts';
 import { chromiumDecoder, decodeWithFfmpeg, hasFfmpeg, MP3_QUALITY, writeMp3 } from './mp3.ts';
 import {
   loadCalibration,

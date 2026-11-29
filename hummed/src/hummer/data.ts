@@ -1,5 +1,5 @@
 // The hummer's data files, checked as they are read.
-import { isObject } from '../shared/json.ts';
+import { isObject } from '../shared/parse.ts';
 import type { Calibration, HumStyle } from './style.ts';
 
 class DataError extends Error {

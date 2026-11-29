@@ -454,7 +454,7 @@ describe('the level a voice is laid on', () => {
     const pictures = {
       want: () => Promise.resolve(),
       // a level with the idea brought out once that picture has come; until then the level as it is
-      laid: (_: number, idea: { emphasis: Emphasis } | null) =>
+      laid: (idea: { emphasis: Emphasis } | null) =>
         idea && come.has(String(idea.emphasis.base)) ? made(`brought ${idea.emphasis.base}`) : made('plain'),
     } as unknown as Pictures;
     let level: Level | null = null;

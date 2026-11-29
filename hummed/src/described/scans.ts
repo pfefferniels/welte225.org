@@ -4,6 +4,7 @@
 // into reach; then the whole roll coarsely, so there is paper everywhere at once, and over it the
 // stretch in view at the resolution the zoom needs. Tiles still loading when the view has moved on
 // are cancelled. If the server does not answer, the stop goes without its paper.
+import { fetched } from '../shared/files.ts';
 import type { Ms } from '../shared/units.ts';
 import type { Band } from './holes.ts';
 import { axisAtRow, readInfo, tilesOver, trackAtColumn, type Piece, type ScanInfo } from './layers/scan.ts';
@@ -145,9 +146,8 @@ export class Scans {
     };
     this.#kept.set(copy.id, kept);
     const mine = kept;
-    fetch(`${copy.scan.service}/info.json`)
+    fetched(`${copy.scan.service}/info.json`)
       .then(async (response) => {
-        if (!response.ok) throw new Error(`info.json: ${response.status}`);
         const info = readInfo(await response.json());
         if (!info) throw new Error('info.json is none');
         mine.info = info;

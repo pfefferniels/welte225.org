@@ -1,13 +1,12 @@
 // The take drawn over the roll, in lanes against the roll's time: the roll's notes, the voice's
 // pitch, the body's tracks and turns, the tempo and the dynamics with their fitted curves, and rows
 // for the taps, spread chords, rubatos and gesture boundaries.
-import { clip } from '../shared/math.ts';
+import { clip, percentile } from '../shared/math.ts';
 import type { Seconds, Ticks } from '../shared/units.ts';
 import { timeOf } from './body.ts';
 import type { TakeResult } from './protocol.ts';
 import type { TakeTiming } from './reading.ts';
 import { timeAt, type Roll, type Section } from './roll.ts';
-import { percentile } from './stats.ts';
 
 export interface View {
   readonly roll: Roll;

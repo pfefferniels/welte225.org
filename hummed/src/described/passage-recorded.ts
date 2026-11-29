@@ -2,6 +2,7 @@
 // rate it was rendered at, with where its rendering's first sample lies. One is kept decoded at a
 // time; a passage plays from it where nothing is brought out.
 import { Rendering, renderingId } from '../playback/rendering.ts';
+import { fetched } from '../shared/files.ts';
 import {
   findLead,
   ofThisTable,
@@ -10,7 +11,6 @@ import {
   VOICE_DIRECTORY,
   type VoiceManifest,
 } from '../shared/voice-recordings.ts';
-import { fetched } from './files.ts';
 
 /** A setting's recording, decoded or on its way. */
 export interface Recorded {

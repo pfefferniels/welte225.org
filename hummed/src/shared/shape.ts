@@ -156,12 +156,6 @@ export const shapeAt = (elaboration: number): Shape => ({
 /** A setting's shape: its elaboration's (what is brought out changes the MPM, not the shape). */
 export const shapeOf = (setting: Setting): Shape => shapeAt(setting.elaboration);
 
-/** The piano's exaggeration, and the voice's in timing. */
-export const pianoLevel = (shape: Pick<Shape, 'pianoExaggeration'>): number => shape.pianoExaggeration;
-
-/** The voice's exaggeration, except in timing. */
-export const voiceLevel = (shape: Pick<Shape, 'voiceExaggeration'>): number => shape.voiceExaggeration;
-
 /**
  * How inexactly the notes are struck at `inexactMs` 100, one standard deviation each: how far each
  * score date comes early or late (ms), and how much each note's velocity changes (a fraction).

@@ -2,7 +2,7 @@
 // versions and how they descend, their edits and the symbols those insert and delete, the copies
 // with their holes and their places on the axis. What the file does not state is worked out as
 // Roll Desk works it out: a version's text, the version a copy shows, the sigla.
-import { isObject, number, string, type Json } from '../parse.ts';
+import { isObject, number, string, type Json } from '../../shared/parse.ts';
 import type { AxisMm, OwnMm } from './types.ts';
 
 export class EditionError extends Error {

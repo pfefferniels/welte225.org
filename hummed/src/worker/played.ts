@@ -6,10 +6,12 @@ import { Clock, readDynamics, readPerformance, repair, sungLine, turningPoints }
 import type { Reduction } from '../reduction/types.ts';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
 import { mix, voiceElaboration } from '../shared/mix.ts';
+import { temposOf, type Tempo } from '../shared/mpm.ts';
+import { attribute } from '../shared/parse.ts';
 import type { Picture, PictureClock, PictureMove, PictureNote, PictureVoice } from '../shared/played.ts';
 import type { Setting } from '../shared/protocol.ts';
 import { shapeOf, threshold } from '../shared/shape.ts';
-import type { Ms, Ticks } from '../shared/units.ts';
+import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
 import { emphasised } from './emphasis.ts';
 import { materials, type Materials, type Sources } from './materials.ts';
 import { performedParts, pianoMpm } from './piano.ts';
@@ -32,40 +34,6 @@ export const pictureTexts = (sources: Sources, melodic: Reduction): PictureTexts
   melodic,
 });
 
-/** A `<tempo>`, as espressivo reckons with it. */
-interface Tempo {
-  readonly date: Ticks;
-  readonly bpm: number;
-  readonly beatLength: number;
-  readonly transitionTo?: number;
-  readonly meanTempoAt?: number;
-}
-
-function temposOf(mpm: string): Tempo[] {
-  const number = (tag: string, name: string): number | undefined => {
-    const value = new RegExp(`\\s${name.replace('.', '\\.')}="([^"]*)"`).exec(tag)?.[1];
-    return value === undefined || value === '' || !Number.isFinite(Number(value)) ? undefined : Number(value);
-  };
-  return [...mpm.matchAll(/<tempo\b[^>]*>/g)]
-    .flatMap(([tag]): Tempo[] => {
-      const date = number(tag, 'date');
-      const bpm = number(tag, 'bpm');
-      if (date === undefined || bpm === undefined) return [];
-      const transitionTo = number(tag, 'transition.to');
-      const meanTempoAt = number(tag, 'meanTempoAt');
-      return [
-        {
-          date,
-          bpm,
-          beatLength: number(tag, 'beatLength') ?? 0.25,
-          ...(transitionTo !== undefined && { transitionTo }),
-          ...(meanTempoAt !== undefined && { meanTempoAt }),
-        },
-      ];
-    })
-    .sort((a, b) => a.date - b.date);
-}
-
 /** The tempo clock has a point at least this often, more where it bends. */
 const CLOCK_STEP: Ticks = 60;
 /** Where it bends: where a straight line strays further than this from the tempo, down to points this close. */
@@ -78,7 +46,7 @@ const CLOCK_CLOSEST: Ticks = 7.5;
  */
 export function tempoAt(mpm: string): (date: Ticks) => Ms {
   const tempos = temposOf(mpm);
-  const ppq = Number(/\bpulsesPerQuarter="(\d+)"/.exec(mpm)?.[1] ?? 720);
+  const ppq = Number(/\bpulsesPerQuarter="(\d+)"/.exec(mpm)?.[1] ?? QUARTER);
   // without a tempo espressivo goes at 100 quarters a minute
   if (tempos.length === 0) return (date) => (date * 60000) / (100 * ppq);
   const span = (i: number): Tempo & { endDate: number } => ({
@@ -138,9 +106,9 @@ function written(msm: string): { readonly dates: ReadonlyMap<string, Ticks>; rea
   const dates = new Map<string, Ticks>();
   let end = 0;
   for (const [tag] of msm.matchAll(/<note\b[^>]*>/g)) {
-    const id = /\sxml:id="([^"]*)"/.exec(tag)?.[1];
-    const date = Number(/\sdate="([^"]*)"/.exec(tag)?.[1]);
-    const duration = Number(/\sduration="([^"]*)"/.exec(tag)?.[1]);
+    const id = attribute(tag, 'xml:id');
+    const date = Number(attribute(tag, 'date') ?? NaN);
+    const duration = Number(attribute(tag, 'duration') ?? NaN);
     if (!Number.isFinite(date + duration)) continue;
     if (id) dates.set(id, date);
     end = Math.max(end, date + duration);

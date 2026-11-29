@@ -7,9 +7,6 @@ import {
   weightedFactors,
 } from 'espressivo';
 
-// for the tools, which import the table from here
-export * from '../shared/shape.ts';
-
 /** The dimensions that move notes in time, which the voice takes as far as the piano. */
 const TIMING: ReadonlySet<ExpressionDimension> = new Set<ExpressionDimension>([
   'tempo',

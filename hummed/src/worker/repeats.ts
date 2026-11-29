@@ -40,6 +40,7 @@ interface Roll {
   readonly to: number;
 }
 
+/** The number an attribute starts with (a time value carries its unit: `12ticks`); else `otherwise`. */
 const numberIn = (text: string, name: string, otherwise: number): number => {
   const value = new RegExp(`\\s${name.replace('.', '\\.')}="(-?[\\d.eE+-]+)`).exec(text)?.[1];
   return value === undefined ? otherwise : Number(value);
