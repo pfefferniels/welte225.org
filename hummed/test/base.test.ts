@@ -1,6 +1,5 @@
-// The described page's two stops after the piece: what the roll gave as the reconstruction
-// corrects it, and the takes' readings of each note, made of the page's roll and the layers under
-// it (src/described/base.ts); and what the page says there (base-said.ts).
+// The stops after the ideas: the corrected roll and the takes' readings (described/base.ts), and
+// their captions (base-said.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -46,8 +45,8 @@ const layerAt = (id: string): LayerNote => {
 const preferred = layers.takes.findIndex((take) => take.preferred);
 const names = takeNames(layers, rollsFrom(JSON.parse(file('hummed/data/rolls.json'))));
 
-describe('what the roll gave, corrected', () => {
-  it('is every note of the roll where the page has it played, as long and as loud', () => {
+describe('the corrected roll', () => {
+  it('has every roll note as played, loudest first', () => {
     const { notes } = base.corrected.level;
     assert.equal(notes.length, roll.notes.length);
     const byId = new Map(roll.notes.map((note) => [note.id, note]));
@@ -61,7 +60,7 @@ describe('what the roll gave, corrected', () => {
     for (let i = 1; i < notes.length; i++)
       assert.ok(notes[i].sounded.velocity <= notes[i - 1].sounded.velocity);
   });
-  it('is the preferred take’s reading on the page’s clock, at the loudness the corrections leave', () => {
+  it('is the preferred take’s reading on the page’s clock, at the corrected loudness', () => {
     const zero = layers.takes[preferred].zero;
     for (const note of roll.notes) {
       const layer = layerOf.get(note.id);
@@ -72,7 +71,7 @@ describe('what the roll gave, corrected', () => {
       assert.ok(Math.abs(layer.velocity.corrected - note.played.velocity) < 1e-3);
     }
   });
-  it('marks a note that a shift changed with the loudness it was read at, on the mapping’s scale', () => {
+  it('keeps the mapped read loudness of each shifted note', () => {
     const { read } = base.corrected;
     assert.equal(read.size, correctionsSaid(layers).shifted);
     assert.ok(read.size > 0 && read.size < roll.notes.length);
@@ -85,7 +84,7 @@ describe('what the roll gave, corrected', () => {
       assert.ok(layers.corrections.shifts.some(({ call }) => layer.calls.includes(call)));
     }
   });
-  it('has the grace notes as the take plays them, on the scale of the others', () => {
+  it('has the grace notes as the preferred take plays them, mapped like the others', () => {
     const { graces } = base.corrected;
     assert.equal(graces.length, roll.graces.length);
     const [mapping] = layers.corrections.mappings;
@@ -95,11 +94,10 @@ describe('what the roll gave, corrected', () => {
       assert.ok(Math.abs(sounded.ms - grace.ms) < 1e-6);
       assert.ok(Math.abs(sounded.msEnd - sounded.ms - reading.duration) < 1e-6);
       assert.ok(Math.abs(sounded.velocity - mapped(mapping.points, reading.velocity)) < 1e-9);
-      // its place in the score is where the roll's clock has the time it is played at
       assert.ok(Math.abs(roll.msAt(date) - grace.ms) < 200);
     }
   });
-  it('has the pedals as the preferred take presses them', () => {
+  it('has the preferred take’s pedal presses', () => {
     const { presses } = base.corrected;
     assert.equal(presses, base.readings.presses[preferred]);
     assert.equal(presses.length, layers.takes[preferred].presses.length);
@@ -108,26 +106,24 @@ describe('what the roll gave, corrected', () => {
 });
 
 describe('the takes’ readings', () => {
-  it('has every note a take plays once, with a reading for each take, and the rest as not played', () => {
-    const { notes, unplayed, takes } = base.readings;
+  it('has each played note once with a reading per take, and the rest as unplayed', () => {
+    const { notes, unplayed, takes, preferred: first } = base.readings;
     const said = readingsSaid(layers);
     assert.equal(notes.length, said.played);
     assert.equal(unplayed.length, said.unplayed);
     assert.equal(notes.length + unplayed.length, layers.notes.length);
     assert.equal(new Set(notes.map(({ id }) => id)).size, notes.length);
-    assert.deepEqual(
-      takes.map((take) => take.preferred),
-      layers.takes.map((take) => take.preferred),
-    );
+    assert.equal(takes, layers.takes.length);
+    assert.equal(first, preferred);
     for (const note of notes) {
-      assert.equal(note.readings.length, takes.length);
+      assert.equal(note.readings.length, takes);
       assert.ok(note.readings[note.base]);
     }
     assert.equal(notes.filter(({ note }) => note).length, roll.notes.length);
     assert.equal(notes.filter(({ note }) => !note).length, roll.graces.length);
     assert.equal(unplayed.filter(({ double }) => double !== null).length, said.doubles);
   });
-  it('puts each take’s reading on the page’s clock, which begins with the take’s first note', () => {
+  it('puts each reading on the page’s clock, from the take’s first note', () => {
     for (const note of base.readings.notes) {
       const layer = layerOf.get(note.id);
       assert.ok(layer);
@@ -139,18 +135,18 @@ describe('the takes’ readings', () => {
         assert.equal(read.msEnd - read.ms, reading.duration);
         assert.equal(read.velocity, reading.velocity);
       });
-      // the reading taken is where the roll's own note is drawn
+      // the reading taken is where the roll's note is drawn
       const taken = note.readings[note.base];
       assert.ok(taken && Math.abs(taken.ms - note.gave.ms) < 1e-6);
       assert.ok(Math.abs(taken.msEnd - note.gave.msEnd) < 1e-6);
     }
-    // the takes read the same paper: nowhere are two readings of a note far apart
+    // the takes read the same paper: no two readings of a note are far apart
     const apart = base.readings.notes.flatMap(({ readings: [a, b] }) =>
       a && b ? [Math.abs(a.ms - b.ms)] : [],
     );
     assert.ok(apart.length > 400 && Math.max(...apart) < 400);
   });
-  it('writes a note no take plays where the score has it, as its double is written', () => {
+  it('writes an unplayed note at its score date, spelled as its double', () => {
     for (const { written, date, ms, double } of base.readings.unplayed) {
       assert.equal(ms, roll.msAt(date));
       if (double === null) continue;
@@ -162,9 +158,9 @@ describe('the takes’ readings', () => {
   });
 });
 
-describe('what is said at the two stops', () => {
+describe('the captions', () => {
   const bars = described.roll.bars;
-  it('counts the corrections and the readings as the layers have them', () => {
+  it('count the corrections and the readings', () => {
     assert.deepEqual(correctionsSaid(layers), {
       mappings: [
         {
@@ -187,11 +183,11 @@ describe('what is said at the two stops', () => {
       doubles: 18,
     });
   });
-  it('names the takes by the versions they emulate, or by which is preferred', () => {
+  it('name the takes by the versions they emulate, or by preference', () => {
     assert.deepEqual(names, ['R4', 'r1']);
     assert.deepEqual(takeNames(layers, null), ['the preferred take', 'the other take']);
   });
-  it('says what the corrections come to, with the mapping and the choice to open', () => {
+  it('sum up the corrections, linking the mapping and the choice of take', () => {
     const said = correctionsIdle(layers);
     assert.match(said.where, /every loudness mapped \(35 → 20, 54 → 46\), 83 notes shifted in 33 places/);
     assert.deepEqual(
@@ -202,7 +198,7 @@ describe('what is said at the two stops', () => {
       ],
     );
   });
-  it('says of a note what was done to it, each call to open', () => {
+  it('say what was done to a note, linking each call', () => {
     const shifted = roll.notes.find((note) => base.corrected.read.has(note.id));
     const plain = roll.notes.find((note) => !base.corrected.read.has(note.id));
     assert.ok(shifted && plain);
@@ -224,14 +220,14 @@ describe('what is said at the two stops', () => {
     assert.ok(layer?.velocity);
     const said = correctedNote(named(shifted, bars), layer, layers, bars);
     assert.match(said.where, /shifted by [−+][\d.]+ to [\d.]+\.$/);
-    // a shift is named as the front page names it where the page has read the call, else alike
+    // a shift is named as its instruction is where the call was read, else alike
     assert.match(said.buttons[1].label, /^Velocity [−+]\d+$/);
     assert.match(said.buttons[1].title, /: open in MPM Desk · (bar \d+|the whole piece|\d+ notes? named)/);
     const asRead = correctedNote(named(shifted, bars), layer, layers, bars, () => 'Velocity −6');
     assert.equal(asRead.buttons[1].label, 'Velocity −6');
     assert.match(correctedNote(named(plain, bars), layerAt(plain.id), layers, bars).where, /not shifted\.$/);
   });
-  it('says how far the takes agree, and of a note how each reads it, its hole to open', () => {
+  it('say how far the takes agree, and how each reads a note, linking its hole', () => {
     const idle = readingsIdle(layers, names);
     assert.equal(
       idle.where,
@@ -265,7 +261,7 @@ describe('what is said at the two stops', () => {
     );
     for (const { href } of holes) assert.match(href, /^https:\/\/welte225\.org\/symbol_[0-9a-f]{8}$/);
   });
-  it('names a symbol as the site does: by the first eight of its id', () => {
+  it('name a symbol by the first eight characters of its id', () => {
     assert.equal(
       symbolIri('symbol_0d980541-1111-2222-3333-444444444444'),
       'https://welte225.org/symbol_0d980541',

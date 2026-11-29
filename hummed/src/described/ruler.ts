@@ -1,30 +1,27 @@
-// What the roll is ruled with: the ruler with the bars' numbers and the ticks of the bars and
-// beats; the playhead; and the pedals' names beside their rows. Nothing runs down the roll but the
-// playhead, and nothing along it: the ruler's ticks are all there is of the bars, and the notes
-// stand on no lines. A note is read by where its box stands among the others, and its accidental
-// says where it departs from the key.
+// The roll's furniture: the header ground, the ruler with bar numbers and bar and beat ticks, the
+// playhead, and the pedal rows' labels. No lines run along or down the roll.
 import type { Ms } from '../shared/units.ts';
 import type { Bar } from './piece.ts';
-import type { PedalKind } from './rendering.ts';
-import { LANE, PEDAL, RULER, type Sheet } from './sheet.ts';
+import { LANE, PEDAL, PEDAL_ROW, RULER, type PedalRows, type Sheet } from './sheet.ts';
 
-/** A bar on the roll's clock: when it begins, and when the beats in it fall. */
+/** A bar on the roll's clock: where it begins, and where its beats fall. */
 export interface BarAt {
   readonly bar: Bar;
   readonly ms: Ms;
   readonly beats: readonly Ms[];
 }
 
-/**
- * From afar the bars are too thin for a number each: every which bar has one (1, 2, 5, 10, …), and
- * how wide a bar is on the roll.
- */
+/** The fewest pixels between numbered bars, and between beat ticks. */
+const NUMBERED = 26;
+const BEAT_SPACING = 7;
+
+/** Which bars get a number (every 1st, 2nd, 5th, …) so numbers fit, and a bar's average width. */
 function thinned(sheet: Sheet, bars: readonly BarAt[], total: Ms): { every: number; wide: number } {
   const wide = (total * sheet.ppt) / Math.max(1, bars.length);
-  return { every: [1, 2, 5, 10, 20, 50].find((n) => n * wide >= 26) ?? 100, wide };
+  return { every: [1, 2, 5, 10, 20, 50].find((n) => n * wide >= NUMBERED) ?? 100, wide };
 }
 
-/** The ground above the roll, for the remarks about the whole piece and the ruler. */
+/** The ground above the roll, behind the remarks about the whole piece and the ruler. */
 export function paintHeader(sheet: Sheet): void {
   const { c, palette, width, top } = sheet;
   c.fillStyle = palette.ground;
@@ -34,16 +31,11 @@ export function paintHeader(sheet: Sheet): void {
   sheet.line(0, top - 5.5, width, top - 5.5);
 }
 
-/**
- * The ruler: a tick and its number for each bar, as many as have room, and little ticks for the
- * beats where they are not too close. It carries all there is of the bars' division: no lines
- * run down the roll.
- */
+/** The ruler: a tick and number for each bar that has room, and beat ticks where not too dense. */
 export function paintRuler(sheet: Sheet, bars: readonly BarAt[], total: Ms): void {
   const { c, palette, width, top } = sheet;
   const { every, wide } = thinned(sheet, bars, total);
   const y = sheet.over + sheet.lanes * LANE + RULER / 2 + 1;
-  // the ticks stand on the ruler's lower edge
   const foot = top - 5.5;
   c.font = `500 11px ${palette.sans}`;
   c.textBaseline = 'middle';
@@ -55,7 +47,7 @@ export function paintRuler(sheet: Sheet, bars: readonly BarAt[], total: Ms): voi
     const x = sheet.x(ms);
     const next = sheet.x(bars.at(i + 1)?.ms ?? total);
     if (!sheet.seen(x, next)) return;
-    if ((next - x) / (beats.length + 1) >= 7) {
+    if ((next - x) / (beats.length + 1) >= BEAT_SPACING) {
       c.strokeStyle = palette.faint;
       for (const beat of beats) {
         const bx = Math.round(sheet.x(beat)) + 0.5;
@@ -64,7 +56,7 @@ export function paintRuler(sheet: Sheet, bars: readonly BarAt[], total: Ms): voi
     }
     if (x < -2 || x > width) return;
     const numbered = bar.number % every === 0;
-    // from afar the bars without a number keep no tick either
+    // zoomed far out, unnumbered bars lose their tick too
     if (!numbered && wide < 5) return;
     c.strokeStyle = palette.muted;
     const bx = Math.round(x) + 0.5;
@@ -76,8 +68,8 @@ export function paintRuler(sheet: Sheet, bars: readonly BarAt[], total: Ms): voi
 }
 
 /**
- * The line where the playing is, or where it rests. Over a copy's paper (`papered`: how much of
- * it is there) it runs down the whole sheet, and is light.
+ * The playhead, playing or at rest. Over a copy's paper (`papered`: how much paper is shown) it
+ * runs down the whole sheet in a light colour.
  */
 export function paintPlayhead(sheet: Sheet, ms: Ms, playing: boolean, papered = 0): void {
   const { c, palette, width, top, floor, height } = sheet;
@@ -106,25 +98,18 @@ export function paintPlayhead(sheet: Sheet, ms: Ms, playing: boolean, papered = 
   c.lineWidth = 1;
 }
 
-/**
- * The pedals' names, as much as there is of the pedals: each at the left end of its row, on the
- * roll's ground, whatever of the row is scrolled under it.
- */
-export function paintPedalNames(
-  sheet: Sheet,
-  pedals: readonly (readonly [PedalKind, string])[],
-  pedalled: number,
-): void {
-  const { c, palette, floor } = sheet;
+/** Each pedal row's label at its left end, on the roll's ground, at opacity `pedalled`. */
+export function paintPedalNames(sheet: Sheet, pedals: PedalRows, pedalled: number): void {
+  const { c, palette } = sheet;
   if (pedalled <= 0.01) return;
   c.font = `400 10.5px ${palette.sans}`;
   c.textBaseline = 'middle';
   c.textAlign = 'left';
   pedals.forEach(([, label], row) => {
-    const y = floor + 6 + row * (PEDAL + 4) + PEDAL / 2 + 0.5;
+    const y = sheet.pedalRow(row) + PEDAL / 2 + 0.5;
     c.globalAlpha = pedalled;
     c.fillStyle = palette.roll;
-    c.fillRect(0, y - PEDAL / 2 - 2, sheet.gutter + c.measureText(label).width + 6, PEDAL + 4);
+    c.fillRect(0, y - PEDAL / 2 - 2, sheet.gutter + c.measureText(label).width + 6, PEDAL_ROW);
     c.fillStyle = palette.faint;
     c.fillText(label, sheet.gutter, y);
   });

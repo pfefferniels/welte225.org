@@ -1,34 +1,30 @@
-// The roll's own notes, as far as they are in sight: a box where the MPM renders each (where it was
-// played is shown at Corrections, not here); the grace notes; under the keys the pedals.
-// At rest none of them is seen. They come into sight for the remark that is lit, and around the
-// line while the piece plays from it (`Light`); and they go as the fader leaves the ideas, and
-// where a chosen idea's passage is shown at another level (level-notes.ts). Around the line they
-// also give way to the level the piece is played at from it, where that is another than the piece
-// as Grünfeld plays it, except in the passage of a remark that is lit: that is its own.
+// The roll's own notes as the MPM renders them, its grace notes and its pedals, and how much of each
+// is visible (`Light`): the notes of lit remarks, and those around the line while the piece plays
+// from it, where a level the piece is played at may take their place.
 import type { Ms } from '../shared/units.ts';
 import { clamp, smoothstep } from './geometry.ts';
 import { accidental } from './glyphs.ts';
 import type { Grace } from './piece.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
-import { PEDAL, type NoteRect, type Sheet } from './sheet.ts';
+import { PEDAL, type NoteRect, type PedalRows, type Sheet } from './sheet.ts';
 import type { Signature, Spelled } from './staff.ts';
 import type { RollData, RollNote } from './types.ts';
 
-/** How solid the notes played around a remark's own are beside them, and the rest of a level beside both. */
+/** The opacity of the notes played around a remark's own, and of the rest of a level beside both. */
 export const AROUND = 0.38;
 export const ELSEWHERE = 0.22;
 /**
- * While the piece plays from the line, the notes are in sight from so long behind the line to so
- * long ahead of it, coming and going over the first and the last part of each.
+ * While the piece plays from the line, notes are visible from `BEHIND[0]` before it to `AHEAD[1]`
+ * after it, fading over the outer part of each stretch.
  */
 const BEHIND: readonly [Ms, Ms] = [1500, 300];
 const AHEAD: readonly [Ms, Ms] = [2500, 4500];
-/** From how solid on a note can be pointed at. */
+/** The least opacity at which a note can be pointed at. */
 const POINTED_FROM = 0.3;
-/** Over how many pixels the pedals come and go at the ends of a stretch. */
+/** The pixels over which pedals fade in and out at the ends of a stretch. */
 const PEDAL_FADE = 28;
 
-/** A remark that is lit, as far as the notes are concerned: its own, those around, when they sound. */
+/** A lit remark as the notes see it: its own notes, those around them, and its stretches of time. */
 export interface Lit {
   readonly own: readonly RollNote[];
   readonly around: readonly RollNote[];
@@ -38,39 +34,38 @@ export interface Lit {
   readonly heard: readonly [Ms, Ms];
 }
 
-/** How much of the notes is in sight: of a note, and of whatever else sounds at a time. */
+/** How visible the notes are: each note, and anything else sounding at a time. */
 export interface Light {
   readonly note: (note: RollNote) => number;
   readonly at: (ms: Ms) => number;
-  /** What is in sight everywhere, whatever is lit. */
+  /** What is visible everywhere. */
   readonly rest: number;
-  /** How lit the most lit remark is, whatever of the notes is in sight. */
+  /** The most any remark is lit. */
   readonly any: number;
-  /** The stretches the pedals are in sight over, beyond what is in sight everywhere. */
+  /** Where the pedals are visible beyond `rest`. */
   readonly stretches: readonly Stretch[];
   /**
-   * How much there is, over a time, of the level the piece is played at from the line: around the
-   * line, but not in the passage of a remark that is lit; and the stretch its pedals are in sight over.
+   * How visible the level the piece is played at is over a time: around the line but not in a lit
+   * remark's passage; and the stretch where its pedals are visible.
    */
   readonly level: (from: Ms, to: Ms) => number;
   readonly levelStretch: Stretch | null;
 }
 
-/** A stretch of the roll something is in sight over. */
+/** A stretch of the roll something is visible over. */
 export interface Stretch {
   readonly from: Ms;
   readonly to: Ms;
   readonly alpha: number;
-  /** Over how long it comes at its beginning and goes at its end; null for a few pixels. */
+  /** How long it fades in at its start and out at its end; null for a few pixels. */
   readonly fade: readonly [Ms, Ms] | null;
 }
 
 /**
- * What is in sight: the notes of the remarks that are lit (`whole`: of one about the whole
- * piece), and those around the playhead as far as the piece plays from it (`following`); all of it
- * by as much as the roll's own notes are shown at all (`share`: wholly at the ideas, not after
- * them). `levelled` is how far the level the piece is played at has taken the place of the roll's
- * own notes around the line.
+ * What is visible: the notes of the lit remarks (`whole`: how lit a remark about the whole piece
+ * is) and those around the playhead while the piece plays from it (`following`), all scaled by
+ * `share`, how much of the roll's own notes the fader shows. `levelled` is how far the level the
+ * piece is played at has replaced the roll's own notes around the line.
  */
 export function lightOf(
   lit: readonly Lit[],
@@ -96,10 +91,10 @@ export function lightOf(
       following * (1 - smoothstep(AHEAD[0], AHEAD[1], ahead)) * (1 - smoothstep(BEHIND[1], BEHIND[0], behind))
     );
   };
-  /** How much a time is held by a remark that is lit: in its passage, or anywhere for one about the whole piece. */
+  /** How much a lit remark holds a time: within its heard stretch, or anywhere for the whole piece. */
   const held = (ms: Ms): number =>
     Math.max(whole, ...lit.map((one) => (ms >= one.heard[0] && ms < one.heard[1] ? one.lit : 0)));
-  /** Of the roll's own notes around the line, what the level has not taken. */
+  /** The roll's own notes around the line, less what the level has taken. */
   const ownAround = (from: Ms, to: Ms): number =>
     levelled <= 0 ? lantern(from, to) : lantern(from, to) * (1 - levelled * (1 - held(from)));
   const lanternStretch = (alpha: number): Stretch => ({
@@ -139,10 +134,10 @@ export function lightOf(
   };
 }
 
-/** A note as it is written, for drawing it at its position. */
+/** A note as written, with its staff position. */
 type Written = Spelled & { readonly step: number };
 
-/** A note's box in a colour, its beginning marked, with an accidental where it departs from the key. */
+/** A note's box in a colour, its onset marked, with an accidental where it departs from the key. */
 export function paintBox(
   sheet: Sheet,
   note: Written,
@@ -165,12 +160,12 @@ export function paintBox(
   }
 }
 
-/** A note as it was drawn, for the pointer. */
+/** A note as drawn, for the pointer. */
 export type Drawn = NoteRect & { readonly note: RollNote };
 
 /**
- * The notes that are in sight, the loudest first so that a soft note over a loud one stays to be
- * seen. `sounded` is where a note is drawn now. Returns what can be pointed at.
+ * The visible notes, loudest first so a soft note over a loud one stays visible. `sounded` is where
+ * a note is drawn now. Returns those that can be pointed at.
  */
 export function paintNotes(
   sheet: Sheet,
@@ -193,7 +188,7 @@ export function paintNotes(
   return rects;
 }
 
-/** The grace notes, where they were played. */
+/** The grace notes as triangles where they were played. */
 export function paintGraces(sheet: Sheet, graces: readonly Grace[], light: Light): void {
   const { c, palette, width } = sheet;
   for (const grace of graces) {
@@ -214,7 +209,7 @@ export function paintGraces(sheet: Sheet, graces: readonly Grace[], light: Light
   c.globalAlpha = 1;
 }
 
-/** A pedal's place from a moment on, on the roll's clock: 0 up, 127 down. */
+/** A pedal's depth from a moment on: 0 up, 127 down. */
 export interface PedalAt {
   readonly kind: PedalKind;
   readonly ms: Ms;
@@ -222,16 +217,15 @@ export interface PedalAt {
 }
 
 /**
- * The pedals' rows over a stretch of the roll: how deep each pedal is, move by move in the order
- * of time and from the last move to `end`, as strong as `alpha`; all of it from `from` to `to`,
- * or, with `fade`, coming over so long at the stretch's beginning and going at its end (null:
- * over a few pixels).
+ * The pedal rows over `from` to `to`: each pedal's depth move by move, the last held to `end`, at
+ * opacity `alpha`. Without `fade` the stretch is solid; with one it fades in and out at its ends
+ * over the given times (null: over a few pixels).
  */
 export function paintPedalRows(
   sheet: Sheet,
   moves: readonly PedalAt[],
   end: Ms,
-  pedals: readonly (readonly [PedalKind, string])[],
+  pedals: PedalRows,
   { from, to, alpha, fade }: { from: Ms; to: Ms; alpha: number; fade?: readonly [Ms, Ms] | null },
 ): void {
   const { c, palette, width, floor } = sheet;
@@ -240,13 +234,13 @@ export function paintPedalRows(
   if (alpha <= 0.01 || right <= left) return;
   let ink: string | CanvasGradient = palette.muted;
   if (fade !== undefined) {
-    // the colour comes over the stretch's first pixels and goes over its last
     const [rise, fall] = fade ? [fade[0] * sheet.ppt, fade[1] * sheet.ppt] : [PEDAL_FADE, PEDAL_FADE];
+    const none = sheet.tint(palette.muted, 0);
     ink = c.createLinearGradient(xa, 0, xb, 0);
-    ink.addColorStop(0, sheet.clear(palette.muted));
+    ink.addColorStop(0, none);
     ink.addColorStop(Math.min(0.5, rise / (xb - xa)), palette.muted);
     ink.addColorStop(Math.max(0.5, 1 - fall / (xb - xa)), palette.muted);
-    ink.addColorStop(1, sheet.clear(palette.muted));
+    ink.addColorStop(1, none);
   }
   c.save();
   c.beginPath();
@@ -255,9 +249,9 @@ export function paintPedalRows(
   c.fillStyle = ink;
   c.globalAlpha = 0.85 * alpha;
   pedals.forEach(([kind], row) => {
-    // one outline for all its moves: drawn move by move, a ramp would be striped where they meet
+    // one outline for all its moves: filled move by move, the ramps would show seams
     const its = moves.filter((move) => move.kind === kind);
-    const low = floor + 6 + row * (PEDAL + 4) + PEDAL;
+    const low = sheet.pedalRow(row) + PEDAL;
     c.beginPath();
     c.moveTo(sheet.x(its.at(0)?.ms ?? 0), low);
     its.forEach((move, i) => {
@@ -276,15 +270,11 @@ export function paintPedalRows(
   c.globalAlpha = 1;
 }
 
-/**
- * The pedals, where the notes are in sight: everywhere, or over the stretches that are played for
- * what is lit, coming and going at their ends; how deep the MPM has each. How they were pressed
- * is shown at Corrections.
- */
+/** The pedals as the MPM moves them: everywhere `light.rest` shows them, and over its stretches. */
 export function paintPedals(
   sheet: Sheet,
   data: Pick<RollData, 'moves' | 'total'>,
-  pedals: readonly (readonly [PedalKind, string])[],
+  pedals: PedalRows,
   light: Light,
 ): void {
   paintPedalRows(sheet, data.moves, data.total, pedals, { from: 0, to: data.total, alpha: light.rest });

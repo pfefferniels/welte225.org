@@ -1,10 +1,18 @@
-// The roll's geometry, apart from the canvas it is drawn on: how loud is how tall, how the staff
-// positions share the height, the outline round a set of notes, where a remark's words find room.
+// The roll's geometry, independent of the canvas: loudness as height, staff rows, the hull round a
+// set of notes, how much of a remark is shown at a zoom, word placement, and zooming.
 
 export const clamp = (value: number, lo: number, hi: number): number =>
   Math.min(Math.max(value, lo), Math.max(lo, hi));
 
-/** Linear interpolation through (xs, ys), carried on straight past both ends. */
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+/** 0 at `lo` to 1 at `hi`, with zero slope at both ends. */
+export function smoothstep(lo: number, hi: number, x: number): number {
+  const t = clamp((x - lo) / (hi - lo), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/** Linear interpolation through (xs, ys), extrapolated past both ends. */
 export function along(xs: readonly number[], ys: readonly number[], x: number): number {
   const last = xs.length - 1;
   if (last < 0) return x;
@@ -23,8 +31,8 @@ export function along(xs: readonly number[], ys: readonly number[], x: number): 
 }
 
 /**
- * The loudness scale of a recording: its median velocity is one row tall, its 98th percentile
- * three. Loudness is heard in ratios, so the scale is logarithmic.
+ * A recording's loudness scale: the median velocity is one row tall, the 98th percentile three.
+ * Logarithmic, since loudness is heard in ratios.
  */
 export interface LoudnessScale {
   readonly level: number;
@@ -38,23 +46,23 @@ export function loudnessScale(velocities: readonly number[]): LoudnessScale {
   return { level, perOctave: 2 / Math.max(0.15, Math.log2(Math.max(loudest, level + 1) / level)) };
 }
 
-/** Rows a velocity stands above the scale's level (below, if negative): height and opacity share it. */
+/** Rows a velocity lies above the scale's level (negative: below). */
 export const loudness = (scale: LoudnessScale, velocity: number): number =>
   scale.perOctave * Math.log2(Math.max(velocity, 1) / scale.level);
-/** How tall a note is drawn, in units of a note at the level. */
-export const tallness = (scale: LoudnessScale, velocity: number, emphasis = 1): number =>
-  clamp(1 + emphasis * loudness(scale, velocity), 0.3, 6);
-/** Opacity of a note: the louder, the more solid. */
+/** A note's height, in units of a note at the level. */
+export const tallness = (scale: LoudnessScale, velocity: number): number =>
+  clamp(1 + loudness(scale, velocity), 0.3, 6);
+/** A note's opacity: the louder, the more solid. */
 export const solidity = (scale: LoudnessScale, velocity: number): number =>
   clamp(0.7 + 0.15 * loudness(scale, velocity), 0.3, 1);
 
-/** The staff positions that are written on: the lowest and the highest. */
+/** The lowest and highest staff positions written on. */
 export interface Positions {
   readonly lo: number;
   readonly hi: number;
 }
 
-/** Where nothing is written, a row for middle C. */
+/** The position of middle C, used when nothing is written. */
 const MIDDLE_C = 28;
 
 export function positionsOf(notes: readonly { readonly step: number }[]): Positions {
@@ -67,34 +75,27 @@ export function positionsOf(notes: readonly { readonly step: number }[]): Positi
   return { lo, hi };
 }
 
-/** How the rows are laid over the height there is. */
+/** The rows laid over the available height, one per staff position. */
 export interface Rows {
-  /** The height of a row: a staff position. */
   readonly rowH: number;
-  /** How tall a note at the level is drawn. */
+  /** The height of a note at the scale's level. */
   readonly unit: number;
-  /** The lowest and the highest row. */
   readonly lo: number;
   readonly hi: number;
-  /** What is left over above and below, each. */
+  /** Space left over above and below, each. */
   readonly pad: number;
 }
 
-/** A staff position is at most this tall, in pixels: an octave is seven of them. */
+/** The tallest a staff position is drawn, in pixels. */
 export const STAFF_STEP = 8.5;
 
-/**
- * One system for both hands, going on from position to position without a break, as a staff whose
- * lines never stop: a row for every position from the lowest that is written on to the highest,
- * each as tall as the room allows.
- */
+/** A row for every position from `lo` to `hi`, as tall as `room` allows, without breaks between staves. */
 export function positionRows(room: number, { lo, hi }: Positions): Rows {
   const rows = hi - lo + 1;
   const rowH = clamp(room / rows, 3, STAFF_STEP);
   return {
     rowH,
-    // a note at the level is a little taller than its row, so that it is seen however soft, and
-    // two a position apart are still told apart
+    // a little taller than its row, so a soft note stays visible and neighbours stay distinct
     unit: rowH * 1.15,
     lo,
     hi,
@@ -118,14 +119,15 @@ export interface Point {
 export const HULL = 14;
 
 /**
- * Outline round note rectangles: smoothed upper and lower envelopes, sampled every few pixels
- * between `from` and `to`. Its points go once round it: along the top, and back along the bottom.
+ * An outline round note rectangles: smoothed upper and lower envelopes sampled every few pixels
+ * between `from` and `to`, going along the top and back along the bottom.
  */
 export function hullOf(rects: readonly Rect[], from: number, to: number): Point[] {
   const STEP = 4;
-  const NEAR = 8; // never nearer to a note than this
-  const WIDE = 10; // steps: a hollow narrower than twice this is filled
-  const ROUND = 6; // steps: how far the smoothing reaches
+  const NEAR = 8; // the closest it comes to a note
+  const WIDE = 10; // steps: hollows narrower than twice this are filled
+  const ROUND = 6; // steps: the smoothing radius
+  const END = 26; // the largest radius of the rounded ends
   const left = Math.max(from, Math.min(...rects.map((r) => r.x)) - HULL);
   const right = Math.min(to, Math.max(...rects.map((r) => r.x + r.w)) + HULL);
   const n = Math.max(2, Math.ceil((right - left) / STEP) + 1);
@@ -143,7 +145,7 @@ export function hullOf(rects: readonly Rect[], from: number, to: number): Point[
       bottomMost[i] = Math.max(bottomMost[i] ?? -Infinity, r.y + r.h + NEAR);
     }
   }
-  /** Across the columns without a note, a straight line from the last with one to the next. */
+  /** Linear interpolation across the columns without a note. */
   const bridge = (values: readonly (number | null)[]): number[] => {
     const out = new Array<number>(n).fill(0);
     let before = -1;
@@ -164,7 +166,7 @@ export function hullOf(rects: readonly Rect[], from: number, to: number): Point[
     pick: (...window: number[]) => number,
   ): number[] => values.map((_, i) => pick(...values.slice(Math.max(0, i - radius), i + radius + 1)));
   const mean = (...values: number[]): number => values.reduce((a, b) => a + b, 0) / values.length;
-  // fill the hollows, smooth, and stand off the notes again (`keep`)
+  // fill the hollows (a closing: `out` then `back`), smooth, and keep the distance to the notes
   const eased = (
     values: readonly number[],
     out: (...window: number[]) => number,
@@ -179,8 +181,6 @@ export function hullOf(rects: readonly Rect[], from: number, to: number): Point[
   const offBottom = (y: number, i: number): number => Math.max(y, bottomMost[i] ?? -Infinity);
   const over = eased(bridge(top), Math.min, Math.max, offTop);
   const under = eased(bridge(bottom), Math.max, Math.min, offBottom);
-  // both ends rounded, by this much at most
-  const END = 26;
   const close = (i: number, d: number): void => {
     const radius = Math.min((under[i] - over[i]) / 2, END);
     if (d >= radius) return;
@@ -197,81 +197,70 @@ export function hullOf(rects: readonly Rect[], from: number, to: number): Point[
   return points;
 }
 
-/** From 0 at `lo` to 1 at `hi`, without a corner at either. */
-export function smoothstep(lo: number, hi: number, x: number): number {
-  const t = clamp((x - lo) / (hi - lo), 0, 1);
-  return t * t * (3 - 2 * t);
-}
-
-/** How much of the window the whole roll leaves free at its end when it is fitted into it. */
+/** The space the whole roll leaves free at its end when fitted into the window. */
 export const MARGIN = 70;
 
 /**
- * How wide a remark's passage has to be on the screen for the remark to be there, as shares of the
- * roll's width when the whole of it is fitted into the window: not at all below the first, wholly
- * from the second. As on a map, the long passages' remarks are read from afar and the short ones'
- * come as one goes closer; and with the whole roll in the window the same few are there, however
- * wide the window is. On a window 1360 wide the two are 30 and 72 pixels.
+ * The passage widths on screen between which a remark appears, as shares of the fitted roll's
+ * width: so the long passages' remarks show from afar and the short ones' closer in, and the fitted
+ * roll shows the same remarks in any window. At 1215 pixels these are 30 and 72.
  */
 export const SHOWS: readonly [number, number] = [30 / 1215, 72 / 1215];
-/** And never less than these, in pixels: words of passages thinner than this could not be told apart. */
+/** Lower bounds in pixels: words of narrower passages could not be told apart. */
 const SHOWS_AT_LEAST: readonly [number, number] = [6, 14];
 
-/** The two widths for a window whose roll, fitted into it, would be `room` wide. */
+/** The two widths for a window whose fitted roll would be `room` wide. */
 export const shows = (room: number): [number, number] => [
   Math.max(SHOWS_AT_LEAST[0], SHOWS[0] * room),
   Math.max(SHOWS_AT_LEAST[1], SHOWS[1] * room),
 ];
 
-/** How much a remark is there, 0 to 1, for a passage `width` wide on the screen. */
+/** How much a remark is shown, 0 to 1, for a passage `width` pixels wide. */
 export const presence = (width: number, room: number): number => smoothstep(...shows(room), width);
 
-/** How little is left of a remark's ink once its passage is far wider than what is seen of the roll. */
+/** The ink left of a remark whose passage is far wider than the view. */
 export const BACK = 0.5;
 
 /**
- * How much a remark stands forward, from 1 down to `BACK`: gone into closely, a passage wider than
- * the `view` steps back for the shorter ones in it, and at twice the view's width it has.
+ * How far forward a remark stands, from 1 down to `BACK`: a passage wider than the `view` steps back
+ * for the shorter ones within it, fully at twice the view's width.
  */
 export const standing = (width: number, view: number): number =>
   1 - (1 - BACK) * smoothstep(view, 2 * view, width);
 
 /** A remark's words to be placed. */
 export interface Words {
-  /** Where their middle would stand: over the middle of the passage, at the height of its notes. */
+  /** Where their middle would be: over the passage's middle, at the height of its notes. */
   readonly cx: number;
   readonly cy: number;
-  /** How wide they are when they say all they say, and how tall. */
+  /** Their full width, and their height. */
   readonly w: number;
   readonly h: number;
-  /** How far left and right they may reach at the most: the roll's two ends. */
+  /** The leftmost and rightmost x they may reach. */
   readonly lo: number;
   readonly hi: number;
 }
 
-/** Where words stand: how far off their place, up (negative) or down, and from where to where. */
+/** Where words are placed: their vertical offset (negative: up) and their horizontal extent. */
 export interface Placed {
   readonly off: number;
   readonly left: number;
   readonly width: number;
 }
 
-/** How many lines up or down words may be put off their place. */
+/** The most lines words may move up or down. */
 const LINES_OFF = 6;
-/** What a line off their place weighs against words cut down to nothing: a third of them cut is as bad. */
+/** The cost of cutting words entirely, in lines of offset: cutting a third costs as much as one line. */
 const CUT = 3;
-/** Words are not cut shorter than this, in pixels (those that are shorter are not cut at all). */
+/** Words are not cut below this width, in pixels. */
 export const LEAST = 96;
-/** How far apart words on one line stand at the least: they are sentences, and must not read as one. */
+/** The least gap between words on one line, so two remarks do not read as one. */
 const APART = 14;
 
 /**
- * Where each remark's words stand so that none lie on one another, the first given first. Words
- * say all they say wherever nothing stands in the way, running past their passage on either side
- * and aside as far as they still stand over its middle. Where others stand, they are cut against
- * them, or put up or down by whole lines, whichever takes less from them: a small cut before a
- * line off, a line off before a large cut. Null where nothing of them finds room between `top`
- * and `bottom`.
+ * Places words in order so that none overlap, earlier ones first. Each keeps its full width where
+ * free, else is cut against its neighbours or moved by whole lines, whichever costs less, always
+ * covering its passage's middle. Null where nothing fits between `top` and `bottom`.
  */
 export function placeWords(words: readonly Words[], top: number, bottom: number): (Placed | null)[] {
   const taken: { xa: number; xb: number; ya: number; yb: number }[] = [];
@@ -285,7 +274,7 @@ export function placeWords(words: readonly Words[], top: number, bottom: number)
       const off = (k % 2 === 1 ? -1 : 1) * lines * line;
       const ya = cy + off - h / 2;
       if (ya < top || ya + h > bottom) continue;
-      // what is free on this line, on either side of the passage's middle
+      // what is free on this line on either side of the middle
       let left = lo;
       let right = hi;
       for (const other of taken) {
@@ -306,10 +295,7 @@ export function placeWords(words: readonly Words[], top: number, bottom: number)
   });
 }
 
-/**
- * Words cut to a width, the cut marked: `measure` says how wide a text is. Null where not even a
- * few letters fit.
- */
+/** Text cut to `width` with an ellipsis; null where fewer than four letters fit. */
 export function fitted(text: string, width: number, measure: (text: string) => number): string | null {
   if (measure(text) <= width) return text;
   let lo = 0;
@@ -322,10 +308,10 @@ export function fitted(text: string, width: number, measure: (text: string) => n
   return lo >= 4 ? `${text.slice(0, lo).trimEnd()}…` : null;
 }
 
-/**
- * The remarks about the whole piece in rows along the top, each after the other, a new row where
- * the width is used up.
- */
+/** The gap between remarks on a row above the ruler. */
+const ROW_GAP = 26;
+
+/** Lays widths out in rows between `left` and `right`, starting a new row when one is full. */
 export function rowsOf(
   widths: readonly number[],
   left: number,
@@ -340,20 +326,19 @@ export function rowsOf(
       x = left;
     }
     places.push({ x, row });
-    x += width + 26;
+    x += width + ROW_GAP;
   }
   return { places, rows: places.length > 0 ? row + 1 : 0 };
 }
 
 /**
- * How far the roll can be zoomed, in pixels a millisecond: out to a piece of five minutes across a
- * narrow window, in to some five seconds across a wide one, where the shortest passage that is
- * spoken of is a good hand wide.
+ * The zoom limits, in pixels per millisecond: five minutes across a narrow window, and some five
+ * seconds across a wide one.
  */
 export const FARTHEST = 0.001;
 export const CLOSEST = 0.25;
 
-/** The zoom that keeps a moment under the same pixel: the new scale, and where to scroll to. */
+/** The zoom by `factor` that keeps the moment under `anchor` in place: the new scale and scroll. */
 export function zoomAbout(
   ppt: number,
   factor: number,

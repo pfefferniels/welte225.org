@@ -1,40 +1,37 @@
-// What is played at a level, drawn on the roll (levels.ts): the piano's notes as boxes, as the
-// roll's own are (the piece's in the colours of the two hands, a reduction's in the piano's ink),
-// and over them the line the voice hums, in the humming's colour; where the voice's sound has come,
-// that is laid in the line's place, as it sounds, and where a guess at it is laid, that
-// (level-voice.ts), the one coming as the other goes. Under them the pedals, as the piano is
-// played with them there. On the way from one level to another both are drawn: what both play
-// once, on its way from the one's place to the other's, and what only one of them plays as much as
-// there is of it there.
+// A level drawn on the roll (levels.ts): the piano's notes as boxes, and over them the hummed voice,
+// as its sound where that has come (level-voice.ts) and otherwise as a line. Between two levels,
+// notes both play move from one place to the other and the rest fade in or out. Also the levels'
+// pedals.
+import type { Ms } from '../shared/units.ts';
+import { lerp } from './geometry.ts';
 import { GUESSED, type Covered, type Laid, type Sung } from './level-voice.ts';
 import { pair, type Level, type LevelNote, type LevelVoice, type Paired, type Standing } from './levels.ts';
-import type { Ms } from '../shared/units.ts';
 import { AROUND, ELSEWHERE, paintBox, paintPedalRows, type Stretch } from './notes.ts';
-import type { PedalKind, Sounded } from './rendering.ts';
-import type { Sheet } from './sheet.ts';
+import type { Sounded } from './rendering.ts';
+import type { PedalRows, Sheet } from './sheet.ts';
 import type { Signature } from './staff.ts';
 
-/** How much is left of a note by how it stands to the idea that is chosen. */
+/** A note's opacity by how it stands to the chosen idea. */
 const STRENGTH: Readonly<Record<Standing, number>> = { own: 1, around: AROUND, beside: ELSEWHERE };
 
-/** How much there is of a note of a level, or of the voice's line, 0 to 1. */
+/** The opacity of a level's note or of a note of its voice, 0 to 1. */
 export type StrengthOf = (note: LevelNote | LevelVoice) => number;
 
-/** How much there is of a note by how it stands to the idea that is chosen; all of it where none is. */
+/** Opacity by standing to the chosen idea; full where none is chosen. */
 export const byStanding =
   (standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null): StrengthOf =>
   (note) =>
     standing ? STRENGTH[standing('id' in note ? note : { ...note, id: null })] : 1;
 
-/** The voice's line goes on to the next note where it lets go of one no longer than this before it. */
+/** The voice's line joins the next note when it starts within this of the previous note's end. */
 const BREATH = 40;
 
-/** The two levels a place of the fader lies between, and what they have of each other. */
+/** Two levels a transition lies between, with the notes and voice notes they share paired. */
 export interface Between {
   readonly left: Level | null;
   readonly right: Level | null;
   readonly notes: Paired<LevelNote>;
-  /** The note of the other's line that a note of the one's is, where both hum it. */
+  /** For a voice note both levels hum, its counterpart on the other level. */
   readonly sungToo: ReadonlyMap<LevelVoice, LevelVoice>;
 }
 
@@ -48,18 +45,17 @@ export function between(left: Level | null, right: Level | null): Between {
   };
 }
 
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const mixed = (a: Sounded, b: Sounded, t: number): Sounded => ({
   ms: lerp(a.ms, b.ms, t),
   msEnd: lerp(a.msEnd, b.msEnd, t),
   velocity: lerp(a.velocity, b.velocity, t),
 });
-const sung = ({ ms, msEnd }: LevelVoice): Sounded => ({ ms, msEnd, velocity: 0 });
+const asSounded = ({ ms, msEnd }: LevelVoice): Sounded => ({ ms, msEnd, velocity: 0 });
 
 /**
- * How much there is of what only the left level plays and of what only the right one does, how far
- * what both play has moved from the left's place to the right's, how much of the voice's line; and
- * how much of what both play there is at all.
+ * How much there is of what only the left level plays and of what only the right does; how far
+ * shared notes have moved from left to right; how strongly the voice's line is drawn; and the
+ * opacity of the shared notes.
  */
 export interface Amounts {
   readonly left: number;
@@ -69,36 +65,54 @@ export interface Amounts {
   readonly whole: number;
 }
 
+/** The voice's sound laid on the levels, and how it is drawn. */
+export interface Voicing {
+  readonly sounding: readonly Laid[];
+  readonly now: number;
+  /** Lay the sound only over this stretch of the roll. */
+  readonly window?: Stretch | null;
+  /** Whether the line is drawn where no sound has come; false draws the sound alone. */
+  readonly lined?: boolean;
+}
+
+/** Where a side's sound lies, and how much of the line is left under it. */
+type Stands = Covered & { readonly left: number };
+
 /**
- * The levels at a place of the fader. `strength` says how much there is of a note: by how it
- * stands to the idea that is chosen (`byStanding`), or by how near it is to the line. `sounding` is what is laid on the
- * levels of the voice as it sounds, as far as its sound has come: each is drawn on the level it is
- * laid on, as much as there is of it at `now`, and that level's line where no sound has come, and
- * under the sound as much as that is yet to come. A voice laid on both levels is drawn once, its
- * columns on their way from the one's places to the other's, as the notes are. With a `window`
- * the pictures are laid over that stretch of the roll alone (the piece around the line); not
- * `lined`, the voice is drawn as it sounds alone, never as its line.
+ * The levels of a transition: the piano's notes and the hummed voice, each note at the opacity
+ * `strength` gives it. With a `voicing`, each laid voice is drawn as its sound on its level, and the
+ * line gives way to the sound as that comes in.
  */
 export function paintLevels(
   sheet: Sheet,
-  { left, right, notes, sungToo }: Between,
+  levels: Between,
   amounts: Amounts,
   strength: StrengthOf,
   signature: Signature,
-  sounding: readonly Laid[] = [],
-  now: number = performance.now(),
-  window: Stretch | null = null,
-  lined = true,
+  voicing: Voicing | null = null,
 ): void {
-  const { c, palette } = sheet;
-  const sides = [
-    { level: left, amount: amounts.left, only: notes.left },
-    { level: right, amount: amounts.right, only: notes.right },
-  ] as const;
+  paintPiano(sheet, levels, amounts, strength, signature);
+  const voiced = Math.min(1, 0.25 + amounts.voiced);
+  const stands = voicing
+    ? paintSound(sheet, levels, amounts, strength, signature, voicing, voiced)
+    : [null, null];
+  paintLines(sheet, levels, amounts, strength, (voicing?.lined ?? true) ? stands : null, voiced);
+}
 
-  // the piano: what only one of the two plays, as much as there is of it; what both play, once
+/** The piano: what only one level plays, at that level's amount; what both play, once, on its way. */
+function paintPiano(
+  sheet: Sheet,
+  { left, right, notes }: Between,
+  amounts: Amounts,
+  strength: StrengthOf,
+  signature: Signature,
+): void {
+  const { palette } = sheet;
   const drawn: { readonly note: LevelNote; readonly sounded: Sounded; readonly alpha: number }[] = [];
-  for (const { level, amount, only } of sides) {
+  for (const [level, amount, only] of [
+    [left, amounts.left, notes.left],
+    [right, amounts.right, notes.right],
+  ] as const) {
     if (!level || amount <= 0.01) continue;
     for (const note of only) drawn.push({ note, sounded: note.sounded, alpha: amount * strength(note) });
   }
@@ -109,45 +123,43 @@ export function paintLevels(
         sounded: mixed(a.sounded, b.sounded, amounts.move),
         alpha: amounts.whole * strength(b),
       });
-  const seen = drawn.flatMap(({ note, sounded, alpha }) => {
-    if (alpha <= 0.01) return [];
-    const r = sheet.rect(note, sounded);
-    return sheet.seen(r.x - 14, r.x + r.w) ? [{ note, r, alpha }] : [];
-  });
   const inks = [palette.piano, palette.right, palette.left] as const;
-  for (const { note, r, alpha } of seen) paintBox(sheet, note, r, inks[note.hand], alpha, signature);
+  for (const { note, sounded, alpha } of drawn) {
+    if (alpha <= 0.01) continue;
+    const r = sheet.rect(note, sounded);
+    if (sheet.seen(r.x - 14, r.x + r.w)) paintBox(sheet, note, r, inks[note.hand], alpha, signature);
+  }
+}
 
-  // the humming: each level's line through its notes, held at each and on to the next where it is
-  // sung on without a breath; what both hum is drawn with the right one's, on its way there
-  const lines = sides.flatMap(({ level, amount }, side) => {
-    if (!level || (amount <= 0.01 && side === 0)) return [];
-    return [
-      level.voice.map((note) => {
-        const too = sungToo.get(note);
-        const [a, b] = side === 0 ? [note, too] : [too, note];
-        const at = left && right && a && b ? mixed(sung(a), sung(b), amounts.move) : sung(note);
-        return {
-          note,
-          ...at,
-          alpha: (too ? amounts.whole : amount) * strength(note),
-          drawn: !(too && side === 0),
-        };
-      }),
-    ];
-  });
-  const width = lerp(2, 5, amounts.voiced);
-  const voiced = Math.min(1, 0.25 + amounts.voiced);
-  // a level's voice as it sounds (level-voice.ts), as strong as its line would be from note to
-  // note; of the line, what no sound has come to yet is then drawn, and under the sound as much of
-  // it as the sound is still to come by. One for each line.
-  // (the level that is coming has its own from the first moment: what both have is drawn with it)
-  const on = sides.map(({ level, amount }, side) =>
-    level && (amount > 0.01 || side === 1) ? sounding.filter((one) => one.level === level) : [],
-  );
-  /** Where the sound stands on a side, and how much of the line is left under it. */
-  type Stands = Covered & { readonly left: number };
-  const stands: (Stands | null)[] = [null, null];
-  const stand = (side: number, covered: Covered | null, there: number): void => {
+/** The sides of a transition, left then right; a side fading out at nothing is left out. */
+function sidesOf(
+  { left, right }: Pick<Between, 'left' | 'right'>,
+  amounts: Amounts,
+): { level: Level; amount: number; side: 0 | 1 }[] {
+  return [
+    ...(left && amounts.left > 0.01 ? [{ level: left, amount: amounts.left, side: 0 as const }] : []),
+    ...(right ? [{ level: right, amount: amounts.right, side: 1 as const }] : []),
+  ];
+}
+
+/**
+ * Each voice laid on a side's level, drawn as its sound. A voice laid on both levels is drawn once,
+ * its columns on their way from left to right. Returns where the sound lies on each side.
+ */
+function paintSound(
+  sheet: Sheet,
+  levels: Between,
+  amounts: Amounts,
+  strength: StrengthOf,
+  signature: Signature,
+  { sounding, now, window = null }: Voicing,
+  voiced: number,
+): [Stands | null, Stands | null] {
+  const on: [Laid[], Laid[]] = [[], []];
+  for (const { level, side } of sidesOf(levels, amounts))
+    on[side] = sounding.filter((one) => one.level === level);
+  const stands: [Stands | null, Stands | null] = [null, null];
+  const stand = (side: 0 | 1, covered: Covered | null, there: number): void => {
     const before = stands[side];
     if (!covered) return;
     stands[side] = before
@@ -159,60 +171,83 @@ export function paintLevels(
         }
       : { ...covered, left: 1 - there };
   };
-  /**
-   * A picture is as strong from note to note as the notes of the level it was made on are; laid
-   * over a window, it is whole, and as much as the window has of it.
-   */
-  const strengthsOf = (sung: Sung): { from: number; value: number }[] =>
+  // over a window the picture is drawn whole; otherwise as strongly as the level's notes are
+  const strengthsOf = (sung: Sung): { from: Ms; value: number }[] =>
     window ? [] : sung.level.voice.map((note) => ({ from: note.ms, value: strength(note) }));
   const inkOf = (one: Laid): number => (one.guessed ? GUESSED : 1);
-  for (const [side, laid] of on.entries()) {
-    // a guess gives way to the voice it stands for, as far as that has come and as much as it is there
+  const amountOf = [amounts.left, amounts.right] as const;
+  for (const side of [0, 1] as const) {
+    const laid = on[side];
+    // a guess gives way to the heard voice it stands for, as far as that has come and is shown
     const heard = laid.find((one) => !one.guessed);
     const front = heard && heard.sung.voice.come > 0 ? heard.at[heard.sung.voice.come - 1] : -Infinity;
     const under = heard ? 1 - heard.sung.there.at(now) : 0;
     for (const one of laid) {
       const same = (other: Laid): boolean =>
         other.sung.voice === one.sung.voice && other.at.length === one.at.length;
-      // what is laid on both is drawn with the right one's, on its way there
+      // laid on both: drawn with the right side, on its way there
       if (side === 0 && on[1].some(same)) continue;
       const before = side === 1 ? on[0].find(same) : undefined;
       const at = before ? one.at.map((ms, k) => lerp(before.at[k], ms, amounts.move)) : one.at;
       const ink = before ? lerp(inkOf(before), inkOf(one), amounts.move) : inkOf(one);
-      const amount = before ? amounts.whole : sides[side].amount;
-      // a picture that was there on the level before is there on this one
+      const amount = before ? amounts.whole : amountOf[side];
       const there = Math.max(one.sung.there.at(now), before?.sung.there.at(now) ?? 0);
-      const covered = one.sung.paint(
-        sheet,
-        signature,
-        voiced * amount * ink * there * (window?.alpha ?? 1),
-        strengthsOf(one.sung),
+      const covered = one.sung.paint(sheet, signature, voiced * amount * ink * there * (window?.alpha ?? 1), {
+        strengths: strengthsOf(one.sung),
         at,
-        one.guessed ? front : -Infinity,
+        after: one.guessed ? front : -Infinity,
         under,
         window,
-      );
+      });
       stand(side, covered, there);
       if (before) stand(0, covered, there);
     }
   }
-  const still = sides.flatMap(({ level, amount }, side) => {
-    if (!level || (amount <= 0.01 && side === 0)) return [];
-    return [stands[side]];
-  });
+  return stands;
+}
+
+/**
+ * Each side's hummed line, held through each note and joined to the next where it is sung on
+ * without a breath; a note both levels hum is drawn with the right side, on its way there. Where a
+ * side's sound has come (`stands`), the line gives way to it. Nothing with `stands` null.
+ */
+function paintLines(
+  sheet: Sheet,
+  { left, right, sungToo }: Between,
+  amounts: Amounts,
+  strength: StrengthOf,
+  stands: readonly (Stands | null)[] | null,
+  voiced: number,
+): void {
+  const { c, palette } = sheet;
+  const width = lerp(2, 5, amounts.voiced);
+  const lines = sidesOf({ left, right }, amounts).map(({ level, amount, side }) => ({
+    side,
+    notes: level.voice.map((note) => {
+      const too = sungToo.get(note);
+      const [a, b] = side === 0 ? [note, too] : [too, note];
+      const at = left && right && a && b ? mixed(asSounded(a), asSounded(b), amounts.move) : asSounded(note);
+      return {
+        note,
+        ...at,
+        alpha: (too ? amounts.whole : amount) * strength(note),
+        drawn: !(too && side === 0),
+      };
+    }),
+  }));
   c.strokeStyle = palette.hum;
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  for (const [wide, ink] of lined
+  // a wide faint halo under a narrow strong line
+  for (const [wide, ink] of stands
     ? ([
         [width * 2.6, 0.16],
         [width, 0.9],
       ] as const)
     : []) {
     c.lineWidth = wide;
-    for (const [k, line] of lines.entries()) {
-      // where its sound has come, the line gives way to it; beyond where it is to come, there is none
-      const sound = still[k];
+    for (const { side, notes } of lines) {
+      const sound = stands?.[side] ?? null;
       const parts = sound
         ? [
             { from: sound.come, to: sound.to, share: 1 },
@@ -225,9 +260,9 @@ export function paintLevels(
         c.beginPath();
         c.rect(from, 0, to - from, sheet.height);
         c.clip();
-        line.forEach((one, i) => {
+        notes.forEach((one, i) => {
           const [xa, xb] = [sheet.x(one.ms), Math.max(sheet.x(one.msEnd) - width, sheet.x(one.ms) + 1)];
-          const next = line.at(i + 1);
+          const next = notes.at(i + 1);
           const on = next && Math.abs(next.ms - one.msEnd) < BREATH ? next : null;
           if (!sheet.seen(xa - wide, (on ? sheet.x(on.ms) : xb) + wide)) return;
           const y = sheet.y(one.note.step);
@@ -251,23 +286,15 @@ export function paintLevels(
 }
 
 /**
- * The pedals as the piano is played with them at the levels, in the roll's pedal rows over a
- * stretch of it (the chosen idea's, where the roll's own pedals have given way): each level's as
- * much as there is of that level, coming and going at the stretch's ends as the roll's own do.
- * Returns how much of them is there at the most.
+ * The levels' pedals in the roll's pedal rows over `stretch`, each at its level's amount, fading at
+ * the stretch's ends as the roll's own do. Returns the highest opacity drawn.
  */
 export function paintLevelPedals(
   sheet: Sheet,
   { left, right }: Pick<Between, 'left' | 'right'>,
   amounts: Pick<Amounts, 'left' | 'right'>,
-  pedals: readonly (readonly [PedalKind, string])[],
-  stretch: {
-    readonly from: Ms;
-    readonly to: Ms;
-    readonly alpha: number;
-    /** Over how long they come at its beginning and go at its end; a few pixels where not given. */
-    readonly fade?: readonly [Ms, Ms] | null;
-  },
+  pedals: PedalRows,
+  stretch: Pick<Stretch, 'from' | 'to' | 'alpha'> & { readonly fade?: Stretch['fade'] },
 ): number {
   let there = 0;
   for (const [level, amount] of [

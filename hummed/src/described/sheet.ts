@@ -1,14 +1,20 @@
-// The sheet the roll is drawn on: where a time and a pitch lie on the canvas as it is laid out,
-// zoomed and scrolled, and the colours of the page. The view sets it; whoever draws reads it.
+// The canvas the roll is drawn on: its layout, zoom and scroll, the mapping from time and staff
+// position to pixels, and the page's colours. RollView sets it; every painter reads it.
 import type { Ms } from '../shared/units.ts';
 import { solidity, tallness, type LoudnessScale, type Rect, type Rows } from './geometry.ts';
-import type { Sounded } from './rendering.ts';
+import type { PedalKind, Sounded } from './rendering.ts';
 
-export const LANE = 22; // a row of remarks about the whole piece
+/** The height of a row of remarks about the whole piece, and of the ruler. */
+export const LANE = 22;
 export const RULER = 18;
-export const PEDAL = 9; // a pedal's row
+/** A pedal row's height, and the distance from one row's top to the next. */
+export const PEDAL = 9;
+export const PEDAL_ROW = PEDAL + 4;
 /** How far the roll scrolls past its end. */
 export const AFTER = 60;
+
+/** The pedal rows drawn, in order: each pedal's kind and its label. */
+export type PedalRows = readonly (readonly [PedalKind, string])[];
 
 export interface Palette {
   readonly ground: string;
@@ -20,15 +26,12 @@ export interface Palette {
   readonly right: string;
   readonly left: string;
   readonly grace: string;
-  /** The piano's ink where it plays a reduction under the voice, and the humming's: as the front page has them. */
+  /** The piano's notes under the hummed voice, and the humming. */
   readonly piano: string;
   readonly hum: string;
-  /** The takes' colours, in their order, as MPM Desk has them. */
+  /** The takes' colours in their order, as MPM Desk has them. */
   readonly takes: readonly string[];
-  /**
-   * On a copy's paper: what is marked as come and as gone, each where no paper lies under it and
-   * over a scan; and what is drawn over a scan otherwise (an outline, the line of the playing).
-   */
+  /** On a copy's paper: holes marked as came and went, off a scan and over one; other marks over a scan. */
   readonly came: string;
   readonly cameOnPaper: string;
   readonly went: string;
@@ -38,7 +41,7 @@ export interface Palette {
   readonly serif: string;
 }
 
-/** A note as it is drawn: its box, and how solid. */
+/** A note's box and its opacity. */
 export interface NoteRect extends Rect {
   readonly ink: number;
 }
@@ -46,29 +49,22 @@ export interface NoteRect extends Rect {
 export class Sheet {
   readonly c: CanvasRenderingContext2D;
   #palette: Palette | null = null;
-  readonly #parts = new Map<string, string | null>();
+  readonly #rgb = new Map<string, string | null>();
   width = 0;
   height = 0;
-  /**
-   * What lies over the sheet at its top and its bottom, which it fills the window under: the
-   * title's row, and the panels of the controls. Nothing of the roll is drawn there but its ground.
-   */
+  /** The heights of the panels lying over the sheet's top and bottom; only the ground is drawn there. */
   over = 0;
   under = 0;
-  /**
-   * How far from the window's left edge the roll begins while it is not scrolled, as the page's
-   * panels stand from it; scrolled, it runs on to the edge. The rows of the whole piece above;
-   * the ruler's lower edge.
-   */
+  /** The roll's left edge while unscrolled, aligned with the panels. */
   readonly gutter = 16;
+  /** How many rows of remarks about the whole piece there are, and the ruler's lower edge. */
   lanes = 0;
   top = 0;
-  /** Room above the top note, and under the bottom one for the pedals. */
+  /** Room above the highest note, and below the lowest for the pedals. */
   head = 56;
   foot = 8;
-  /** The rows: one to a staff position, in one system from the lowest to the highest (geometry.ts). */
   rows: Rows = { rowH: 8, unit: 8, lo: 13, hi: 41, pad: 0 };
-  /** Pixels per millisecond, and how far the roll is scrolled: along, and down where a copy's paper is taller than the sheet. */
+  /** Pixels per millisecond, and the scroll: along, and down where a copy's paper is taller than the sheet. */
   ppt = 0.03;
   left = 0;
   down = 0;
@@ -78,7 +74,7 @@ export class Sheet {
     this.c = c;
   }
 
-  /** The stylesheet's colours and faces, read once: asking in every frame has the browser work out styles in each. */
+  /** The stylesheet's colours and fonts, read once: reading them per frame forces a style recalculation. */
   get palette(): Palette {
     if (this.#palette) return this.#palette;
     const style = getComputedStyle(document.documentElement);
@@ -107,31 +103,27 @@ export class Sheet {
     return this.#palette;
   }
 
-  /** A colour, so much of it: the canvas says what the colour is. */
+  /** A colour at an alpha, as `rgba()`; the canvas normalises the colour to hex first. */
   tint(colour: string, alpha: number): string {
-    let parts = this.#parts.get(colour);
-    if (parts === undefined) {
+    let rgb = this.#rgb.get(colour);
+    if (rgb === undefined) {
       this.c.fillStyle = colour;
-      parts =
+      rgb =
         /^#(..)(..)(..)$/
           .exec(this.c.fillStyle)
           ?.slice(1)
           .map((part) => parseInt(part, 16))
           .join(', ') ?? null;
-      this.#parts.set(colour, parts);
+      this.#rgb.set(colour, rgb);
     }
-    return parts === null ? (alpha > 0.5 ? colour : 'transparent') : `rgba(${parts}, ${alpha.toFixed(3)})`;
-  }
-  /** A colour with nothing of it, which a fade goes to. */
-  clear(colour: string): string {
-    return this.tint(colour, 0);
+    return rgb === null ? (alpha > 0.5 ? colour : 'transparent') : `rgba(${rgb}, ${alpha.toFixed(3)})`;
   }
 
-  /** The lower edge of the notes' part of the roll: under it, the pedals. */
+  /** The lower edge of the notes' area; the pedal rows lie below it. */
   get floor(): number {
     return this.height - this.foot;
   }
-  /** How much of the roll's length is seen. */
+  /** The width of the roll in view. */
   get view(): number {
     return this.width - this.gutter;
   }
@@ -139,16 +131,24 @@ export class Sheet {
   x(ms: Ms): number {
     return this.gutter + ms * this.ppt - this.left;
   }
-  /** The middle of a row: of a staff position, or of what lies between two. */
+  /** The time at canvas x: the inverse of `x`. */
+  msAt(x: number): Ms {
+    return (x - this.gutter + this.left) / this.ppt;
+  }
+  /** The middle of a row; a fractional row lies between two positions. */
   y(row: number): number {
     return this.top + this.head + this.rows.pad + (this.rows.hi - row + 0.5) * this.rows.rowH;
   }
-  /** Whether a stretch from `xa` to `xb` has any part in the roll as it is seen. */
+  /** The top of pedal row `row`. */
+  pedalRow(row: number): number {
+    return this.floor + 6 + row * PEDAL_ROW;
+  }
+  /** Whether any of `xa` to `xb` is within the canvas. */
   seen(xa: number, xb: number): boolean {
     return xb >= 0 && xa <= this.width;
   }
 
-  /** A note's box where it sounds, in the row of its position: the louder the taller and the more solid. */
+  /** A note's box in its position's row: the louder, the taller and the more solid. */
   rect(note: { readonly step: number }, sounded: Sounded): NoteRect {
     const h = this.rows.unit * tallness(this.scale, sounded.velocity);
     return {

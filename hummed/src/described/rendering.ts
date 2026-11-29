@@ -1,18 +1,20 @@
-// What the MPM renders, laid on the recording's clock. espressivo performs the MPM on a clock of
-// its own, which starts at nothing and knows no recording; the roll is on the recording's. The
-// rendering is laid on it anew at every <tempo>, as MPM Desk's chain places a tempo: on the chord
-// the tempo begins on, so that what one stretch gets wrong is not carried into the next.
+// The MPM's rendering laid on the recording's clock. espressivo performs the MPM on its own clock,
+// starting at zero; the rendering is re-anchored at every <tempo> on the chord where that tempo
+// starts, as MPM Desk's chain does, so one stretch's timing error does not carry into the next.
 import { computeMillisecondsAt, performMsmToData } from 'espressivo';
 import type { Ms, Ticks } from '../shared/units.ts';
 
-/** A note as it sounds: when it is struck and let go, and how loud. */
+/** Ticks per quarter note in the MSM and the MPM. */
+const TICKS_PER_QUARTER = 720;
+
+/** A note as it sounds: struck, released, and how loud. */
 export interface Sounded {
   readonly ms: Ms;
   readonly msEnd: Ms;
   readonly velocity: number;
 }
 
-/** A note as espressivo performs it, on the rendering's own clock (as the audio side gives it). */
+/** A note as espressivo performs it, on the rendering's own clock. */
 export interface Performed {
   readonly on: Ms;
   readonly off: Ms;
@@ -21,7 +23,7 @@ export interface Performed {
 
 export type PedalKind = 'sustain' | 'soft';
 
-/** Where a pedal is from a moment on, 0 to 127. */
+/** A pedal's position from a moment on, 0 to 127. */
 export interface PedalMove {
   readonly kind: PedalKind;
   readonly date: Ticks;
@@ -35,8 +37,8 @@ export interface Performance {
 }
 
 /**
- * Run something without what it writes to the console. espressivo reports every part of the score
- * the MPM has no part for, and the reconstruction's MPM is global: it has none for either hand.
+ * Runs `work` with the console silenced: espressivo logs every score part without an MPM part, and
+ * the reconstruction's MPM is global, with no part for either hand.
  */
 export function quietly<T>(work: () => T): T {
   const { log, warn, error } = console;
@@ -49,14 +51,13 @@ export function quietly<T>(work: () => T): T {
 }
 
 /**
- * The MPM as espressivo performs the score, every note on its date: the grace notes, which the
- * MPM holds as ornaments of the notes they lead to, are not played out (the roll draws them as
- * they were recorded).
+ * The MPM performed on the score, every note on its date. Grace notes, which the MPM holds as
+ * ornaments, are not expanded: the roll draws them as recorded.
  */
 export function perform(msm: string, mpm: string): Performance {
   const data = quietly(() => performMsmToData({ msm, mpm }, { expandOrnaments: false }));
   const notes = new Map<string, Performed>();
-  // the renderer states a pedal's move in every part, and some of them several times
+  // the renderer repeats each pedal move in every part, some several times
   const pedals = new Map<string, PedalMove>();
   for (const part of data.parts) {
     for (const note of part.notes) {
@@ -73,7 +74,7 @@ export function perform(msm: string, mpm: string): Performance {
   return { notes, pedals: [...pedals.values()].sort((a, b) => a.ms - b.ms) };
 }
 
-/** A <tempo> of the MPM. */
+/** An MPM <tempo>. */
 export interface Tempo {
   readonly date: Ticks;
   readonly bpm: number;
@@ -82,7 +83,7 @@ export interface Tempo {
   readonly meanTempoAt?: number;
 }
 
-/** The MPM's tempo instructions, in the order of the score. */
+/** The MPM's tempo instructions in score order. */
 export function temposOf(mpm: string): Tempo[] {
   return [...mpm.matchAll(/<tempo\b[^>]*>/g)]
     .flatMap(([tag]) => {
@@ -113,15 +114,15 @@ export function temposOf(mpm: string): Tempo[] {
 /** The stretch a tempo governs, and where it lies on both clocks. */
 export interface TempoSpan {
   readonly tempo: Tempo;
-  /** Where the next tempo begins; the end of the score for the last. */
+  /** Where the next tempo starts; the score's end for the last. */
   readonly until: Ticks;
-  /** Where the tempo map by itself has the segment begin, in the rendering's time. */
+  /** Where the tempo map alone starts the segment, in rendering time. */
   readonly rendered: Ms;
-  /** What is added to the rendering's time to lay the segment on the recording's clock. */
+  /** The offset from rendering time to the recording's clock for the segment. */
   readonly lead: Ms;
 }
 
-/** A note as it was recorded: what the rendering is laid against. */
+/** A recorded note, against which the rendering is anchored. */
 export interface Recorded {
   readonly id: string;
   readonly date: Ticks;
@@ -131,11 +132,9 @@ export interface Recorded {
 const mean = (values: readonly number[]): number => values.reduce((sum, x) => sum + x, 0) / values.length;
 
 /**
- * The tempo map cut into the stretches its instructions govern, each laid on the recording's
- * clock where it begins: by how much later the chord on the tempo's own date was recorded than it
- * is rendered (its notes one by one, so that a rolled chord is laid on its roll). A tempo that
- * begins on no chord goes on from the one before, as it does in the chain; before any chord, the
- * rendering is laid on the first note recorded.
+ * The tempo map cut into the stretches its tempos govern, each anchored by how much later the chord
+ * on its date was recorded than rendered (note by note, so a rolled chord anchors on its roll). A
+ * tempo on no chord keeps the previous anchor; before any, the first recorded note anchors.
  */
 export function placeTempos(
   tempos: readonly Tempo[],
@@ -158,31 +157,31 @@ export function placeTempos(
     const chord = late(chords.get(tempo.date) ?? []);
     if (chord.length > 0) lead = mean(chord);
     const segment = { tempo, until, rendered, lead };
-    rendered += computeMillisecondsAt(until, { ...tempo, endDate: until }, 720);
+    rendered += computeMillisecondsAt(until, { ...tempo, endDate: until }, TICKS_PER_QUARTER);
     return segment;
   });
 }
 
-/** The segment that governs a date: the last to begin at or before it, and before any, the first. */
+/** The segment governing a date: the last starting at or before it; before all, the first. */
 export const governing = (segments: readonly TempoSpan[], date: Ticks): TempoSpan | undefined =>
   segments.findLast((segment) => segment.tempo.date <= date) ?? segments.at(0);
 
 /** The rendering on the recording's clock. */
 export interface Laid {
   readonly segments: readonly TempoSpan[];
-  /** Every note the rendering has, by its id. */
+  /** Every rendered note, by id. */
   readonly notes: ReadonlyMap<string, Sounded>;
   readonly pedals: readonly { readonly kind: PedalKind; readonly ms: Ms; readonly value: number }[];
-  /** When the tempo map has a score position, on the recording's clock: where the bar lines stand. */
+  /** The recording time of a score date: where bar lines stand. */
   readonly msAt: (date: Ticks) => Ms;
-  /** The score position the tempo map has at a time of the recording's clock: the inverse of `msAt`. */
+  /** The score date at a recording time: the inverse of `msAt`. */
   readonly dateAt: (ms: Ms) => Ticks;
 }
 
 /**
- * Lay a performance on the recording's clock: every note and every move of a pedal by the lead of
- * the tempo that governs its date. `dates` are the score positions the clock is asked for most
- * (the chords and the beats); between two of them it goes straight.
+ * Lays a performance on the recording's clock, each note and pedal move offset by its governing
+ * tempo's lead. `dates` are the score dates the inverse clock is sampled at (chords and beats);
+ * between them it is linear.
  */
 export function lay(
   performance: Performance,
@@ -209,10 +208,10 @@ export function lay(
     const segment = governing(segments, date);
     if (!segment) return date;
     const { tempo, until, rendered, lead } = segment;
-    return lead + rendered + computeMillisecondsAt(date, { ...tempo, endDate: until }, 720);
+    return lead + rendered + computeMillisecondsAt(date, { ...tempo, endDate: until }, TICKS_PER_QUARTER);
   };
-  // A table of the clock, for the way back: where a tempo is laid anew the clock leaps, and the
-  // way back keeps to what goes on (a time in a leap is at the tempo's own date).
+  // the clock jumps where a tempo is re-anchored; the inverse keeps only forward steps, so a time
+  // inside a jump maps to the tempo's own date
   const grid = [...new Set([0, ...dates, ...tempos.map((tempo) => tempo.date), end])].sort((a, b) => a - b);
   const table: { date: Ticks; ms: Ms }[] = [];
   for (const date of grid) {

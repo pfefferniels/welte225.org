@@ -1,9 +1,6 @@
-// The voice of a level as it sounds, laid among its notes (described/level-voice.ts): where a
-// pitch lies on the sheet's rows, held against where the page writes the notes of the key; the
-// image a voice's columns are made into, a column where the roll has its time and a frequency in
-// the row of its pitch; how that image is laid on another level, in slices; and on which level a
-// voice is laid at all (described/local.ts): as it sounded on the one that is the picture of the
-// very passage that was heard, and as a guess where the same passage is shown at another strength.
+// A level's voice drawn as it sounds (described/level-voice.ts): pitches on the staff rows, the
+// voice's image, and its slices laid on another level; which level a voice is laid on, as heard or
+// as a guess (described/local.ts); and the transition between levels shown (level-shown.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
@@ -19,6 +16,7 @@ import {
   type Frame,
   type Laid,
 } from '../src/described/level-voice.ts';
+import { ShownLevel } from '../src/described/level-shown.ts';
 import type { Level } from '../src/described/levels.ts';
 import { Local, nearest, SIXTEENTHS } from '../src/described/local.ts';
 import { passageKey, type Emphasis, type PassageVoice } from '../src/described/passage.ts';
@@ -36,27 +34,27 @@ const written = (pitch: number): number => stepOf(spell(pitch, F_MAJOR));
 const [F3, A3, B_FLAT_4] = [24, 26, 34];
 const HIGHEST = 41;
 
-describe('where a pitch lies among the staff positions', () => {
+describe('pitch rows', () => {
   const rows = pitchRows(F_MAJOR);
 
-  it('has every pitch of the key where the page writes its note', () => {
+  it('put every pitch of the key on its written position', () => {
     for (let pitch = 24; pitch <= 96; pitch++)
       if (inKey(pitch)) assert.equal(rows.rowOf(pitch), written(pitch), `key ${pitch}`);
     assert.equal(rows.rowOf(53), F3);
     assert.equal(rows.rowOf(70), B_FLAT_4);
   });
 
-  it('has what sounds between two notes of the key between their positions, in proportion', () => {
+  it('put pitches between two of the key’s proportionally between their positions', () => {
     // a whole tone and a half tone take a position each: halfway is half a position
     assert.equal(rows.rowOf(54), 24.5);
     assert.equal(rows.rowOf(52.5), 23.5);
     assert.equal(rows.rowOf(57.25), 26.25);
-    // a pitch the key does not have is half a position off where the page writes it with its accidental
+    // a pitch outside the key is half a position off its written position
     assert.equal(rows.rowOf(59), written(59) + 0.5);
     assert.equal(rows.rowOf(66), written(66) - 0.5);
   });
 
-  it('is one system: a glide goes up through every position, across middle C as anywhere', () => {
+  it('rise through every position without a break, across middle C too', () => {
     for (let pitch = 30; pitch + 0.1 <= 90; pitch += 0.1)
       assert.ok(rows.rowOf(pitch + 0.1) > rows.rowOf(pitch), `at ${pitch}`);
     // the A under middle C, the B flat, middle C, the D: a position each
@@ -66,7 +64,7 @@ describe('where a pitch lies among the staff positions', () => {
       assert.equal(rows.rowOf(pitch + 12) - rows.rowOf(pitch), 7);
   });
 
-  it('reads the pitch off a row again, in every row and between any two', () => {
+  it('map rows back to pitches', () => {
     for (let pitch = 30; pitch <= 90; pitch += 0.25)
       assert.ok(Math.abs(rows.at(rows.rowOf(pitch)) - pitch) < 1e-9, `pitch ${pitch}`);
     assert.equal(rows.at(28), 60);
@@ -74,7 +72,7 @@ describe('where a pitch lies among the staff positions', () => {
     assert.equal(rows.at(31), 65);
   });
 
-  it('follows the key: in two sharps the F sharp is on the F', () => {
+  it('follow the key: in two sharps F sharp is on F', () => {
     const d = pitchRows(
       new Map([
         ['f', 1],
@@ -87,14 +85,14 @@ describe('where a pitch lies among the staff positions', () => {
   });
 });
 
-describe('what holds from note to note', () => {
+describe('turning', () => {
   const held = [
     { from: 1000, value: 1 },
     { from: 2000, value: 0.4 },
     { from: 3000, value: 0.8 },
   ];
 
-  it('holds from a note’s time on, and before the first', () => {
+  it('holds a value from its time on, and the first before it', () => {
     assert.equal(turning(held, 0, 100, 0), 1);
     assert.equal(turning(held, 1500, 100, 0), 1);
     assert.equal(turning(held, 2500, 100, 0), 0.4);
@@ -102,7 +100,7 @@ describe('what holds from note to note', () => {
     assert.equal(turning([], 9000, 100, 0.7), 0.7);
   });
 
-  it('goes over from one to the next within the turn, halfway at the next one’s time', () => {
+  it('blends into the next over the turn, halfway at its time', () => {
     assert.ok(Math.abs(turning(held, 2000, 100, 0) - 0.7) < 1e-12);
     assert.ok(Math.abs(turning(held, 1975, 100, 0) - 0.85) < 1e-12);
     assert.ok(Math.abs(turning(held, 2025, 100, 0) - 0.55) < 1e-12);
@@ -111,7 +109,7 @@ describe('what holds from note to note', () => {
   });
 });
 
-describe('the image of a voice', () => {
+describe('a voice’s image', () => {
   const style = SPECTROGRAM_STYLES.melodic;
   const { rows } = SPECTROGRAM;
   /** The row of the voice's columns a pitch lies in, from the top. */
@@ -150,7 +148,7 @@ describe('the image of a voice', () => {
     return pixels;
   };
 
-  it('shows in each line the frequency of the pitch in its row', () => {
+  it('shows in each line the frequency of its row’s pitch', () => {
     const hz = (pitch: number): number => 440 * 2 ** ((pitch - 69) / 12);
     const source = (row: number): number => lines.row[lineOf(row)];
     const expected = (pitch: number): number =>
@@ -160,21 +158,21 @@ describe('the image of a voice', () => {
     assert.ok(Math.abs(source(F3) - expected(53)) < 0.5);
     assert.ok(Math.abs(source(28) - expected(60)) < 0.5);
     assert.ok(Math.abs(source(B_FLAT_4) - expected(70)) < 0.5);
-    // every row has its frequency, those about middle C as any other: the picture has no break
+    // every row has its frequency, without a break about middle C
     for (let row = 14; row <= HIGHEST; row += 0.5) {
       assert.ok(lines.row[lineOf(row)] >= 0, `row ${row}`);
       assert.ok(Math.abs(source(row) - expected(positions.at(row))) < 0.5, `row ${row}`);
     }
-    // all of it up to the sheet's highest row, thinning out over the positions above
+    // full weight up to the sheet's highest row, fading over the positions above
     assert.equal(lines.weight[lineOf(HIGHEST - 0.5)], 1);
     assert.ok(Math.abs(lines.weight[lineOf(HIGHEST + 2)] - 0.5) < 0.05);
     assert.ok(lines.weight[lineOf(HIGHEST + 3.9)] < 0.06);
-    // and ending softly at the foot
+    // and fading at the foot
     assert.ok(lines.weight[frame.height - 1] < 0.05);
     assert.equal(lines.weight[lineOf(13)], 1);
   });
 
-  it('lays a note on its line or in its space, and a column where the roll has its time', () => {
+  it('lays a tone on its position, and a column at its roll time', () => {
     // 100 columns a hundredth of a second of sound apart, laid over two seconds of the roll (a
     // level that goes twice as fast as the roll): F3 for the first half, then A3
     const pitches = Array.from({ length: 100 }, (_, k) => (k < 50 ? 53 : 57));
@@ -202,12 +200,12 @@ describe('the image of a voice', () => {
         `note ${note}`,
       );
     }
-    // it comes and goes softly at the passage's two ends
+    // it fades in and out at the passage's ends
     assert.ok(Math.max(...column(pixels, frame.width, 0)) < 40);
     assert.ok(Math.max(...column(pixels, frame.width, 197)) < 40);
   });
 
-  it('has nothing where no column has come yet, and ends softly where it has come to', () => {
+  it('is empty where no column has arrived, and fades at the front', () => {
     const pitches = Array.from({ length: 100 }, () => 53);
     const at = pitches.map((_, k) => 10000 + k * 20);
     const pixels = inked(voiceOf(pitches, 50), at);
@@ -215,7 +213,7 @@ describe('the image of a voice', () => {
     assert.ok(Math.max(...column(pixels, frame.width, 60)) > 200);
     assert.ok(Math.max(...column(pixels, frame.width, 96)) < 80);
     for (const x of [99, 120, 199]) assert.equal(Math.max(...column(pixels, frame.width, x)), 0);
-    // more of it come, only its new part need be inked: the same as all of it inked at once
+    // inking only the new part gives the same as inking it all at once
     const whole = inked(voiceOf(pitches, 80), at);
     const part = new Uint8ClampedArray(120 * frame.height * 4);
     ink(part, frame, 80, 200, voiceOf(pitches, 80), at, lines);
@@ -223,7 +221,7 @@ describe('the image of a voice', () => {
       assert.deepEqual(column(part, 120, x - 80), column(whole, frame.width, x));
   });
 
-  it('is drawn as strongly as it is said from note to note', () => {
+  it('follows the strengths from note to note', () => {
     const pitches = Array.from({ length: 100 }, () => 53);
     const at = pitches.map((_, k) => 10000 + k * 20);
     const strengths = [
@@ -234,12 +232,12 @@ describe('the image of a voice', () => {
     const strong = Math.max(...column(pixels, frame.width, 50));
     const weak = Math.max(...column(pixels, frame.width, 150));
     assert.ok(Math.abs(weak / strong - 0.38) < 0.02);
-    // going over from the one to the other about the note's time
+    // blending about the note's time
     const turn = Math.max(...column(pixels, frame.width, 100));
     assert.ok(turn < strong && turn > weak);
   });
 
-  it('is one line, the melody: of a column its own pitch alone, not the partials over it', () => {
+  it('keeps only each column’s fundamental, not its partials', () => {
     // a tone on F3 with its octave and its twelfth, each fainter, for two seconds
     const columns = 100;
     const greys = new Uint8Array(columns * rows).fill(255);
@@ -261,16 +259,16 @@ describe('the image of a voice', () => {
       for (const pitch of [65, 72])
         assert.equal(opacities[lineOf(positions.rowOf(pitch))], 0, `pitch ${pitch}`);
     }
-    // where the octave is louder than its own pitch, that is still the lowest band about as loud
+    // where the octave is louder, the fundamental is still the lowest band nearly as loud
     const louder = new Uint8Array(rows).fill(255);
     louder[rowAt(53)] = 80;
     louder[rowAt(65)] = 0;
     assert.equal(fundamentalOf(louder, rows, 0), rowAt(53));
-    // a column with nothing of the voice has no pitch of its own
+    // a silent column has none
     assert.equal(fundamentalOf(new Uint8Array(rows).fill(250), rows, 0), -1);
   });
 
-  it('shows a partial about middle C once, in its own row: the octave of C3 as the twelfth of E2', () => {
+  it('draws a tone about middle C in its own row only', () => {
     // a tone on middle C for a second, then on the B under it
     const pitches = Array.from({ length: 100 }, (_, k) => (k < 50 ? 60 : 59));
     const at = pitches.map((_, k) => 10000 + k * 20);
@@ -282,7 +280,7 @@ describe('the image of a voice', () => {
       const opacities = column(pixels, frame.width, x);
       const line = lineOf(positions.rowOf(pitch));
       assert.ok(Math.abs(darkest(opacities) - line) <= 4, `pitch ${pitch}`);
-      // and nowhere else: nothing of it further off than its own skirt reaches
+      // and nowhere beyond its own band
       opacities.forEach((opacity, y) => {
         if (Math.abs(y - line) > 2 * frame.perRow) assert.equal(opacity, 0, `pitch ${pitch}, line ${y}`);
       });
@@ -290,7 +288,7 @@ describe('the image of a voice', () => {
   });
 });
 
-describe('a voice’s image laid on another level', () => {
+describe('slices', () => {
   /** An image of four seconds of the roll from 10 s on, a pixel to 10 ms; a column of the voice every 100 ms. */
   const frame = { from: 10000, perMs: 0.1, width: 400 };
   const own = Float64Array.from({ length: 41 }, (_, k) => 10000 + k * 100);
@@ -304,7 +302,7 @@ describe('a voice’s image laid on another level', () => {
     }
   };
 
-  it('has each column where the level’s line is at the column’s place in the score, never going back', () => {
+  it('place each column at the level’s time for its tick, never going back', () => {
     const voice = { columns: 5, ticks: Float64Array.of(0, 100, 200, 150, 300) };
     assert.deepEqual(
       [...columnsOn(voice, { headAt: (tick) => 1000 + 2 * tick })],
@@ -312,7 +310,7 @@ describe('a voice’s image laid on another level', () => {
     );
   });
 
-  it('is the image as it is where the columns lie as it was made for them', () => {
+  it('are the image unchanged where the columns lie as made', () => {
     const cut = slices(frame, own, own, own.length, x, all);
     joined(cut);
     // all of the image, over as much of the sheet as its four seconds take, each slice as wide as its part
@@ -322,7 +320,7 @@ describe('a voice’s image laid on another level', () => {
     for (const { sw, dw, share } of cut) assert.deepEqual([dw / sw, share], [0.5, 1]);
   });
 
-  it('is shifted with the columns, and stretched or pressed between them to the room they have', () => {
+  it('shift with the columns and stretch or squeeze between them', () => {
     // half a second later; the first two seconds take three, the last two take one
     const at = own.map((ms) => 500 + (ms < 12000 ? 10000 + (ms - 10000) * 1.5 : 13000 + (ms - 12000) * 0.5));
     const cut = slices(frame, own, at, own.length, x, all);
@@ -342,7 +340,7 @@ describe('a voice’s image laid on another level', () => {
     assert.ok(Math.abs(middle.dx + ((200 - middle.sx) / middle.sw) * middle.dw - x(at[20])) <= 1);
   });
 
-  it('is laid as far as the voice has come, and only where it is seen', () => {
+  it('cover only what has arrived and what is in view', () => {
     const half = slices(frame, own, own, 21, x, all);
     const end = half[half.length - 1];
     assert.deepEqual([end.sx + end.sw, end.dx + end.dw], [200, 300]);
@@ -353,7 +351,7 @@ describe('a voice’s image laid on another level', () => {
     for (const { dx, dw } of seen) assert.ok(dx + dw >= 250 && dx <= 300);
   });
 
-  it('gives way to the voice it stands for, up to where that has come', () => {
+  it('give way to the heard voice up to where it has arrived', () => {
     // that voice has come to 12 s, and ends there over 90 ms
     const cut = slices(frame, own, own, own.length, x, all, 12000);
     for (const { dx, dw, share } of cut) {
@@ -363,7 +361,7 @@ describe('a voice’s image laid on another level', () => {
     }
     assert.equal(cut[cut.length - 1].dx + cut[cut.length - 1].dw, 400);
     assert.ok(cut[0].dx >= x(11900));
-    // while that voice is still coming into sight, as much of the guess stays under it as it is not there
+    // while that voice fades in, the guess stays under it as much as it is not yet shown
     const under = slices(frame, own, own, own.length, x, all, 12000, 0.4);
     assert.deepEqual([under[0].sx, under[0].dx, under[0].share], [0, 200, 0.4]);
     for (const { dx, dw, share } of under) {
@@ -373,9 +371,9 @@ describe('a voice’s image laid on another level', () => {
   });
 });
 
-describe('the voice a guess is taken from', () => {
+describe('nearest', () => {
   const heard = (passage: string, strength: number, come = 1) => ({ passage, strength, come });
-  it('is one of the same passage at the same stretch, heard at the nearest strength', () => {
+  it('picks the same passage heard at the nearest strength', () => {
     const [a, b, c] = [heard('r1 0', 1.3), heard('r1 0', 1.45), heard('r1 2', 1.38)];
     assert.equal(nearest([a, b, c], { passage: 'r1 0', strength: 1.36 }), a);
     assert.equal(nearest([a, b, c], { passage: 'r1 0', strength: 1.4 }), b);
@@ -383,13 +381,13 @@ describe('the voice a guess is taken from', () => {
     assert.equal(nearest([a, b, c], { passage: 'r2 0', strength: 1.3 }), null);
     assert.equal(nearest([], { passage: 'r1 0', strength: 1.3 }), null);
   });
-  it('is the latest of two as near, and none that was cut short while another came whole', () => {
+  it('prefers the latest of equals, and a whole voice to one cut short', () => {
     const [a, b] = [heard('r1 0', 1.3), heard('r1 0', 1.5)];
     assert.equal(nearest([a, b], { passage: 'r1 0', strength: 1.4 }), b);
     assert.equal(nearest([b, a], { passage: 'r1 0', strength: 1.4 }), a);
     const short = heard('r1 0', 1.41, 0.3);
     assert.equal(nearest([a, b, short], { passage: 'r1 0', strength: 1.4 }), b);
-    // where nothing came further, what there is of it
+    // with nothing better, a voice cut short
     assert.equal(nearest([short], { passage: 'r1 0', strength: 1.4 }), short);
     assert.equal(nearest([heard('r1 0', 1.4, 0)], { passage: 'r1 0', strength: 1.4 }), null);
   });
@@ -482,7 +480,7 @@ describe('the level a voice is laid on', () => {
     return { local, come, shown, laid: () => laid };
   }
 
-  it('takes the roll from where its sound begins, and is not there until whoever shows it has it come', () => {
+  it('spans from where the sound begins, and starts hidden', () => {
     const level = levelOf('plain');
     // the passage begins before the first note that is written in it: the note before is still sung
     const sung = new Sung(voiceOf(), { ...level, voice: level.voice.slice(0, 1) });
@@ -499,7 +497,7 @@ describe('the level a voice is laid on', () => {
     assert.equal(sung.there.at(1280), 1);
   });
 
-  it('is the level with the idea brought out as the passage was played, not the one shown until that has come', () => {
+  it('is the level with the idea brought out, once that has been drawn', () => {
     const { local, come, shown } = page();
     const heard = voiceOf(strength(1.3));
     local.show({ marked, emphasis: strength(1.3) }, 1, false);
@@ -515,7 +513,7 @@ describe('the level a voice is laid on', () => {
     assert.equal(shown().level?.voice.length, 1);
   });
 
-  it('is the level of that very passage: of another exaggeration, setting or passage it is not', () => {
+  it('matches the passage, exaggeration and setting exactly', () => {
     const { local, come, shown } = page();
     for (const key of ['1.3', '1.4']) come.add(key);
     local.show({ marked, emphasis: strength(1.3) }, 1, false);
@@ -545,7 +543,7 @@ describe('the level a voice is laid on', () => {
     assert.equal(shown().on, laid);
   });
 
-  it('is none with no idea, and for an idea about the whole piece', () => {
+  it('is none without an idea, or for an idea about the whole piece', () => {
     const { local, come, shown } = page();
     come.add('1.3');
     const heard = voiceOf(strength(1.3));
@@ -560,7 +558,7 @@ describe('the level a voice is laid on', () => {
     assert.equal(shown().voice, null);
   });
 
-  it('is the level as it is for an idea that wrote nothing to bring out', () => {
+  it('is the plain level for an idea with nothing to bring out', () => {
     const { local, shown } = page();
     const heard = voiceOf();
     local.show({ marked }, 1, false);
@@ -570,7 +568,7 @@ describe('the level a voice is laid on', () => {
     assert.equal(shown().voice, heard);
   });
 
-  it('has the voice as it was heard go with the fader: a guess, each column where the level now shown has its place', () => {
+  it('moves the heard voice with the fader as a guess on the level shown', () => {
     const { local, come, shown, laid } = page();
     const at = (one: Laid): number[] => [...one.at].map((ms) => Math.round(ms * 1000) / 1000);
     for (const key of ['1.3', '1.4', '1.5']) come.add(key);
@@ -598,7 +596,7 @@ describe('the level a voice is laid on', () => {
     assert.equal(laid()[0], guess.sung.own);
   });
 
-  it('lets the guess give way to the passage’s own voice as that comes, and go when it has come', () => {
+  it('lets the guess give way to the passage’s own voice as it arrives', () => {
     const { local, come, shown, laid } = page();
     for (const key of ['1.3', '1.4']) come.add(key);
     const heard = voiceOf(strength(1.3));
@@ -624,7 +622,7 @@ describe('the level a voice is laid on', () => {
     assert.equal(shown().guess, heard);
   });
 
-  it('guesses from the same idea’s passage alone, and on whatever level stands in', () => {
+  it('guesses only from the same idea, on whatever level stands in', () => {
     const { local, come, shown } = page();
     come.add('1.3');
     const heard = voiceOf(strength(1.3));
@@ -643,7 +641,7 @@ describe('the level a voice is laid on', () => {
     assert.equal(shown().guess, null);
   });
 
-  it('keeps a voice’s picture for as long as the voice: on its level again, it is that picture', () => {
+  it('keeps a voice’s picture for as long as the voice', () => {
     const { local, come, laid } = page();
     for (const key of ['1.3', '1.4']) come.add(key);
     const [a, b] = [voiceOf(strength(1.3)), voiceOf(strength(1.4))];
@@ -656,5 +654,53 @@ describe('the level a voice is laid on', () => {
     assert.notEqual(laid()[0].sung, first);
     local.show({ marked, emphasis: strength(1.3) }, 1, true);
     assert.equal(laid()[0].sung, first);
+  });
+});
+
+describe('a level shown on the roll', () => {
+  const level = (): Level => ({ notes: [], voice: [], pedals: [], headAt: (tick) => tick });
+  const voice: PassageVoice = {
+    key: 'voice',
+    rows: 360,
+    fmin: 40,
+    fmax: 1500,
+    columns: 2,
+    come: 2,
+    ticks: Float64Array.of(0, 100),
+    greys: new Uint8Array(720),
+  };
+
+  it('moves from the level before over the glide, and ends on the roll’s own notes', () => {
+    const shown = new ShownLevel();
+    const [a, b] = [level(), level()];
+    assert.equal(shown.show(a, 1, -Infinity), true);
+    assert.equal(shown.show(a, 1, 0), false);
+    shown.show(b, 0.5, 1000);
+    const half = shown.at(1140);
+    assert.deepEqual(
+      [half?.between.left, half?.between.right, half?.left, half?.right, half?.share, half?.voiced],
+      [a, b, 0.5, 0.5, 1, 0.75],
+    );
+    assert.equal(shown.moving(1100), true);
+    assert.equal(shown.moving(1300), false);
+    shown.show(null, 0, 2000);
+    assert.equal(shown.at(2140)?.share, 0.5);
+    assert.equal(shown.at(2400), null);
+  });
+
+  it('keeps the sound laid on the level on its way out', () => {
+    const shown = new ShownLevel();
+    const [a, b] = [level(), level()];
+    shown.show(a, 1, -Infinity);
+    const onA = new Sung(voice, a).own;
+    shown.sound([onA], 0, 0);
+    assert.deepEqual(shown.sounding, [onA]);
+    // switching to b before b's sound has come: a's stays, to fade with it
+    shown.show(b, 1, 1000);
+    shown.sound([], 1000, 0);
+    assert.deepEqual(shown.sounding, [onA]);
+    const onB = new Sung(voice, b).own;
+    shown.sound([onA, onB], 1100, 0);
+    assert.deepEqual(shown.sounding, [onB, onA]);
   });
 });

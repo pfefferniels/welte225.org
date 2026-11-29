@@ -1,31 +1,30 @@
-// The accidentals: glyphs of Bravura Text, the SMuFL font MPM Desk sets them in, which the site
-// hosts beside the page (fonts/, with its licence). Its glyphs at the SMuFL code
-// points are registered against a staff, not each against a line of its own: the bottom line of
-// that staff is the baseline and one em is five staff spaces, so an accidental is centred two
-// spaces above the baseline. Until the font has come, and where it does not come, the roll draws
-// them as lines (glyphs-drawn.ts). The staves have no clefs.
+// Accidentals in Bravura Text, the SMuFL font MPM Desk uses (hosted in fonts/ with its licence),
+// drawn as strokes (glyphs-drawn.ts) until the font has loaded or where it fails to.
 import { clamp } from './geometry.ts';
 import * as drawn from './glyphs-drawn.ts';
 
 type Context = CanvasRenderingContext2D;
 
 const MUSIC_FONT = "'Bravura Text'";
-/** Alteration in semitones to the accidental that writes it. */
+/** The SMuFL glyph for each alteration in semitones. */
 const ACCIDENTALS: ReadonlyMap<number, string> = new Map([
-  [-2, '\uE264'],
-  [-1, '\uE260'],
-  [0, '\uE261'],
-  [1, '\uE262'],
-  [2, '\uE263'],
+  [-2, ''],
+  [-1, ''],
+  [0, ''],
+  [1, ''],
+  [2, ''],
 ]);
-/** How far above the baseline the line or space an accidental is on runs, in em. */
+/**
+ * The glyphs are registered against a staff whose bottom line is the baseline, five spaces to the
+ * em: an accidental is centred two spaces up, this far in em.
+ */
 const ACCIDENTAL_RISE = 0.4;
 
-let there = false;
+let loaded = false;
 
 /**
- * Ask for the font, and say when it is there to draw with. A font of music glyphs alone is not
- * found by asking for ordinary text: it is asked for, and checked, with the glyphs themselves.
+ * Loads the music font and calls `come` once it can be drawn. A font of music glyphs alone must be
+ * requested and checked with those glyphs, not with ordinary text.
  */
 export function wantMusicFont(come: () => void): void {
   const glyphs = [...ACCIDENTALS.values()].join('');
@@ -33,13 +32,13 @@ export function wantMusicFont(come: () => void): void {
   document.fonts
     .load(font, glyphs)
     .then((faces) => {
-      there = faces.length > 0 && document.fonts.check(font, glyphs);
-      if (there) come();
+      loaded = faces.length > 0 && document.fonts.check(font, glyphs);
+      if (loaded) come();
     })
     .catch(() => undefined);
 }
 
-/** Draw a glyph in the colour the lines are drawn in: whoever calls sets one colour for either. */
+/** Fills a glyph in the current stroke colour, so callers set one colour for strokes and glyphs. */
 function glyph(
   c: Context,
   text: string,
@@ -59,15 +58,13 @@ function glyph(
 }
 
 /**
- * An accidental ending at `right`, on the line or in the space at `y`; nothing for an alteration
- * there is no sign for. It is under half the size the staff would ask for: a note here is a box,
- * a good half of a notehead tall, and its accidental goes with the box, as in MPM Desk; never too
- * small to tell a sharp from a natural.
+ * An accidental ending at `right`, centred on `y`; nothing for an alteration without a sign. It is
+ * sized to the note box rather than to a staff, as in MPM Desk, but stays large enough to read.
  */
 export function accidental(c: Context, alter: number, right: number, y: number, rowH: number): void {
   const sign = ACCIDENTALS.get(alter);
   if (sign === undefined) return;
-  if (there) {
+  if (loaded) {
     const size = clamp(rowH * 4.2, 20, 36);
     glyph(c, sign, size, right, y + ACCIDENTAL_RISE * size, 'right');
   } else drawn.accidental(c, alter, right, y, clamp(rowH * 2, 8, 15));
