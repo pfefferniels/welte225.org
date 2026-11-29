@@ -5,8 +5,8 @@ import type { Emphasis, PassagePlayer, Picture } from './passage.ts';
 import { broughtOut, layLevel, type Ground, type Level } from './levels.ts';
 import type { Marked } from './types.ts';
 
-/** How many levels with an idea brought out are kept: a slider's worth at a few stops. */
-const BROUGHT_KEPT = 24;
+/** How many levels with an idea brought out are kept: what a slider has gone through of late. */
+const BROUGHT_KEPT = 48;
 
 /** An idea to bring out, and how: the instructions it wrote, and by how much. */
 export interface BroughtOut {
@@ -22,8 +22,14 @@ export class Pictures {
   #ground: Ground | null = null;
   readonly #pictures = new Map<number, Picture>();
   readonly #plain = new Map<number, Level>();
-  /** The levels with an idea brought out, by level, idea and strength; and what has been asked for. */
+  /**
+   * The levels with an idea brought out, by level, idea and strength; for each level the one that
+   * came last, and whose idea it is of; and the levels one is being made for.
+   */
   readonly #brought = new Map<string, Level>();
+  readonly #latest = new Map<number, { readonly of: string; readonly level: Level }>();
+  readonly #making = new Set<number>();
+  /** The levels whose own picture has been asked for. */
   readonly #asked = new Set<string>();
 
   /** `elaborations` are the settings of the levels, by their index. */
@@ -58,8 +64,13 @@ export class Pictures {
   }
 
   /**
-   * A level as it is to be drawn: with an idea brought out in it where that picture has come
-   * (asked for here where it has not), else as it is; null as long as there is nothing of it.
+   * A level as it is to be drawn: with an idea brought out in it, as strongly as asked, where that
+   * picture has come; else as the one that came last for that idea has it, and until any has, as
+   * it is. Null as long as there is nothing of the level.
+   *
+   * The strength follows a slider, which asks without end. So one picture is made at a time for a
+   * level, and when it has come the next is asked for where the slider is by then: they come in
+   * the order they were asked for, and none is shown after a newer one.
    */
   laid(level: number, idea: BroughtOut | null): Level | null {
     const ground = this.#ground;
@@ -67,26 +78,34 @@ export class Pictures {
     const picture = this.#pictures.get(level);
     const heard = idea?.marked.heard;
     if (!ground || !plain || !picture || !idea || !heard) return plain;
-    const key = `${level} ${idea.marked.remark.id} ${idea.emphasis.factor}`;
+    const of = idea.marked.remark.id;
+    const key = `${level} ${of} ${idea.emphasis.factor}`;
     const made = this.#brought.get(key);
-    if (made || this.#asked.has(key)) return made ?? plain;
-    this.#asked.add(key);
+    if (made) {
+      this.#latest.set(level, { of, level: made });
+      return made;
+    }
+    const latest = this.#latest.get(level);
+    if (this.#making.has(level)) return latest?.of === of ? latest.level : plain;
+    this.#making.add(level);
     this.#player
       .picture(this.#elaborations[level], idea.emphasis)
       .then((out) => {
         // through the clock of the level as it is, the two set together where the passage begins
         const moved = layLevel(out, ground, picture.clock, heard.from);
-        this.#brought.set(key, broughtOut(plain, moved, heard));
+        const brought = broughtOut(plain, moved, heard);
+        this.#brought.set(key, brought);
+        this.#latest.set(level, { of, level: brought });
         const oldest = this.#brought.keys().next();
-        if (this.#brought.size > BROUGHT_KEPT && !oldest.done) {
-          this.#brought.delete(oldest.value);
-          this.#asked.delete(oldest.value);
-        }
-        this.#come(level, true);
+        if (this.#brought.size > BROUGHT_KEPT && !oldest.done) this.#brought.delete(oldest.value);
       })
       .catch((error: unknown) => {
         console.warn('An idea could not be brought out in the picture of a level.', error);
+      })
+      .finally(() => {
+        this.#making.delete(level);
+        this.#come(level, true);
       });
-    return plain;
+    return latest?.of === of ? latest.level : plain;
   }
 }

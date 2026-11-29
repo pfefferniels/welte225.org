@@ -7,13 +7,14 @@
 // is still the piece. What plays is passage.ts: the front page's piano and its inner voice.
 //
 // The page is arranged as the front page is (../style.css is that page's stylesheet, as it is):
-// the roll fills the window, and over it lie the title and the button of the info card at the
-// top, the fader and the transport in their panels at the bottom, the zoom in a corner, and what
+// the roll fills the window, and over it lie the button of the info card at the top, the fader
+// and the transport in their panels at the bottom, the zoom in a corner, and what
 // is said: of the stop the fader is at, at the top left; of the idea that is chosen, in a panel
 // beside its place on the roll.
+import { showMpmTitle } from '../page/cards.ts';
 import { element, setFill } from '../page/dom.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
-import { mpmElements, mpmTitle } from '../shared/mpm.ts';
+import { mpmElements } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
@@ -22,11 +23,12 @@ import { along, clamp } from './geometry.ts';
 import { wantMusicFont } from './glyphs.ts';
 import { nextAt, remarksAt, standingTo } from './levels.ts';
 import {
+  COARSE,
   elaborationOf,
+  FINE,
   Local,
   settingAt,
   START,
-  STEPS,
   STRETCHES,
   WRITTEN,
   WRITTEN_STRENGTH,
@@ -87,9 +89,8 @@ const ui = {
   // the info card and what the page writes into it
   info: element('info', HTMLElement),
   infoButton: element('info-button', HTMLElement),
-  mpmTitle: element('mpm-title', HTMLElement),
   pianoCredit: element('piano-credit', HTMLElement),
-  interim: element('interim', HTMLElement),
+  infoTitle: element('info-title', HTMLElement),
 };
 
 const view = new RollView(ui.roll, ui.scroll, ui.spacer);
@@ -286,8 +287,8 @@ function showStatus(): void {
     ui.status.textContent = 'The reconstruction plays, not the roll.';
   else if (!begun && described)
     ui.status.textContent = TOUCH.matches
-      ? 'Tap a remark for its notes and to hear it.'
-      : 'Point at a remark for its notes; click it to hear it.';
+      ? 'Tap an idea for its notes and to hear it.'
+      : 'Point at an idea for its notes; click it to hear it.';
   else ui.status.textContent = '';
 }
 
@@ -624,7 +625,9 @@ function choose(marked: Marked | null): void {
 
 /**
  * The slider moved: the notes go to where the rendering now has them. One rendering is worked out
- * at a time, and of the moves made meanwhile only the latest counts.
+ * at a time, each for where the slider is when the one before has come, and each is shown as it
+ * comes: the roll follows the slider as fast as that goes, and never shows an older one after a
+ * newer. Between two the notes stay where the last has them.
  */
 let moves = 0;
 let strengthening = false;
@@ -641,7 +644,7 @@ async function strengthen(): Promise<void> {
     const mine = turn;
     showOwn(true);
     const rendering = await render(marked);
-    if (rendering && mine === turn && seen === moves) show(rendering);
+    if (rendering && mine === turn) show(rendering);
   }
   strengthening = false;
   showState();
@@ -796,7 +799,7 @@ ui.roll.addEventListener(
 /** The slider as it stands: its place, the strength there, and which of its stretches it is in. */
 function showStrength(): void {
   const { stretch, strength } = settingAt(position);
-  ui.bring.value = String(Math.round(position * STEPS));
+  ui.bring.value = String(position);
   ui.bring.setAttribute('aria-valuetext', `${STRETCHES[stretch].name}, × ${strength.toFixed(2)}`);
   ui.bringValue.value = `× ${strength.toFixed(2)}`;
   setFill(ui.bring, position);
@@ -805,7 +808,6 @@ function showStrength(): void {
   });
 }
 // the slider's stretches by their names, each as wide as it is on the slider
-ui.bring.max = String(STEPS);
 ui.bringNames.replaceChildren(
   ...STRETCHES.map(({ name, to }, index) => {
     const part = document.createElement('span');
@@ -814,15 +816,40 @@ ui.bringNames.replaceChildren(
     return part;
   }),
 );
-ui.bring.addEventListener('input', () => {
-  position = clamp(Number(ui.bring.value) / STEPS, 0, 1);
+/** The slider is at a place, anywhere along it: the strength and the roll follow it there. */
+function slideTo(to: number): void {
+  position = clamp(to, 0, 1);
   showStrength();
   void strengthen();
-});
-// let go of, the slider's remark is played as it now stands
-ui.bring.addEventListener('change', () => {
+}
+/** Let go of, the slider's idea is played as it now stands: not at every movement. */
+function slid(): void {
   const marked = view.chosen ?? view.brought;
   if (marked && unlocked) void bring(marked);
+}
+ui.bring.addEventListener('input', () => {
+  slideTo(Number(ui.bring.value));
+});
+ui.bring.addEventListener('change', slid);
+// with the keys it moves finely, by a larger step with Shift or the page keys, and to its ends
+const KEYS: Readonly<Record<string, number>> = {
+  ArrowRight: FINE,
+  ArrowUp: FINE,
+  ArrowLeft: -FINE,
+  ArrowDown: -FINE,
+  PageUp: COARSE,
+  PageDown: -COARSE,
+  Home: -1,
+  End: 1,
+};
+ui.bring.addEventListener('keydown', (event) => {
+  if (!(event.key in KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
+  event.preventDefault();
+  const by = KEYS[event.key];
+  slideTo(position + (event.shiftKey && Math.abs(by) === FINE ? Math.sign(by) * COARSE : by));
+});
+ui.bring.addEventListener('keyup', (event) => {
+  if (event.key in KEYS) slid();
 });
 ui.bringRow.addEventListener('pointerenter', () => {
   sliding = true;
@@ -932,10 +959,8 @@ async function load(): Promise<void> {
       .map((instruction) => [instruction.id, instruction]),
   );
 
-  ui.interim.hidden = !described.interim;
-  // the reconstruction's own title, from the MPM, as the front page has it
-  const title = mpmTitle(parsed);
-  if (title) ui.mpmTitle.textContent = title;
+  // the reconstruction's own title, from the MPM: the card's and the tab's, as on the front page
+  void showMpmTitle(ui.infoTitle, Promise.resolve(parsed));
   view.set(described.roll, described.marked);
   pictures.ground = {
     msAt: described.laid.msAt,

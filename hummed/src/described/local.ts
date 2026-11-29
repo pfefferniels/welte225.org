@@ -4,7 +4,8 @@
 // with its notes struck again in sixteenths. The strength of the bringing out, by how much the
 // instructions the idea wrote are exaggerated, rises along the whole of it. `STRETCHES` is the tie
 // between the two, and all of it: a stretch of the slider, what is played there, and the strength
-// at its two ends.
+// at its two ends. The slider is continuous: the strength follows it without steps, and what is
+// played changes where one stretch ends and the next begins.
 //
 // Where a stretch plays the piece as written, the roll shows its own notes; else the player's
 // picture of that setting (pictures.ts), as far as the idea's passage and what is played around
@@ -33,9 +34,13 @@ export const STRETCHES: readonly Stretch[] = [
   { name: 'as written', to: 2 / 3, plays: 'piece', strength: [1.5, 1.7] },
   { name: 'as written, in sixteenths', to: 1, plays: 'piece on sixteenths', strength: [1.7, 1.9] },
 ];
-/** How many steps the slider has from end to end, and where an idea's starts. */
-export const STEPS = 12;
+/**
+ * Where an idea's slider starts; and how far the keys take it, of its whole length: finely, and
+ * with Shift or the page keys by a larger step. The slider itself has no steps.
+ */
 export const START = 0;
+export const FINE = 0.01;
+export const COARSE = 0.1;
 /** The piece as written: what a passage is played as that is not the chosen idea's, and how strongly brought out. */
 export const WRITTEN = STRETCHES.findIndex(({ plays }) => plays === 'piece');
 export const WRITTEN_STRENGTH = 1.5;

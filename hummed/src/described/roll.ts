@@ -41,7 +41,7 @@ import { hitAt, noTargets, type Targets } from './pointer.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { AFTER, LANE, PEDAL, RULER, Sheet } from './sheet.ts';
 import { mixReach, reachOf, spansOf, STAVES, type Reach, type StaffSpan } from './spans.ts';
-import { linesOf } from './staff.ts';
+import { BASS, linesOf, TREBLE } from './staff.ts';
 import {
   paintPedalNames,
   paintHeader,
@@ -513,6 +513,15 @@ export class RollView {
       stage.words <= 0.01
         ? []
         : places.map((place) => (line && place.marked === this.#chosen ? { ...place, also: [line] } : place)),
+      // the piece plays from the line: only the remarks it is in are there, their words clear
+      // of the notes round it, which stand on the two staves and a ledger line beyond
+      {
+        amount: this.#following.at(now),
+        on: this.#following.target === 1,
+        head: ms,
+        top: sheet.y(TREBLE[4] + sheet.lift('treble') + 2) - 4,
+        bottom: sheet.y(BASS[0] - 2) + 4,
+      },
     );
     const { lit, whole } = this.#remarks.lit(shown, now);
     const own = this.#chosen?.own;
