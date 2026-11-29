@@ -117,6 +117,8 @@ export interface Point {
 
 /** How far a hull stands off the notes it holds. */
 export const HULL = 14;
+/** How far beyond the canvas a hull is still traced, so its rounded ends stay off-screen. */
+export const HULL_REACH = 60;
 
 /**
  * An outline round note rectangles: smoothed upper and lower envelopes sampled every few pixels
@@ -195,6 +197,16 @@ export function hullOf(rects: readonly Rect[], from: number, to: number): Point[
   const points = over.map((y, i) => ({ x: left + i * STEP, y }));
   for (let i = n - 1; i >= 0; i--) points.push({ x: left + i * STEP, y: under[i] });
   return points;
+}
+
+/** Whether a point lies within a closed outline, such as a hull. */
+export function enclosed(outline: readonly Point[], x: number, y: number): boolean {
+  let inside = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [a, b] = [outline[i], outline[j]];
+    if (a.y > y !== b.y > y && x < a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y)) inside = !inside;
+  }
+  return inside;
 }
 
 /** The space the whole roll leaves free at its end when fitted into the window. */

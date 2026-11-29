@@ -196,8 +196,9 @@ function showFocus(): void {
   panels.showIdea(marked && described ? remarkSaid(marked, described.piece.bars, instructions) : null);
   // the note last pointed at is spoken of until another is, or the fader goes on
   panels.showStop((noted ? beneath.said(stop, noted) : null) ?? beneath.said(stop, null));
-  // the hole of a copy's paper that the panel speaks of stays outlined
+  // the hole of a copy's paper that the panel speaks of stays outlined, the hull of a shift emphasized
   view.hole = noted && 'kind' in noted && noted.kind === 'hole' ? noted.id : null;
+  view.shift = beneath.shiftOf(stop, noted);
   showStatus();
 }
 
@@ -281,6 +282,7 @@ const input = new RollInput(ui, view, {
     noted = on;
     showFocus();
   },
+  tapped: (on) => beneath.shiftOf(stop, on) !== null,
   escape: () => {
     // first the note spoken of, then the idea
     if (noted) {

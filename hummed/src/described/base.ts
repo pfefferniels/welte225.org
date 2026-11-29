@@ -3,7 +3,7 @@
 // every take's reading of each note, on the page's clock. Also the counts the stops' captions give.
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
 import { mapped } from './layers/corrections.ts';
-import type { Difference, Layers, Reading } from './layers/types.ts';
+import type { Difference, LayerNote, Layers, Reading, Shift } from './layers/types.ts';
 import type { Level, LevelNote } from './levels.ts';
 import type { Grace, Press } from './piece.ts';
 import type { Sounded } from './rendering.ts';
@@ -19,10 +19,62 @@ export interface Corrected {
   readonly level: Level;
   /** For each note a shift changed: the loudness it was read at, mapped as every note is. */
   readonly read: ReadonlyMap<string, number>;
+  /** Each shift with the notes it reaches, which the stop draws a hull round. */
+  readonly shifts: readonly Hulled[];
   /** The grace notes, which the reconstruction does not play: as the preferred take plays them, with their score date. */
   readonly graces: readonly { readonly grace: Grace; readonly date: Ticks; readonly sounded: Sounded }[];
   /** The pedals as the preferred take presses them. */
   readonly presses: readonly Press[];
+}
+
+/** A shift with the level's notes it reaches, in the score's order. */
+export interface Hulled {
+  readonly shift: Shift;
+  readonly notes: readonly LevelNote[];
+}
+
+/** Each shift with the level's notes it reaches (`laid`, by key); one that reaches none is left out. */
+export const hulledOf = (shifts: readonly Shift[], laid: ReadonlyMap<string, LevelNote>): Hulled[] =>
+  shifts.flatMap((shift) => {
+    const notes = shift.notes.flatMap((id) => laid.get(id) ?? []);
+    return notes.length > 0 ? [{ shift, notes }] : [];
+  });
+
+/** Of the hulls round a note, the innermost: the one round the fewest notes. */
+export const innermost = (hulls: readonly Hulled[], id: string): Hulled | null =>
+  hulls
+    .filter(({ notes }) => notes.some((note) => note.key === id))
+    .reduce<Hulled | null>(
+      (best, hull) => (best && best.notes.length <= hull.notes.length ? best : hull),
+      null,
+    );
+
+/**
+ * A note a shift changes, with its velocity on the way through the corrections (as read, as every
+ * note is mapped, as the shifts leave it) and what the other shifts that reach it add.
+ */
+export interface ShiftedNote {
+  readonly note: LevelNote;
+  readonly read: number;
+  readonly mapped: number;
+  readonly corrected: number;
+  readonly besides: number;
+}
+
+/** A hull's notes with their velocities; `layered` are the layers' notes by id, `shifts` all of them. */
+export function shiftedNotes(
+  { shift, notes }: Hulled,
+  layered: ReadonlyMap<string, LayerNote>,
+  shifts: readonly Shift[],
+): ShiftedNote[] {
+  return notes.flatMap((note) => {
+    const layer = layered.get(note.key);
+    if (!layer?.velocity) return [];
+    const besides = shifts
+      .filter(({ call }) => call !== shift.call && layer.calls.includes(call))
+      .reduce((sum, { change }) => sum + change, 0);
+    return [{ note, ...layer.velocity, besides }];
+  });
 }
 
 /** A take's reading of a note, on the page's clock. */
@@ -148,6 +200,7 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
   }
 
   const gave = new Map(read.map((note) => [note.id, note]));
+  const laid = new Map(notes.map((note) => [note.key, note]));
   return {
     corrected: {
       level: {
@@ -164,6 +217,7 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
             : [],
         ),
       ),
+      shifts: hulledOf(layers.corrections.shifts, laid),
       graces: roll.graces.flatMap((grace) => {
         const given = gave.get(grace.id);
         return given ? [{ grace, date: given.date, sounded: given.gave }] : [];

@@ -1,9 +1,10 @@
-// What is said at the Corrections and Base Text stops: what the corrections come to and what was done
-// to a note; how far the takes' readings agree and how each reads a note. A call's button opens MPM
-// Desk at it, a hole's opens the hole on the site.
+// What is said at the Corrections and Base Text stops: what the corrections come to, what was done
+// to a note and what a shift did; how far the takes' readings agree and how each reads a note. A
+// call's button opens MPM Desk at it, a hole's opens the hole on the site.
 import type { Ticks } from '../shared/units.ts';
-import { correctionsSaid, readingsSaid } from './base.ts';
-import type { Difference, LayerNote, Layers, Reach, Reading, Rolls } from './layers/types.ts';
+import { correctionsSaid, readingsSaid, type ShiftedNote } from './base.ts';
+import { clamp } from './geometry.ts';
+import type { Difference, LayerNote, Layers, Reach, Reading, Rolls, Shift } from './layers/types.ts';
 import { where, type Bar } from './piece.ts';
 import { callButton, CORRECTIONS_ROW, handOf, plural, type Button, type Said } from './said.ts';
 import { nameOf, type Spelled } from './staff.ts';
@@ -132,6 +133,59 @@ export function correctedNote(
       ['read', `velocity ${figure(velocity.read)}`],
       ['mapped', `to ${figure(velocity.mapped)}`],
       ['shifted', its.length > 0 ? `by ${signed(through)}, to ${figure(velocity.corrected)}` : 'not at all'],
+    ],
+  };
+}
+
+/** The most notes of a shift its tip lists. */
+const LISTED = 8;
+
+/** Which of `count` rows a list of at most `most` shows, `to` exclusive: around row `at`, else from the first. */
+export function listed(count: number, at: number, most = LISTED): { from: number; to: number } {
+  if (count <= most) return { from: 0, to: count };
+  const from = clamp(at - Math.floor(most / 2), 0, count - most);
+  return { from, to: from + most };
+}
+
+/**
+ * What a shift did, of its hull: where its notes are, and in the tip each one's velocity as read,
+ * mapped and corrected, the one `pointed` at (by its key) marked.
+ */
+export function correctedShift(
+  { call, change, reach }: Shift,
+  notes: readonly ShiftedNote[],
+  bars: readonly Bar[],
+  labelOf: (call: string) => string | undefined = () => undefined,
+  pointed: string | null = null,
+): Said {
+  const dates = notes.map(({ note }) => note.date);
+  const [first, last] = [Math.min(...dates), Math.max(...dates)];
+  const span = first === last ? where(bars, first) : `${where(bars, first)} to ${where(bars, last)}`;
+  const count = plural(notes.length, 'note');
+  const label = labelOf(call) ?? `Velocity ${signed(change)}`;
+  const also = notes.filter(({ besides }) => besides !== 0).length;
+  const too =
+    also === 0 ? '' : notes.length === 1 ? ' and by another shift' : `, ${also} of them by another shift too`;
+  const { from, to } = listed(
+    notes.length,
+    notes.findIndex(({ note }) => note.key === pointed),
+  );
+  const row = ({ note, read, mapped, corrected, besides }: ShiftedNote): readonly [string, string] => [
+    nameOf(note),
+    `${figure(read)} → ${figure(mapped)} → ${figure(corrected)}` +
+      (besides !== 0 ? `, also ${signed(besides)} by another` : '') +
+      (note.key === pointed ? '  ◂' : ''),
+  ];
+  return {
+    said: label,
+    at: `${count} · ${span}`,
+    where: `${count} ${first === last ? 'at' : 'from'} ${span}: shifted by ${signed(change)} after the mapping${too}.`,
+    buttons: [callButton(CORRECTIONS_ROW, label, call, reachOf(reach, bars))],
+    tip: [
+      ['velocity', 'read → mapped → corrected'],
+      ...(from > 0 ? [['', `… ${from} before`] as const] : []),
+      ...notes.slice(from, to).map(row),
+      ...(to < notes.length ? [['', `… ${notes.length - to} more`] as const] : []),
     ],
   };
 }
