@@ -14,10 +14,12 @@
 // position off that, between the key's two neighbours. The positions are one system from the
 // lowest to the highest (geometry.ts), so the picture goes up through all of them without a break.
 //
-// The voice's partials are drawn with it, as the front page has them: the octave, the twelfth and
-// what the melodic range holds above them, each at its own pitch's height, so those of a line sung
-// low stand among the right hand's notes too. Up to the sheet's highest row all of it is there;
-// over the three positions above that it thins out, and beyond them there is none.
+// It is drawn as one line, the melody: of each column only its own pitch, the lowest band of it
+// that is about as loud as its loudest, and what lies within a few semitones of that
+// (`fundamentalOf`). The partials the front page draws with it, the octave, the twelfth and what
+// the melodic range holds above them, are left out: on the staff positions they would stand as
+// other voices. Up to the sheet's highest row all of it is there; over the three positions above
+// that it thins out, and beyond them there is none.
 //
 // The picture is made once into an image, the roll's clock from left to right and the sheet's rows
 // from top to bottom, and that image is laid in every frame. It is made further as columns come,
@@ -33,8 +35,9 @@
 // other strength does to the sound itself, the picture cannot know, and it is drawn paler for it.
 import { INKS } from '../shared/spectrogram.ts';
 import type { Ms } from '../shared/units.ts';
-import { along } from './geometry.ts';
+import { along, smoothstep } from './geometry.ts';
 import type { Level } from './levels.ts';
+import type { Stretch } from './notes.ts';
 import { Eased } from './motion.ts';
 import type { PassageVoice } from './passage.ts';
 import type { Reach } from './reach.ts';
@@ -155,24 +158,62 @@ export function turning(held: readonly From[], ms: Ms, turn: Ms, otherwise: numb
   return here.value;
 }
 
+/** A column has its own pitch where its loudest is at least this dark; and its own pitch is the lowest band that is this much of that. */
+const SOUNDING = 24;
+const OWN = 0.4;
+/** Around its own pitch a column is drawn whole within so many semitones, and nothing from so many on. */
+const BAND: readonly [number, number] = [2, 3.5];
+
+/**
+ * Where the voice's own pitch is in a column, among its rows (from the top, the highest frequency
+ * first): the lowest band that is at least `OWN` as loud as the column's loudest, at its loudest;
+ * -1 where the column has nothing of the voice. Its partials lie over it, an octave and more.
+ */
+export function fundamentalOf(greys: ArrayLike<number>, rows: number, column: number): number {
+  const base = column * rows;
+  let darkest = 255;
+  for (let r = 0; r < rows; r++) darkest = Math.min(darkest, greys[base + r]);
+  if (255 - darkest < SOUNDING) return -1;
+  const enough = 255 - OWN * (255 - darkest);
+  let r = rows - 1;
+  while (r > 0 && greys[base + r] > enough) r--;
+  // up to the band's loudest
+  while (r > 0 && greys[base + r - 1] <= greys[base + r]) r--;
+  return r;
+}
+
 /**
  * Ink the image's columns from `x0` up to `x1` into `pixels` (RGBA, `x1 - x0` wide and as high as
  * the image; only the opacity is written): as opaque as the voice is loud there, and as strongly
- * as it is drawn then. `at` is where each of the voice's columns lies on the roll's clock, never
- * going back. Nothing where no column has come.
+ * as it is drawn then, of each column only its own pitch (`fundamentalOf`). `at` is where each of
+ * the voice's columns lies on the roll's clock, never going back. Nothing where no column has come.
  */
 export function ink(
   pixels: Uint8ClampedArray,
   frame: Frame,
   x0: number,
   x1: number,
-  voice: Pick<PassageVoice, 'rows' | 'greys' | 'come'>,
+  voice: Pick<PassageVoice, 'rows' | 'greys' | 'come' | 'fmin' | 'fmax'>,
   at: ArrayLike<Ms>,
   lines: Lines,
   strengths: readonly From[] = [],
 ): void {
   const { rows, greys, come } = voice;
   const wide = x1 - x0;
+  // a semitone in the voice's rows, and how much of a row is kept about a column's own pitch
+  const semitone = (rows - 1) / (12 * Math.log2(voice.fmax / voice.fmin));
+  const [whole, none] = [BAND[0] * semitone, BAND[1] * semitone];
+  const kept = (row: number, own: number): number => {
+    if (own < 0) return 0;
+    const off = Math.abs(row - own);
+    return off <= whole ? 1 : off >= none ? 0 : (none - off) / (none - whole);
+  };
+  const owns = new Map<number, number>();
+  const ownOf = (column: number): number => {
+    let own = owns.get(column);
+    if (own === undefined) owns.set(column, (own = fundamentalOf(greys, rows, column)));
+    return own;
+  };
   const [first, last] = [at[0], at[at.length - 1]];
   // how far it has come, as long as more is to come
   const front = come > 0 && come < at.length ? at[come - 1] : Infinity;
@@ -187,6 +228,7 @@ export function ink(
     const a = k * rows;
     const b = k + 1 < come ? a + rows : a;
     const between = b > a ? (ms - at[k]) / (at[k + 1] - at[k]) : 0;
+    const [ownA, ownB] = strong > 0 ? [ownOf(k), ownOf(b > a ? k + 1 : k)] : [-1, -1];
     for (let y = 0, p = (x - x0) * 4 + 3; y < frame.height; y++, p += wide * 4) {
       const r = lines.row[y];
       if (r < 0 || strong <= 0) {
@@ -196,9 +238,9 @@ export function ink(
       const r0 = Math.floor(r);
       const r1 = Math.min(rows - 1, r0 + 1);
       const down = r - r0;
-      const left = greys[a + r0] + down * (greys[a + r1] - greys[a + r0]);
-      const right = greys[b + r0] + down * (greys[b + r1] - greys[b + r0]);
-      pixels[p] = (255 - (left + between * (right - left))) * lines.weight[y] * strong;
+      const left = (255 - (greys[a + r0] + down * (greys[a + r1] - greys[a + r0]))) * kept(r, ownA);
+      const right = (255 - (greys[b + r0] + down * (greys[b + r1] - greys[b + r0]))) * kept(r, ownB);
+      pixels[p] = (left + between * (right - left)) * lines.weight[y] * strong;
     }
   }
 }
@@ -358,8 +400,10 @@ export class Sung {
    * to when as `strengths` say (on its own level's clock). Its columns lie at `at`: where it
    * sounded, or where another level has them, or on the way from the one to the other. Of a guess
    * only `under` is laid up to `after` on the roll's clock: up to there the voice it stands for
-   * has come, and is there by as much as the guess is not. Returns where it stands, for the line
-   * to stay out of; null where there is nothing of it to lay.
+   * has come, and is there by as much as the guess is not. With a `window` it is laid only over
+   * that stretch of the roll, coming and going at its ends: the voice of the piece around the
+   * line as it plays. Returns where it stands, for the line to stay out of; null where there is
+   * nothing of it to lay.
    */
   paint(
     sheet: Sheet,
@@ -369,6 +413,7 @@ export class Sung {
     at: ArrayLike<Ms> = this.at,
     after: Ms = -Infinity,
     under = 0,
+    window: Pick<Stretch, 'from' | 'to' | 'fade'> | null = null,
   ): Covered | null {
     const { voice } = this;
     if (voice.columns < 2 || voice.come < 1) return null;
@@ -383,7 +428,23 @@ export class Sung {
     const [top, tall] = [sheet.y(frame.top), (frame.height / frame.perRow) * sheet.rows.rowH];
     const smooth = c.imageSmoothingEnabled;
     c.imageSmoothingEnabled = true;
-    if (at === this.at && (after === -Infinity || under >= 1)) {
+    if (window) {
+      // over the window alone, slice by slice, each as much as the window has of it
+      const scale = Math.abs(c.getTransform().a) || 1;
+      const x = (ms: Ms): number => Math.round(sheet.x(ms) * scale) / scale;
+      const [fadeIn, fadeOut] = window.fade ?? [0, 0];
+      const msAt = (px: number): Ms => (px - sheet.gutter + sheet.left) / sheet.ppt;
+      const weight = (ms: Ms): number =>
+        smoothstep(window.from, window.from + fadeIn, ms) *
+        (1 - smoothstep(window.to - fadeOut, window.to, ms));
+      const seen = [Math.max(0, x(window.from)), Math.min(sheet.width, x(window.to))] as const;
+      for (const { sx, sw, dx, dw, share } of slices(frame, this.at, at, voice.come, x, seen, after, under)) {
+        const there = weight(msAt(dx + dw / 2));
+        if (there <= 0.003) continue;
+        c.globalAlpha = Math.min(1, alpha) * share * there;
+        c.drawImage(canvas, sx, 0, sw, frame.height, dx, top, dw, tall);
+      }
+    } else if (at === this.at && (after === -Infinity || under >= 1)) {
       // where it sounded: as much of the image as has come, in one piece
       const wide = Math.min(frame.width, Math.ceil((at[voice.come - 1] - frame.from) * frame.perMs));
       if (wide >= 1) {

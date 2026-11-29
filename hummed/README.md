@@ -968,13 +968,21 @@ words being gone there anyway.
 What is in sight around the line is what is played from it. Where the fader has the piece played
 exaggerated (below), the roll's own notes there give way to the player's picture of the piece so
 played, laid on the roll as an idea's levels are (`RollView.global`): the piano's notes where that
-playing has them, the voice's line as strongly as it is hummed over, the pedals; and the line goes
-by that level's clock. A picture is asked for where the thumb comes to rest (the last twelve are
+playing has them, the pedals, and the voice as it sounds, as strongly as it is hummed over, never
+its line. That voice is the playing's own as the workers render it, as far as it has come (they
+render ahead of what plays); and where it has not, the voice of the piece as Grünfeld plays it,
+drawn whole from its recording once the page has loaded (`PassagePlayer.voice`), moved to the
+notes of the level as an idea's slider moves a passage heard to the level it now has: each
+column where that level has the column's place in the score, the picture between two stretched or
+pressed to the room it has there (`Sung.on`), paler for being a guess. The voice the level hums
+there is the same melody, so the guess has the right notes, only not their timing to the
+millisecond; while the fader is dragged it goes with each new level at once. All of it is laid
+over the window around the line alone, coming and going at its ends as the notes do, its image
+never made anew for it (`Sung.paint`'s window); and the line goes by that level's clock. A picture is asked for where the thumb comes to rest (the last twelve are
 kept), and until it has come what was drawn before stays; from one to the next the notes glide as
 an idea's do. The ideas keep their own: in the passage of a remark
 that is lit the roll's own notes stay (what pointing at it plays), and a chosen idea's passage is
-as its own slider has it, whatever the fader plays the piece as. The voice is drawn as its line,
-not as it sounds.
+as its own slider has it, whatever the fader plays the piece as.
 
 **The page is arranged as the front page is** (`../described/index.html`, `main.ts`). The roll
 fills the window, as the spectrogram does there, and everything else lies over it where the front
@@ -1105,9 +1113,12 @@ positions between its notes and the vibrato moves about the note's own; a pitch 
 does not have sounds half a position off where the page writes it with its accidental. The
 positions being one system, the picture goes up through all of them without a break: a partial
 about middle C lies in its own row as any other does (while the two staves stood apart, the
-picture was parted there from note to note). The voice's partials are there as
-the front page has them, the octave, the twelfth and those above, each at its own height, up to
-the sheet's highest row; over the three positions above it they thin out. The ink follows the table's voice
+picture was parted there from note to note). It is one line, the melody: of each column only its
+own pitch, the lowest band that is at least four tenths as loud as the column's loudest, at its
+loudest (`fundamentalOf`), and what lies within two semitones of that, fading out by three and a
+half. The partials the front page draws with it, the octave, the twelfth and those above, are left
+out: on the staff positions they would stand as other voices. It reaches up to the sheet's highest
+row; over the three positions above it, it thins out. The ink follows the table's voice
 level as the line does, and how the notes stand to the idea (its own, those around). The picture
 is made once into an image (a pixel to 10 ms of the roll, the canvas's pixels to a row; some 700
 by 550 pixels for a passage of six seconds) and that is laid in every frame; it grows as the
@@ -1148,10 +1159,13 @@ it has been heard there the line is all there is, as it is for an idea never hea
 second stop: the ideas, where the page opens. Before them, at its left end, is **the inner
 voice**: there the piece is played as the front page plays the accompaniment with the melody sung
 over it (its setting at 0.14, `INNER`), and the roll shows nothing but that voice as it sounds, the
-melody's spectrogram as level-voice.ts draws a passage's voice, laid on the level of that setting,
-without its accompaniment, without words; where it is not drawn yet, its line. It is drawn for the
-whole piece without being played (`PassagePlayer.voice`: the setting's recording, decoded for it
-alone and handed to the worker that draws), once the fader is on its way there. On the way to the
+melody's spectrogram as level-voice.ts draws a passage's voice, one line, laid on the level of
+that setting, without its accompaniment, without words, and never as its line, not even where it
+is not drawn yet. It is drawn for the whole piece without being played (`PassagePlayer.voice`: the
+setting's recording, decoded for it alone unless it is the one the player keeps, and handed to the
+worker that draws), once the fader is on its way there. The worker draws only its newest picture,
+so the voices drawn whole are drawn one after another, the one asked for last first; one cut short,
+by another or by a passage's voice, goes on from where it was once that one is drawn. On the way to the
 ideas it goes over the first three quarters and the words come over the last three, slowly; what
 is played is the inner voice's up to half way, the ideas' from there. From the ideas on (`Played`,
 `playedAt`) the piece is played as Grünfeld plays it at the front page's last point (0.86,

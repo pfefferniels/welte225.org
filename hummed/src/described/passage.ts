@@ -464,10 +464,14 @@ interface Drawn {
   /** How many columns before the passage's first the sound handed over begins: room for the first one's window. */
   readonly margin: number;
   readonly voice: Voiced;
+  /** How many of the voice's columns it goes on after: those that had come when it was cut short before. */
+  readonly offset: number;
 }
 
 /** A voice drawn apart from what plays (`voice()`): as far as it has come, its drawing once its recording is decoded, and who is told. */
 interface Apart {
+  readonly key: string;
+  readonly request: Pick<PassageRequest, 'from' | 'to' | 'elaboration'>;
   voice: Voiced | null;
   drawn: Drawn | null;
   told: (voice: PassageVoice) => void;
@@ -500,7 +504,13 @@ class Passages implements PassagePlayer {
   #recorded: Recorded | null = null;
   #live: Live | null = null;
   #drawn: Drawn | null = null;
-  #apart: Apart | null = null;
+  /**
+   * The voices drawn apart, by what they are of, the one asked for last last; the one being
+   * drawn; and the worker's newest drawing, which is the only one it goes on with.
+   */
+  readonly #aparts = new Map<string, Apart>();
+  #drawingApart: Apart | null = null;
+  #newest = 0;
   #playing: Playing | null = null;
   /** Whether a stop has taken the room down with the passage: the next brings it back. */
   #hushed = false;
@@ -764,35 +774,67 @@ class Passages implements PassagePlayer {
     const { from, to } = request;
     const elaboration = voiceElaboration(request.elaboration);
     const key = keyOf({ elaboration }, from, to);
-    const before = this.#apart?.voice?.key === key ? this.#apart : null;
-    if (before) {
-      before.told = onVoice;
-      const { voice, drawn } = before;
-      if (voice && voice.come > 0) onVoice(voice);
-      // whole, being decoded, or being drawn (the worker draws the newest it is asked for alone)
-      if (!voice || !drawn || voice.come >= voice.columns || drawn.id === this.#lastAsked) return;
-    }
-    const apart: Apart = { voice: before?.voice ?? null, drawn: null, told: onVoice };
-    this.#apart = apart;
+    const apart = this.#aparts.get(key) ?? {
+      key,
+      request: { from, to, elaboration },
+      voice: null,
+      drawn: null,
+      told: onVoice,
+    };
+    apart.told = onVoice;
+    // the one asked for last is drawn first of those still to draw: another being drawn is cut
+    // short, and goes on from where it was once this one is whole
+    this.#aparts.delete(key);
+    this.#aparts.set(key, apart);
+    if (apart.voice && apart.voice.come > 0) onVoice(apart.voice);
+    if (!Passages.#whole(apart) && this.#drawingApart !== apart) this.#drawingApart = null;
+    this.#drawApart();
+  }
+
+  /** Whether a voice drawn apart has all of its columns. */
+  static #whole(apart: Apart): boolean {
+    return apart.voice !== null && apart.voice.come >= apart.voice.columns;
+  }
+
+  /**
+   * Draw the next voice apart that is not whole, the one asked for last first: one at a time, as
+   * the worker draws only its newest. One that was cut short, by another or by a passage's voice,
+   * goes on from the columns it had once that one is drawn.
+   */
+  #drawApart(): void {
+    const going = this.#drawingApart;
+    if (going && !Passages.#whole(going) && (!going.drawn || going.drawn.id === this.#newest)) return;
+    // a passage's voice is being drawn: that first
+    if (this.#drawn && this.#drawn.id === this.#newest && this.#drawn.voice.come < this.#drawn.voice.columns)
+      return;
+    const next = [...this.#aparts.values()].reverse().find((apart) => !Passages.#whole(apart)) ?? null;
+    this.#drawingApart = next;
+    if (!next) return;
     void (async () => {
-      const rendering = await this.#decode(elaboration);
-      if (this.#apart !== apart || !rendering?.whole) return;
-      // what was drawn of it before is kept, and drawn on over
-      apart.voice ??= new Voiced(key, rendering, ...columnsOf(rendering, request));
-      apart.drawn = this.#drawing(apart.voice, rendering);
-      await this.#hand(apart.drawn, rendering, () => this.#apart === apart);
+      const { elaboration } = next.request;
+      // the recording the player keeps, where it is that one; else decoded for it alone
+      const kept = this.#recorded?.elaboration === elaboration ? await this.#recorded.loading : null;
+      const rendering = kept ?? (await this.#decode(elaboration));
+      if (this.#drawingApart !== next || !rendering?.whole) return;
+      // what was drawn of it before is kept, and it goes on from there
+      next.voice ??= new Voiced(next.key, rendering, ...columnsOf(rendering, next.request));
+      const drawn = this.#drawing(next.voice, rendering, next.voice.come);
+      next.drawn = drawn;
+      await this.#hand(drawn, rendering, () => this.#drawingApart === next && this.#newest === drawn.id);
     })().catch((error: unknown) => {
       console.warn('The voice could not be drawn.', error);
+      if (this.#drawingApart === next) this.#drawingApart = null;
     });
   }
 
   /** A drawing of a voice's columns from a recording, asked for anew: with room before its first for that one's window. */
-  #drawing(voice: Voiced, rendering: Rendering): Drawn {
+  #drawing(voice: Voiced, rendering: Rendering, offset = 0): Drawn {
     const hop = (rendering.whole?.sampleRate ?? 1) / SPECTROGRAM.columnsPerSecond;
     return {
       id: ++this.#lastAsked,
       margin: Math.ceil(SPECTROGRAM_STYLES[VOICE_STYLE].window / 2 / hop) + 1,
       voice,
+      offset,
     };
   }
 
@@ -806,8 +848,8 @@ class Passages implements PassagePlayer {
     const style = SPECTROGRAM_STYLES[VOICE_STYLE];
     const rate = rendering.whole?.sampleRate ?? 1;
     const hop = rate / SPECTROGRAM.columnsPerSecond;
-    const { first } = voice;
-    const end = first + voice.columns;
+    const first = voice.first + drawn.offset;
+    const end = voice.first + voice.columns;
     const start = Math.round((first - margin) * hop);
     const length = Math.round((end - first + 2 * margin) * hop);
     const request: PictureRequest = {
@@ -823,6 +865,7 @@ class Passages implements PassagePlayer {
     };
     const worker = this.#performerOf();
     worker.postMessage(request);
+    this.#newest = drawn.id;
     const piece = Math.round(PIECE_HANDED * rate);
     for (let at = 0, n = 1; at < length && still(); at += piece, n++) {
       const samples = excerpt(rendering, start + at, start + Math.min(length, at + piece));
@@ -836,13 +879,17 @@ class Passages implements PassagePlayer {
   #columns({ id, column, count, pixels }: PictureColumns): void {
     const drawn = this.#drawn;
     if (drawn?.id === id) {
-      if (drawn.voice.take(drawn.voice.first - drawn.margin + column, count, pixels))
+      if (drawn.voice.take(drawn.voice.first + drawn.offset - drawn.margin + column, count, pixels))
         this.#voiced(drawn.voice);
+      // a passage's voice drawn whole: the voices apart go on
+      if (drawn.voice.come >= drawn.voice.columns) this.#drawApart();
       return;
     }
-    const apart = this.#apart;
+    const apart = this.#drawingApart;
     const at = apart?.drawn?.id === id ? apart.drawn : null;
-    if (apart && at?.voice.take(at.voice.first - at.margin + column, count, pixels)) apart.told(at.voice);
+    if (!apart || !at) return;
+    if (at.voice.take(at.voice.first + at.offset - at.margin + column, count, pixels)) apart.told(at.voice);
+    if (Passages.#whole(apart)) this.#drawApart();
   }
 
   #woken(): void {

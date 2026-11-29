@@ -36,7 +36,7 @@ import {
 } from './fader.ts';
 import { along, clamp } from './geometry.ts';
 import { wantMusicFont } from './glyphs.ts';
-import { Sung } from './level-voice.ts';
+import { Sung, type Laid } from './level-voice.ts';
 import { layLevel, standingTo, type Ground, type Level } from './levels.ts';
 import {
   COARSE,
@@ -478,7 +478,7 @@ function showPlayed(glide: boolean, ask = false): void {
   const level = exaggeratedLevels.get(key);
   if (level) {
     lineLevel = { level, key: playedKey(what) };
-    view.global(level, voicedOf(what.hum ?? 0), glide);
+    view.global(level, voicedOf(what.hum ?? 0), glide, voicesOn(level, playedKey(what)));
     return;
   }
   if (!ask || asked.has(key)) return;
@@ -496,6 +496,54 @@ function showPlayed(glide: boolean, ask = false): void {
       console.warn('What is played from the line could not be drawn.', error);
     })
     .finally(() => asked.delete(key));
+}
+
+/**
+ * The piece as Grünfeld plays it, with the voice humming over it as it sounds, drawn for the whole
+ * piece from its recording: moved to the notes of the piece as exaggerated as it is played (as an
+ * idea's slider moves a passage heard to the level it now has), it is the voice drawn around the
+ * line until the playing's own has come, wherever the fader is.
+ */
+const pieceLevel = new Pictures(player, [PIECE], () => {
+  showPlayed(false);
+});
+let pieceVoice: PassageVoice | null = null;
+let pieceSung: Sung | null = null;
+let pieceGuess: Laid | null = null;
+/** The voice of the piece as it is played from the line, as the workers render it, and what playing it is of. */
+let liveVoice: { readonly voice: PassageVoice; readonly key: string } | null = null;
+let liveSung: Sung | null = null;
+
+/** Ask for the piece's voice, drawn whole. */
+function askPieceVoice(): void {
+  if (!described) return;
+  void pieceLevel.want(0);
+  player.voice({ from: 0, to: described.piece.end, elaboration: PIECE }, (voice) => {
+    pieceVoice = voice;
+    showPlayed(false);
+  });
+}
+
+/**
+ * The voices laid on the level the piece is played at from the line (what `key` names): its own as
+ * it sounds, as far as that has come, and the piece's as Grünfeld plays it, moved to that level's
+ * notes, a guess where the other has not come.
+ */
+function voicesOn(level: Level, key: string): Laid[] {
+  const laid: Laid[] = [];
+  if (liveVoice?.key === key) {
+    if (liveSung?.voice !== liveVoice.voice || liveSung.level !== level)
+      liveSung = new Sung(liveVoice.voice, level);
+    laid.push(liveSung.own);
+  }
+  const whole = pieceLevel.laid(0, null);
+  if (pieceVoice && whole) {
+    if (pieceSung?.voice !== pieceVoice || pieceSung.level !== whole) pieceSung = new Sung(pieceVoice, whole);
+    // the same guess as long as it is of the same voice on the same level
+    if (pieceGuess?.sung !== pieceSung || pieceGuess.level !== level) pieceGuess = pieceSung.on(level, true);
+    laid.push(pieceGuess);
+  }
+  return laid;
 }
 
 /* ---------- the inner voice ---------- */
@@ -767,7 +815,9 @@ async function playOn(from: Ms = at): Promise<void> {
   if (!d) return;
   halt();
   const played = view.stage.played;
-  lineKey = playedKey(played);
+  const key = playedKey(played);
+  lineKey = key;
+  const emphasis = played.elaboration === PIECE ? exaggerated(played.factor) : undefined;
   // what it is played as is drawn around the line, once its picture has come
   showPlayed(false, true);
   showInner(true);
@@ -789,7 +839,7 @@ async function playOn(from: Ms = at): Promise<void> {
       from: Math.max(0, first),
       to: d.piece.end,
       elaboration: played.elaboration,
-      emphasis: played.elaboration === PIECE ? exaggerated(played.factor) : undefined,
+      emphasis,
       hum: played.hum ?? undefined,
     },
     listeners(mine, () => {
@@ -798,6 +848,16 @@ async function playOn(from: Ms = at): Promise<void> {
       view.follow(false);
       view.playhead(at, false);
     }),
+    // the piece exaggerated is rendered as it plays: its voice is drawn around the line as it
+    // comes (a recording's would only be drawn again, and stop the voices drawn whole)
+    emphasis
+      ? {
+          onVoice: (voice) => {
+            liveVoice = { voice, key };
+            showPlayed(false);
+          },
+        }
+      : {},
   );
 }
 
@@ -1197,9 +1257,11 @@ async function load(): Promise<void> {
   };
   pictures.ground = ground;
   innerLevel.ground = ground;
+  pieceLevel.ground = ground;
   everything = exaggerable(elementNames(mpm));
   showPlayed(false, true);
   showInner(true);
+  askPieceVoice();
   ui.loading.hidden = true;
   ui.play.disabled = false;
   showInsets();

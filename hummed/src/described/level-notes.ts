@@ -9,7 +9,7 @@
 import { GUESSED, type Covered, type Laid, type Sung } from './level-voice.ts';
 import { pair, type Level, type LevelNote, type LevelVoice, type Paired, type Standing } from './levels.ts';
 import type { Ms } from '../shared/units.ts';
-import { AROUND, ELSEWHERE, paintBox, paintPedalRows } from './notes.ts';
+import { AROUND, ELSEWHERE, paintBox, paintPedalRows, type Stretch } from './notes.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import type { Sheet } from './sheet.ts';
 import type { Signature } from './staff.ts';
@@ -75,7 +75,9 @@ export interface Amounts {
  * levels of the voice as it sounds, as far as its sound has come: each is drawn on the level it is
  * laid on, as much as there is of it at `now`, and that level's line where no sound has come, and
  * under the sound as much as that is yet to come. A voice laid on both levels is drawn once, its
- * columns on their way from the one's places to the other's, as the notes are.
+ * columns on their way from the one's places to the other's, as the notes are. With a `window`
+ * the pictures are laid over that stretch of the roll alone (the piece around the line); not
+ * `lined`, the voice is drawn as it sounds alone, never as its line.
  */
 export function paintLevels(
   sheet: Sheet,
@@ -85,6 +87,8 @@ export function paintLevels(
   signature: Signature,
   sounding: readonly Laid[] = [],
   now: number = performance.now(),
+  window: Stretch | null = null,
+  lined = true,
 ): void {
   const { c, palette } = sheet;
   const sides = [
@@ -155,9 +159,12 @@ export function paintLevels(
         }
       : { ...covered, left: 1 - there };
   };
-  /** A picture is as strong from note to note as the notes of the level it was made on are. */
+  /**
+   * A picture is as strong from note to note as the notes of the level it was made on are; laid
+   * over a window, it is whole, and as much as the window has of it.
+   */
   const strengthsOf = (sung: Sung): { from: number; value: number }[] =>
-    sung.level.voice.map((note) => ({ from: note.ms, value: strength(note) }));
+    window ? [] : sung.level.voice.map((note) => ({ from: note.ms, value: strength(note) }));
   const inkOf = (one: Laid): number => (one.guessed ? GUESSED : 1);
   for (const [side, laid] of on.entries()) {
     // a guess gives way to the voice it stands for, as far as that has come and as much as it is there
@@ -178,11 +185,12 @@ export function paintLevels(
       const covered = one.sung.paint(
         sheet,
         signature,
-        voiced * amount * ink * there,
+        voiced * amount * ink * there * (window?.alpha ?? 1),
         strengthsOf(one.sung),
         at,
         one.guessed ? front : -Infinity,
         under,
+        window,
       );
       stand(side, covered, there);
       if (before) stand(0, covered, there);
@@ -195,10 +203,12 @@ export function paintLevels(
   c.strokeStyle = palette.hum;
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  for (const [wide, ink] of [
-    [width * 2.6, 0.16],
-    [width, 0.9],
-  ] as const) {
+  for (const [wide, ink] of lined
+    ? ([
+        [width * 2.6, 0.16],
+        [width, 0.9],
+      ] as const)
+    : []) {
     c.lineWidth = wide;
     for (const [k, line] of lines.entries()) {
       // where its sound has come, the line gives way to it; beyond where it is to come, there is none

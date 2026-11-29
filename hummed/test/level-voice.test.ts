@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   columnsOn,
+  fundamentalOf,
   imageLines,
   ink,
   pitchRows,
@@ -236,6 +237,37 @@ describe('the image of a voice', () => {
     // going over from the one to the other about the note's time
     const turn = Math.max(...column(pixels, frame.width, 100));
     assert.ok(turn < strong && turn > weak);
+  });
+
+  it('is one line, the melody: of a column its own pitch alone, not the partials over it', () => {
+    // a tone on F3 with its octave and its twelfth, each fainter, for two seconds
+    const columns = 100;
+    const greys = new Uint8Array(columns * rows).fill(255);
+    for (let k = 0; k < columns; k++)
+      for (const [pitch, grey] of [
+        [53, 0],
+        [65, 60],
+        [72, 120],
+      ] as const)
+        greys[k * rows + rowAt(pitch)] = grey;
+    const voice = { rows, fmin: style.fmin, fmax: style.fmax, columns, come: columns, greys };
+    assert.equal(fundamentalOf(greys, rows, 10), rowAt(53));
+    const at = Array.from({ length: columns }, (_, k) => 10000 + k * 20);
+    const pixels = inked(voice, at);
+    for (const x of [40, 100, 160]) {
+      const opacities = column(pixels, frame.width, x);
+      assert.ok(Math.abs(darkest(opacities) - lineOf(F3)) <= 4);
+      // nothing at the octave or the twelfth
+      for (const pitch of [65, 72])
+        assert.equal(opacities[lineOf(positions.rowOf(pitch))], 0, `pitch ${pitch}`);
+    }
+    // where the octave is louder than its own pitch, that is still the lowest band about as loud
+    const louder = new Uint8Array(rows).fill(255);
+    louder[rowAt(53)] = 80;
+    louder[rowAt(65)] = 0;
+    assert.equal(fundamentalOf(louder, rows, 0), rowAt(53));
+    // a column with nothing of the voice has no pitch of its own
+    assert.equal(fundamentalOf(new Uint8Array(rows).fill(250), rows, 0), -1);
   });
 
   it('shows a partial about middle C once, in its own row: the octave of C3 as the twelfth of E2', () => {

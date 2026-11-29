@@ -137,6 +137,8 @@ export class RollView {
    */
   #global: LevelShown = { level: null, voiced: 0 };
   #globalWay: LevelWay | null = null;
+  /** The voice of the piece as it is played from the line, as it sounds or a guess at it, laid on that level. */
+  #globalSounding: readonly Laid[] = [];
   /** What is laid of the voice as it sounds on the level shown, and on the level on its way out. */
   #sounding: readonly Laid[] = [];
   /**
@@ -287,9 +289,20 @@ export class RollView {
    * The level the piece is played at from the line (the front page's, where the fader is on its way
    * from the ideas), or with null the roll's own notes, where it plays the piece as Grünfeld does.
    */
-  global(level: Level | null, voiced: number, glide: boolean): void {
+  global(level: Level | null, voiced: number, glide: boolean, sounding: readonly Laid[] = []): void {
     const before = this.#global;
-    if (before.level === level) return;
+    // the voice as it sounds, laid on that level or on the one on its way out
+    const out = this.#globalWay?.between.left ?? null;
+    const leaving =
+      out && out !== level
+        ? this.#globalSounding.filter((one) => one.level === out && one.level !== before.level)
+        : [];
+    this.#globalSounding = [...sounding.filter((one) => one.level === level), ...leaving];
+    for (const { sung } of this.#globalSounding) sung.there.aim(1, performance.now(), this.#glide);
+    if (before.level === level) {
+      this.draw();
+      return;
+    }
     this.#global = { level, voiced };
     this.#globalWay = {
       between: between(before.level, level),
@@ -723,6 +736,8 @@ export class RollView {
         data.signature,
         inner.sounding,
         now,
+        null,
+        false,
       );
     if (played && stage.roll > 0.01)
       paintLevels(
@@ -734,6 +749,10 @@ export class RollView {
             ? light.level(note.sounded.ms, note.sounded.msEnd)
             : light.level(note.ms, note.msEnd),
         data.signature,
+        this.#globalSounding,
+        now,
+        light.levelStretch,
+        false,
       );
     const under = this.#paintStops(now);
     const remarks = this.#remarks.paint(
@@ -783,6 +802,7 @@ export class RollView {
       (this.#globalWay !== null && now - this.#globalWay.start < GLIDE) ||
       this.#sounding.some((one) => one.sung.there.moving(now)) ||
       (inner?.sounding.some((one) => one.sung.there.moving(now)) ?? false) ||
+      this.#globalSounding.some((one) => one.sung.there.moving(now)) ||
       this.#following.moving(now)
     )
       this.draw();
