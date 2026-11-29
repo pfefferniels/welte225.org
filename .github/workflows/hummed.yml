@@ -1,15 +1,15 @@
-# Checks /hummed/ whenever it, or the reconstruction it hums along to, changes: types, lint,
-# formatting, tests (the voice's fingerprint among them), and that the committed bundles, which
-# GitHub Pages serves as they are, are what the sources build to.
+# Checks /hummed/ whenever it, the pages it serves (the front page, /take/), or the reconstruction
+# and edition it reads change: types, lint, formatting, tests (the voice's fingerprint among them),
+# and that the committed bundles, which GitHub Pages serves as they are, are what the sources build to.
 
 name: Check the hummed page
 
 on:
   push:
     branches: [main]
-    paths: ['hummed/**', 'take/**', 'described/**', 'mpm/**', 'edition.jsonld', '.github/workflows/hummed.yml']
+    paths: ['hummed/**', 'index.html', 'take/**', 'mpm/**', 'edition.jsonld', '.github/workflows/hummed.yml']
   pull_request:
-    paths: ['hummed/**', 'take/**', 'described/**', 'mpm/**', 'edition.jsonld', '.github/workflows/hummed.yml']
+    paths: ['hummed/**', 'index.html', 'take/**', 'mpm/**', 'edition.jsonld', '.github/workflows/hummed.yml']
   workflow_dispatch:
 
 permissions:
