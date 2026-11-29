@@ -17,6 +17,15 @@ import type { Signature } from './staff.ts';
 /** How much is left of a note by how it stands to the idea that is chosen. */
 const STRENGTH: Readonly<Record<Standing, number>> = { own: 1, around: AROUND, beside: ELSEWHERE };
 
+/** How much there is of a note of a level, or of the voice's line, 0 to 1. */
+export type StrengthOf = (note: LevelNote | LevelVoice) => number;
+
+/** How much there is of a note by how it stands to the idea that is chosen; all of it where none is. */
+export const byStanding =
+  (standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null): StrengthOf =>
+  (note) =>
+    standing ? STRENGTH[standing('id' in note ? note : { ...note, id: null })] : 1;
+
 /** The voice's line goes on to the next note where it lets go of one no longer than this before it. */
 const BREATH = 40;
 
@@ -61,8 +70,8 @@ export interface Amounts {
 }
 
 /**
- * The levels at a place of the fader. `standing` says how a note stands to the idea that is
- * chosen (null where none is: the whole level is there alike). `sounding` is what is laid on the
+ * The levels at a place of the fader. `strength` says how much there is of a note: by how it
+ * stands to the idea that is chosen (`byStanding`), or by how near it is to the line. `sounding` is what is laid on the
  * levels of the voice as it sounds, as far as its sound has come: each is drawn on the level it is
  * laid on, as much as there is of it at `now`, and that level's line where no sound has come, and
  * under the sound as much as that is yet to come. A voice laid on both levels is drawn once, its
@@ -72,14 +81,12 @@ export function paintLevels(
   sheet: Sheet,
   { left, right, notes, sungToo }: Between,
   amounts: Amounts,
-  standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null,
+  strength: StrengthOf,
   signature: Signature,
   sounding: readonly Laid[] = [],
   now: number = performance.now(),
 ): void {
   const { c, palette } = sheet;
-  const strength = (note: LevelNote | LevelVoice): number =>
-    standing ? STRENGTH[standing('id' in note ? note : { ...note, id: null })] : 1;
   const sides = [
     { level: left, amount: amounts.left, only: notes.left },
     { level: right, amount: amounts.right, only: notes.right },
@@ -243,7 +250,13 @@ export function paintLevelPedals(
   { left, right }: Pick<Between, 'left' | 'right'>,
   amounts: Pick<Amounts, 'left' | 'right'>,
   pedals: readonly (readonly [PedalKind, string])[],
-  stretch: { readonly from: Ms; readonly to: Ms; readonly alpha: number },
+  stretch: {
+    readonly from: Ms;
+    readonly to: Ms;
+    readonly alpha: number;
+    /** Over how long they come at its beginning and go at its end; a few pixels where not given. */
+    readonly fade?: readonly [Ms, Ms] | null;
+  },
 ): number {
   let there = 0;
   for (const [level, amount] of [
@@ -252,7 +265,11 @@ export function paintLevelPedals(
   ] as const) {
     const alpha = stretch.alpha * amount;
     if (!level || level.pedals.length === 0 || alpha <= 0.01) continue;
-    paintPedalRows(sheet, level.pedals, stretch.to, pedals, { ...stretch, alpha, fade: null });
+    paintPedalRows(sheet, level.pedals, stretch.to, pedals, {
+      ...stretch,
+      alpha,
+      fade: stretch.fade ?? null,
+    });
     there = Math.max(there, alpha);
   }
   return there;

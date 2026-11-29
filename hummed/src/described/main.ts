@@ -13,8 +13,9 @@
 // beside its place on the roll.
 import { showMpmTitle } from '../page/cards.ts';
 import { element, setFill } from '../page/dom.ts';
-import { heard, HEARD_WORDS, voiceElaboration } from '../page/mix.ts';
+import { heard, HEARD_WORDS, RENDERED, voiceElaboration } from '../page/mix.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
+import { pianoPlays } from '../shared/shape.ts';
 import { mpmElements } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
@@ -23,7 +24,7 @@ import { branchChoice } from './branches.ts';
 import { endOf, FORK, placesOf, stageAt, STOPS, TURNS, type Stage } from './fader.ts';
 import { along, clamp } from './geometry.ts';
 import { wantMusicFont } from './glyphs.ts';
-import { standingTo } from './levels.ts';
+import { standingTo, voicedAt, type Level } from './levels.ts';
 import {
   COARSE,
   elaborationOf,
@@ -405,7 +406,40 @@ function show(rendering: Rendering): void {
 function msNow(tick: Ticks): Ms {
   const local = bringing && bringing === view.chosen && atIdeas() ? own.headAt(tick) : null;
   if (local !== null) return local;
+  // the piece from the line, where it is drawn at the level it is played at
+  const levelled = bringing || played?.setting !== lineSetting ? null : played.level;
+  if (levelled) return levelled.headAt(tick);
   return clock && bringing ? along(clock.dates, clock.ms, tick) : (described?.laid.msAt(tick) ?? 0);
+}
+
+/* ---------- the piece as it is played from the line ---------- */
+
+/** The pictures of the front page's settings, laid on the roll: the one the fader is at is drawn around the line. */
+const settings = new Pictures(player, RENDERED, () => {
+  showPlayed(false);
+});
+/** The level the piece is played at from the line, as it is drawn, and its setting; null where that is the roll's own notes. */
+let played: { readonly level: Level; readonly setting: number } | null = null;
+
+/**
+ * What is drawn around the line of the piece as it is played from there, at the setting the fader
+ * is at: where that is the piece as Grünfeld plays it, the roll's own notes; else the player's
+ * picture of it once that has come, and until then what was drawn before. With `ask` its picture
+ * is asked for (not at every movement of the thumb).
+ */
+function showPlayed(glide: boolean, ask = false): void {
+  const setting = voiceElaboration(view.stage.elaboration);
+  const index = RENDERED.indexOf(setting);
+  if (index < 0 || pianoPlays(setting) === 'piece') {
+    played = null;
+    view.global(null, 0, glide);
+    return;
+  }
+  if (ask) void settings.want(index);
+  const level = settings.laid(index, null);
+  if (!level) return;
+  played = { level, setting };
+  view.global(level, voicedAt(setting), glide);
 }
 
 /* ---------- a chosen idea's own slider ---------- */
@@ -452,6 +486,7 @@ function moved(place: number, branch: number): void {
   if (place > stage.left.stop) beneath.want(STOPS[stage.right.stop].shows);
   showBranch(branch);
   showHeard(stage);
+  showPlayed(true);
   // the words are going: nothing of them is pointed at any more, and no idea is chosen. The stops
   // after the ideas are of other things than the ideas: what is followed through them is a note
   if (stage.words < 0.5) {
@@ -470,13 +505,12 @@ function moved(place: number, branch: number): void {
  */
 function settled(next: number): void {
   const fromLine = (): boolean => state !== 'stopped' && !bringing;
-  if (next === stop) {
-    resting = setTimeout(() => {
-      if (fromLine() && lineSetting !== voiceElaboration(view.stage.elaboration))
-        void playOn(view.playheadMs);
-    }, RESTING);
-    return;
-  }
+  // rested on, the setting's picture is asked for, and the piece goes on at it
+  resting = setTimeout(() => {
+    showPlayed(true, true);
+    if (fromLine() && lineSetting !== voiceElaboration(view.stage.elaboration)) void playOn(view.playheadMs);
+  }, RESTING);
+  if (next === stop) return;
   stop = next;
   noted = null;
   showOwn(false);
@@ -623,6 +657,8 @@ async function playOn(from: Ms = at): Promise<void> {
   halt();
   const { elaboration } = view.stage;
   lineSetting = voiceElaboration(elaboration);
+  // what it is played at is drawn around the line, once its picture has come
+  showPlayed(false, true);
   if (view.brought) view.bring(null, true);
   clock = null;
   const mine = turn;
@@ -1033,11 +1069,14 @@ async function load(): Promise<void> {
   // the reconstruction's own title, from the MPM: the card's and the tab's, as on the front page
   void showMpmTitle(ui.infoTitle, Promise.resolve(parsed));
   view.set(described.roll, described.marked);
-  pictures.ground = {
+  const ground = {
     msAt: described.laid.msAt,
     notes: described.roll.notes,
     signature: described.roll.signature,
   };
+  pictures.ground = ground;
+  settings.ground = ground;
+  showPlayed(false, true);
   ui.loading.hidden = true;
   ui.play.disabled = false;
   showInsets();

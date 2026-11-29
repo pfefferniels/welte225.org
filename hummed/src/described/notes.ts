@@ -2,7 +2,9 @@
 // played is shown at Corrections, not here); the grace notes; under the keys the pedals.
 // At rest none of them is seen. They come into sight for the remark that is lit, and around the
 // line while the piece plays from it (`Light`); and they go as the fader leaves the ideas, and
-// where a chosen idea's passage is shown at another level (level-notes.ts).
+// where a chosen idea's passage is shown at another level (level-notes.ts). Around the line they
+// also give way to the level the piece is played at from it, where that is another than the piece
+// as Grünfeld plays it, except in the passage of a remark that is lit: that is its own.
 import type { Ms } from '../shared/units.ts';
 import { clamp, smoothstep } from './geometry.ts';
 import { accidental } from './glyphs.ts';
@@ -45,20 +47,30 @@ export interface Light {
   /** How lit the most lit remark is, whatever of the notes is in sight. */
   readonly any: number;
   /** The stretches the pedals are in sight over, beyond what is in sight everywhere. */
-  readonly stretches: readonly {
-    readonly from: Ms;
-    readonly to: Ms;
-    readonly alpha: number;
-    /** Over how long they come at its beginning and go at its end; null for a few pixels. */
-    readonly fade: readonly [Ms, Ms] | null;
-  }[];
+  readonly stretches: readonly Stretch[];
+  /**
+   * How much there is, over a time, of the level the piece is played at from the line: around the
+   * line, but not in the passage of a remark that is lit; and the stretch its pedals are in sight over.
+   */
+  readonly level: (from: Ms, to: Ms) => number;
+  readonly levelStretch: Stretch | null;
+}
+
+/** A stretch of the roll something is in sight over. */
+export interface Stretch {
+  readonly from: Ms;
+  readonly to: Ms;
+  readonly alpha: number;
+  /** Over how long it comes at its beginning and goes at its end; null for a few pixels. */
+  readonly fade: readonly [Ms, Ms] | null;
 }
 
 /**
  * What is in sight: the notes of the remarks that are lit (`whole`: of one about the whole
  * piece), and those around the playhead as far as the piece plays from it (`following`); all of it
  * by as much as the roll's own notes are shown at all (`share`: wholly at the ideas, not after
- * them).
+ * them). `levelled` is how far the level the piece is played at has taken the place of the roll's
+ * own notes around the line.
  */
 export function lightOf(
   lit: readonly Lit[],
@@ -66,6 +78,7 @@ export function lightOf(
   following: number,
   head: Ms,
   share: number,
+  levelled = 0,
 ): Light {
   const own = new Map<string, number>();
   let any = whole;
@@ -83,15 +96,27 @@ export function lightOf(
       following * (1 - smoothstep(AHEAD[0], AHEAD[1], ahead)) * (1 - smoothstep(BEHIND[1], BEHIND[0], behind))
     );
   };
+  /** How much a time is held by a remark that is lit: in its passage, or anywhere for one about the whole piece. */
+  const held = (ms: Ms): number =>
+    Math.max(whole, ...lit.map((one) => (ms >= one.heard[0] && ms < one.heard[1] ? one.lit : 0)));
+  /** Of the roll's own notes around the line, what the level has not taken. */
+  const ownAround = (from: Ms, to: Ms): number =>
+    levelled <= 0 ? lantern(from, to) : lantern(from, to) * (1 - levelled * (1 - held(from)));
+  const lanternStretch = (alpha: number): Stretch => ({
+    from: head - BEHIND[0],
+    to: head + AHEAD[1],
+    alpha,
+    fade: [BEHIND[0] - BEHIND[1], AHEAD[1] - AHEAD[0]] as const,
+  });
   return {
     any,
     rest,
-    note: (note) => share * Math.max(whole, own.get(note.id) ?? 0, lantern(note.mpm.ms, note.mpm.msEnd)),
+    note: (note) => share * Math.max(whole, own.get(note.id) ?? 0, ownAround(note.mpm.ms, note.mpm.msEnd)),
     at: (ms) =>
       share *
       Math.max(
         whole,
-        lantern(ms, ms),
+        ownAround(ms, ms),
         ...lit.map((one) =>
           ms >= one.from && ms < one.to
             ? one.lit
@@ -107,13 +132,10 @@ export function lightOf(
         alpha: (one.lit - whole) * share,
         fade: null,
       })),
-      {
-        from: head - BEHIND[0],
-        to: head + AHEAD[1],
-        alpha: (following - whole) * share,
-        fade: [BEHIND[0] - BEHIND[1], AHEAD[1] - AHEAD[0]] as const,
-      },
+      lanternStretch((following - whole) * share * (1 - levelled)),
     ].filter((stretch) => stretch.alpha > 0.01),
+    level: (from, to) => share * lantern(from, to) * (1 - held(from)),
+    levelStretch: following * share > 0.01 ? lanternStretch((following - whole) * share) : null,
   };
 }
 

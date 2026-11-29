@@ -33,7 +33,7 @@ import {
   type Found,
 } from './base-notes.ts';
 import { stageAt, STOPS, type Stage } from './fader.ts';
-import { between, paintLevelPedals, paintLevels, type Between } from './level-notes.ts';
+import { between, byStanding, paintLevelPedals, paintLevels, type Between } from './level-notes.ts';
 import { reachOfLaid, type Laid } from './level-voice.ts';
 import type { Level, LevelNote, Standing } from './levels.ts';
 import { ease, Eased, GLIDE } from './motion.ts';
@@ -47,6 +47,42 @@ import { bothReaches, mixReach, reachOf, type Reach } from './reach.ts';
 import { paintPedalNames, paintHeader, paintPlayhead, paintRuler, type BarAt } from './ruler.ts';
 import type { Hit, Marked, RollData, RollNote } from './types.ts';
 import { Remarks, type Place } from './words.ts';
+
+/** A level as it is shown, with how much of the voice's line; and the way there from the one before, begun when. */
+interface LevelShown {
+  readonly level: Level | null;
+  readonly voiced: number;
+}
+interface LevelWay {
+  readonly between: Between;
+  readonly voiced: number;
+  readonly start: number;
+}
+/** A level as it is drawn now, on its way from the one before: how much of each, and how much it has taken the place of what it stands for. */
+interface LevelAt {
+  readonly between: Between;
+  readonly left: number;
+  readonly right: number;
+  readonly move: number;
+  readonly voiced: number;
+  readonly share: number;
+}
+
+/** A level on its way from the one before, at `now`; null once the way is gone and nothing is left of it. */
+function levelAt(way: LevelWay | null, shown: LevelShown, now: number): LevelAt | null {
+  if (!way) return null;
+  const t = ease((now - way.start) / GLIDE);
+  const { left, right } = way.between;
+  if (t >= 1 && !right) return null;
+  return {
+    between: way.between,
+    left: 1 - t,
+    right: t,
+    move: t,
+    voiced: lerp(way.voiced, shown.voiced, t),
+    share: left && right ? 1 : right ? t : 1 - t,
+  };
+}
 
 const PEDALS: readonly (readonly [PedalKind, string])[] = [
   ['sustain', 'Ped'],
@@ -92,8 +128,15 @@ export class RollView {
    * shown (null: the roll's own notes, the piece), how much of the voice's line; and the way there
    * from what was shown before, begun when.
    */
-  #local: { readonly level: Level | null; readonly voiced: number } = { level: null, voiced: 0 };
-  #localWay: { readonly between: Between; readonly voiced: number; readonly start: number } | null = null;
+  #local: LevelShown = { level: null, voiced: 0 };
+  #localWay: LevelWay | null = null;
+  /**
+   * The level the piece is played at from the line, where that is another than the piece as
+   * Grünfeld plays it (null: the roll's own notes), and the way there: drawn around the line while
+   * the piece plays from it, but not in the passage of a remark that is lit.
+   */
+  #global: LevelShown = { level: null, voiced: 0 };
+  #globalWay: LevelWay | null = null;
   /** What is laid of the voice as it sounds on the level shown, and on the level on its way out. */
   #sounding: readonly Laid[] = [];
   /** The panel of the chosen idea's line: its size, where it was last told to stand, and who is told. */
@@ -235,6 +278,22 @@ export class RollView {
   }
 
   /**
+   * The level the piece is played at from the line (the front page's, where the fader is on its way
+   * from the ideas), or with null the roll's own notes, where it plays the piece as Grünfeld does.
+   */
+  global(level: Level | null, voiced: number, glide: boolean): void {
+    const before = this.#global;
+    if (before.level === level) return;
+    this.#global = { level, voiced };
+    this.#globalWay = {
+      between: between(before.level, level),
+      voiced: before.voiced,
+      start: glide && this.#glide > 0 ? performance.now() : -Infinity,
+    };
+    this.draw();
+  }
+
+  /**
    * The voice of the level the chosen idea is shown at, as it sounds (level-voice.ts): drawn on
    * that level in place of the voice's line, as far as its sound has come; and a guess at it where
    * it has not. Told again when more has come; with none the line is all there is.
@@ -266,30 +325,16 @@ export class RollView {
    * The level the chosen idea is shown at, as it is drawn now: on the way from the one before
    * while that lasts. `share` is how much it has taken the place of the idea's own notes.
    */
-  #localAt(now: number): {
-    readonly between: Between;
-    readonly left: number;
-    readonly right: number;
-    readonly move: number;
-    readonly voiced: number;
-    readonly share: number;
-  } | null {
-    const way = this.#localWay;
-    if (!way) return null;
-    const t = ease((now - way.start) / GLIDE);
-    const { left, right } = way.between;
-    if (t >= 1 && !right) {
-      this.#localWay = null;
-      return null;
-    }
-    return {
-      between: way.between,
-      left: 1 - t,
-      right: t,
-      move: t,
-      voiced: lerp(way.voiced, this.#local.voiced, t),
-      share: left && right ? 1 : right ? t : 1 - t,
-    };
+  #localAt(now: number): LevelAt | null {
+    const at = levelAt(this.#localWay, this.#local, now);
+    if (!at) this.#localWay = null;
+    return at;
+  }
+  /** The level the piece is played at from the line, as it is drawn now. */
+  #globalAt(now: number): LevelAt | null {
+    const at = levelAt(this.#globalWay, this.#global, now);
+    if (!at) this.#globalWay = null;
+    return at;
   }
 
   get chosen(): Marked | null {
@@ -594,12 +639,16 @@ export class RollView {
     const { lit, whole } = this.#remarks.lit(shown, now);
     const own = this.#chosen?.own;
     const kept = 1 - (local?.share ?? 0);
+    // around the line, the level the piece is played at from it, where it is another than his
+    const following = this.#following.at(now);
+    const played = following > 0.01 ? this.#globalAt(now) : null;
     const light = lightOf(
       lit.map((one) => (one.own === own ? { ...one, lit: one.lit * kept } : one)),
       this.#chosen?.remark.about.kind === 'piece' ? whole * kept : whole,
-      this.#following.at(now),
+      following,
       ms,
       stage.roll,
+      played?.share ?? 0,
     );
     // the pedals, as much as there is of them everywhere: for a remark about the whole piece and
     // at the stops after the ideas, where notes stand everywhere
@@ -622,6 +671,10 @@ export class RollView {
             alpha: mine.lit * stage.roll,
           })
         : 0;
+    const playedPedals =
+      played && light.levelStretch
+        ? paintLevelPedals(sheet, played.between, played, this.#pedals, light.levelStretch)
+        : 0;
     paintGraces(sheet, data.graces, light);
     c.save();
     c.beginPath();
@@ -638,10 +691,21 @@ export class RollView {
           voiced: local.voiced,
           whole: stage.roll,
         },
-        this.#standing,
+        byStanding(this.#standing),
         data.signature,
         this.#sounding,
         now,
+      );
+    if (played && stage.roll > 0.01)
+      paintLevels(
+        sheet,
+        played.between,
+        { left: played.left, right: played.right, move: played.move, voiced: played.voiced, whole: 1 },
+        (note) =>
+          'sounded' in note
+            ? light.level(note.sounded.ms, note.sounded.msEnd)
+            : light.level(note.ms, note.msEnd),
+        data.signature,
       );
     const under = this.#paintStops(now);
     const remarks = this.#remarks.paint(
@@ -667,7 +731,7 @@ export class RollView {
     const pedalled = light.stretches
       .filter(({ from, to }) => sheet.seen(sheet.x(from), sheet.x(to)))
       .map(({ alpha }) => alpha);
-    paintPedalNames(sheet, this.#pedals, Math.max(everywhere, levelled, ...pedalled));
+    paintPedalNames(sheet, this.#pedals, Math.max(everywhere, levelled, playedPedals, ...pedalled));
 
     this.#targets = {
       rects: [...notes, ...under.rects],
@@ -688,6 +752,7 @@ export class RollView {
       this.#tween ||
       playing ||
       (this.#localWay !== null && now - this.#localWay.start < GLIDE) ||
+      (this.#globalWay !== null && now - this.#globalWay.start < GLIDE) ||
       this.#sounding.some((one) => one.sung.there.moving(now)) ||
       this.#following.moving(now)
     )
@@ -824,7 +889,7 @@ export class RollView {
       sheet,
       this.#corrected,
       { left: 0, right: right.amount, move: 1, voiced: 0, whole: 1 },
-      null,
+      () => 1,
       data.signature,
     );
     paintWasRead(sheet, base.corrected, right.amount);

@@ -965,6 +965,18 @@ lower one), words give way. Pointed at or clicked, a remark that is there behave
 chosen, its passage plays instead. After the ideas nothing of this is seen, the other remarks'
 words being gone there anyway.
 
+What is in sight around the line is what is played from it. Where the fader has the piece played
+at another setting of the front page's than the piece as Grünfeld plays it (below), the roll's own
+notes there give way to that level, the player's picture of the setting laid on the roll as an
+idea's levels are (`Pictures` over the front page's rendered settings, `RollView.global`): the
+piano's notes, the voice's line as strongly as the setting has the voice, the pedals as the piano
+is played with them there; and the line goes by that level's clock. A setting's picture is asked
+for where the thumb comes to rest, and until it has come what was drawn before stays; from one
+to the next the notes glide as an idea's do. The ideas keep their own: in the passage of a remark
+that is lit the roll's own notes stay (what pointing at it plays), and a chosen idea's passage is
+as its own slider has it, whatever the fader plays the piece as. The voice is drawn as its line,
+not as it sounds.
+
 **The page is arranged as the front page is** (`../described/index.html`, `main.ts`). The roll
 fills the window, as the spectrogram does there, and everything else lies over it where the front
 page has its counterpart: the round button at the top right, which opens the info card (the page
@@ -1287,7 +1299,7 @@ chord stands), and they move as the slider does. With nothing chosen, Space play
 the line a click on nothing leaves, at the setting of the fader's place (below): on its way from
 the ideas the front page's, after them the piece as Grünfeld plays it. Where the thumb comes to
 rest at another setting, the piece goes on from the line at that one; it is not blended as on
-the front page, and the roll draws its notes as they are, whatever is played. `/described/?silent` starts no worker and makes no sound: the page keeps
+the front page. Around the line the roll draws what is played (above). `/described/?silent` starts no worker and makes no sound: the page keeps
 time by itself (`sound.ts`).
 
 Of the prototype's own reading side, the page leaves out: hearing the roll as it was played, or
