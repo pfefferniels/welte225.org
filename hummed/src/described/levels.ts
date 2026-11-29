@@ -249,25 +249,6 @@ export function standingTo(
 }
 
 /**
- * The remarks whose passages hold a place of the roll, the most local first: what a click on the
- * roll goes through where their words are not shown.
- */
-export function remarksAt(marked: readonly Marked[], date: Ticks): Marked[] {
-  const length = ({ remark }: Marked): Ticks => remark.about.to - remark.about.from;
-  return marked
-    .filter(({ remark, own }) => remark.about.kind !== 'piece' && own.length > 0)
-    .filter(({ remark }) => date >= remark.about.from && date < remark.about.to)
-    .sort((a, b) => length(a) - length(b) || a.remark.about.from - b.remark.about.from);
-}
-
-/** The remark a click there chooses: the most local, or the next larger after the one chosen. */
-export function nextAt(marked: readonly Marked[], date: Ticks, chosen: Marked | null): Marked | null {
-  const there = remarksAt(marked, date);
-  const index = chosen ? there.indexOf(chosen) : -1;
-  return there.at(index < 0 ? 0 : (index + 1) % there.length) ?? null;
-}
-
-/**
  * A level as far as a stretch of the score goes (`to` exclusive): what it plays there, and no
  * more. A chosen idea is shown at a level over its passage and what is played around it; the rest
  * of the roll stays as it is. The pedals are left whole: a pedal is down from a move before the

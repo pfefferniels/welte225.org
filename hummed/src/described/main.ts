@@ -22,7 +22,7 @@ import { branchChoice } from './branches.ts';
 import { endOf, FORK, placesOf, stageAt, STOPS } from './fader.ts';
 import { along, clamp } from './geometry.ts';
 import { wantMusicFont } from './glyphs.ts';
-import { nextAt, remarksAt, standingTo } from './levels.ts';
+import { standingTo } from './levels.ts';
 import {
   COARSE,
   elaborationOf,
@@ -168,8 +168,9 @@ const moreOfIdea = inOneRow(ui.calls);
 const moreOfNote = inOneRow(ui.noteCalls);
 
 /**
- * What is said: of the idea that is chosen, its words and a button for each instruction it wrote,
- * with its slider where the roll shows the ideas, in a panel beside its place; and of the stop the
+ * What is said: of the idea that is chosen, a button for each instruction it wrote, with its
+ * slider where the roll shows the ideas, in a panel beside its place (its words, which the roll
+ * shows, are there only for those who do not see it); and of the stop the
  * fader is at after the ideas, or of a note pointed at there, at the top left.
  */
 function showFocus(): void {
@@ -189,7 +190,7 @@ function showFocus(): void {
     ui.bringRow.hidden = !atIdeas();
     moreOfIdea();
   }
-  // a note that was pointed at is spoken of until another is, an idea is chosen or the fader goes on
+  // a note that was pointed at is spoken of until another is or the fader goes on
   const ofStop = (noted ? beneath.said(stop, noted) : null) ?? beneath.said(stop, null);
   // the hole of a copy's paper that the panel speaks of stays outlined
   view.hole = noted && 'kind' in noted && noted.kind === 'hole' ? noted.id : null;
@@ -434,10 +435,14 @@ function moved(place: number, branch: number): void {
   beneath.want(STOPS[stage.left.stop].shows);
   if (place > stage.left.stop) beneath.want(STOPS[stage.right.stop].shows);
   showBranch(branch);
-  // the words are going: nothing of them is pointed at any more
-  if (stage.words < 0.5 && view.pointed) {
-    settle(null);
-    point(null);
+  // the words are going: nothing of them is pointed at any more, and no idea is chosen. The stops
+  // after the ideas are of other things than the ideas: what is followed through them is a note
+  if (stage.words < 0.5) {
+    if (view.pointed) {
+      settle(null);
+      point(null);
+    }
+    if (view.chosen) choose(null);
   }
 }
 
@@ -632,7 +637,7 @@ function choose(marked: Marked | null): void {
   const before = view.chosen;
   noted = null;
   view.choose(marked);
-  // its notes stand out from the rest, at a level and in what the piece rests on
+  // its notes stand out from the rest, at a level
   view.stand(marked ? standingTo(marked) : null);
   // an idea's slider is its own: another starts where the slider starts
   if (marked !== before) {
@@ -710,16 +715,9 @@ ui.roll.addEventListener('pointerup', (event) => {
     else view.playhead(at, false);
   };
   if (x < view.gutter) return;
+  // after the ideas there is no idea to choose: a click leaves the line there
   if (!wordsShown()) {
-    // after the ideas the words are not there to click: a click on the roll chooses the most local
-    // remark whose passage holds that place, a further one the next larger; one on the ruler
-    // leaves the line
-    const there = hit.above
-      ? null
-      : nextAt(described.marked, described.laid.dateAt(view.msOf(x)), view.chosen);
-    if (there) choose(there);
-    else if (hit.above || !view.chosen) leaveLine();
-    else choose(null);
+    leaveLine();
     return;
   }
   const marked = hit.direct ?? hit.held;
@@ -770,11 +768,10 @@ const wordsShown = (): boolean => view.stage.words >= 0.5;
 ui.roll.addEventListener('pointermove', (event) => {
   if (event.pointerType === 'touch') return;
   const { x, y } = local(event);
-  const { direct, held, note, thing, above } = view.hit(x, y);
+  const { direct, held, note, thing } = view.hit(x, y);
   if (!wordsShown()) {
     const d = described;
-    const there = d && !above && x >= view.gutter ? remarksAt(d.marked, d.laid.dateAt(view.msOf(x))) : [];
-    ui.roll.style.cursor = there.length > 0 ? 'pointer' : 'default';
+    ui.roll.style.cursor = 'default';
     // after the ideas what is pointed at is spoken of, here and in the focus line: a note, or
     // what else is drawn there (a grace note, a note no take plays, a hole of the paper)
     const on = note ?? thing;
@@ -941,8 +938,9 @@ document.addEventListener('keydown', (event) => {
     toggle();
     return;
   }
-  // the fader has the arrow keys for itself
-  if (target !== ui.fader && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+  // the fader has the arrow keys for itself; with the roll they go from idea to idea, where the
+  // ideas are
+  if (target !== ui.fader && wordsShown() && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
     const order = inOrder();
     if (order.length === 0) return;
     event.preventDefault();

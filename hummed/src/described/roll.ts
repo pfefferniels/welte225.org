@@ -111,7 +111,7 @@ export class RollView {
   readonly #paper: PaperOnRoll;
   /** Called when a scan turns out not to be had: what is said of its stop changes. */
   scansChanged: () => void = () => undefined;
-  /** How the notes of a level, and of what the piece rests on, stand to the idea that is chosen. */
+  /** How the notes of a level stand to the idea that is chosen. */
   #standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null = null;
   #pointed: Marked | null = null;
   #chosen: Marked | null = null;
@@ -256,7 +256,7 @@ export class RollView {
     this.draw();
   }
 
-  /** How the notes of a level, and of what the piece rests on, stand to the idea that is chosen; null where none is. */
+  /** How the notes of a level stand to the idea that is chosen; null where none is. */
   stand(standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null): void {
     this.#standing = standing;
     this.draw();
@@ -777,15 +777,8 @@ export class RollView {
     // beside the gutter where it has the room, and never out of the window
     const right = Math.max((sheet.width - size.w) / 2, sheet.width - size.w - 16);
     const left = Math.min(sheet.gutter + 8, Math.max(0, (sheet.width - size.w) / 2));
-    // on a copy's paper the idea's stretch is the roll's whole height: its panel stands beside
-    // the stretch where there is room, after it or before it
-    const on = this.#onCopy;
-    const heard = on && on.gone >= 0.5 && this.#data ? this.#chosen?.heard : null;
-    const after = heard && this.#data ? sheet.x(this.#data.msAt(heard.to)) + 10 : Infinity;
-    const before = heard && this.#data ? sheet.x(this.#data.msAt(heard.from)) - 10 - size.w : -Infinity;
-    const beside = after <= right ? after : before >= left ? before : null;
     return {
-      x: beside ?? clamp(place.xa + 22, left, Math.max(left, right)),
+      x: clamp(place.xa + 22, left, Math.max(left, right)),
       y: under <= lowest ? under : over >= highest ? over : least,
       w: size.w,
       h: size.h,
@@ -816,22 +809,13 @@ export class RollView {
     const [from, to] = [STOPS[left.stop].shows, STOPS[right.stop].shows];
     const none: Found = { rects: [], things: [] };
     if (!data || !base) return none;
-    if (to.the === 'copy')
-      return this.#paper.paint(this.#onCopy, {
-        data,
-        base,
-        pedals: this.#pedals,
-        standing: this.#standing,
-        heard: this.#chosen?.heard ?? null,
-        now,
-      });
+    if (to.the === 'copy') return this.#paper.paint(this.#onCopy, { data, base, pedals: this.#pedals, now });
     if (from.the === 'corrected' && to.the === 'readings')
       return paintReadings(
         sheet,
         base,
         this.#pedals,
         { left: left.amount, right: right.amount, move },
-        this.#standing,
         data.signature,
       );
     if (to.the !== 'corrected' || !this.#corrected || right.amount <= 0.003) return none;
@@ -840,11 +824,11 @@ export class RollView {
       sheet,
       this.#corrected,
       { left: 0, right: right.amount, move: 1, voiced: 0, whole: 1 },
-      this.#standing,
+      null,
       data.signature,
     );
-    paintWasRead(sheet, base.corrected, right.amount, this.#standing);
-    paintGraceNotes(sheet, base.corrected, right.amount, this.#standing, data.signature);
+    paintWasRead(sheet, base.corrected, right.amount);
+    paintGraceNotes(sheet, base.corrected, right.amount, data.signature);
     paintPressed(sheet, base.corrected.presses, this.#pedals, right.amount);
     if (right.amount < 0.5) return none;
     this.#byId ??= new Map(data.notes.map((note) => [note.id, note]));

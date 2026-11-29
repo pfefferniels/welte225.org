@@ -43,13 +43,15 @@ export interface Stop {
   /** Its name in the page's address. */
   readonly key: string;
   readonly label: string;
+  /** The group it stands in on the track; one that goes without saying has no name (''). */
   readonly group: string;
   readonly shows: Shows;
   /** After the fork: which branch it ends, the upper 0. */
   readonly branch?: number;
 }
 
-const RESTS_ON = 'What it rests on';
+// what the reconstruction rests on goes without saying: its stops are a group without a name
+const RESTS_ON = '';
 const ON_PAPER = 'On paper';
 
 export const STOPS: readonly Stop[] = [

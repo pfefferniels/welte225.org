@@ -9,21 +9,12 @@
 import type { Base, Corrected, Read, ReadNote, Written } from './base.ts';
 import { clamp, type Rect } from './geometry.ts';
 import { accidental } from './glyphs.ts';
-import type { Standing } from './levels.ts';
-import { AROUND, ELSEWHERE, paintBox, type Drawn } from './notes.ts';
+import { paintBox, type Drawn } from './notes.ts';
 import type { Press } from './piece.ts';
 import type { PedalKind } from './rendering.ts';
 import { PEDAL, type NoteRect, type Sheet } from './sheet.ts';
 import type { Signature } from './staff.ts';
 import type { Thing } from './types.ts';
-
-/** How much is left of a note by how it stands to the idea that is chosen. */
-const STRENGTH: Readonly<Record<Standing, number>> = { own: 1, around: AROUND, beside: ELSEWHERE };
-type StandingOf = ((note: { id: string | null; date: number; pitch: number }) => Standing) | null;
-const strengthOf = (
-  standing: StandingOf,
-  note: { id: string | null; date: number; pitch: number },
-): number => (standing ? STRENGTH[standing(note)] : 1);
 
 /** How much is left of a reading that is set aside, beside the one taken. */
 export const ASIDE = 0.35;
@@ -36,7 +27,7 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
  * Where a note that a correction at its place changed was read: a dotted outline at that
  * loudness, round the note or within it.
  */
-export function paintWasRead(sheet: Sheet, corrected: Corrected, amount: number, standing: StandingOf): void {
+export function paintWasRead(sheet: Sheet, corrected: Corrected, amount: number): void {
   const { c, palette } = sheet;
   if (amount <= 0.01) return;
   c.strokeStyle = palette.ink;
@@ -47,7 +38,7 @@ export function paintWasRead(sheet: Sheet, corrected: Corrected, amount: number,
     if (read === undefined) continue;
     const r = sheet.rect(note, { ...note.sounded, velocity: read });
     if (!sheet.seen(r.x, r.x + r.w)) continue;
-    c.globalAlpha = 0.75 * amount * strengthOf(standing, note);
+    c.globalAlpha = 0.75 * amount;
     sheet.rounded(r.x + 0.5, r.y + 0.5, Math.max(1, r.w - 1), Math.max(1, r.h - 1), 2.5);
     c.stroke();
   }
@@ -60,15 +51,13 @@ export function paintGraceNotes(
   sheet: Sheet,
   corrected: Corrected,
   amount: number,
-  standing: StandingOf,
   signature: Signature,
 ): void {
   if (amount <= 0.01) return;
-  for (const { grace, date, sounded } of corrected.graces) {
+  for (const { grace, sounded } of corrected.graces) {
     const r = sheet.rect(grace, sounded);
     if (!sheet.seen(r.x - 14, r.x + r.w)) continue;
-    const alpha = amount * strengthOf(standing, { id: grace.id, date, pitch: grace.pitch });
-    paintBox(sheet, grace, r, sheet.palette.grace, alpha, signature);
+    paintBox(sheet, grace, r, sheet.palette.grace, amount, signature);
   }
   sheet.c.globalAlpha = 1;
 }
@@ -213,7 +202,6 @@ export function paintReadings(
   { corrected, readings }: Base,
   pedals: readonly (readonly [PedalKind, string])[],
   { left, right, move, whole = 1, without = -1 }: Apart,
-  standing: StandingOf,
   signature: Signature,
 ): Found {
   const { c, palette } = sheet;
@@ -258,32 +246,31 @@ export function paintReadings(
       [ya, yb] = [Math.min(ya, bar.y), Math.max(yb, bar.y + bar.h)];
     }
     if (!sheet.seen(Math.min(xa, box.x) - 14, Math.max(xb, box.x + box.w))) return;
-    const strength = whole * strengthOf(standing, { id: note.id, date: note.date, pitch: written.pitch });
     bars.forEach((bar, take) => {
       if (!bar || take === without) return;
       const r = between(box, bar, move);
       if (take === base) {
         // as a note is drawn, its beginning marked
         const colour = !note.note ? palette.grace : note.note.part === 1 ? palette.right : palette.left;
-        fill(r, colour, (1 - move) * box.ink * strength);
-        c.globalAlpha = (1 - move) * Math.min(1, box.ink + 0.25) * strength;
+        fill(r, colour, (1 - move) * box.ink * whole);
+        c.globalAlpha = (1 - move) * Math.min(1, box.ink + 0.25) * whole;
         c.fillRect(r.x, r.y, Math.min(2, r.w), r.h);
-        fill(r, colourOf(take), move * bar.ink * strength);
-        taken.put(0.8 * move * strength, r);
+        fill(r, colourOf(take), move * bar.ink * whole);
+        taken.put(0.8 * move * whole, r);
       } else {
-        fill(r, colourOf(take), ASIDE * right * bar.ink * strength);
-        aside.put(0.7 * right * strength, r);
+        fill(r, colourOf(take), ASIDE * right * bar.ink * whole);
+        aside.put(0.7 * right * whole, r);
       }
     });
     if (written.alter !== (signature.get(written.letter) ?? 0)) {
-      c.globalAlpha = strength;
+      c.globalAlpha = whole;
       c.strokeStyle = palette.ink;
       c.lineWidth = 1;
       const y = sheet.y(written.step);
       accidental(c, written.alter, lerp(box.x, first.x, move) - 6, y, sheet.rows.rowH);
     }
     if (note.differs.length > 0 && bars.filter(Boolean).length > 1)
-      braces.put(0.9 * right * strength, { x: xa - 1.5, top: ya, bottom: yb });
+      braces.put(0.9 * right * whole, { x: xa - 1.5, top: ya, bottom: yb });
     // the pointer finds a note by what there is more of: its box, or its readings
     const at = right < 0.5 ? box : { x: xa, y: ya, w: xb - xa, h: yb - ya, ink: 1 };
     if (whole < 0.5) return;
@@ -309,11 +296,11 @@ export function paintReadings(
   c.strokeStyle = palette.ink;
   c.lineWidth = 1;
   c.setLineDash([1.5, 2.5]);
-  for (const { id, written, date, ms } of readings.unplayed) {
+  for (const { id, written, ms } of readings.unplayed) {
     const x = sheet.x(ms);
     if (!sheet.seen(x - 4, x + 18) || right * whole <= 0.01) continue;
     const place = { x: x - 2.5, y: sheet.y(written.step) - tall - 3, w: 17, h: 2 * tall + 6 };
-    c.globalAlpha = 0.7 * right * whole * strengthOf(standing, { id: null, date, pitch: written.pitch });
+    c.globalAlpha = 0.7 * right * whole;
     sheet.rounded(place.x, place.y, place.w, place.h, 3);
     c.stroke();
     if (right * whole >= 0.5) things.push({ thing: { kind: 'unplayed', id }, ...place });
@@ -321,7 +308,7 @@ export function paintReadings(
   c.setLineDash([]);
 
   // what belongs to the notes as the roll gave them goes as they come apart
-  paintWasRead(sheet, corrected, left, standing);
+  paintWasRead(sheet, corrected, left);
   const preferred = Math.max(0, readings.presses.indexOf(corrected.presses));
   paintPresses(sheet, pedals, [
     ...readings.presses.map((presses, take): Pressed =>

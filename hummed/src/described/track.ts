@@ -8,8 +8,8 @@
 // the pointer's height chooses it; the arrow keys up and down choose it. Going from one branch to
 // the other the thumb goes back through the fork: there is no way across.
 //
-// A stop's name is a place to click. With many stops the names crowd: the groups are always
-// named, the stop the thumb is nearest always, and the others as there is room for them, those
+// A stop's name is a place to click. With many stops the names crowd: the groups that have names
+// are always named, the stop the thumb is nearest always, and the others as there is room for them, those
 // nearest the thumb first.
 import { clamp } from './geometry.ts';
 import { ease, GLIDE } from './motion.ts';
@@ -334,17 +334,18 @@ export class Track {
     if (this.#width <= 2 * PAD) return;
     const [fork, last] = [this.#x(Math.min(this.#fork, this.#last)), this.#x(this.#last)];
     // each group's name over its stops in the line, with a bracket where it has more than one; a
-    // group of one stop that is called as the stop is has its name there. A name that has not
-    // the room up to the next group's is cut short. The branches' ends are named each by itself.
+    // group of one stop that is called as the stop is has its name there, and one without a name
+    // neither. A name that has not the room up to the next group's is cut short. The branches'
+    // ends are named each by itself.
     let first = 0;
     for (let i = 0; i < this.#trunk; i++) {
       const stop = this.#stops[i];
       if (i + 1 < this.#trunk && this.#stops[i + 1].group === stop.group) continue;
       const [xa, xb] = [this.#x(first), this.#x(i)];
       const room = (i + 1 < this.#trunk ? this.#x(i + 1) : this.#width) - xa - APART;
-      if (i > first)
+      if (i > first && stop.group !== '')
         make('path', svg, { class: 'bracket', d: `M${xa} ${BRACKET + 4}V${BRACKET}H${xb}V${BRACKET + 4}` });
-      if (i > first || stop.group !== stop.label) {
+      if ((i > first || stop.group !== stop.label) && stop.group !== '') {
         const name = make('text', svg, { class: 'group', x: first === 0 ? xa - 4 : xa, y: BRACKET - 5 });
         name.textContent = stop.group;
         for (let cut = stop.group.length - 1; cut > 0 && name.getComputedTextLength() > room; cut--)
@@ -446,7 +447,9 @@ export class Track {
     this.#svg.setAttribute(
       'aria-valuetext',
       Math.abs(this.#at - place) < 0.005 || !beside
-        ? `${stop.label} (${stop.group})`
+        ? stop.group === ''
+          ? stop.label
+          : `${stop.label} (${stop.group})`
         : `${stop.label}, towards ${beside.label}`,
     );
   }

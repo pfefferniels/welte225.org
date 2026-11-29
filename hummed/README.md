@@ -996,13 +996,16 @@ its ruler stands under the title's row, and its notes, its words and its pedals 
 two panels at the bottom, whichever is the taller, across the whole width, so that nothing is
 under a panel at the roll's first bar or its last; only its ground runs on under them, and over
 its scrollbar the panels are lifted. **What is said** lies over the roll in two panels
-(`said.ts`). Of the idea that is chosen: its words, a button for each instruction it wrote, and
-its slider where the roll shows the ideas, in a panel that comes when the idea is chosen and
-goes when it is let go. It stands beside the idea's place, under it at its beginning and above
-the pedals' rows, or over it
+(`said.ts`). Of the idea that is chosen: a button for each instruction it wrote, and its
+slider, in a panel that comes when the idea is chosen and goes when it is let go. Its words it
+does not say again: they are the idea's name on the roll, beside the panel, and the panel has
+them only for those who do not see the roll, unseen, so that a reader going from idea to idea
+with the arrow keys hears which is chosen. It stands beside the idea's place, under it at its
+beginning and above the pedals' rows, or over it
 where there is no room under (`lineBeside`); where there is room for neither, as in a narrow
-window, at the top or at the bottom, whichever hides less of the idea, and the idea's words on
-the roll, which the panel has for its title, are not drawn under it; it is part of that place, so that the other ideas'
+window, at the top or at the bottom, whichever hides less of the idea, and where it would lie
+over the idea's words on the roll, they stand just over it, or under it where the ruler leaves
+no room over it (`clearOf`); it is part of that place, so that the other ideas'
 words keep out of it as they do of the idea's notes; and it stays within the window when the
 idea is scrolled away. The buttons are the front page's for the instructions where the music is
 (`page/instructions-view.ts`): the same words (`shared/instructions.ts`: `51 → 89 bpm`,
@@ -1140,7 +1143,8 @@ roll's state off it at any place on either branch; a further stop is a row in ea
 drawn of them knows of neither what they show. The track is one line to the fork; the upper
 branch goes straight on, the lower leaves it by a short kink downwards, each with its stop's name
 on its own side, and the branch not taken is faint. It
-names its groups always, the stop the thumb is nearest always, then its two ends, then the other
+names its groups that have a name always (the stops of what the reconstruction rests on go
+without one, and without a bracket: that is plain), the stop the thumb is nearest always, then its two ends, then the other
 stops as there is room, those nearest the thumb first; a name in the line's middle that would
 touch the next stands a little to the left of its stop first. A name is a place to click, and a
 branch's end sets the branch; the thumb is
@@ -1156,12 +1160,12 @@ it has the focus, sets the branch. The stop is in the page's address
 (`#corrections`, `#st2`).
 
 **What the piece rests on** (`base.ts`, `base-notes.ts`, `base-said.ts`). After the ideas the
-fader has two stops in a group of their own. What they show is made of the layers under the
+fader has two stops in a group of their own, which the track does not name. What they show is made of the layers under the
 reconstruction (`layers/layers.ts`: `layersOf`, of the score, the transcription and the work file,
 which the page has; some 12 ms, in idle time once the page has loaded, or the moment the fader
 leaves the ideas if that comes first: `under.ts`). On the way to **Corrections** the words of the
-remarks that are not chosen give way over the first half, and the notes of the remark that is lit
-with them; behind them what the roll gave comes in: each note where the preferred take plays it,
+remarks give way over the first half, and the notes of the remark that is lit with them; the idea
+that is chosen is let go when half of the words are gone; behind them what the roll gave comes in: each note where the preferred take plays it,
 as long as it holds it and as loud as the corrections leave it (the page's own `played`), in the
 hands' colours. The grace notes, to which the score gives no date and which the reconstruction
 does not play, are there as the take plays them, in their own colour (no correction names them, so for drawing them among the others
@@ -1174,7 +1178,7 @@ the choice of take as buttons that open MPM Desk at them. A note pointed at says
 sentence (read at, mapped to, shifted by), each of its calls a button (a shift named as the front
 page names it, `Velocity −6`; where it holds, the button says when pointed at), and stays in the
 panel, so that its buttons can be reached,
-until another is pointed at, an idea is chosen, the fader comes to rest elsewhere, or Escape. A
+until another is pointed at, the fader comes to rest elsewhere, or Escape. A
 grace note says that it was read and that no correction names it.
 
 At **Base Text** each note comes apart into its readings, one for each take, as MPM Desk's base
@@ -1202,8 +1206,7 @@ scan the edition names for the copy, from its image server, Stanford's for St2 a
 for Wi1), the roll's hundred tracks over the whole sheet under the ruler, the bass at the bottom,
 on the page's clock, so that both copies and every other stop show the same stretch at the same
 place. Nothing is drawn over it but what has to be told apart (`holes.ts`): an outline round a
-hole that is marked, round the one pointed at, round those of the idea that is chosen, and, dashed,
-the place of a hole the paper lacks; no grid, the ruler's ticks only. **What is marked**
+hole that is marked, round the one pointed at, and, dashed, the place of a hole the paper lacks; no grid, the ruler's ticks only. **What is marked**
 (`paper.ts`: `paperOf`, of the rolls and the layers): on St2, in yellow, the 303 holes of R4 that
 r1 had not, which is what the edits since r1 brought; on Wi1, in light blue, the 66 of r1's that
 are gone by R4, in yellow the 12 that are not r1's (what R1.1's edits inserted), and dashed the
@@ -1237,16 +1240,13 @@ on is let go, its request cancelled. Without the image server the holes are draw
 between the edges of the tracker bar, and the panel says that the scan could not be fetched;
 without `rolls.json` the takes' readings stay.
 
-An idea that is chosen stays chosen at every place of the fader, and brought out at every stop:
-its notes or their readings at full ink, what is played around it at 0.38, the rest at 0.22, its
-words out of the way; on a copy's paper its stretch stays clear, the rest of the roll is veiled,
-its own notes' holes are outlined, and its panel stands beside the stretch. Its slider is there at
-the ideas only, and after them its passage is played
-as written. The ruler, the line and
-the zoom work as everywhere. The words of the other remarks are not there to be clicked at these
-stops: a click on the roll chooses the most local remark whose passage holds that place, a further
-click the next larger, and after the largest the most local again; a click on the ruler leaves
-the line there. What sounds after the ideas is still the piece, the reconstruction as it is
+**The ideas stay at the ideas.** The stops after them are of other things than what was said of
+the playing: what the roll gave, its readings, its paper. What is followed through them is a
+note, which the alignment carries from each to the next, not an idea. So an idea that is chosen
+is let go as the fader leaves the ideas, when half of the remarks' words are gone (`moved`), its
+passage stops if it is playing, and no idea is chosen after them: a click on the roll leaves the
+line there, and the arrow keys go from idea to idea only where the ideas are. The ruler, the line
+and the zoom work as everywhere. What sounds after the ideas is still the piece, the reconstruction as it is
 performed (the word beside the play button says so): neither the takes nor the copies are played.
 
 The page takes the remarks from `../mpm/work.json` where it has any. Until MPM Desk publishes

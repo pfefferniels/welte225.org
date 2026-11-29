@@ -300,8 +300,8 @@
 
       /* what is said over the roll: of the idea that is chosen, in a panel beside its place
          (the page puts it there); of the stop the fader is at, or of a note pointed at there,
-         at the top left, where the front page lists the instructions. A name, at most one
-         sentence, and a button for each call it comes of */
+         at the top left, where the front page lists the instructions. A name (not the idea's,
+         which the roll shows), at most one sentence, and a button for each call it comes of */
       .line,
       .caption {
         position: fixed;
@@ -345,6 +345,16 @@
       }
       .where {
         color: var(--muted);
+      }
+      /* the chosen idea's words are its name on the roll, beside its panel: the panel does not say
+         them again, and has them only for those who do not see the roll */
+      .line .said {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
       .said:empty,
       .where:empty,
@@ -506,7 +516,8 @@
       <div class="calls" id="note-calls"></div>
     </section>
 
-    <!-- the idea that is chosen: its words, a button for each instruction it wrote, its slider -->
+    <!-- the idea that is chosen: a button for each instruction it wrote, its slider; its words
+         stand on the roll, and here only for those who do not see it -->
     <section
       id="line"
       class="panel line"

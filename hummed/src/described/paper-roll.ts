@@ -2,13 +2,11 @@
 // way to, where its paper lies down the sheet as the roll is laid out, zoomed and scrolled, and
 // its drawing over what is left of the takes' readings. The roll's view (roll.ts) asks it at each
 // turn; of the roll it has the sheet, and the scroller it scrolls down.
-import type { Ms, Ticks } from '../shared/units.ts';
 import { paintReadings, type Found } from './base-notes.ts';
 import type { Base } from './base.ts';
 import { STOPS, type Stage } from './fader.ts';
 import { clamp } from './geometry.ts';
 import { bandOf, MIDDLE, paintCopy, type Band } from './holes.ts';
-import type { LevelNote, Standing } from './levels.ts';
 import { ease } from './motion.ts';
 import type { Paper, PaperCopy } from './paper.ts';
 import type { PedalKind } from './rendering.ts';
@@ -22,13 +20,11 @@ export interface OnCopy {
   readonly gone: number;
 }
 
-/** What a frame of the paper is drawn with: the roll's pedals' rows, the idea that is chosen. */
+/** What a frame of the paper is drawn with: the roll's pedals' rows. */
 export interface PaperFrame {
-  readonly data: Pick<RollData, 'signature' | 'msAt'>;
+  readonly data: Pick<RollData, 'signature'>;
   readonly base: Base;
   readonly pedals: readonly (readonly [PedalKind, string])[];
-  readonly standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null;
-  readonly heard: { readonly from: Ticks; readonly to: Ticks } | null;
   readonly now: number;
 }
 
@@ -142,7 +138,7 @@ export class PaperOnRoll {
    * A copy's paper where the fader is, and on the way to it what is left of the takes' readings.
    * Until the rolls are read, and if they cannot be, the readings stay.
    */
-  paint(on: OnCopy | null, { data, base, pedals, standing, heard, now }: PaperFrame): Found {
+  paint(on: OnCopy | null, { data, base, pedals, now }: PaperFrame): Found {
     const sheet = this.#sheet;
     const paper = this.#paper;
     const band = this.band(on);
@@ -155,19 +151,14 @@ export class PaperOnRoll {
             pedals,
             // the readings of the take the copy stands for are drawn as they become its holes
             { left: 0, right: 1, move: 1, whole, without: on?.copy.take ?? -1 },
-            standing,
             data.signature,
           )
         : { rects: [], things: [] };
     if (!paper || !on || !band) return readings;
-    const passage: { ms: Ms; msEnd: Ms } | null =
-      standing && heard ? { ms: data.msAt(heard.from), msEnd: data.msAt(heard.to) } : null;
     const drawn = paintCopy(sheet, band, paper, on.copy, {
       gone: on.gone,
       base,
       scans: this.#scans,
-      standing,
-      passage,
       pointed: this.hole,
       now,
     });

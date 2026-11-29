@@ -21,9 +21,7 @@ import {
 import {
   broughtOut,
   layLevel,
-  nextAt,
   pair,
-  remarksAt,
   standingTo,
   voicedAt,
   within,
@@ -87,8 +85,8 @@ describe('the fader’s table', () => {
       STOPS.map(({ label, key, group, shows, branch }) => [label, key, group, shows.the, branch]),
       [
         ['Ideas', 'ideas', 'Ideas', 'ideas', undefined],
-        ['Corrections', 'corrections', 'What it rests on', 'corrected', undefined],
-        ['Base Text', 'base-text', 'What it rests on', 'readings', undefined],
+        ['Corrections', 'corrections', '', 'corrected', undefined],
+        ['Base Text', 'base-text', '', 'readings', undefined],
         ['R4 · St2', 'st2', 'On paper', 'copy', 0],
         ['r1 · Wi1', 'wi1', 'On paper', 'copy', 1],
       ],
@@ -459,23 +457,5 @@ describe('an idea brought out', () => {
     assert.equal(cut.headAt(heard.from), plain.headAt(heard.from));
     // the pedals are left whole: one that is down when the stretch begins was pressed before it
     assert.equal(cut.pedals, plain.pedals);
-  });
-  it('is found by a click on its place: the most local remark first, then the next larger', () => {
-    const date = about.from + 10;
-    const there = remarksAt(described.marked, date);
-    assert.ok(there.length > 1);
-    assert.ok(there.includes(marked));
-    for (const { remark } of there) assert.ok(remark.about.from <= date && date < remark.about.to);
-    for (let k = 1; k < there.length; k++) {
-      const length = (one: (typeof there)[number]): number => one.remark.about.to - one.remark.about.from;
-      assert.ok(length(there[k]) >= length(there[k - 1]));
-    }
-    assert.equal(nextAt(described.marked, date, null), there[0]);
-    assert.equal(nextAt(described.marked, date, there[0]), there[1]);
-    // after the largest, the most local again; from a remark of another place, the most local here
-    assert.equal(nextAt(described.marked, date, there[there.length - 1]), there[0]);
-    const other = described.marked.find((one) => !there.includes(one)) ?? null;
-    assert.equal(nextAt(described.marked, date, other), there[0]);
-    assert.equal(nextAt(described.marked, -5, null), null);
   });
 });

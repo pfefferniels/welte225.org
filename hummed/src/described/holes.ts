@@ -1,8 +1,7 @@
 // A copy's paper drawn (paper.ts): the roll's tracks over the whole sheet, the bass at the bottom,
 // and under them the copy's scan (scans.ts), which is what is seen: a photograph of the roll. Over
 // it only what is to be told apart is drawn: an outline round a hole that is marked as come or as
-// gone, round the one pointed at, and round those of the idea that is chosen; and, dashed, the
-// place of a hole the paper lacks. Where the scan has not come, or cannot be had, the holes are
+// gone, and round the one pointed at; and, dashed, the place of a hole the paper lacks. Where the scan has not come, or cannot be had, the holes are
 // drawn themselves, a note's dark and the expression's gray, between the edges of the tracker bar.
 // On the way from the takes' readings, the readings of the take the copy stands for become its
 // holes.
@@ -16,9 +15,7 @@ import { ASIDE, readingBar } from './base-notes.ts';
 import type { Base } from './base.ts';
 import { clamp, type Rect } from './geometry.ts';
 import type { Track } from './layers/types.ts';
-import type { Standing } from './levels.ts';
 import { ease } from './motion.ts';
-import { AROUND, ELSEWHERE } from './notes.ts';
 import type { Hole, Paper, PaperCopy } from './paper.ts';
 import type { Scans } from './scans.ts';
 import type { Sheet } from './sheet.ts';
@@ -34,9 +31,6 @@ export const KEYS: readonly [number, number] = [11, 90];
 const TALL = 0.72;
 /** The track the paper is scrolled to down the sheet when it is first taller than it: the middle of the keys in use. */
 export const MIDDLE: Track = 46;
-
-const STRENGTH: Readonly<Record<Standing, number>> = { own: 1, around: AROUND, beside: ELSEWHERE };
-type StandingOf = ((note: { id: string | null; date: number; pitch: number }) => Standing) | null;
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 
@@ -173,9 +167,6 @@ export interface CopyFrame {
   /** The takes' readings, for the way from them to the holes. */
   readonly base: Base | null;
   readonly scans: Scans;
-  readonly standing: StandingOf;
-  /** The stretch that is played for the idea chosen, on the page's clock: the paper beside it is washed. */
-  readonly passage: { readonly ms: number; readonly msEnd: number } | null;
   /** The hole that is pointed at, by its symbol's id. */
   readonly pointed: string | null;
   readonly now: number;
@@ -190,23 +181,13 @@ export function paintCopy(
   band: Band,
   paper: Paper,
   copy: PaperCopy,
-  { gone, base, scans, standing, passage, pointed, now }: CopyFrame,
+  { gone, base, scans, pointed, now }: CopyFrame,
 ): { things: (Rect & { readonly thing: Thing })[]; papered: number } {
   const { c, palette, width } = sheet;
   const show = ease(gone);
   const papered = scans.paint(sheet, band, copy.copy, paper, show, now) * show;
   paintTracks(sheet, band, show * (1 - papered));
   const [top, bottom] = [Math.max(band.top, sheet.top - 4), Math.min(band.bottom, sheet.height)];
-
-  // an idea is chosen: the paper beside its passage goes pale, as the holes there do
-  if (passage && standing && papered > 0.01) {
-    const [xa, xb] = [sheet.x(passage.ms), sheet.x(passage.msEnd)];
-    c.fillStyle = palette.roll;
-    c.globalAlpha = 0.62 * papered;
-    if (xa > 0) c.fillRect(0, top, xa, bottom - top);
-    if (xb < width) c.fillRect(Math.max(0, xb), top, width - xb, bottom - top);
-    c.globalAlpha = 1;
-  }
 
   const boxes = new Boxes();
   const things: (Rect & { readonly thing: Thing })[] = [];
@@ -217,8 +198,6 @@ export function paintCopy(
     w: Math.max(2, (hole.msEnd - hole.ms) * sheet.ppt),
     h: tall,
   });
-  const standingOf = (hole: Hole): Standing | null =>
-    standing ? standing({ id: hole.note, date: hole.date, pitch: hole.pitch }) : null;
   const inkOf = (hole: Hole): readonly [string, number] =>
     hole.key ? [palette.ink, 0.85] : [palette.muted, 0.62];
 
@@ -239,48 +218,34 @@ export function paintCopy(
         h: lerp(a.h, b.h, show),
       };
       if (!sheet.seen(r.x - 4, r.x + r.w + 4)) continue;
-      const strength = STRENGTH[standingOf(hole) ?? 'own'];
       const taken = copy.take === note.base;
       // a bar's corners, on their way to a hole's round ends
       const corner = lerp(2, tall / 2, show);
       // a reading set aside, faint and dashed in its take's colour, comes forward as the hole it is read from
       const colour = palette.takes[copy.take % palette.takes.length];
-      boxes.fill(colour, (taken ? 1 : ASIDE) * a.ink * (1 - show) * strength, r, corner);
-      boxes.stroke(
-        palette.ink,
-        (taken ? 0.8 : 0.7) * (1 - show) * strength,
-        0.8,
-        taken ? 'whole' : 'fine',
-        r,
-        corner,
-      );
-      boxes.fill(inkOf(hole)[0], inkOf(hole)[1] * show * (1 - papered) * strength, r, corner);
+      boxes.fill(colour, (taken ? 1 : ASIDE) * a.ink * (1 - show), r, corner);
+      boxes.stroke(palette.ink, (taken ? 0.8 : 0.7) * (1 - show), 0.8, taken ? 'whole' : 'fine', r, corner);
+      boxes.fill(inkOf(hole)[0], inkOf(hole)[1] * show * (1 - papered), r, corner);
     }
   }
 
   for (const hole of copy.holes) {
     const r = rectOf(hole);
     if (show <= 0.003 || !sheet.seen(r.x - 4, r.x + r.w + 4) || r.y > bottom || r.y + r.h < top) continue;
-    const stands = standingOf(hole);
-    const strength = STRENGTH[stands ?? 'own'] * show;
     // an outline lies round the hole in the paper, not on its edge
     const round = { x: r.x - 1.5, y: r.y - 1.5, w: r.w + 3, h: r.h + 3 };
     const [ink, solid] = inkOf(hole);
     if (hole.lacking) {
       // the paper has no such hole: where it would lie
-      boxes.stroke(palette.muted, 0.9 * (1 - papered) * strength, 1.2, 'trace', r);
-      boxes.stroke(palette.onPaper, 0.95 * papered * strength, 1.4, 'trace', round);
+      boxes.stroke(palette.muted, 0.9 * (1 - papered) * show, 1.2, 'trace', r);
+      boxes.stroke(palette.onPaper, 0.95 * papered * show, 1.4, 'trace', round);
     } else if (hole.mark) {
       const [off, on] =
         hole.mark === 'came' ? [palette.came, palette.cameOnPaper] : [palette.went, palette.wentOnPaper];
-      if (!moved.has(hole)) boxes.fill(off, 0.92 * (1 - papered) * strength, r);
-      boxes.fill(on, 0.2 * papered * strength, round);
-      boxes.stroke(on, 0.95 * papered * strength, 1.5, 'whole', round);
-    } else {
-      if (!moved.has(hole)) boxes.fill(ink, solid * (1 - papered) * strength, r);
-      // what is the chosen idea's own is told apart from the rest of the paper
-      if (stands === 'own') boxes.stroke(palette.onPaper, 0.7 * papered * show, 0.9, 'whole', round);
-    }
+      if (!moved.has(hole)) boxes.fill(off, 0.92 * (1 - papered) * show, r);
+      boxes.fill(on, 0.2 * papered * show, round);
+      boxes.stroke(on, 0.95 * papered * show, 1.5, 'whole', round);
+    } else if (!moved.has(hole)) boxes.fill(ink, solid * (1 - papered) * show, r);
     if (hole.symbol.id === pointed) {
       boxes.stroke(palette.onPaper, papered * show, 2, 'whole', round);
       boxes.stroke(palette.ink, (1 - papered) * show, 1.5, 'whole', round);

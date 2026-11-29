@@ -32,6 +32,23 @@ import { AFTER, LANE, type Sheet } from './sheet.ts';
 import type { Marked, RollData, RollNote } from './types.ts';
 
 const WORDS = 20; // the height of a remark's words on their ground
+
+/**
+ * Where the chosen idea's words stand that its panel would lie over, as it may where there is no
+ * room beside the idea: just over the panel, or under it where the ruler leaves no room over it.
+ * The panel does not say them again: on the roll they are the idea's name. `top` is the ruler's
+ * lower edge.
+ */
+const clearOf = (at: Point, w: number, panel: Rect | null, top: number): Point => {
+  if (
+    !panel ||
+    Math.abs(at.x - (panel.x + panel.w / 2)) >= (w + panel.w) / 2 ||
+    Math.abs(at.y - (panel.y + panel.h / 2)) >= (WORDS + panel.h) / 2
+  )
+    return at;
+  const over = panel.y - 3 - WORDS / 2;
+  return { x: at.x, y: over >= top + 3 + WORDS / 2 ? over : panel.y + panel.h + 3 + WORDS / 2 };
+};
 /** How much there a remark has to be for the pointer and the arrow keys to find it. */
 const FOUND = 0.3;
 /** How strong an arrow is at rest; lit, it is whole. */
@@ -717,8 +734,8 @@ export class Remarks {
    * `unlit` is how much is left of what is not lit: all of it at the ideas, nothing after them.
    * `staffed` is how much of the staff positions there is: where they have given way to a copy's
    * paper, a brace, a hull or an arrow, which lie by the notes at their positions, go with them, and the lit
-   * remark's words stand at the top. `panel` is where the chosen idea's panel stands: it has the
-   * idea's words for its title, and where it stands over them on the roll they are not drawn.
+   * remark's words stand at the top. `panel` is where the chosen idea's panel stands: it does not
+   * say the idea's words again, so where it would stand over them they stand clear of it (`clearOf`).
    * Returns what the pointer finds: the words and arrows, and where it stays with a lit remark.
    */
   paint(
@@ -778,7 +795,12 @@ export class Remarks {
         lit > 0 ? this.#words(sheet, marked, font, lerp(Math.max(room, restW), view - 20, lit)) : rest;
       const w = text === null ? 0 : this.#widthOf(sheet, text, font);
       const over = this.#out(sheet, w, xa, xb, spot);
-      const out = { x: over.x, y: lerp(sheet.top + 9 + WORDS / 2, over.y, staffed) };
+      const out = clearOf(
+        { x: over.x, y: lerp(sheet.top + 9 + WORDS / 2, over.y, staffed) },
+        w,
+        marked === chosen ? panel : null,
+        sheet.top,
+      );
       // on it, the pointer stays on it over its notes, and where its words were: at rest, and
       // when it was lit, if they had gone aside then
       if (held) {
@@ -804,10 +826,6 @@ export class Remarks {
       if (text === null) continue;
       const cx = lerp(at, out.x, lit);
       const cy = words.cy === null ? out.y : lerp(words.cy, out.y, lit);
-      if (marked === chosen && panel) {
-        const [dx, dy] = [Math.abs(cx - (panel.x + panel.w / 2)), Math.abs(cy - (panel.y + panel.h / 2))];
-        if (dx < (w + panel.w) / 2 && dy < (WORDS + panel.h) / 2) continue;
-      }
       const beside = Math.max(0, any - lit);
       // with little of their place in sight, they go out
       const enough = Math.max(1, Math.min(words.right - words.left, LEAST));
