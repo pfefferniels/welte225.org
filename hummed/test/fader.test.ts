@@ -12,7 +12,10 @@ import {
   endOf,
   FORK,
   GIVING_WAY,
+  IDEAS,
+  INNER,
   nearest,
+  PIECE as PLAYED_PIECE,
   placeOf,
   placesOf,
   stageAt,
@@ -33,6 +36,7 @@ import {
   COARSE,
   elaborationOf,
   FINE,
+  positionOf,
   settingAt,
   START,
   STRETCHES,
@@ -41,6 +45,7 @@ import {
 } from '../src/described/local.ts';
 import type { DescribeStep } from '../src/described/remarks.ts';
 import type { Picture } from '../src/shared/played.ts';
+import { pianoPlays, voiceDb } from '../src/shared/shape.ts';
 import { pictureOf, pictureTexts } from '../src/worker/played.ts';
 import { loadReduction, ROOT } from '../tools/node-support.ts';
 
@@ -82,10 +87,11 @@ const pictureAt = (elaboration: number): Picture => {
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[values.length >> 1];
 
 describe('the fader’s table', () => {
-  it('goes from the ideas to what the reconstruction rests on, and forks there to the copies of the roll', () => {
+  it('goes from the inner voice by the ideas to what the reconstruction rests on, and forks there to the copies of the roll', () => {
     assert.deepEqual(
       STOPS.map(({ label, key, group, shows, branch }) => [label, key, group, shows.the, branch]),
       [
+        ['Inner voice', 'inner-voice', 'Inner voice', 'inner', undefined],
         ['Ideas', 'ideas', 'Ideas', 'ideas', undefined],
         ['Corrections', 'corrections', '', 'corrected', undefined],
         ['Base Text', 'base-text', '', 'readings', undefined],
@@ -93,6 +99,7 @@ describe('the fader’s table', () => {
         ['r1 · Wi1', 'wi1', 'On paper', 'copy', 1],
       ],
     );
+    assert.equal(IDEAS, 1);
     assert.equal(new Set(STOPS.map(({ key }) => key)).size, STOPS.length);
     for (const { key } of STOPS) assert.match(key, /^[a-z][a-z0-9-]*$/);
   });
@@ -101,14 +108,15 @@ describe('the fader’s table', () => {
       { copy: 'St2', shows: 'R4', for: 'R4' },
       { copy: 'Wi1', shows: 'R1.1', for: 'r1' },
     ]);
-    assert.deepEqual([FORK, END], [2, 3]);
-    assert.deepEqual([endOf(0), endOf(1)], [3, 4]);
-    assert.deepEqual(placeOf(1), { at: 1, branch: null });
-    assert.deepEqual(placeOf(3), { at: 3, branch: 0 });
-    assert.deepEqual(placeOf(4), { at: 3, branch: 1 });
+    assert.deepEqual([FORK, END], [3, 4]);
+    assert.deepEqual([endOf(0), endOf(1)], [4, 5]);
+    assert.deepEqual(placeOf(2), { at: 2, branch: null });
+    assert.deepEqual(placeOf(4), { at: 4, branch: 0 });
+    assert.deepEqual(placeOf(5), { at: 4, branch: 1 });
   });
   it('has a way from each stop to the next along the way taken, the same out of the fork along either branch', () => {
     assert.equal(WAYS.length, END);
+    assert.equal(TURNS.length, END);
   });
   it('stands on the track from end to end, the way from the ideas widest, the groups a little apart, the branches’ ends one over the other', () => {
     const places = placesOf(STOPS);
@@ -116,39 +124,60 @@ describe('the fader’s table', () => {
     assert.equal(places[0], 0);
     assert.ok(Math.abs(places[places.length - 1] - 1) < 1e-12);
     for (let i = 1; i < places.length; i++) assert.ok(places[i] > places[i - 1]);
-    const [ideas, within, across] = [places[1] - places[0], places[2] - places[1], places[3] - places[2]];
-    // the front page's fader has half of the track, or about
-    assert.ok(ideas > 0.5 && ideas > across * 2);
+    const [inner, ideas, within, across] = [1, 2, 3, 4].map((i) => places[i] - places[i - 1]);
+    // the way along which the piece is played ever less exaggerated has a third of the track and more
+    assert.ok(ideas > 1 / 3 && ideas > inner && ideas > across);
     assert.ok(across > within * 1.2);
   });
   it('knows the stop a place is nearest, on the branch taken', () => {
     assert.equal(nearest(0), 0);
+    assert.equal(nearest(0.49), 0);
+    assert.equal(nearest(0.51), 1);
     // on the way from the ideas, where their words are half gone
-    assert.equal(nearest(0.51), 0);
-    assert.equal(nearest(TURNS[0] - 1e-3), 0);
-    assert.equal(nearest(TURNS[0] + 1e-3), 1);
-    assert.equal(nearest(1.49), 1);
-    assert.equal(nearest(1.51), 2);
-    assert.equal(nearest(1.7), 2);
-    assert.equal(nearest(2.4, 1), 2);
-    assert.equal(nearest(2.6, 0), 3);
-    assert.equal(nearest(2.6, 1), 4);
-    assert.equal(nearest(99, 1), 4);
+    assert.equal(nearest(1.51), 1);
+    assert.equal(nearest(1 + TURNS[1] - 1e-3), 1);
+    assert.equal(nearest(1 + TURNS[1] + 1e-3), 2);
+    assert.equal(nearest(2.49), 2);
+    assert.equal(nearest(2.51), 3);
+    assert.equal(nearest(3.4, 1), 3);
+    assert.equal(nearest(3.6, 0), 4);
+    assert.equal(nearest(3.6, 1), 5);
+    assert.equal(nearest(99, 1), 5);
     assert.equal(nearest(-3), 0);
   });
 });
 
-describe('what the roll shows along the fader', () => {
-  it('is the page as it is at the ideas: the words and the roll’s own notes, nothing of what lies under them', () => {
+describe('what the roll shows along the fader, and what is played', () => {
+  it('is the inner voice alone at the inner voice: its voice, no words, none of the roll’s notes, the melody sung over the accompaniment', () => {
     const stage = stageAt(0);
-    assert.equal(stage.elaboration, 0);
-    assert.equal(stage.words, 1);
-    assert.equal(stage.roll, 1);
-    assert.equal(stage.right.amount, 0);
-    assert.equal(stage.left.stop, 0);
+    assert.deepEqual([stage.words, stage.roll], [0, 0]);
+    assert.deepEqual(stage.left, { stop: 0, amount: 1 });
+    assert.deepEqual(stage.played, { elaboration: INNER, factor: 1, hum: null });
+    assert.equal(pianoPlays(INNER), 'accompaniment');
+  });
+  it('lets the ideas come slowly on the way from the inner voice, and its voice go', () => {
+    const [early, half, late] = [stageAt(0.2), stageAt(0.5), stageAt(0.8)];
+    assert.equal(early.words, 0);
+    assert.ok(early.left.amount > 0.5);
+    assert.ok(half.words > 0 && half.words < 0.5 && half.left.amount > 0 && half.left.amount < 0.5);
+    assert.ok(late.words > 0.5 && late.left.amount === 0);
+    // what is played is the inner voice's up to half way, the ideas' from there
+    assert.equal(stageAt(0.49).played.elaboration, INNER);
+    assert.deepEqual(stageAt(0.5).played, stageAt(IDEAS).played);
+  });
+  it('is the page as it is at the ideas: the words and the roll’s own notes, the piece as exaggerated as it goes, hummed over as the inner voice sings', () => {
+    const stage = stageAt(IDEAS);
+    assert.deepEqual([stage.words, stage.roll, stage.right.amount], [1, 1, 0]);
+    assert.equal(stage.left.stop, IDEAS);
+    assert.equal(stage.played.elaboration, PLAYED_PIECE);
+    // the same setting as an idea's slider has written
+    assert.equal(PLAYED_PIECE, PIECE);
+    assert.equal(pianoPlays(PLAYED_PIECE), 'piece');
+    assert.equal(stage.played.factor, 1.9);
+    assert.ok(Math.abs((stage.played.hum ?? 0) - 10 ** (voiceDb(INNER) / 20)) < 1e-3);
   });
   it('is what a stop shows, whole, at that stop, from whichever side it is come to', () => {
-    for (let stop = 1; stop < STOPS.length; stop++) {
+    for (let stop = IDEAS + 1; stop < STOPS.length; stop++) {
       const { at, branch } = placeOf(stop);
       const stage = stageAt(at, branch ?? 0);
       assert.equal(stage.words, 0, `words at ${stop}`);
@@ -176,27 +205,34 @@ describe('what the roll shows along the fader', () => {
       assert.equal(STOPS[half.right.stop].shows.the, 'copy');
     }
     // up to the fork the branch says nothing
-    assert.deepEqual(stageAt(1.3, 0), stageAt(1.3, 1));
+    assert.deepEqual(stageAt(2.3, 0), stageAt(2.3, 1));
   });
-  it('holds the ideas over the front page’s fader, the piece played as it has it there', () => {
-    for (const at of [0, 0.3, 0.6, GIVING_WAY]) {
-      const stage = stageAt(at);
-      assert.deepEqual([stage.words, stage.roll, stage.right.amount], [1, 1, 0], `at ${at}`);
-      assert.equal(stage.elaboration, at);
+  it('holds the ideas over the way from them, the piece ever less exaggerated and ever more quietly hummed over, until it is his', () => {
+    let before = stageAt(IDEAS).played;
+    for (const gone of [0.1, 0.3, 0.6, GIVING_WAY]) {
+      const stage = stageAt(IDEAS + gone);
+      assert.deepEqual([stage.words, stage.roll, stage.right.amount], [1, 1, 0], `at ${gone}`);
+      assert.ok(stage.played.factor < before.factor, `at ${gone}`);
+      assert.ok((stage.played.hum ?? 0) < (before.hum ?? 0), `at ${gone}`);
+      before = stage.played;
     }
-    // the front page's last point, the piece as Grünfeld plays it; after the ideas it is his
-    assert.equal(GIVING_WAY, 0.86);
+    // where the ideas give way the piece is played as Grünfeld plays it, and after them
+    const his = { elaboration: PLAYED_PIECE, factor: 1, hum: null };
     for (const [at, branch] of [
-      [1, 0],
-      [1.5, 0],
+      [IDEAS + GIVING_WAY, 0],
+      [IDEAS + 0.95, 0],
+      [2, 0],
+      [2.5, 0],
       [END, 1],
     ])
-      assert.equal(stageAt(at, branch).elaboration, 1);
+      assert.deepEqual(stageAt(at, branch).played, his);
+    // the factors are hundredths, from as much as there is to as it is
+    assert.equal(stageAt(IDEAS + GIVING_WAY / 2).played.factor, 1.45);
     // the thumb is at the ideas until their words are half gone
-    assert.ok(Math.abs(stageAt(TURNS[0]).words - 0.5) < 1e-9);
+    assert.ok(Math.abs(stageAt(IDEAS + TURNS[1]).words - 0.5) < 1e-9);
   });
-  it('lets the words give way first past the front page’s last point, and what the roll gave come in behind', () => {
-    const past = (part: number): number => GIVING_WAY + (1 - GIVING_WAY) * part;
+  it('lets the words give way first past that point, and what the roll gave come in behind', () => {
+    const past = (part: number): number => IDEAS + GIVING_WAY + (1 - GIVING_WAY) * part;
     const [early, half, late] = [stageAt(past(0.2)), stageAt(past(0.5)), stageAt(past(0.8))];
     assert.ok(early.words > 0.5 && early.words < 1);
     assert.equal(early.right.amount, 0);
@@ -207,15 +243,15 @@ describe('what the roll shows along the fader', () => {
     assert.equal(STOPS[late.right.stop].shows.the, 'corrected');
   });
   it('passes from the corrections to the base text continuously: a note comes apart as far as the way is gone', () => {
-    let before = stageAt(1 + 1e-9);
+    let before = stageAt(2 + 1e-9);
     for (let step = 1; step < 50; step++) {
-      const stage = stageAt(1 + step / 50);
+      const stage = stageAt(2 + step / 50);
       assert.ok(Math.abs(stage.left.amount + stage.right.amount - 1) < 1e-12);
       assert.ok(stage.move >= before.move && stage.move - before.move < 0.04);
       assert.ok(stage.right.amount >= (step === 1 ? 0 : before.right.amount));
       before = stage;
     }
-    assert.equal(stageAt(1.5).move, 0.5);
+    assert.equal(stageAt(2.5).move, 0.5);
   });
   it('changes nowhere by a leap, from one end to the other', () => {
     const amounts = (at: number): number[] => {
@@ -224,7 +260,7 @@ describe('what the roll shows along the fader', () => {
       const shown = STOPS.map((_, stop) =>
         left.stop === stop ? left.amount : right.stop === stop ? right.amount : 0,
       );
-      return [words, roll, ...shown.slice(1)];
+      return [words, roll, ...shown];
     };
     for (let at = 0; at < END; at += 0.001) {
       const [a, b] = [amounts(at), amounts(at + 0.001)];
@@ -259,6 +295,14 @@ describe('a chosen idea’s slider', () => {
   });
   it('starts in its middle, as written, from the voice with the accompaniment to its most in sixteenths', () => {
     assert.deepEqual(settingAt(START), { stretch: 1, strength: 1.6 });
+    // as strongly as the fader exaggerates everything: where the strength is that, at the ends beyond them
+    assert.deepEqual([positionOf(1.3), positionOf(1.9)], [0, 1]);
+    assert.ok(Math.abs(positionOf(1.6) - 0.5) < 1e-12);
+    assert.deepEqual([positionOf(1), positionOf(2.5)], [0, 1]);
+    for (let k = 0; k <= 60; k++) {
+      const strength = Math.round((1.3 + k / 100) * 100) / 100;
+      assert.equal(settingAt(positionOf(strength)).strength, strength);
+    }
     assert.deepEqual(settingAt(0), { stretch: 0, strength: 1.3 });
     assert.deepEqual(settingAt(1), { stretch: 2, strength: 1.9 });
     assert.deepEqual(settingAt(-1), settingAt(0));

@@ -13,23 +13,37 @@
 // beside its place on the roll.
 import { showMpmTitle } from '../page/cards.ts';
 import { element, setFill } from '../page/dom.ts';
-import { heard, HEARD_WORDS, RENDERED, voiceElaboration } from '../page/mix.ts';
+import { HEARD_WORDS, voiceElaboration } from '../page/mix.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
-import { pianoPlays } from '../shared/shape.ts';
 import { mpmElements } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
 import { branchChoice } from './branches.ts';
-import { endOf, FORK, placesOf, stageAt, STOPS, TURNS, type Stage } from './fader.ts';
+import {
+  endOf,
+  FORK,
+  IDEAS,
+  INNER,
+  nearest,
+  PIECE,
+  placesOf,
+  stageAt,
+  STOPS,
+  TURNS,
+  type Played,
+  type Stage,
+} from './fader.ts';
 import { along, clamp } from './geometry.ts';
 import { wantMusicFont } from './glyphs.ts';
-import { standingTo, voicedAt, type Level } from './levels.ts';
+import { Sung } from './level-voice.ts';
+import { layLevel, standingTo, type Ground, type Level } from './levels.ts';
 import {
   COARSE,
   elaborationOf,
   FINE,
   Local,
+  positionOf,
   settingAt,
   START,
   STRETCHES,
@@ -42,7 +56,14 @@ import { Pictures } from './pictures.ts';
 import { headOf, putSaid, putTip, remarkSaid, rendered } from './said.ts';
 import type { Sounded } from './rendering.ts';
 import { RollView } from './roll.ts';
-import { createPassagePlayer, type Emphasis, type PassageListeners, type PassagePlayer } from './passage.ts';
+import {
+  createPassagePlayer,
+  type Emphasis,
+  type PassageListeners,
+  type PassagePlayer,
+  type PassageVoice,
+} from './passage.ts';
+import { elementNames, exaggerable } from './remarks.ts';
 import { silentPlayer } from './sound.ts';
 import { Track } from './track.ts';
 import type { Marked, RollNote } from './types.ts';
@@ -119,10 +140,10 @@ const player: PassagePlayer = new URLSearchParams(location.search).has('silent')
 
 /** What the calls of the work file say, by their ids, for naming what a remark wrote. */
 let instructions = new Map<string, Instruction>();
-/** The stop of the fader that is nearest. */
-let stop = 0;
-/** The setting the piece plays at from the line, as it was asked for last (`voiceElaboration`). */
-let lineSetting: number | null = null;
+/** The stop of the fader that is nearest: the page opens at the ideas. */
+let stop = IDEAS;
+/** What the piece plays as from the line, as it was asked for last (`playedKey`). */
+let lineKey: string | null = null;
 const atIdeas = (): boolean => STOPS[stop].shows.the === 'ideas';
 /** What lies under the piece: the layers and the rolls, for the stops after the ideas (under.ts). */
 const beneath = new Under(
@@ -143,6 +164,10 @@ view.scansChanged = () => {
 let noted: Pointed | null = null;
 /** Where the chosen idea's slider stands, from 0 to 1: how it is brought out (local.ts). */
 let position = START;
+/** Whether the slider was moved by hand: it is then apart from the fader until that moves again. */
+let apart = false;
+/** Where the slider is to stand as the fader has it: as strongly as the fader has every instruction exaggerated. */
+const mirrored = (): number => positionOf(view.stage.played.factor);
 
 /* ---------- what is said over the roll ---------- */
 
@@ -407,39 +432,97 @@ function msNow(tick: Ticks): Ms {
   const local = bringing && bringing === view.chosen && atIdeas() ? own.headAt(tick) : null;
   if (local !== null) return local;
   // the piece from the line, where it is drawn at the level it is played at
-  const levelled = bringing || played?.setting !== lineSetting ? null : played.level;
+  const levelled = bringing || lineLevel?.key !== lineKey ? null : lineLevel.level;
   if (levelled) return levelled.headAt(tick);
   return clock && bringing ? along(clock.dates, clock.ms, tick) : (described?.laid.msAt(tick) ?? 0);
 }
 
 /* ---------- the piece as it is played from the line ---------- */
 
-/** The pictures of the front page's settings, laid on the roll: the one the fader is at is drawn around the line. */
-const settings = new Pictures(player, RENDERED, () => {
-  showPlayed(false);
-});
-/** The level the piece is played at from the line, as it is drawn, and its setting; null where that is the roll's own notes. */
-let played: { readonly level: Level; readonly setting: number } | null = null;
+/** The xml:ids of every instruction of the MPM that can be exaggerated, once it is read. */
+let everything: readonly string[] = [];
+/** What tells one playing from the line from another: its setting, how exaggerated, how loudly hummed over. */
+const playedKey = ({ elaboration, factor, hum }: Played): string =>
+  `${voiceElaboration(elaboration)}×${factor}~${hum ?? ''}`;
+/** The emphasis that has every instruction exaggerated by a factor, nothing held back; none at ×1. */
+const exaggerated = (factor: number): Emphasis | undefined =>
+  factor > 1 && everything.length > 0 ? { ids: everything, factor, attenuation: 1 } : undefined;
+/** How strongly the voice's line is drawn for the humming as loud as a gain, as for a setting of the front page's. */
+const voicedOf = (hum: number): number => clamp(1.25 * Math.sqrt(hum), 0, 1);
+
+/** The roll the levels are laid on, once it is there. */
+let ground: Ground | null = null;
+/** The levels of the piece exaggerated, by how much (`playedKey` without the humming), laid once their pictures have come. */
+const exaggeratedLevels = new Map<string, Level>();
+const EXAGGERATED_KEPT = 12;
+const asked = new Set<string>();
+/** The level the line goes by while the piece plays from it, and what it is of; null for the roll's own notes. */
+let lineLevel: { readonly level: Level; readonly key: string } | null = null;
 
 /**
- * What is drawn around the line of the piece as it is played from there, at the setting the fader
- * is at: where that is the piece as Grünfeld plays it, the roll's own notes; else the player's
- * picture of it once that has come, and until then what was drawn before. With `ask` its picture
- * is asked for (not at every movement of the thumb).
+ * What is drawn around the line of the piece as it is played from there: from the ideas on, the
+ * player's picture of the piece as exaggerated as the fader has it, once that has come (until then
+ * what was drawn before), its voice's line as strongly as it is hummed over; the roll's own notes
+ * where it is played as Grünfeld plays it, and at the inner voice, which shows its voice alone.
+ * With `ask` the picture is asked for (not at every movement of the thumb).
  */
 function showPlayed(glide: boolean, ask = false): void {
-  const setting = voiceElaboration(view.stage.elaboration);
-  const index = RENDERED.indexOf(setting);
-  if (index < 0 || pianoPlays(setting) === 'piece') {
-    played = null;
+  const what = view.stage.played;
+  const emphasis = what.elaboration === PIECE ? exaggerated(what.factor) : undefined;
+  if (!emphasis || !ground) {
+    if (what.elaboration !== INNER) lineLevel = null;
     view.global(null, 0, glide);
     return;
   }
-  if (ask) void settings.want(index);
-  const level = settings.laid(index, null);
+  const key = `${what.elaboration}×${what.factor}`;
+  const level = exaggeratedLevels.get(key);
+  if (level) {
+    lineLevel = { level, key: playedKey(what) };
+    view.global(level, voicedOf(what.hum ?? 0), glide);
+    return;
+  }
+  if (!ask || asked.has(key)) return;
+  asked.add(key);
+  const on = ground;
+  player
+    .picture(what.elaboration, emphasis)
+    .then((picture) => {
+      exaggeratedLevels.set(key, layLevel(picture, on));
+      for (const old of exaggeratedLevels.keys())
+        if (exaggeratedLevels.size > EXAGGERATED_KEPT && old !== key) exaggeratedLevels.delete(old);
+      showPlayed(false);
+    })
+    .catch((error: unknown) => {
+      console.warn('What is played from the line could not be drawn.', error);
+    })
+    .finally(() => asked.delete(key));
+}
+
+/* ---------- the inner voice ---------- */
+
+/** The level of the inner voice, the melody sung over the accompaniment, and its voice as it sounds, drawn. */
+const innerLevel = new Pictures(player, [INNER], () => {
+  showInner();
+});
+let innerVoice: PassageVoice | null = null;
+let innerSung: Sung | null = null;
+
+/** The inner voice's picture, where the fader is on its way from it: the voice alone, as far as it is drawn. */
+function showInner(ask = false): void {
+  const there = view.stage.left.stop < IDEAS && view.stage.left.amount > 0.01;
+  if (ask && there && described) {
+    void innerLevel.want(0);
+    player.voice({ from: 0, to: described.piece.end, elaboration: INNER }, (voice) => {
+      innerVoice = voice;
+      showInner();
+    });
+  }
+  const level = innerLevel.laid(0, null);
   if (!level) return;
-  played = { level, setting };
-  view.global(level, voicedAt(setting), glide);
+  if (innerVoice && (innerSung?.voice !== innerVoice || innerSung.level !== level))
+    innerSung = new Sung(innerVoice, level);
+  view.inner(level, innerSung ? [innerSung.own] : []);
+  if (lineKey?.startsWith(`${voiceElaboration(INNER)}×`)) lineLevel = { level, key: lineKey };
 }
 
 /* ---------- a chosen idea's own slider ---------- */
@@ -465,11 +548,23 @@ function showOwn(glide: boolean): void {
   own.show(marked && { marked, ...(emphasis && { emphasis }) }, settingAt(position).stretch, glide);
 }
 
-/** Where the ideas are, what the piece is played as from the line: the front page's name for it. */
+/** What the piece is played as from the line, in short and for assistive technology; null where the ideas have given way. */
+function heardAt(stage: Stage): { readonly short: string; readonly words: string } | null {
+  if (stage.left.stop >= IDEAS && stage.words < 0.5) return null;
+  const { elaboration, factor, hum } = stage.played;
+  if (elaboration === INNER) return { short: 'melody and accompaniment', words: HEARD_WORDS.accompaniment };
+  if (factor <= 1) return { short: 'piece', words: 'the piece as Grünfeld plays it' };
+  const times = `×${factor.toFixed(2)}`;
+  return hum
+    ? { short: `piece ${times}, hummed`, words: `the piece exaggerated ${times}, hummed over` }
+    : { short: `piece ${times}`, words: `the piece exaggerated ${times}` };
+}
+
+/** Over the fader, where the inner voice and the ideas are, what the piece is played as from the line. */
 function showHeard(stage: Stage): void {
-  const ideas = stage.words >= 0.5;
-  ui.heard.value = ideas ? heard(stage.elaboration) : '';
-  ui.heard.hidden = !ideas;
+  const said = heardAt(stage);
+  ui.heard.value = said?.short ?? '';
+  ui.heard.hidden = !said;
 }
 
 /** How long the thumb rests at another setting before the piece goes on at it, as on the front page. */
@@ -487,6 +582,9 @@ function moved(place: number, branch: number): void {
   showBranch(branch);
   showHeard(stage);
   showPlayed(true);
+  showInner();
+  // an idea's slider follows the fader again once that moves
+  apart = false;
   // the words are going: nothing of them is pointed at any more, and no idea is chosen. The stops
   // after the ideas are of other things than the ideas: what is followed through them is a note
   if (stage.words < 0.5) {
@@ -505,16 +603,27 @@ function moved(place: number, branch: number): void {
  */
 function settled(next: number): void {
   const fromLine = (): boolean => state !== 'stopped' && !bringing;
-  // rested on, the setting's picture is asked for, and the piece goes on at it
+  // rested on, what is played there is asked for, and the piece goes on as it; a chosen idea's
+  // slider follows, and its passage is played again as it then has it
   resting = setTimeout(() => {
     showPlayed(true, true);
-    if (fromLine() && lineSetting !== voiceElaboration(view.stage.elaboration)) void playOn(view.playheadMs);
+    showInner(true);
+    if (fromLine() && lineKey !== playedKey(view.stage.played)) void playOn(view.playheadMs);
+    const marked = view.chosen;
+    if (marked && !apart && Math.abs(position - mirrored()) > 1e-6) {
+      slideTo(mirrored());
+      slid();
+    }
   }, RESTING);
   if (next === stop) return;
   stop = next;
   noted = null;
   showOwn(false);
-  history.replaceState(null, '', next === 0 ? location.pathname + location.search : `#${STOPS[next].key}`);
+  history.replaceState(
+    null,
+    '',
+    next === IDEAS ? location.pathname + location.search : `#${STOPS[next].key}`,
+  );
   const marked = view.chosen;
   if (marked && unlocked) void bring(marked);
   else if (fromLine()) void playOn(view.playheadMs);
@@ -530,10 +639,10 @@ const track = new Track(
   {
     onMove: moved,
     onSettle: settled,
-    // where the ideas are, the place is also what the piece is played as
-    say: (at, branch) => {
-      const stage = stageAt(at, branch);
-      return stage.words >= 0.5 ? `${STOPS[0].label}, ${HEARD_WORDS[heard(stage.elaboration)]}` : null;
+    // where the inner voice and the ideas are, the place is also what the piece is played as
+    say: (at, branch): string | null => {
+      const said = heardAt(stageAt(at, branch));
+      return said && `${STOPS[nearest(at, branch)].label}, ${said.words}`;
     },
   },
   TURNS,
@@ -546,6 +655,8 @@ const showBranch = branchChoice(ui.branches, STOPS, (branch) => {
   else track.go(endOf(branch));
 });
 showBranch(0);
+// the page opens at the ideas
+track.go(IDEAS, false);
 
 /** What a playing tells the page, as long as it is the latest: where it is, and when it is over. */
 function listeners(mine: number, over: () => void): PassageListeners {
@@ -655,10 +766,11 @@ async function playOn(from: Ms = at): Promise<void> {
   const d = described;
   if (!d) return;
   halt();
-  const { elaboration } = view.stage;
-  lineSetting = voiceElaboration(elaboration);
-  // what it is played at is drawn around the line, once its picture has come
+  const played = view.stage.played;
+  lineKey = playedKey(played);
+  // what it is played as is drawn around the line, once its picture has come
   showPlayed(false, true);
+  showInner(true);
   if (view.brought) view.bring(null, true);
   clock = null;
   const mine = turn;
@@ -673,7 +785,13 @@ async function playOn(from: Ms = at): Promise<void> {
   showState();
   await start(
     mine,
-    { from: Math.max(0, first), to: d.piece.end, elaboration },
+    {
+      from: Math.max(0, first),
+      to: d.piece.end,
+      elaboration: played.elaboration,
+      emphasis: played.elaboration === PIECE ? exaggerated(played.factor) : undefined,
+      hum: played.hum ?? undefined,
+    },
     listeners(mine, () => {
       // at its end the line goes back to the beginning
       at = 0;
@@ -720,9 +838,10 @@ function choose(marked: Marked | null): void {
   view.choose(marked);
   // its notes stand out from the rest, at a level
   view.stand(marked ? standingTo(marked) : null);
-  // an idea's slider is its own: another starts where the slider starts
+  // an idea's slider starts as the fader has it: as strongly as everything is exaggerated there
   if (marked !== before) {
-    position = START;
+    position = mirrored();
+    apart = false;
     showStrength();
   }
   if (marked) own.prepare();
@@ -934,6 +1053,7 @@ function slid(): void {
   if (marked && unlocked) void bring(marked);
 }
 ui.bring.addEventListener('input', () => {
+  apart = true;
   slideTo(Number(ui.bring.value));
 });
 ui.bring.addEventListener('change', slid);
@@ -951,6 +1071,7 @@ const KEYS: Readonly<Record<string, number>> = {
 ui.bring.addEventListener('keydown', (event) => {
   if (!(event.key in KEYS) || event.metaKey || event.ctrlKey || event.altKey) return;
   event.preventDefault();
+  apart = true;
   const by = KEYS[event.key];
   slideTo(position + (event.shiftKey && Math.abs(by) === FINE ? Math.sign(by) * COARSE : by));
 });
@@ -1069,14 +1190,16 @@ async function load(): Promise<void> {
   // the reconstruction's own title, from the MPM: the card's and the tab's, as on the front page
   void showMpmTitle(ui.infoTitle, Promise.resolve(parsed));
   view.set(described.roll, described.marked);
-  const ground = {
+  ground = {
     msAt: described.laid.msAt,
     notes: described.roll.notes,
     signature: described.roll.signature,
   };
   pictures.ground = ground;
-  settings.ground = ground;
+  innerLevel.ground = ground;
+  everything = exaggerable(elementNames(mpm));
   showPlayed(false, true);
+  showInner(true);
   ui.loading.hidden = true;
   ui.play.disabled = false;
   showInsets();

@@ -966,13 +966,12 @@ chosen, its passage plays instead. After the ideas nothing of this is seen, the 
 words being gone there anyway.
 
 What is in sight around the line is what is played from it. Where the fader has the piece played
-at another setting of the front page's than the piece as Grünfeld plays it (below), the roll's own
-notes there give way to that level, the player's picture of the setting laid on the roll as an
-idea's levels are (`Pictures` over the front page's rendered settings, `RollView.global`): the
-piano's notes, the voice's line as strongly as the setting has the voice, the pedals as the piano
-is played with them there; and the line goes by that level's clock. A setting's picture is asked
-for where the thumb comes to rest, and until it has come what was drawn before stays; from one
-to the next the notes glide as an idea's do. The ideas keep their own: in the passage of a remark
+exaggerated (below), the roll's own notes there give way to the player's picture of the piece so
+played, laid on the roll as an idea's levels are (`RollView.global`): the piano's notes where that
+playing has them, the voice's line as strongly as it is hummed over, the pedals; and the line goes
+by that level's clock. A picture is asked for where the thumb comes to rest (the last twelve are
+kept), and until it has come what was drawn before stays; from one to the next the notes glide as
+an idea's do. The ideas keep their own: in the passage of a remark
 that is lit the roll's own notes stay (what pointing at it plays), and a chosen idea's passage is
 as its own slider has it, whatever the fader plays the piece as. The voice is drawn as its line,
 not as it sounds.
@@ -1050,9 +1049,13 @@ the thumb, and catch up when it rests). The voice's picture goes with the notes 
 is heard anew only when the thumb is let go (_The voice's picture goes with the slider_, below).
 The passage is played again when the thumb is let go, or
 a key that moved it, not at every movement. The keys move it by a hundredth of its length, with
-Shift or the page keys by a tenth, and Home and End to its ends. The setting is the idea's own,
-whatever the fader plays the piece as (below): every idea starts in the middle, as written, ×1.6.
-A remark that is only pointed at shows its notes as written, and is played so, ×1.5.
+Shift or the page keys by a tenth, and Home and End to its ends. It starts, and follows the
+fader, where it brings the idea out as strongly as the fader has every instruction exaggerated
+(`positionOf`, below): at the ideas ×1.9, at the slider's end, in sixteenths; half way along the
+fader's way from them ×1.45, as the voice with the accompaniment; and from ×1.3 down at its
+beginning. Moved by hand, it is set apart from the fader until that moves again, as the front
+page's details are. A remark that is only pointed at shows its notes as written, and is played
+so, ×1.5.
 
 As written, the roll shows its own notes, as described above. In the other two stretches it shows
 the player's picture of that setting (`PassagePlayer.picture`, made as a worker prepares what it
@@ -1141,14 +1144,26 @@ stays under it for those 280 ms, where the line would otherwise show), and is go
 same stretch only: at another stretch the voice is another, louder or under the piano, and until
 it has been heard there the line is all there is, as it is for an idea never heard.
 
-**The fader** (`fader.ts`, `track.ts`) lies in its panel over the roll, and all of the above is its left end:
-the ideas. Its way from there to the corrections is the front page's fader (`shared/shape.ts`),
-the widest on the track, about half of it: along it the piece is played from the line as the
-front page plays it there, from the harmonies in half notes, hurried and hummed over, at the
-ideas, to the piece as Grünfeld plays it at the front page's last point (0.86; `GIVING_WAY`), and
-what it is stands over the line at its left, in the front page's words (`heard`). The ideas stay
-over all of it; only past that last point do they give way, and the thumb is at the ideas until
-their words are half gone (`TURNS`), where the track turns to the next stop. From there it goes to what the reconstruction rests on, the roll as it was read and
+**The fader** (`fader.ts`, `track.ts`) lies in its panel over the roll, and all of the above is its
+second stop: the ideas, where the page opens. Before them, at its left end, is **the inner
+voice**: there the piece is played as the front page plays the accompaniment with the melody sung
+over it (its setting at 0.14, `INNER`), and the roll shows nothing but that voice as it sounds, the
+melody's spectrogram as level-voice.ts draws a passage's voice, laid on the level of that setting,
+without its accompaniment, without words; where it is not drawn yet, its line. It is drawn for the
+whole piece without being played (`PassagePlayer.voice`: the setting's recording, decoded for it
+alone and handed to the worker that draws), once the fader is on its way there. On the way to the
+ideas it goes over the first three quarters and the words come over the last three, slowly; what
+is played is the inner voice's up to half way, the ideas' from there. From the ideas on (`Played`,
+`playedAt`) the piece is played as Grünfeld plays it at the front page's last point (0.86,
+`PIECE`), but with every instruction of the MPM that espressivo can bring out exaggerated, nothing
+held back (`exaggerable`; the emphasis an idea's slider brings its own out with), and with the
+voice humming over it (the voice that setting renders, the humming's gain set apart from the
+setting's: `PassageRequest.hum`): at the ideas ×1.9 and as loud as the inner voice sings, both
+less and less in proportion along the way, until at `GIVING_WAY` (0.86 of it) the piece is his,
+×1 and no humming. What is played stands over the line at its left, in short. The ideas stay over
+all of that way, the widest on the track; only past that point do they give way, and the thumb is
+at the ideas until their words are half gone (`TURNS`), where the track turns to the next stop.
+From there it goes to what the reconstruction rests on, the roll as it was read and
 corrected and the takes' readings of it, and there it forks to the copies of the roll, a copy for
 each take (all below). It is a table: `STOPS`, each stop with its name, its group and what it
 shows, the two after the fork each with its branch; `COPIES`, which copy stands on which branch,
@@ -1181,8 +1196,8 @@ it has the focus, sets the branch. The stop is in the page's address
 fader has two stops in a group of their own, which the track does not name. What they show is made of the layers under the
 reconstruction (`layers/layers.ts`: `layersOf`, of the score, the transcription and the work file,
 which the page has; some 12 ms, in idle time once the page has loaded, or the moment the fader
-leaves the ideas if that comes first: `under.ts`). On the way to **Corrections**, past the front
-page's last point, the words of the remarks give way over the first half of what is left, and the
+leaves the ideas if that comes first: `under.ts`). On the way to **Corrections**, past
+`GIVING_WAY`, the words of the remarks give way over the first half of what is left, and the
 notes of the remark that is lit with them; the idea that is chosen is let go when half of the
 words are gone; behind them what the roll gave comes in: each note where the preferred take plays it,
 as long as it holds it and as loud as the corrections leave it (the page's own `played`), in the
@@ -1296,10 +1311,10 @@ remark wrote brought out, by as much as that slider says, every other dimension 
 only the passage is what keeps it to the remark. While a remark is brought out the notes are drawn
 where that rendering has them (`PassagePlayer.notes`, laid on the roll where the passage's first
 chord stands), and they move as the slider does. With nothing chosen, Space plays the piece from
-the line a click on nothing leaves, at the setting of the fader's place (below): on its way from
-the ideas the front page's, after them the piece as Grünfeld plays it. Where the thumb comes to
-rest at another setting, the piece goes on from the line at that one; it is not blended as on
-the front page. Around the line the roll draws what is played (above). `/described/?silent` starts no worker and makes no sound: the page keeps
+the line a click on nothing leaves, as the fader's place has it (below): at the inner voice the
+melody sung over the accompaniment, from the ideas on the piece exaggerated and hummed over, after
+them the piece as Grünfeld plays it. Where the thumb comes to rest at another place, the piece
+goes on from the line as that has it; it is not blended as on the front page. Around the line the roll draws what is played (above). `/described/?silent` starts no worker and makes no sound: the page keeps
 time by itself (`sound.ts`).
 
 Of the prototype's own reading side, the page leaves out: hearing the roll as it was played, or

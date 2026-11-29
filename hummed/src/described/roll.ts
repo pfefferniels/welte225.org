@@ -139,6 +139,12 @@ export class RollView {
   #globalWay: LevelWay | null = null;
   /** What is laid of the voice as it sounds on the level shown, and on the level on its way out. */
   #sounding: readonly Laid[] = [];
+  /**
+   * The inner voice's level, the melody sung over the accompaniment, as what both play is paired
+   * once; and its voice as it sounds, as far as it is drawn: at the inner voice the roll shows that
+   * voice alone, and its line where it is not drawn yet.
+   */
+  #inner: { readonly between: Between; readonly sounding: readonly Laid[] } | null = null;
   /** The panel of the chosen idea's line: its size, where it was last told to stand, and who is told. */
   #line: { readonly w: number; readonly h: number } | null = null;
   #lineWas = '';
@@ -298,6 +304,15 @@ export class RollView {
    * that level in place of the voice's line, as far as its sound has come; and a guess at it where
    * it has not. Told again when more has come; with none the line is all there is.
    */
+  /** The inner voice's level and its voice as it sounds, as far as it is drawn (level-voice.ts). */
+  inner(level: Level, laid: readonly Laid[]): void {
+    const before = this.#inner;
+    const same = before?.between.right === level;
+    this.#inner = { between: same ? before.between : between(null, level), sounding: laid };
+    for (const { sung } of laid) sung.there.aim(1, performance.now(), this.#glide);
+    this.draw();
+  }
+
   sung(laid: readonly Laid[]): void {
     // what was laid on the level before stays for as long as that level is on its way out
     const out = this.#localWay?.between.left ?? null;
@@ -652,7 +667,8 @@ export class RollView {
     );
     // the pedals, as much as there is of them everywhere: for a remark about the whole piece and
     // at the stops after the ideas, where notes stand everywhere
-    const atStops = STOPS[stage.left.stop].shows.the === 'ideas' ? stage.right.amount : 1;
+    const before = STOPS[stage.left.stop].shows.the;
+    const atStops = before === 'ideas' ? stage.right.amount : before === 'inner' ? 0 : 1;
     // on a copy's paper the staff positions have given way to the roll's tracks: on the way there, as far as it is gone
     const on = this.#onCopy;
     const staffed = on ? 1 - ease(on.gone) : 1;
@@ -694,6 +710,18 @@ export class RollView {
         byStanding(this.#standing),
         data.signature,
         this.#sounding,
+        now,
+      );
+    // at the inner voice, its voice alone: its sound as far as it is drawn, else its line
+    const inner = before === 'inner' && stage.left.amount > 0.01 ? this.#inner : null;
+    if (inner)
+      paintLevels(
+        sheet,
+        inner.between,
+        { left: 0, right: stage.left.amount, move: 1, voiced: 1, whole: stage.left.amount },
+        (note) => ('hand' in note ? 0 : 1),
+        data.signature,
+        inner.sounding,
         now,
       );
     if (played && stage.roll > 0.01)
@@ -754,6 +782,7 @@ export class RollView {
       (this.#localWay !== null && now - this.#localWay.start < GLIDE) ||
       (this.#globalWay !== null && now - this.#globalWay.start < GLIDE) ||
       this.#sounding.some((one) => one.sung.there.moving(now)) ||
+      (inner?.sounding.some((one) => one.sung.there.moving(now)) ?? false) ||
       this.#following.moving(now)
     )
       this.draw();

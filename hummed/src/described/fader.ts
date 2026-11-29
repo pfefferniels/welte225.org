@@ -1,18 +1,20 @@
 // The fader, as a table: its stops in their groups, and what the roll shows on the way from each
-// stop to the next. It runs from the ideas, what was said of the playing, to what the
-// reconstruction rests on: the roll as it was read and corrected, and every take's reading of it
+// stop to the next. It runs from the inner voice, the melody sung over the accompaniment, by the
+// ideas, what was said of the playing, to what the reconstruction rests on: the roll as it was read and corrected, and every take's reading of it
 // (base.ts). There it forks, a branch for each of the two takes, and at the end of each stands a
 // copy of the roll on paper: the copy that shows the version the take emulates, or the nearest
 // there is (paper.ts). A further stop on the way is a row of `STOPS` and a row of `WAYS`; the
 // track that is drawn of them (track.ts) knows of neither what they show.
 //
-// The way from the ideas to the corrections is the front page's fader (shared/shape.ts): along it
-// the piece is played as the front page plays it there, from the harmonies in half notes, hurried
-// and hummed over, at the ideas, to the piece as Grünfeld plays it at the fader's last point. The
-// ideas stay over all of that, and give way to what the roll gave only past that point, where the
-// piece is his. The way is the widest on the track, and the thumb is at the ideas until their
-// words are half gone.
-import { ELABORATION } from '../shared/shape.ts';
+// And what is played from the line at each place (`Played`): at the inner voice the front page's
+// setting of the accompaniment with the melody sung over it (shared/shape.ts); from the ideas on
+// the piece, with every instruction exaggerated (shared/emphasis.ts) and the inner voice humming
+// over it, both the less the further the way goes, until at `GIVING_WAY` it is the piece as
+// Grünfeld plays it. The ideas stay over all of that, and give way to what the roll gave only past
+// that point. That way is the widest on the track, and the thumb is at the ideas until their words
+// are half gone.
+import { EMPHASIS } from '../shared/emphasis.ts';
+import { ELABORATION, voiceDb } from '../shared/shape.ts';
 import { clamp, smoothstep } from './geometry.ts';
 
 /**
@@ -37,11 +39,13 @@ export const COPIES: readonly CopyNamed[] = [
 ];
 
 /**
- * What a stop shows of its own: the ideas (the words on the roll, and the notes of the remark
- * that is lit); what the roll gave, as the reconstruction corrects it; every take's reading of
- * each note; a copy's paper under the holes of its version.
+ * What a stop shows of its own: the inner voice (its sound, the melody's spectrogram, and nothing
+ * of the accompaniment); the ideas (the words on the roll, and the notes of the remark that is
+ * lit); what the roll gave, as the reconstruction corrects it; every take's reading of each note;
+ * a copy's paper under the holes of its version.
  */
 export type Shows =
+  | { readonly the: 'inner' }
   | { readonly the: 'ideas' }
   | { readonly the: 'corrected' }
   | { readonly the: 'readings' }
@@ -63,6 +67,7 @@ const RESTS_ON = '';
 const ON_PAPER = 'On paper';
 
 export const STOPS: readonly Stop[] = [
+  { key: 'inner-voice', label: 'Inner voice', group: 'Inner voice', shows: { the: 'inner' } },
   { key: 'ideas', label: 'Ideas', group: 'Ideas', shows: { the: 'ideas' } },
   { key: 'corrections', label: 'Corrections', group: RESTS_ON, shows: { the: 'corrected' } },
   { key: 'base-text', label: 'Base Text', group: RESTS_ON, shows: { the: 'readings' } },
@@ -78,6 +83,8 @@ export const STOPS: readonly Stop[] = [
 /** The stop the track forks at, and the place of a branch's end: places are counted in stops along the way taken. */
 export const FORK = STOPS.findIndex((stop) => stop.branch !== undefined) - 1;
 export const END = FORK + 1;
+/** The ideas' stop, where the page opens. */
+export const IDEAS = STOPS.findIndex(({ shows }) => shows.the === 'ideas');
 /** The stop at the end of a branch. */
 export const endOf = (branch: number): number =>
   STOPS.findIndex((stop, index) => index > FORK && stop.branch === branch);
@@ -110,12 +117,24 @@ const held = (amount: number): Ramp => ({ from: amount, to: amount, over: [0, 1]
 const ALL_THE_WAY = [0, 1] as const;
 
 /**
- * Where on the way from the ideas they begin to give way: at the front page's last point, the
- * piece as Grünfeld plays it. Before it the way is the ideas' own.
+ * Where on the way from the ideas the piece has come to be played as Grünfeld plays it, nothing
+ * exaggerated and the humming gone, and the ideas begin to give way. Before it the way is theirs.
  */
-export const GIVING_WAY: number = ELABORATION.points[ELABORATION.points.length - 1];
+export const GIVING_WAY = 0.86;
 /** A part of what is left of the way after that point, as a place along the whole way. */
 const late = (part: number): number => GIVING_WAY + (1 - GIVING_WAY) * part;
+
+/**
+ * From the inner voice to the ideas: its picture, what only it shows, goes; the words come, and
+ * the notes of the remark that is lit with them, slowly.
+ */
+const FROM_INNER_VOICE: Way = {
+  words: { from: 0, to: 1, over: [0.25, 1] },
+  roll: { from: 0, to: 1, over: [0.25, 1] },
+  left: { from: 1, to: 0, over: [0, 0.75] },
+  right: held(0),
+  move: held(1),
+};
 
 /**
  * Leaving the ideas, past the front page's last point: the words give way first, and the notes of
@@ -145,13 +164,13 @@ const ONE_TO_THE_NEXT: Way = {
  * is the same along either branch: the readings of the take followed become the holes of its
  * version, the other take's go, and the paper comes.
  */
-export const WAYS: readonly Way[] = [FROM_IDEAS, ONE_TO_THE_NEXT, ONE_TO_THE_NEXT];
+export const WAYS: readonly Way[] = [FROM_INNER_VOICE, FROM_IDEAS, ONE_TO_THE_NEXT, ONE_TO_THE_NEXT];
 
 /**
  * For each way, how far along it a place is nearer the stop after it than the one before: half
  * way, and on the way from the ideas where their words are half gone.
  */
-export const TURNS: readonly number[] = [late(0.25), 0.5, 0.5];
+export const TURNS: readonly number[] = [0.5, late(0.25), 0.5, 0.5];
 
 /** The stop a place of the fader is nearest, on the branch taken: places are counted in stops, 0 the first. */
 export const nearest = (at: number, branch = 0): number => {
@@ -161,11 +180,12 @@ export const nearest = (at: number, branch = 0): number => {
 };
 
 /**
- * How much wider than the others the way from one group to the next is on the track; and the way
- * from the ideas, the front page's fader, wider still.
+ * How much wider than the others the way from one group to the next is on the track; the way from
+ * the inner voice, wider, for the two names; and the way from the ideas, along which the piece is
+ * played ever less exaggerated, wider still.
  */
 const APART = 1.35;
-const IDEAS_WIDE = 3;
+const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = { inner: APART, ideas: 2 };
 
 /**
  * Where the stops stand on the track, from 0 to 1: the stops of the trunk and one end of a
@@ -175,9 +195,7 @@ export function placesOf(all: readonly Pick<Stop, 'group' | 'branch' | 'shows'>[
   const stops = all.filter((stop) => (stop.branch ?? 0) === 0);
   const ways = stops
     .slice(1)
-    .map((stop, i) =>
-      stops[i].shows.the === 'ideas' ? IDEAS_WIDE : stop.group === stops[i].group ? 1 : APART,
-    );
+    .map((stop, i) => WIDE[stops[i].shows.the] ?? (stop.group === stops[i].group ? 1 : APART));
   const whole = ways.reduce((sum, way) => sum + way, 0) || 1;
   let gone = 0;
   return stops.map((_, i) => (i === 0 ? 0 : (gone += ways[i - 1]) / whole));
@@ -186,10 +204,44 @@ export function placesOf(all: readonly Pick<Stop, 'group' | 'branch' | 'shows'>[
 const along = ({ from, to, over }: Ramp, way: number): number =>
   from + (to - from) * smoothstep(over[0], over[1], way);
 
+/**
+ * What is played from the line: a setting of the front page's (0 to 1), every instruction of the
+ * MPM exaggerated by a factor (×1: as it is), and the humming as loud as a gain (null: as the
+ * setting has it).
+ */
+export interface Played {
+  readonly elaboration: number;
+  readonly factor: number;
+  readonly hum: number | null;
+}
+
+/** The front page's settings: the accompaniment with the melody sung over it, and the piece with the voice humming along. */
+export const INNER = ELABORATION.points[ELABORATION.piano.plays.indexOf('accompaniment')];
+export const PIECE = ELABORATION.points[ELABORATION.piano.plays.indexOf('piece')];
+/** How loud the voice sings at the inner voice: at the ideas it hums over the piece as loud. */
+const SUNG = 10 ** (voiceDb(INNER) / 20);
+/** The piece as Grünfeld plays it, as the front page has it, the humming all but gone. */
+const HIS: Played = { elaboration: PIECE, factor: 1, hum: null };
+
+/**
+ * What is played at a place: the inner voice's own up to half way from it; from there to where the
+ * ideas give way the piece, every instruction exaggerated from as much as there is (×1.9) to not at
+ * all, and hummed over from as loud as the inner voice sings to not at all; after that, his.
+ */
+export function playedAt(way: number, gone: number): Played {
+  const inner = STOPS[way].shows.the === 'inner';
+  if (inner && gone < TURNS[way]) return { elaboration: INNER, factor: 1, hum: null };
+  const fromIdeas = inner ? 0 : STOPS[way].shows.the === 'ideas' ? gone : null;
+  const left = fromIdeas === null ? 0 : 1 - clamp(fromIdeas / GIVING_WAY, 0, 1);
+  const factor = Math.round((1 + (EMPHASIS.factor[1] - 1) * left) * 100) / 100;
+  // exaggerated by nothing, it is his: the humming has gone with it
+  if (factor <= 1) return HIS;
+  return { elaboration: PIECE, factor, hum: Math.round(SUNG * left * 1000) / 1000 };
+}
+
 /** What the roll shows at a place of the fader, and what is played from the line there. */
 export interface Stage {
-  /** The front page's setting the piece is played at from the line, 0 to 1. */
-  readonly elaboration: number;
+  readonly played: Played;
   readonly words: number;
   readonly roll: number;
   /** The stops on either side of the place, and how much there is of what only each of them shows. */
@@ -205,8 +257,7 @@ export function stageAt(at: number, branch = 0, ways: readonly Way[] = WAYS): St
   const gone = place - first;
   const way = ways[first];
   return {
-    // on the way from the ideas the front page's fader, and after it the piece as Grünfeld plays it
-    elaboration: first === 0 ? gone : 1,
+    played: playedAt(first, gone),
     words: along(way.words, gone),
     roll: along(way.roll, gone),
     left: { stop: first, amount: along(way.left, gone) },

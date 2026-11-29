@@ -106,6 +106,7 @@ export function paintLevels(
         alpha: amounts.whole * strength(b),
       });
   const seen = drawn.flatMap(({ note, sounded, alpha }) => {
+    if (alpha <= 0.01) return [];
     const r = sheet.rect(note, sounded);
     return sheet.seen(r.x - 14, r.x + r.w) ? [{ note, r, alpha }] : [];
   });

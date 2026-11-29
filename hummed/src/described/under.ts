@@ -83,7 +83,7 @@ export class Under {
 
   /** The fader is at a place where a stop shows this: what it needs is made or asked for. */
   want(shows: Shows): void {
-    if (shows.the !== 'ideas') this.#wantLayers();
+    if (shows.the !== 'ideas' && shows.the !== 'inner') this.#wantLayers();
     if (shows.the === 'readings' || shows.the === 'copy') this.#wantRolls();
   }
 
@@ -155,7 +155,7 @@ export class Under {
     const d = this.#described;
     const { shows } = STOPS[stop];
     const layers = this.#layers;
-    if (!d || !layers || shows.the === 'ideas') return null;
+    if (!d || !layers || shows.the === 'ideas' || shows.the === 'inner') return null;
     const { bars } = d.piece;
     if (shows.the === 'copy') {
       const branch = STOPS[stop].branch ?? 0;

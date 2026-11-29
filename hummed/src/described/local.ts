@@ -10,8 +10,9 @@
 // Where a stretch plays the piece as written, the roll shows its own notes; else the player's
 // picture of that setting (pictures.ts), as far as the idea's passage and what is played around
 // it go (levels.ts), the idea brought out in it. The rest of the roll stays as it is. The setting
-// is the idea's, whatever the fader sets for the piece: every idea starts in the slider's middle,
-// as written. Once the passage has been heard so,
+// is the idea's: it starts, and follows the fader, where it brings the idea out as strongly as
+// the fader has every instruction exaggerated (`positionOf`); moved by hand, it is set apart from
+// the fader until that moves again. Once the passage has been heard so,
 // the voice's line gives way to the voice as it sounded (level-voice.ts). And while the slider
 // moves on from there, the picture of what was heard goes with it: laid on the level as the slider
 // now has it, each of its columns where that level has its place in the score, as a guess at what
@@ -67,6 +68,22 @@ export function settingAt(position: number): { readonly stretch: number; readonl
   const { to, strength } = STRETCHES[stretch];
   const gone = to > from ? (at - from) / (to - from) : 1;
   return { stretch, strength: Math.round((strength[0] + (strength[1] - strength[0]) * gone) * 100) / 100 };
+}
+
+/**
+ * The place of the slider at which an idea is brought out as strongly as asked: where the strength
+ * rises through it, and at the slider's ends beyond them.
+ */
+export function positionOf(strength: number): number {
+  let from = 0;
+  for (const {
+    to,
+    strength: [a, b],
+  } of STRETCHES) {
+    if (strength <= b) return strength <= a ? from : from + ((strength - a) / (b - a)) * (to - from);
+    from = to;
+  }
+  return 1;
 }
 
 /** How many passages' voices are kept as they sounded (each some 0.2 MB, and its picture). */

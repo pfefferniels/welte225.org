@@ -116,6 +116,8 @@ export function silentPlayer(
     notes,
     picture,
     stop,
+    // nothing sounds, so there is no voice to draw
+    voice: () => undefined,
     unlock: () => undefined,
     play: async (request, listeners = {}) => {
       stop();

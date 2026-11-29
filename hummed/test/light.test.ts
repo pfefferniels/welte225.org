@@ -39,7 +39,7 @@ describe('the notes around the line', () => {
     assert.equal(light.level(near.mpm.ms, near.mpm.msEnd), 1);
     // its pedals stand where the roll's own stood
     assert.deepEqual(light.stretches, []);
-    assert.ok(light.levelStretch && light.levelStretch.alpha === 1);
+    assert.equal(light.levelStretch?.alpha, 1);
     const half = lightOf([], 0, 1, head, 1, 0.5);
     assert.equal(half.note(near), 0.5);
   });
