@@ -172,6 +172,8 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
       level: {
         notes: notes.sort((a, b) => b.sounded.velocity - a.sounded.velocity),
         voice: [],
+        // the pedals are shown as the take presses them (`presses`)
+        pedals: [],
         headAt: roll.msAt,
       },
       read: new Map(

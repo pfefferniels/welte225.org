@@ -15,7 +15,7 @@ import type { Picture, PictureClock } from '../shared/played.ts';
 import { voiceDb } from '../shared/shape.ts';
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
 import { along, clamp } from './geometry.ts';
-import type { Sounded } from './rendering.ts';
+import type { PedalKind, Sounded } from './rendering.ts';
 import { spell, stepOf, type Signature, type Spelled, type StaffName } from './staff.ts';
 import type { Marked, RollNote } from './types.ts';
 
@@ -49,11 +49,21 @@ export interface LevelVoice {
   readonly msEnd: Ms;
 }
 
+/** Where a pedal is from a moment on, as the piano is played with it at a level: 0 up, 127 down. */
+export interface LevelPedal {
+  readonly kind: PedalKind;
+  readonly date: Ticks;
+  readonly ms: Ms;
+  readonly value: number;
+}
+
 export interface Level {
   /** The piano's notes, the loudest first. */
   readonly notes: readonly LevelNote[];
   /** The voice's line, in the order it is sung. */
   readonly voice: readonly LevelVoice[];
+  /** The pedals' moves, in the order of time: none where the piano is played without them. */
+  readonly pedals: readonly LevelPedal[];
   /** Where the line is on the roll while this level plays and the player says it is at a tick. */
   readonly headAt: (tick: Ticks) => Ms;
 }
@@ -141,15 +151,26 @@ export function layLevel(
     return { key, date, end, pitch, staff: staffAt(pitch), step, ms: laid(note.on), msEnd: laid(note.off) };
   });
 
+  const pedals = (['sustain', 'soft'] as const)
+    .flatMap((kind) =>
+      picture.pedals[kind].map(({ date, at, value }): LevelPedal => ({ kind, date, ms: laid(at), value })),
+    )
+    .sort((a, b) => a.ms - b.ms);
+
   // the player reckons the line by a clock of its own: a tick it says is a time of the performance
   const head = columns(picture.playhead);
-  return { notes, voice, headAt: (tick) => laid(along(head.dates, head.ms, tick)) };
+  return { notes, voice, pedals, headAt: (tick) => laid(along(head.dates, head.ms, tick)) };
 }
+
+/** How far down a pedal is just before a place in the score. */
+const pedalBefore = (moves: readonly LevelPedal[], kind: PedalKind, date: Ticks): number =>
+  moves.findLast((move) => move.kind === kind && move.date < date)?.value ?? 0;
 
 /**
  * A level with an idea brought out in it: over the stretch that is played for the idea, the notes
  * where the picture with it brought out has them (`brought`, laid through the level's own clock);
- * everywhere else the level as it is.
+ * everywhere else the level as it is. The pedals likewise: and where the stretch begins they are
+ * as the picture with the idea brought out has them by then, where it ends as the level has them.
  */
 export function broughtOut(
   plain: Level,
@@ -157,6 +178,15 @@ export function broughtOut(
   heard: { readonly from: Ticks; readonly to: Ticks },
 ): Level {
   const within = ({ date }: { readonly date: Ticks }): boolean => date >= heard.from && date < heard.to;
+  const [begins, ends] = [brought.headAt(heard.from), plain.headAt(heard.to)];
+  const joined = (['sustain', 'soft'] as const).flatMap((kind): LevelPedal[] =>
+    [...plain.pedals, ...brought.pedals].some((move) => move.kind === kind)
+      ? [
+          { kind, date: heard.from, ms: begins, value: pedalBefore(brought.pedals, kind, heard.from) },
+          { kind, date: heard.to, ms: ends, value: pedalBefore(plain.pedals, kind, heard.to) },
+        ]
+      : [],
+  );
   return {
     notes: [...plain.notes.filter((note) => !within(note)), ...brought.notes.filter(within)].sort(
       (a, b) => b.sounded.velocity - a.sounded.velocity,
@@ -164,6 +194,11 @@ export function broughtOut(
     voice: [...plain.voice.filter((note) => !within(note)), ...brought.voice.filter(within)].sort(
       (a, b) => a.ms - b.ms,
     ),
+    // (what joins the two comes before a move of its own time: it says where the pedal is until then)
+    pedals: [...joined, ...plain.pedals.filter((move) => !within(move)), ...brought.pedals.filter(within)]
+      .map((move, index) => ({ move, index }))
+      .sort((a, b) => a.move.ms - b.move.ms || a.move.date - b.move.date || a.index - b.index)
+      .map(({ move }) => move),
     headAt: (tick) => (within({ date: tick }) ? brought.headAt(tick) : plain.headAt(tick)),
   };
 }
@@ -237,9 +272,15 @@ export function nextAt(marked: readonly Marked[], date: Ticks, chosen: Marked | 
 /**
  * A level as far as a stretch of the score goes (`to` exclusive): what it plays there, and no
  * more. A chosen idea is shown at a level over its passage and what is played around it; the rest
- * of the roll stays as it is.
+ * of the roll stays as it is. The pedals are left whole: a pedal is down from a move before the
+ * stretch on, and whoever draws them does so over the stretch.
  */
 export function within(level: Level, { from, to }: { readonly from: Ticks; readonly to: Ticks }): Level {
   const inside = ({ date }: { readonly date: Ticks }): boolean => date >= from && date < to;
-  return { notes: level.notes.filter(inside), voice: level.voice.filter(inside), headAt: level.headAt };
+  return {
+    notes: level.notes.filter(inside),
+    voice: level.voice.filter(inside),
+    pedals: level.pedals,
+    headAt: level.headAt,
+  };
 }

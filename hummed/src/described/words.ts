@@ -717,7 +717,8 @@ export class Remarks {
    * `unlit` is how much is left of what is not lit: all of it at the ideas, nothing after them.
    * `staffed` is how much of the staves there is: where they have given way to a copy's paper, a
    * brace, a hull or an arrow, which lie by the notes on the staves, go with them, and the lit
-   * remark's words stand at the top.
+   * remark's words stand at the top. `panel` is where the chosen idea's panel stands: it has the
+   * idea's words for its title, and where it stands over them on the roll they are not drawn.
    * Returns what the pointer finds: the words and arrows, and where it stays with a lit remark.
    */
   paint(
@@ -728,6 +729,7 @@ export class Remarks {
     chosen: Marked | null,
     unlit: number,
     staffed = 1,
+    panel: Rect | null = null,
   ): { marks: (Rect & { readonly marked: Marked })[]; holds: (Rect & { readonly marked: Marked })[] } {
     const { c, palette, gutter, width, view } = sheet;
     const marks: (Rect & { readonly marked: Marked })[] = [];
@@ -802,6 +804,10 @@ export class Remarks {
       if (text === null) continue;
       const cx = lerp(at, out.x, lit);
       const cy = words.cy === null ? out.y : lerp(words.cy, out.y, lit);
+      if (marked === chosen && panel) {
+        const [dx, dy] = [Math.abs(cx - (panel.x + panel.w / 2)), Math.abs(cy - (panel.y + panel.h / 2))];
+        if (dx < (w + panel.w) / 2 && dy < (WORDS + panel.h) / 2) continue;
+      }
       const beside = Math.max(0, any - lit);
       // with little of their place in sight, they go out
       const enough = Math.max(1, Math.min(words.right - words.left, LEAST));

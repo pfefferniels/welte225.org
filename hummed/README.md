@@ -1004,8 +1004,11 @@ under a panel at the roll's first bar or its last; only its ground runs on under
 its scrollbar the panels are lifted. **What is said** lies over the roll in two panels
 (`said.ts`). Of the idea that is chosen: its words, a button for each instruction it wrote, and
 its slider where the roll shows the ideas, in a panel that comes when the idea is chosen and
-goes when it is let go. It stands beside the idea's place, under it at its beginning, or over it
-where there is no room under (`lineBeside`); it is part of that place, so that the other ideas'
+goes when it is let go. It stands beside the idea's place, under it at its beginning and above
+the pedals' rows, or over it
+where there is no room under (`lineBeside`); where there is room for neither, as in a narrow
+window, at the top or at the bottom, whichever hides less of the idea, and the idea's words on
+the roll, which the panel has for its title, are not drawn under it; it is part of that place, so that the other ideas'
 words keep out of it as they do of the idea's notes; and it stays within the window when the
 idea is scrolled away. The buttons are the front page's for the instructions where the music is
 (`page/instructions-view.ts`): the same words (`shared/instructions.ts`: `51 → 89 bpm`,
@@ -1054,7 +1057,11 @@ The bars stay where they are whatever is played over them, and what a performanc
 points of its clock, a chord rolled or a note held back, keeps its share of the beat. The picture
 has the pedals too, move by move as the part that sounds is played with them (`Picture.pedals`):
 the accompaniment is played with the MPM's pedalling here, as the piece is, since an idea's
-passage is always played with its instructions brought out (above, `PEDALLED`). The idea is
+passage is always played with its instructions brought out (above, `PEDALLED`). They are laid on
+the roll as the notes are (`Level.pedals`) and drawn in the roll's own pedal rows over the stretch
+that is played for the idea, as the roll's own pedals are under the piece (`paintLevelPedals`,
+`paintPedalRows`), which give way to them there: how deep each is from move to move, from where
+the stretch begins as the performance with the idea brought out has them by then. The idea is
 brought out in the picture too: its own notes solid (of the accompaniment, the chords within its
 passage; where the piece is struck again, the strikes of its notes), what is played around it at
 0.38, drawn where the picture with its instructions brought out has them. That performance goes by
@@ -1090,8 +1097,14 @@ the treble staff's top line; over the four positions above it they thin out. The
 level as the line does, and how the notes stand to the idea (its own, those around). The picture
 is made once into an image (a pixel to 10 ms of the roll, the canvas's pixels to a row; some 700
 by 640 pixels for a passage of six seconds) and that is laid in every frame; it grows as the
-columns come, the line going on from where it ends, and is made anew when the rows change. The
-voices of the last four passages heard are kept, so an idea heard at one strength has its
+columns come, the line going on from where it ends, and is made anew when the rows change. It
+comes over the page's 280 ms as everything does, the line under it going as it comes, also where
+the whole of it is there at once (a passage played from a recording, or heard before). The
+passage begins in the middle of a note, so the voice sounds before the first note that is written
+in it: the staves' lines run under all of the picture, from where its sound begins, on the treble
+staff, where the partials of whatever is sung stand, and on the bass staff where a note is sung
+there (`Sung.reach`); the idea's place, which the other ideas' words keep out of, reaches as far.
+The voices of the last four passages heard are kept, so an idea heard at one strength has its
 picture again when the slider comes back to it.
 
 **The fader** (`fader.ts`, `track.ts`) lies in its panel over the roll, and all of the above is its left end:

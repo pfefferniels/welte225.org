@@ -13,8 +13,7 @@
 // have, which the page writes on its letter's position with an accidental, sounds half a position
 // off that, between the key's two neighbours. From middle C up the positions are the treble
 // staff's, lifted as far as that staff stands above the bass's (a level's notes are written so);
-// the rows between what the two staves hold stay empty. Key by key every key is a row, and the
-// frequencies lie as on the front page.
+// the rows between what the two staves hold stay empty.
 //
 // The voice's partials are drawn with it, as the front page has them: the octave, the twelfth and
 // what the melodic range holds above them, each at its own pitch's height, so those of a line in
@@ -23,13 +22,17 @@
 //
 // The picture is made once into an image, the roll's clock from left to right and the sheet's rows
 // from top to bottom, and that image is laid in every frame. It is made further as columns come,
-// and anew when the rows change (the window's height, staves or keys).
+// and anew when the rows change (the window's height). It comes as everything on the page does,
+// over the page's glide, also where all of it is there at once; and the staves' lines run under
+// all of it (`reach`), from where its sound begins.
 import { INKS } from '../shared/spectrogram.ts';
 import type { Ms } from '../shared/units.ts';
 import { along } from './geometry.ts';
 import type { Level } from './levels.ts';
+import { Eased } from './motion.ts';
 import type { PassageVoice } from './passage.ts';
 import type { Sheet } from './sheet.ts';
+import type { Reach } from './spans.ts';
 import { spell, stepOf, TREBLE, type Signature } from './staff.ts';
 
 /** From here up a level's notes are written on the treble staff (levels.ts). */
@@ -73,9 +76,6 @@ export interface PitchRows {
    */
   readonly at: (row: number) => { readonly pitch: number; readonly staff: -1 | 0 | 1 } | null;
 }
-
-/** Key by key: a row to a key. */
-export const KEY_ROWS: PitchRows = { rowOf: (pitch) => pitch, at: (row) => ({ pitch: row, staff: 0 }) };
 
 /**
  * On the two staves in a key, the treble staff's positions lifted by `shift` rows: the pitches of
@@ -268,7 +268,7 @@ export function ink(
 const PER_MS = 0.1;
 /** No image is wider than this; a longer passage has fewer pixels to a second. */
 const WIDEST = 8192;
-/** Key by key the image reaches this many rows beyond the sheet's highest, thinning out; on the staves, as many positions above the treble's top line. */
+/** The image reaches so many rows under the sheet's lowest, and, thinning out, so many positions above the treble staff's top line. */
 const BEYOND = 1.5;
 const ABOVE = 4;
 
@@ -301,6 +301,14 @@ export class Sung {
   readonly #at: Float64Array;
   /** Where the staves part from note to note. */
   readonly #partings: readonly From[];
+  /**
+   * What it takes of the roll, for the staves' lines to run under: from its first column to its
+   * last, on the treble staff, where its partials stand whatever is sung, and on the bass staff
+   * where a note of it is sung there. Null where it has no columns.
+   */
+  readonly reach: Reach | null;
+  /** How much of it is there (0 to 1): whoever shows it has it come, and the line under it go. */
+  readonly there = new Eased(0);
   #image: Image | null = null;
 
   /**
@@ -319,9 +327,10 @@ export class Sung {
     }
     // of the notes that sound within the passage, the last before it among them
     const [first, last] = [this.#at.at(0) ?? 0, this.#at.at(-1) ?? 0];
-    this.#partings = sung
-      .filter((note, i) => note.ms <= last && (sung.at(i + 1)?.ms ?? Infinity) > first)
-      .map((note) => ({ from: note.ms, value: partingFor(note.pitch) }));
+    const heard = sung.filter((note, i) => note.ms <= last && (sung.at(i + 1)?.ms ?? Infinity) > first);
+    this.#partings = heard.map((note) => ({ from: note.ms, value: partingFor(note.pitch) }));
+    const low = heard.some((note) => note.pitch < MIDDLE_C);
+    this.reach = voice.columns < 2 ? null : { from: first, to: last, on: { treble: 1, bass: low ? 1 : 0 } };
   }
 
   /**
@@ -370,17 +379,17 @@ export class Sung {
     const { rows } = sheet;
     // as many pixels to a row as the canvas has
     const scale = Math.abs(sheet.c.getTransform().d) || 1;
-    const laid = `${sheet.staff} ${rows.rowH} ${rows.shift} ${rows.lo} ${rows.hi} ${scale}`;
+    const laid = `${rows.rowH} ${rows.shift} ${rows.lo} ${rows.hi} ${scale}`;
     let image = this.#image;
     if (image?.rows !== laid) {
-      const pitches = sheet.staff ? staffRows(signature, rows.shift) : KEY_ROWS;
+      const pitches = staffRows(signature, rows.shift);
       const span = Math.max(1, at[at.length - 1] - at[0]);
       const perMs = Math.min(PER_MS, WIDEST / span);
       const perRow = rows.rowH * scale;
       // what the sheet's rows hold of the frequencies the voice is drawn in: all of it up to the
-      // treble staff's top line (key by key, the highest key), thinning out above
-      const full = sheet.staff ? TREBLE[4] + rows.shift : rows.hi;
-      const top = Math.min(full + (sheet.staff ? ABOVE : BEYOND), pitches.rowOf(pitchAt(voice.fmax)));
+      // treble staff's top line, thinning out above
+      const full = TREBLE[4] + rows.shift;
+      const top = Math.min(full + ABOVE, pitches.rowOf(pitchAt(voice.fmax)));
       const bottom = Math.max(rows.lo - BEYOND, pitches.rowOf(pitchAt(voice.fmin)));
       const frame: Frame = {
         from: at[0],

@@ -274,7 +274,14 @@ describe('a level laid on the roll', () => {
         { pitch: 67, date: 720, on: 1100, off: 1500, velocity: 70, part: 'harmonies' },
       ],
       voice: [{ pitch: 48, date: 0, end: 1440, on: 0, off: 1500 }],
-      pedals: { sustain: [], soft: [] },
+      // the pedals keep to the tempo: down on the second beat, up again halfway through it
+      pedals: {
+        sustain: [
+          { date: 720, at: 1000, value: 127 },
+          { date: 1080, at: 1250, value: 0 },
+        ],
+        soft: [{ date: 0, at: 0, value: 64 }],
+      },
       clock: [
         [0, 0],
         [720, 1000],
@@ -296,6 +303,16 @@ describe('a level laid on the roll', () => {
     assert.ok(Math.abs(first.sounded.msEnd - ground.msAt(648)) < 1e-6);
     assert.ok(Math.abs(level.voice[0].msEnd - ground.msAt(1440)) < 1e-6);
     assert.ok(Math.abs(level.headAt(720) - ground.msAt(720)) < 1e-6);
+    // the pedals' moves stand where the roll has their places in the score, in the order of time
+    assert.deepEqual(
+      level.pedals.map(({ kind, date, value }) => [kind, date, value]),
+      [
+        ['soft', 0, 64],
+        ['sustain', 720, 127],
+        ['sustain', 1080, 0],
+      ],
+    );
+    for (const move of level.pedals) assert.ok(Math.abs(move.ms - ground.msAt(move.date)) < 1e-6);
     // a reduction's notes are the piano's own, spelled in the key, on the staff their pitch is on
     assert.deepEqual(
       level.notes.map(({ hand, staff, id }) => [hand, staff, id]),
@@ -406,6 +423,23 @@ describe('an idea brought out', () => {
     // set together where the passage begins: the line starts where the level has that place
     assert.ok(Math.abs(level.headAt(heard.from) - plain.headAt(heard.from)) < 60);
     assert.equal(level.headAt(heard.to + 720), plain.headAt(heard.to + 720));
+    // the accompaniment is played without the pedals as it is, and with them where an idea is
+    // brought out: over the idea's stretch they are the picture's, from where the stretch begins
+    // as they are by then, and up again where it ends
+    assert.deepEqual(plain.pedals, []);
+    assert.ok(out.pedals.sustain.length > 0);
+    for (const kind of ['sustain', 'soft'] as const) {
+      const its = level.pedals.filter((move) => move.kind === kind);
+      const given = out.pedals[kind];
+      if (given.length === 0) continue;
+      const kept: unknown[] = given.filter((move) => move.date >= heard.from && move.date < heard.to);
+      assert.equal(its.length, kept.length + 2);
+      for (const move of its) assert.ok(move.date >= heard.from && move.date <= heard.to);
+      assert.equal(its[0].date, heard.from);
+      assert.equal(its[0].value, given.findLast((move) => move.date < heard.from)?.value ?? 0);
+      assert.deepEqual([its.at(-1)?.date, its.at(-1)?.value], [heard.to, 0]);
+      for (let k = 1; k < its.length; k++) assert.ok(its[k].ms >= its[k - 1].ms);
+    }
   });
   it('reaches no further than its passage and what is played around it: the rest of the roll stays as it is', () => {
     const plain = layLevel(pictureAt(ACCOMPANIMENT), ground);
@@ -422,6 +456,8 @@ describe('an idea brought out', () => {
     const standing = standingTo(marked);
     for (const note of cut.notes) assert.notEqual(standing(note), 'beside');
     assert.equal(cut.headAt(heard.from), plain.headAt(heard.from));
+    // the pedals are left whole: one that is down when the stretch begins was pressed before it
+    assert.equal(cut.pedals, plain.pedals);
   });
   it('is found by a click on its place: the most local remark first, then the next larger', () => {
     const date = about.from + 10;

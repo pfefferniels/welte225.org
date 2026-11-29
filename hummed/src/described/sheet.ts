@@ -68,11 +68,6 @@ export class Sheet {
   head = 56;
   foot = 8;
   rows: Rows = { rowH: 8, unit: 8, shift: 0, lo: 36, hi: 84, pad: 0 };
-  /**
-   * The notes are always on the two staves: the key-by-key view is gone. level-notes.ts, which is
-   * being rewritten elsewhere and is left alone meanwhile, still asks; this goes with its asking.
-   */
-  readonly staff: boolean = true;
   /** Pixels per millisecond, and how far the roll is scrolled: along, and down where a copy's paper is taller than the sheet. */
   ppt = 0.03;
   left = 0;

@@ -89,7 +89,7 @@ export function staffReach(
 
 /** How the rows are laid over the height there is. */
 export interface Rows {
-  /** The height of a row: a staff position, or a key. */
+  /** The height of a row: a staff position. */
   readonly rowH: number;
   /** How tall a note at the level is drawn. */
   readonly unit: number;
