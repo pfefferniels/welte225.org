@@ -26,6 +26,8 @@ export interface TrackListeners {
   onMove(at: number, branch: number): void;
   /** It has come to rest, nearest this stop. */
   onSettle(stop: number): void;
+  /** What a place is, in words for assistive technology, where there is more to it than its stop: else null. */
+  say?(at: number, branch: number): string | null;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -68,6 +70,7 @@ export class Track {
   readonly #trunk: number;
   readonly #ends: readonly number[];
   readonly #places: readonly number[];
+  readonly #turns: readonly number[];
   readonly #listeners: TrackListeners;
   readonly #calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   #at = 0;
@@ -91,13 +94,16 @@ export class Track {
 
   /**
    * `places` are where the stops stand along the line, from 0 to 1, ascending: those in a line,
-   * and one for the ends of the branches, which stand one over the other.
+   * and one for the ends of the branches, which stand one over the other. `turns` are, for each
+   * way from a stop to the next, how far along it the thumb is nearer the next: half way where
+   * none is given.
    */
   constructor(
     svg: SVGSVGElement,
     stops: readonly TrackStop[],
     places: readonly number[],
     listeners: TrackListeners,
+    turns: readonly number[] = [],
   ) {
     this.#svg = svg;
     this.#stops = stops;
@@ -105,6 +111,7 @@ export class Track {
     this.#ends = ends.sort((a, b) => (stops[a].branch ?? 0) - (stops[b].branch ?? 0));
     this.#trunk = stops.length - ends.length;
     this.#places = places;
+    this.#turns = turns;
     this.#listeners = listeners;
     svg.setAttribute('role', 'slider');
     svg.setAttribute('tabindex', '0');
@@ -137,7 +144,7 @@ export class Track {
     svg.addEventListener('keydown', (event) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const by = event.shiftKey ? STRIDE : STEP;
-      const near = clamp(Math.round(this.#at), 0, this.#last);
+      const near = this.#nearest(this.#at);
       if (event.key === 'ArrowRight') this.#step(by);
       else if (event.key === 'ArrowLeft') this.#step(-by);
       else if (event.key === 'ArrowUp') this.toBranch(0);
@@ -169,8 +176,14 @@ export class Track {
   }
   /** The stop it is nearest. */
   get stop(): number {
-    const place = clamp(Math.round(this.#at), 0, this.#last);
+    const place = this.#nearest(this.#at);
     return place > this.#fork ? this.#ends[this.#branch] : place;
+  }
+
+  /** The place of the stop a place is nearest along the way taken, by where each way turns. */
+  #nearest(at: number): number {
+    const first = clamp(Math.floor(at), 0, Math.max(0, this.#last - 1));
+    return clamp(at - first >= (this.#turns[first] ?? 0.5) ? first + 1 : first, 0, this.#last);
   }
 
   /** Go to a stop: gliding there, or at once (always at once for a reader who asks for less motion). */
@@ -440,17 +453,18 @@ export class Track {
       name.style.display = branch !== undefined || shown.has(stop) ? '' : 'none';
     }
     const stop = this.#stops[near];
-    const place = clamp(Math.round(this.#at), 0, this.#last);
+    const place = this.#nearest(this.#at);
     const other = this.#at > place ? place + 1 : Math.max(0, place - 1);
     const beside = this.#stops.at(other > this.#fork ? this.#ends[this.#branch] : other);
     this.#svg.setAttribute('aria-valuenow', String(Math.round(this.#at * 100) / 100));
     this.#svg.setAttribute(
       'aria-valuetext',
-      Math.abs(this.#at - place) < 0.005 || !beside
-        ? stop.group === ''
-          ? stop.label
-          : `${stop.label} (${stop.group})`
-        : `${stop.label}, towards ${beside.label}`,
+      this.#listeners.say?.(this.#at, this.#branch) ??
+        (Math.abs(this.#at - place) < 0.005 || !beside
+          ? stop.group === ''
+            ? stop.label
+            : `${stop.label} (${stop.group})`
+          : `${stop.label}, towards ${beside.label}`),
     );
   }
 }

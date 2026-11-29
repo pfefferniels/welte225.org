@@ -11,11 +11,13 @@ import {
   END,
   endOf,
   FORK,
+  GIVING_WAY,
   nearest,
   placeOf,
   placesOf,
   stageAt,
   STOPS,
+  TURNS,
   WAYS,
 } from '../src/described/fader.ts';
 import {
@@ -108,21 +110,25 @@ describe('the fader’s table', () => {
   it('has a way from each stop to the next along the way taken, the same out of the fork along either branch', () => {
     assert.equal(WAYS.length, END);
   });
-  it('stands on the track from end to end, the groups a little apart, the branches’ ends one over the other', () => {
+  it('stands on the track from end to end, the way from the ideas widest, the groups a little apart, the branches’ ends one over the other', () => {
     const places = placesOf(STOPS);
     assert.equal(places.length, END + 1);
     assert.equal(places[0], 0);
     assert.ok(Math.abs(places[places.length - 1] - 1) < 1e-12);
     for (let i = 1; i < places.length; i++) assert.ok(places[i] > places[i - 1]);
-    const [across, within] = [places[1] - places[0], places[2] - places[1]];
+    const [ideas, within, across] = [places[1] - places[0], places[2] - places[1], places[3] - places[2]];
+    // the front page's fader has half of the track, or about
+    assert.ok(ideas > 0.5 && ideas > across * 2);
     assert.ok(across > within * 1.2);
-    // the way out of the fork is as wide as the way into what the piece rests on
-    assert.ok(Math.abs(places[3] - places[2] - across) < 1e-12);
   });
   it('knows the stop a place is nearest, on the branch taken', () => {
     assert.equal(nearest(0), 0);
-    assert.equal(nearest(0.49), 0);
-    assert.equal(nearest(0.51), 1);
+    // on the way from the ideas, where their words are half gone
+    assert.equal(nearest(0.51), 0);
+    assert.equal(nearest(TURNS[0] - 1e-3), 0);
+    assert.equal(nearest(TURNS[0] + 1e-3), 1);
+    assert.equal(nearest(1.49), 1);
+    assert.equal(nearest(1.51), 2);
     assert.equal(nearest(1.7), 2);
     assert.equal(nearest(2.4, 1), 2);
     assert.equal(nearest(2.6, 0), 3);
@@ -135,6 +141,7 @@ describe('the fader’s table', () => {
 describe('what the roll shows along the fader', () => {
   it('is the page as it is at the ideas: the words and the roll’s own notes, nothing of what lies under them', () => {
     const stage = stageAt(0);
+    assert.equal(stage.elaboration, 0);
     assert.equal(stage.words, 1);
     assert.equal(stage.roll, 1);
     assert.equal(stage.right.amount, 0);
@@ -171,8 +178,26 @@ describe('what the roll shows along the fader', () => {
     // up to the fork the branch says nothing
     assert.deepEqual(stageAt(1.3, 0), stageAt(1.3, 1));
   });
-  it('lets the words give way first on the way from the ideas, and what the roll gave come in behind', () => {
-    const [early, half, late] = [stageAt(0.2), stageAt(0.5), stageAt(0.8)];
+  it('holds the ideas over the front page’s fader, the piece played as it has it there', () => {
+    for (const at of [0, 0.3, 0.6, GIVING_WAY]) {
+      const stage = stageAt(at);
+      assert.deepEqual([stage.words, stage.roll, stage.right.amount], [1, 1, 0], `at ${at}`);
+      assert.equal(stage.elaboration, at);
+    }
+    // the front page's last point, the piece as Grünfeld plays it; after the ideas it is his
+    assert.equal(GIVING_WAY, 0.86);
+    for (const [at, branch] of [
+      [1, 0],
+      [1.5, 0],
+      [END, 1],
+    ])
+      assert.equal(stageAt(at, branch).elaboration, 1);
+    // the thumb is at the ideas until their words are half gone
+    assert.ok(Math.abs(stageAt(TURNS[0]).words - 0.5) < 1e-9);
+  });
+  it('lets the words give way first past the front page’s last point, and what the roll gave come in behind', () => {
+    const past = (part: number): number => GIVING_WAY + (1 - GIVING_WAY) * part;
+    const [early, half, late] = [stageAt(past(0.2)), stageAt(past(0.5)), stageAt(past(0.8))];
     assert.ok(early.words > 0.5 && early.words < 1);
     assert.equal(early.right.amount, 0);
     assert.equal(half.words, 0);
@@ -201,8 +226,8 @@ describe('what the roll shows along the fader', () => {
       );
       return [words, roll, ...shown.slice(1)];
     };
-    for (let at = 0; at < END; at += 0.004) {
-      const [a, b] = [amounts(at), amounts(at + 0.004)];
+    for (let at = 0; at < END; at += 0.001) {
+      const [a, b] = [amounts(at), amounts(at + 0.001)];
       a.forEach((amount, k) => {
         assert.ok(Math.abs(b[k] - amount) < 0.03, `at ${at.toFixed(3)}, ${k}`);
       });
@@ -232,8 +257,9 @@ describe('a chosen idea’s slider', () => {
     const [, written] = STRETCHES;
     assert.ok(WRITTEN_STRENGTH >= written.strength[0] && WRITTEN_STRENGTH <= written.strength[1]);
   });
-  it('starts as the voice with the accompaniment, and is at its most in sixteenths', () => {
-    assert.deepEqual(settingAt(START), { stretch: 0, strength: 1.3 });
+  it('starts in its middle, as written, from the voice with the accompaniment to its most in sixteenths', () => {
+    assert.deepEqual(settingAt(START), { stretch: 1, strength: 1.6 });
+    assert.deepEqual(settingAt(0), { stretch: 0, strength: 1.3 });
     assert.deepEqual(settingAt(1), { stretch: 2, strength: 1.9 });
     assert.deepEqual(settingAt(-1), settingAt(0));
     assert.deepEqual(settingAt(7), settingAt(1));

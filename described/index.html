@@ -200,6 +200,24 @@
         outline: none;
         font-size: 12px;
       }
+      /* over the fader's way from the ideas, what the piece is played as there: the names the
+         front page has beside its own fader */
+      .mix .heard {
+        position: absolute;
+        top: 9px;
+        left: 14px;
+        max-width: 55%;
+        overflow: hidden;
+        color: var(--faint);
+        font-size: 11px;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        pointer-events: none;
+      }
+      .mix .heard[hidden] {
+        display: none;
+      }
       #fader .group {
         fill: var(--faint);
         font-size: 11px;
@@ -530,14 +548,21 @@
       <div
         class="fader"
         id="bring-row"
-        title="How the chosen idea is brought out. Along the slider its passage is played, and shown, as the voice with the accompaniment, then as written, then struck again in sixteenths; and the instructions the idea wrote are exaggerated more and more, everything else held back. Another idea starts at the left again."
+        title="How the chosen idea is brought out. Along the slider its passage is played, and shown, as the voice with the accompaniment, then as written, then struck again in sixteenths; and the instructions the idea wrote are exaggerated more and more, everything else held back. Whatever the fader plays the piece as, every idea starts in the middle, as written."
       >
         <label for="bring">Bring out</label>
         <span class="stretches">
-          <input id="bring" type="range" min="0" max="1" step="any" value="0" />
+          <input
+            id="bring"
+            type="range"
+            min="0"
+            max="1"
+            step="any"
+            value="0.5"
+          />
           <span class="names" id="bring-names" aria-hidden="true"></span>
         </span>
-        <output id="bring-value" for="bring">× 1.30</output>
+        <output id="bring-value" for="bring">× 1.60</output>
       </div>
     </section>
 
@@ -545,8 +570,15 @@
       <section class="panel mix" aria-label="What the roll shows">
         <svg
           id="fader"
-          aria-label="What the roll shows: the ideas, then what the reconstruction rests on, the roll as it was read and corrected and every take's reading of it, and after a fork the copy of the roll each take's version is on: St2 on the upper branch, Wi1 on the lower. Left and right move it; up and down choose the branch; Page Up and Page Down go to the next stop and the one before."
+          aria-label="What the roll shows: the ideas, the piece played meanwhile as the front page's elaboration has it, from the harmonies in half notes at the ideas to the piece as Grünfeld plays it towards the corrections; then what the reconstruction rests on, the roll as it was read and corrected and every take's reading of it, and after a fork the copy of the roll each take's version is on: St2 on the upper branch, Wi1 on the lower. Left and right move it; up and down choose the branch; Page Up and Page Down go to the next stop and the one before."
         ></svg>
+        <!-- where the ideas are, what the piece is played as from the line: the front page's name for it -->
+        <output
+          class="heard"
+          id="heard"
+          for="fader"
+          aria-hidden="true"
+        ></output>
         <div
           class="branches"
           id="branches"
@@ -600,8 +632,12 @@
       </p>
       <p>
         Point at an idea for its notes; click it to hear its passage brought
-        out, and to open its instructions. A box is a note as the MPM renders
-        it, the louder the taller. Where an idea is played as voice and
+        out, and to open its instructions. Played from the line, the piece is as
+        the fader has it between Ideas and Corrections: there it is the front
+        page's elaboration, from the harmonies in half notes, hurried and hummed
+        over, at Ideas, to the piece as Grünfeld plays it towards Corrections;
+        what it is, the fader says over its line. A box is a note as the MPM
+        renders it, the louder the taller. Where an idea is played as voice and
         accompaniment the boxes are the piano's, and the voice is the red line
         over them until its passage has been heard: then it is the voice as it
         sounded, as the front page draws the humming. At Corrections a dotted

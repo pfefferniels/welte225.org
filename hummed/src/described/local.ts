@@ -10,7 +10,8 @@
 // Where a stretch plays the piece as written, the roll shows its own notes; else the player's
 // picture of that setting (pictures.ts), as far as the idea's passage and what is played around
 // it go (levels.ts), the idea brought out in it. The rest of the roll stays as it is. The setting
-// is the idea's: another idea starts where the slider starts. Once the passage has been heard so,
+// is the idea's, whatever the fader sets for the piece: every idea starts in the slider's middle,
+// as written. Once the passage has been heard so,
 // the voice's line gives way to the voice as it sounded (level-voice.ts). And while the slider
 // moves on from there, the picture of what was heard goes with it: laid on the level as the slider
 // now has it, each of its columns where that level has its place in the score, as a guess at what
@@ -42,10 +43,10 @@ export const STRETCHES: readonly Stretch[] = [
   { name: 'as written, in sixteenths', to: 1, plays: 'piece on sixteenths', strength: [1.7, 1.9] },
 ];
 /**
- * Where an idea's slider starts; and how far the keys take it, of its whole length: finely, and
- * with Shift or the page keys by a larger step. The slider itself has no steps.
+ * Where an idea's slider starts, its middle; and how far the keys take it, of its whole length:
+ * finely, and with Shift or the page keys by a larger step. The slider itself has no steps.
  */
-export const START = 0;
+export const START = 0.5;
 export const FINE = 0.01;
 export const COARSE = 0.1;
 /** The piece as written: what a passage is played as that is not the chosen idea's, and how strongly brought out. */

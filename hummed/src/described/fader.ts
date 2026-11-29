@@ -5,6 +5,14 @@
 // copy of the roll on paper: the copy that shows the version the take emulates, or the nearest
 // there is (paper.ts). A further stop on the way is a row of `STOPS` and a row of `WAYS`; the
 // track that is drawn of them (track.ts) knows of neither what they show.
+//
+// The way from the ideas to the corrections is the front page's fader (shared/shape.ts): along it
+// the piece is played as the front page plays it there, from the harmonies in half notes, hurried
+// and hummed over, at the ideas, to the piece as Grünfeld plays it at the fader's last point. The
+// ideas stay over all of that, and give way to what the roll gave only past that point, where the
+// piece is his. The way is the widest on the track, and the thumb is at the ideas until their
+// words are half gone.
+import { ELABORATION } from '../shared/shape.ts';
 import { clamp, smoothstep } from './geometry.ts';
 
 /**
@@ -102,14 +110,22 @@ const held = (amount: number): Ramp => ({ from: amount, to: amount, over: [0, 1]
 const ALL_THE_WAY = [0, 1] as const;
 
 /**
- * Leaving the ideas: the words give way first, and the notes of the remark that is lit with them;
- * what the roll gave, as it is corrected, comes in behind.
+ * Where on the way from the ideas they begin to give way: at the front page's last point, the
+ * piece as Grünfeld plays it. Before it the way is the ideas' own.
+ */
+export const GIVING_WAY: number = ELABORATION.points[ELABORATION.points.length - 1];
+/** A part of what is left of the way after that point, as a place along the whole way. */
+const late = (part: number): number => GIVING_WAY + (1 - GIVING_WAY) * part;
+
+/**
+ * Leaving the ideas, past the front page's last point: the words give way first, and the notes of
+ * the remark that is lit with them; what the roll gave, as it is corrected, comes in behind.
  */
 const FROM_IDEAS: Way = {
-  words: { from: 1, to: 0, over: [0, 0.5] },
-  roll: { from: 1, to: 0, over: [0.05, 0.6] },
+  words: { from: 1, to: 0, over: [late(0), late(0.5)] },
+  roll: { from: 1, to: 0, over: [late(0.05), late(0.6)] },
   left: held(0),
-  right: { from: 0, to: 1, over: [0.3, 1] },
+  right: { from: 0, to: 1, over: [late(0.3), 1] },
   move: held(1),
 };
 /**
@@ -131,22 +147,37 @@ const ONE_TO_THE_NEXT: Way = {
  */
 export const WAYS: readonly Way[] = [FROM_IDEAS, ONE_TO_THE_NEXT, ONE_TO_THE_NEXT];
 
+/**
+ * For each way, how far along it a place is nearer the stop after it than the one before: half
+ * way, and on the way from the ideas where their words are half gone.
+ */
+export const TURNS: readonly number[] = [late(0.25), 0.5, 0.5];
+
 /** The stop a place of the fader is nearest, on the branch taken: places are counted in stops, 0 the first. */
 export const nearest = (at: number, branch = 0): number => {
-  const place = clamp(Math.round(at), 0, END);
+  const first = clamp(Math.floor(at), 0, END - 1);
+  const place = clamp(at - first >= TURNS[first] ? first + 1 : first, 0, END);
   return place <= FORK ? place : endOf(branch);
 };
 
-/** How much wider than the others the way from one group to the next is on the track. */
+/**
+ * How much wider than the others the way from one group to the next is on the track; and the way
+ * from the ideas, the front page's fader, wider still.
+ */
 const APART = 1.35;
+const IDEAS_WIDE = 3;
 
 /**
  * Where the stops stand on the track, from 0 to 1: the stops of the trunk and one end of a
  * branch, the ends of the branches standing one over the other.
  */
-export function placesOf(all: readonly Pick<Stop, 'group' | 'branch'>[]): number[] {
+export function placesOf(all: readonly Pick<Stop, 'group' | 'branch' | 'shows'>[]): number[] {
   const stops = all.filter((stop) => (stop.branch ?? 0) === 0);
-  const ways = stops.slice(1).map((stop, i) => (stop.group === stops[i].group ? 1 : APART));
+  const ways = stops
+    .slice(1)
+    .map((stop, i) =>
+      stops[i].shows.the === 'ideas' ? IDEAS_WIDE : stop.group === stops[i].group ? 1 : APART,
+    );
   const whole = ways.reduce((sum, way) => sum + way, 0) || 1;
   let gone = 0;
   return stops.map((_, i) => (i === 0 ? 0 : (gone += ways[i - 1]) / whole));
@@ -155,8 +186,10 @@ export function placesOf(all: readonly Pick<Stop, 'group' | 'branch'>[]): number
 const along = ({ from, to, over }: Ramp, way: number): number =>
   from + (to - from) * smoothstep(over[0], over[1], way);
 
-/** What the roll shows at a place of the fader. */
+/** What the roll shows at a place of the fader, and what is played from the line there. */
 export interface Stage {
+  /** The front page's setting the piece is played at from the line, 0 to 1. */
+  readonly elaboration: number;
   readonly words: number;
   readonly roll: number;
   /** The stops on either side of the place, and how much there is of what only each of them shows. */
@@ -172,6 +205,8 @@ export function stageAt(at: number, branch = 0, ways: readonly Way[] = WAYS): St
   const gone = place - first;
   const way = ways[first];
   return {
+    // on the way from the ideas the front page's fader, and after it the piece as Grünfeld plays it
+    elaboration: first === 0 ? gone : 1,
     words: along(way.words, gone),
     roll: along(way.roll, gone),
     left: { stop: first, amount: along(way.left, gone) },

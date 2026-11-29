@@ -13,13 +13,14 @@
 // beside its place on the roll.
 import { showMpmTitle } from '../page/cards.ts';
 import { element, setFill } from '../page/dom.ts';
+import { heard, HEARD_WORDS, voiceElaboration } from '../page/mix.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
 import { mpmElements } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
 import { branchChoice } from './branches.ts';
-import { endOf, FORK, placesOf, stageAt, STOPS } from './fader.ts';
+import { endOf, FORK, placesOf, stageAt, STOPS, TURNS, type Stage } from './fader.ts';
 import { along, clamp } from './geometry.ts';
 import { wantMusicFont } from './glyphs.ts';
 import { standingTo } from './levels.ts';
@@ -81,6 +82,7 @@ const ui = {
   noteCalls: element('note-calls', HTMLElement),
   controls: element('controls', HTMLElement),
   fader: element('fader', SVGSVGElement),
+  heard: element('heard', HTMLOutputElement),
   branches: element('branches', HTMLElement),
   scanCredits: element('scan-credits', HTMLElement),
   play: element('play', HTMLButtonElement),
@@ -118,6 +120,8 @@ const player: PassagePlayer = new URLSearchParams(location.search).has('silent')
 let instructions = new Map<string, Instruction>();
 /** The stop of the fader that is nearest. */
 let stop = 0;
+/** The setting the piece plays at from the line, as it was asked for last (`voiceElaboration`). */
+let lineSetting: number | null = null;
 const atIdeas = (): boolean => STOPS[stop].shows.the === 'ideas';
 /** What lies under the piece: the layers and the rolls, for the stops after the ideas (under.ts). */
 const beneath = new Under(
@@ -427,14 +431,27 @@ function showOwn(glide: boolean): void {
   own.show(marked && { marked, ...(emphasis && { emphasis }) }, settingAt(position).stretch, glide);
 }
 
+/** Where the ideas are, what the piece is played as from the line: the front page's name for it. */
+function showHeard(stage: Stage): void {
+  const ideas = stage.words >= 0.5;
+  ui.heard.value = ideas ? heard(stage.elaboration) : '';
+  ui.heard.hidden = !ideas;
+}
+
+/** How long the thumb rests at another setting before the piece goes on at it, as on the front page. */
+const RESTING: Ms = 300;
+let resting: ReturnType<typeof setTimeout> | undefined;
+
 /** The fader is at a place, on a branch: the roll shows what it has there. */
 function moved(place: number, branch: number): void {
+  clearTimeout(resting);
   const stage = stageAt(place, branch);
   view.stage = stage;
   // what a stop shows is made or asked for once the fader is on its way there
   beneath.want(STOPS[stage.left.stop].shows);
   if (place > stage.left.stop) beneath.want(STOPS[stage.right.stop].shows);
   showBranch(branch);
+  showHeard(stage);
   // the words are going: nothing of them is pointed at any more, and no idea is chosen. The stops
   // after the ideas are of other things than the ideas: what is followed through them is a note
   if (stage.words < 0.5) {
@@ -446,22 +463,48 @@ function moved(place: number, branch: number): void {
   }
 }
 
-/** The fader has come to rest: what plays is played as it is there. */
+/**
+ * The fader has come to rest: what plays is played as it is there. The piece playing from the
+ * line goes on from where the line is at the setting the fader has come to, if that is another,
+ * once the thumb has rested there a moment (the keys move it by steps).
+ */
 function settled(next: number): void {
-  if (next === stop) return;
+  const fromLine = (): boolean => state !== 'stopped' && !bringing;
+  if (next === stop) {
+    resting = setTimeout(() => {
+      if (fromLine() && lineSetting !== voiceElaboration(view.stage.elaboration))
+        void playOn(view.playheadMs);
+    }, RESTING);
+    return;
+  }
   stop = next;
   noted = null;
   showOwn(false);
   history.replaceState(null, '', next === 0 ? location.pathname + location.search : `#${STOPS[next].key}`);
   const marked = view.chosen;
   if (marked && unlocked) void bring(marked);
-  else if (state !== 'stopped' && !bringing) void playOn(view.playheadMs);
+  else if (fromLine()) void playOn(view.playheadMs);
   else if (state !== 'stopped') rest();
   showFocus();
   showState();
 }
 
-const track = new Track(ui.fader, STOPS, placesOf(STOPS), { onMove: moved, onSettle: settled });
+const track = new Track(
+  ui.fader,
+  STOPS,
+  placesOf(STOPS),
+  {
+    onMove: moved,
+    onSettle: settled,
+    // where the ideas are, the place is also what the piece is played as
+    say: (at, branch) => {
+      const stage = stageAt(at, branch);
+      return stage.words >= 0.5 ? `${STOPS[0].label}, ${HEARD_WORDS[heard(stage.elaboration)]}` : null;
+    },
+  },
+  TURNS,
+);
+showHeard(view.stage);
 
 // the branch, for those who do not see the track or cannot drag on it
 const showBranch = branchChoice(ui.branches, STOPS, (branch) => {
@@ -573,11 +616,13 @@ function rest(): void {
   showFocus();
 }
 
-/** Play the piece from the line, to its end. */
+/** Play the piece from the line, to its end, at the setting of the fader's place. */
 async function playOn(from: Ms = at): Promise<void> {
   const d = described;
   if (!d) return;
   halt();
+  const { elaboration } = view.stage;
+  lineSetting = voiceElaboration(elaboration);
   if (view.brought) view.bring(null, true);
   clock = null;
   const mine = turn;
@@ -592,7 +637,7 @@ async function playOn(from: Ms = at): Promise<void> {
   showState();
   await start(
     mine,
-    { from: Math.max(0, first), to: d.piece.end, elaboration: elaborationOf(STRETCHES[WRITTEN]) },
+    { from: Math.max(0, first), to: d.piece.end, elaboration },
     listeners(mine, () => {
       // at its end the line goes back to the beginning
       at = 0;

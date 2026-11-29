@@ -24,6 +24,7 @@ import { budget, bytesPerSecond, Library, wanted } from './library.ts';
 import {
   BORDERS,
   heard,
+  HEARD_WORDS,
   LOUDEST,
   mixOf,
   partsAt,
@@ -359,20 +360,7 @@ const applyElaboration = (): void => {
   showDetails(e);
   const what = heard(e);
   elaborationOutput.value = what;
-  elaborationSlider.setAttribute(
-    'aria-valuetext',
-    {
-      humming: 'humming alone',
-      halves: 'the harmonies in half notes, humming',
-      'halves on quarters': 'the harmonies in half notes struck on every quarter, humming',
-      quarters: 'the harmonies in quarter notes, humming',
-      'quarters on eighths': 'the harmonies in quarter notes struck on every eighth, humming',
-      accompaniment: 'the accompaniment, the melody sung over it',
-      piece: 'the piece, humming along',
-      'piece on eighths': 'the piece struck again on every eighth, humming along',
-      'piece on sixteenths': 'the piece, its melody struck again on every sixteenth, humming along',
-    }[what],
-  );
+  elaborationSlider.setAttribute('aria-valuetext', HEARD_WORDS[what]);
   setFill(elaborationSlider, e);
   // an instrument plays one part: the other, or none, from where playing is
   if (settings.setPart(instrumentPart())) player.restartPiano();

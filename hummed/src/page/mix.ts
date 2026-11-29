@@ -121,3 +121,16 @@ export const heard = (elaboration: number): Exclude<Plays, 'none'> | 'humming' =
   const plays = pianoPlays(unit(elaboration));
   return plays === 'none' ? 'humming' : plays;
 };
+
+/** What is heard, in words for assistive technology. */
+export const HEARD_WORDS: Readonly<Record<ReturnType<typeof heard>, string>> = {
+  humming: 'humming alone',
+  halves: 'the harmonies in half notes, humming',
+  'halves on quarters': 'the harmonies in half notes struck on every quarter, humming',
+  quarters: 'the harmonies in quarter notes, humming',
+  'quarters on eighths': 'the harmonies in quarter notes struck on every eighth, humming',
+  accompaniment: 'the accompaniment, the melody sung over it',
+  piece: 'the piece, humming along',
+  'piece on eighths': 'the piece struck again on every eighth, humming along',
+  'piece on sixteenths': 'the piece, its melody struck again on every sixteenth, humming along',
+};
