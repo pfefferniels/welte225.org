@@ -230,8 +230,8 @@ describe('what the roll shows along the fader, and what is played', () => {
   });
   it('brings the roll’s notes in unlit as the piece is played less exaggerated, and moves them to where they were played', () => {
     const notes = (gone: number): number => stageAt(IDEAS + gone).notes;
-    assert.ok(notes(0) === 0 && notes(0.3) < 1e-9);
-    assert.ok(notes(0.6) > 0.15 && notes(0.6) < 0.35);
+    assert.ok(notes(0) === 0 && notes(0.65) < 1e-9);
+    assert.ok(notes(0.78) > 0.15 && notes(0.78) < 0.35);
     assert.ok(Math.abs(notes(GIVING_WAY) - 0.5) < 1e-9);
     // they move as they come, and are where the corrections have them before those come
     for (let k = 0; k <= 100; k++) {
@@ -244,10 +244,11 @@ describe('what the roll shows along the fader, and what is played', () => {
     const voice = (gone: number): number => stageAt(IDEAS + gone).voice;
     assert.ok(Math.abs(stageAt(IDEAS - 1e-9).voice - voice(0)) < 1e-6);
     assert.ok(voice(0) > 0.2 && voice(0) < 0.6);
-    assert.ok(voice(0.3) > 0 && voice(0.3) < voice(0));
-    // gone by where the roll's notes are half in, and wherever nothing is hummed
-    assert.equal(voice(0.6), 0);
-    for (const at of [IDEAS + GIVING_WAY, 2, 2.5, END]) assert.equal(stageAt(at).voice, 0);
+    assert.ok(voice(0.3) > 0.25 && voice(0.3) < voice(0));
+    // all but gone where the roll's notes begin to come, and gone wherever nothing is hummed
+    assert.ok(voice(0.7) > 0 && voice(0.7) < 0.05);
+    assert.ok(voice(GIVING_WAY) < 1e-9);
+    for (const at of [2, 2.5, END]) assert.equal(stageAt(at).voice, 0);
   });
   it('lets the words go slowly around that point, and the corrections come in under them', () => {
     const past = (part: number): number => IDEAS + GIVING_WAY + (1 - GIVING_WAY) * part;

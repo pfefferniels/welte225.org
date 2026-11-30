@@ -131,9 +131,9 @@ show.
 On the way from Ideas the roll shows how the piece is played: up to `GIVING_WAY` the ideas' words
 are drawn as large and heavy as the piece is exaggerated (×1.9: 1.15 times as large and thickened by
 a stroke; ×1: as written), laid out once at their largest so that they never move for it
-(`words-text.ts`). The inner voice's sound, still hummed, shows faintly at Ideas and goes in the
-first part of the way; after it the roll's notes come in unlit, to half their strength, moving from
-where the MPM renders them to where they were played. Around `GIVING_WAY` the words go, slowly, and
+(`words-text.ts`). The inner voice's sound, still hummed, shows faintly at Ideas and goes as slowly as
+the humming; a little before `GIVING_WAY` the roll's notes come in unlit, to half their strength,
+moving from where the MPM renders them to where they were played. Around `GIVING_WAY` the words go, slowly, and
 the notes turn in place into the corrected ones as the rest of Corrections comes.
 
 | Stop               | The roll shows                                                                                                                                                   | Played from the line                                                                                                                                                                                  |

@@ -140,22 +140,23 @@ const FROM_INNER_VOICE: Way = {
 /** How much of the roll's notes shows unlit where the piece comes to be played as Grünfeld plays it. */
 const UNLIT = 0.5;
 
-/** Where on the way from the ideas the roll's notes begin to come in unlit, as the inner voice goes. */
-const NOTES_COME = 0.3;
+/** Where on the way from the ideas the roll's notes begin to come in unlit: a little before `GIVING_WAY`. */
+const NOTES_COME = 0.7;
 /** Over which part of the way from the ideas their words go: from a little before `GIVING_WAY`. */
 const WORDS_GO = [0.76, late(0.8)] as const;
 
 /**
- * From the ideas: as the piece is played less and less exaggerated, the inner voice goes, and the
- * roll's notes come in unlit under the words, to `UNLIT` by `GIVING_WAY`, and move from where the
- * MPM renders them to where they were played, where the corrections have them. Around it the words
- * go, slowly, and the notes turn into the corrections, which come with what they draw.
+ * From the ideas: as the piece is played less and less exaggerated the inner voice goes, as slowly
+ * as its humming; a little before `GIVING_WAY` the roll's notes come in unlit under the words, to
+ * `UNLIT` by it, and move from where the MPM renders them to where they were played, where the
+ * corrections have them. Around it the words go, slowly, and the notes turn into the corrections,
+ * which come with what they draw.
  */
 const FROM_IDEAS: Way = {
   words: { from: 1, to: 0, over: WORDS_GO },
   roll: { from: 1, to: 0, over: [late(0.4), 1] },
   notes: { from: 0, to: UNLIT, over: [NOTES_COME, GIVING_WAY] },
-  voice: { from: VOICE_AT_IDEAS, to: 0, over: [0, 0.6] },
+  voice: { from: VOICE_AT_IDEAS, to: 0, over: [0, GIVING_WAY] },
   left: held(0),
   right: { from: 0, to: 1, over: [late(0), 1] },
   move: { from: 0, to: 1, over: [NOTES_COME, GIVING_WAY] },
