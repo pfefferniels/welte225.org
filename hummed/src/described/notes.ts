@@ -1,6 +1,7 @@
 // The roll's own notes as the MPM renders them, its grace notes and its pedals, and how much of each
-// is visible (`Light`): the notes of lit remarks, and those around the line while the piece plays
-// from it, where a level the piece is played at may take their place.
+// is visible (`Light`): the notes of lit remarks, those around the line while the piece plays from
+// it, where a level the piece is played at may take their place, and on the way from the ideas all
+// of them, unlit.
 import type { Ms } from '../shared/units.ts';
 import { clamp, smoothstep } from './geometry.ts';
 import { accidental } from './glyphs.ts';
@@ -32,13 +33,15 @@ export interface Lit {
   readonly from: Ms;
   readonly to: Ms;
   readonly heard: readonly [Ms, Ms];
+  /** How much of the roll's notes over its heard stretch a level leaves: less for the chosen idea's. */
+  readonly kept?: number;
 }
 
 /** How visible the notes are: each note, and anything else sounding at a time. */
 export interface Light {
   readonly note: (note: RollNote) => number;
   readonly at: (ms: Ms) => number;
-  /** What is visible everywhere. */
+  /** How much of the pedals is visible everywhere. */
   readonly rest: number;
   /** The most any remark is lit. */
   readonly any: number;
@@ -63,9 +66,9 @@ export interface Stretch {
 
 /**
  * What is visible: the notes of the lit remarks (`whole`: how lit a remark about the whole piece
- * is) and those around the playhead while the piece plays from it (`following`), all scaled by
- * `share`, how much of the roll's own notes the fader shows. `levelled` is how far the level the
- * piece is played at has replaced the roll's own notes around the line.
+ * is), those around the playhead while the piece plays from it (`following`) and, `unlit` as much,
+ * all of them, all scaled by `share`, how much of the roll's own notes the fader shows. `levelled`
+ * is how far the level the piece is played at has replaced the roll's own notes around the line.
  */
 export function lightOf(
   lit: readonly Lit[],
@@ -74,6 +77,7 @@ export function lightOf(
   head: Ms,
   share: number,
   levelled = 0,
+  unlit = 0,
 ): Light {
   const own = new Map<string, number>();
   let any = whole;
@@ -97,6 +101,12 @@ export function lightOf(
   /** The roll's own notes around the line, less what the level has taken. */
   const ownAround = (from: Ms, to: Ms): number =>
     levelled <= 0 ? lantern(from, to) : lantern(from, to) * (1 - levelled * (1 - held(from)));
+  /** How much of the roll's notes a level leaves at a time: all, but in the chosen idea's passage. */
+  const keptAt = (ms: Ms): number =>
+    Math.min(1, ...lit.map((one) => (ms >= one.heard[0] && ms < one.heard[1] ? (one.kept ?? 1) : 1)));
+  /** The notes unlit, less what a level takes: around the line, and in the chosen idea's passage. */
+  const unlitOver = (from: Ms, to: Ms): number =>
+    unlit <= 0 ? 0 : unlit * (1 - levelled * lantern(from, to) * (1 - held(from))) * keptAt(from);
   const lanternStretch = (alpha: number): Stretch => ({
     from: head - BEHIND[0],
     to: head + AHEAD[1],
@@ -106,11 +116,13 @@ export function lightOf(
   return {
     any,
     rest,
-    note: (note) => share * Math.max(whole, own.get(note.id) ?? 0, ownAround(note.mpm.ms, note.mpm.msEnd)),
+    note: ({ id, mpm }) =>
+      share * Math.max(whole, unlitOver(mpm.ms, mpm.msEnd), own.get(id) ?? 0, ownAround(mpm.ms, mpm.msEnd)),
     at: (ms) =>
       share *
       Math.max(
         whole,
+        unlitOver(ms, ms),
         ownAround(ms, ms),
         ...lit.map((one) =>
           ms >= one.from && ms < one.to

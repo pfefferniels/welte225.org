@@ -1,5 +1,6 @@
 // The time an idea's notes span (described/reach.ts), where other words move when an idea is lit
-// (aside.ts), where the chosen idea's panel stands (places.ts), and its line (said.ts).
+// (aside.ts), where the chosen idea's panel stands (places.ts), how large the words are drawn
+// (words-text.ts), and the panel's line (said.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import { remarkSaid, rendered } from '../src/described/said.ts';
 import { bothReaches, mixReach, reachOf } from '../src/described/reach.ts';
 import type { Marked } from '../src/described/types.ts';
 import type { Place } from '../src/described/words.ts';
+import { SWELL, swellAt, WORDS } from '../src/described/words-text.ts';
 import { INSTRUCTION_KINDS, readInstructions } from '../src/shared/instructions.ts';
 import { mpmElements } from '../src/shared/mpm.ts';
 import { ROOT } from '../tools/node-support.ts';
@@ -138,6 +140,36 @@ describe('the chosen idea’s buttons', () => {
       words: words(500, 620),
       frame: frame(440, 588),
     });
+  });
+  it('keep their place as the words are drawn smaller, the frame closing round them', () => {
+    // laid out at their largest, 400 wide, and drawn as written
+    const laid = { x: 400, y: 270, w: 400, h: 20 };
+    const { scale } = swellAt(0);
+    const drawn = { ...laid, x: laid.x + (laid.w * (1 - scale)) / 2, w: laid.w * scale };
+    const large = panelBeside(sheet, place(300, 400), laid, size);
+    const small = panelBeside(sheet, place(300, 400), drawn, size);
+    assert.ok(large && small);
+    assert.deepEqual(small.panel, large.panel);
+    assert.ok(small.frame.w < large.frame.w);
+    assert.ok(Math.abs(small.frame.x + small.frame.w / 2 - (laid.x + laid.w / 2)) < 1e-9);
+  });
+});
+
+describe('the ideas’ words as the piece is played exaggerated', () => {
+  it('are drawn as written at ×1 and at their largest, as laid out, at the most, heavier the more', () => {
+    assert.equal(swellAt(1).scale, 1);
+    assert.ok(Math.abs(swellAt(0).scale * SWELL - 1) < 1e-12);
+    assert.equal(swellAt(0).stroke, 0);
+    let before = swellAt(0);
+    for (let k = 1; k <= 10; k++) {
+      const now = swellAt(k / 10);
+      assert.ok(now.scale > before.scale && now.stroke > before.stroke);
+      before = now;
+    }
+    // not so much larger that the largest words, 16px as written, outgrow their line
+    assert.ok(SWELL * 16 < WORDS);
+    assert.deepEqual(swellAt(2), swellAt(1));
+    assert.deepEqual(swellAt(-1), swellAt(0));
   });
 });
 

@@ -1,8 +1,8 @@
-// The remarks' words as text on the sheet: their font by passage length, cached widths, how much of
-// them fits, and the room words may take.
+// The remarks' words as text on the sheet: their font by passage length, how they are drawn as the
+// piece is played exaggerated, cached widths, how much of them fits, and the room words may take.
 import type { Ticks } from '../shared/units.ts';
 import type { Room } from './aside.ts';
-import { clamp, fitted, type Point } from './geometry.ts';
+import { clamp, fitted, lerp, type Point } from './geometry.ts';
 import { markTop, type RangeMark } from './marks.ts';
 import type { Sheet } from './sheet.ts';
 import type { Marked } from './types.ts';
@@ -13,12 +13,32 @@ export const WORDS = 20;
 /** How far words keep inside the area between the ruler and the pedals, and inside the visible roll. */
 export const INSET = { top: 3, bottom: 2, left: 6, right: 8 } as const;
 
-/** Fonts by the passage's length in the score: a bar or more, half a bar or more, less. */
-const FACES: readonly (readonly [Ticks, string])[] = [
-  [2880, '600 16px'],
-  [1440, '500 14.5px'],
-  [0, '400 13.5px'],
+/** Weights and sizes as written, by the passage's length: a bar or more, half a bar or more, less. */
+const FACES: readonly (readonly [Ticks, number, number])[] = [
+  [2880, 600, 16],
+  [1440, 500, 14.5],
+  [0, 400, 13.5],
 ];
+
+/**
+ * Where the piece is played most exaggerated (×1.9), words are drawn `SWELL` times as large as
+ * written and thickened by a stroke `HEAVIER` pixels wide; the less it is, the smaller and lighter,
+ * down to as written at ×1. They are laid out at their largest, so they never move for it.
+ */
+export const SWELL = 1.15;
+const HEAVIER = 0.65;
+
+/** How words are drawn: scaled down from their layout, and thickened by a stroke this wide. */
+export interface Swell {
+  readonly scale: number;
+  readonly stroke: number;
+}
+
+/** How words are drawn at an exaggeration from 0 to 1. */
+export function swellAt(exaggerated: number): Swell {
+  const most = clamp(exaggerated, 0, 1);
+  return { scale: lerp(1 / SWELL, 1, most), stroke: HEAVIER * most };
+}
 
 /** A remark's passage length in the score. */
 export const lengthOf = ({ remark }: Marked): Ticks => remark.about.to - remark.about.from;
@@ -51,11 +71,11 @@ export class Lettering {
     };
   }
 
-  /** The font of a remark's words: the longer its passage, the larger. */
+  /** The font a remark's words are laid out in, at their largest: the longer its passage, the larger. */
   face(marked: Marked): string {
     const reach = marked.remark.about.kind === 'piece' ? Infinity : lengthOf(marked);
-    const face = FACES.find(([least]) => reach >= least) ?? FACES[FACES.length - 1];
-    return `${face[1]} ${this.#sheet.palette.serif}`;
+    const [, weight, size] = FACES.find(([least]) => reach >= least) ?? FACES[FACES.length - 1];
+    return `${weight} ${Math.round(size * SWELL * 100) / 100}px ${this.#sheet.palette.serif}`;
   }
 
   width(text: string, font: string): number {

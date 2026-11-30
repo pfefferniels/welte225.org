@@ -123,14 +123,22 @@ tiles from their IIIF image servers (Stanford's, Roll Desk's), only for the stre
 
 ### The fader and what is played
 
-`fader.ts` is a table: `STOPS`, `WAYS` (how much of the ideas' words, the roll's notes and each
-stop's own drawing there is along the way from one stop to the next) and `playedAt` (what is played
-from the line at each place). `track.ts` draws it and knows nothing of what the stops show.
+`fader.ts` is a table: `STOPS`, `WAYS` (how much of the ideas' words, the roll's notes, lit and
+unlit, and each stop's own drawing there is along the way from one stop to the next) and `playedAt`
+(what is played from the line at each place). `track.ts` draws it and knows nothing of what the stops
+show.
+
+On the way from Ideas the roll shows how the piece is played: up to `GIVING_WAY` the ideas' words
+are drawn as large and heavy as the piece is exaggerated (×1.9: 1.15 times as large and thickened by
+a stroke; ×1: as written), laid out once at their largest so that they never move for it
+(`words-text.ts`), and the roll's notes come in unlit, to half their strength, moving from where the
+MPM renders them to where they were played. Past it the words go, and the notes turn in place into
+the corrected ones as the rest of Corrections comes.
 
 | Stop               | The roll shows                                                                                                                             | Played from the line                                                                                                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inner voice        | the voice alone, as it sounds                                                                                                              | the accompaniment (`reduction/harmonies.mei`) with the melody sung over it two octaves down: the elaboration table's point `INNER`                                                                    |
-| Ideas              | the ideas' words over their passages; an idea's notes when it is pointed at or chosen                                                      | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to Corrections |
+| Ideas              | the ideas' words over their passages, as large as the piece is exaggerated; an idea's notes when it is pointed at or chosen                | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to Corrections |
 | Corrections        | the notes as the preferred take plays them, at their corrected loudness; each shift of loudness a hull round the notes it moves            | the piece as Grünfeld plays it                                                                                                                                                                        |
 | Base Text          | each note split into the takes' readings                                                                                                   | the same                                                                                                                                                                                              |
 | R4 · St2, r1 · Wi1 | after the fork, a branch per take: the scan of the copy its version is on, with the holes marked that the two takes' versions do not share | the same                                                                                                                                                                                              |

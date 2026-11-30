@@ -92,12 +92,14 @@ interface Ramp {
 
 /**
  * The way from a stop to the next: how much there is of the words of the ideas not chosen, of the
- * roll's own notes, of what only the stop on the left shows and of what only the one on the right
- * does, and how far what both show has moved from the one's place to the other's.
+ * roll's own notes (`roll`: wherever they show, lit or around the line; `notes`: everywhere, unlit),
+ * of what only the stop on the left shows and of what only the one on the right does, and how far
+ * what both show has moved from the one's place to the other's.
  */
 export interface Way {
   readonly words: Ramp;
   readonly roll: Ramp;
+  readonly notes: Ramp;
   readonly left: Ramp;
   readonly right: Ramp;
   readonly move: Ramp;
@@ -118,21 +120,28 @@ const late = (part: number): number => GIVING_WAY + (1 - GIVING_WAY) * part;
 const FROM_INNER_VOICE: Way = {
   words: { from: 0, to: 1, over: [0.25, 1] },
   roll: { from: 0, to: 1, over: [0.25, 1] },
+  notes: held(0),
   left: { from: 1, to: 0, over: [0, 0.75] },
   right: held(0),
   move: held(1),
 };
 
+/** How much of the roll's notes shows unlit where the piece comes to be played as Grünfeld plays it. */
+const UNLIT = 0.5;
+
 /**
- * From the ideas, past `GIVING_WAY`: the words go first, the roll's notes with them; the
- * corrections come behind.
+ * From the ideas: as the piece is played less and less exaggerated, the roll's notes come in unlit
+ * under the words, to `UNLIT` by `GIVING_WAY`, and move from where the MPM renders them to where
+ * they were played, where the corrections have them. Past it the words go, and the notes turn into
+ * the corrections, which come with what they draw.
  */
 const FROM_IDEAS: Way = {
   words: { from: 1, to: 0, over: [late(0), late(0.5)] },
-  roll: { from: 1, to: 0, over: [late(0.05), late(0.6)] },
+  roll: { from: 1, to: 0, over: [late(0.4), 1] },
+  notes: { from: 0, to: UNLIT, over: [0.1, GIVING_WAY] },
   left: held(0),
-  right: { from: 0, to: 1, over: [late(0.3), 1] },
-  move: held(1),
+  right: { from: 0, to: 1, over: [late(0), 1] },
+  move: { from: 0, to: 1, over: [0.1, GIVING_WAY] },
 };
 
 /**
@@ -142,6 +151,7 @@ const FROM_IDEAS: Way = {
 const ONE_TO_THE_NEXT: Way = {
   words: held(0),
   roll: held(0),
+  notes: held(0),
   left: { from: 1, to: 0, over: ALL_THE_WAY },
   right: { from: 0, to: 1, over: ALL_THE_WAY },
   move: { from: 0, to: 1, over: ALL_THE_WAY },
@@ -210,15 +220,24 @@ const SUNG = 10 ** (voiceDb(INNER) / 20);
 const HIS: Played = { elaboration: PIECE, factor: 1, hum: null };
 
 /**
+ * How much of the exaggeration is left at a place, from 1 (×1.9) to 0 (none): all of it on the way
+ * from the inner voice, then less and less to none at `GIVING_WAY`.
+ */
+function exaggerationLeft(way: number, gone: number): number {
+  const shows = STOPS[way].shows.the;
+  if (shows === 'inner') return 1;
+  return shows === 'ideas' ? 1 - clamp(gone / GIVING_WAY, 0, 1) : 0;
+}
+
+/**
  * What is played at a place: the inner voice up to half way from it; from there to `GIVING_WAY`
  * the piece, exaggerated from ×1.9 down to ×1 and hummed over from as loud as the inner voice sings
  * down to nothing; after that, his.
  */
 function playedAt(way: number, gone: number): Played {
-  const inner = STOPS[way].shows.the === 'inner';
-  if (inner && gone < TURNS[way]) return { elaboration: INNER, factor: 1, hum: null };
-  const fromIdeas = inner ? 0 : STOPS[way].shows.the === 'ideas' ? gone : null;
-  const left = fromIdeas === null ? 0 : 1 - clamp(fromIdeas / GIVING_WAY, 0, 1);
+  if (STOPS[way].shows.the === 'inner' && gone < TURNS[way])
+    return { elaboration: INNER, factor: 1, hum: null };
+  const left = exaggerationLeft(way, gone);
   const factor = Math.round((1 + (EMPHASIS.base[1] - 1) * left) * 100) / 100;
   if (factor <= 1) return HIS;
   return { elaboration: PIECE, factor, hum: Math.round(SUNG * left * 1000) / 1000 };
@@ -235,8 +254,14 @@ export const exaggeration = ({ elaboration, factor }: Played): Emphasis | undefi
 /** What the roll shows at a place of the fader, and what is played from the line there. */
 export interface Stage {
   readonly played: Played;
+  /**
+   * How exaggerated the ideas' words are drawn: from 1 where the piece is played ×1.9 to 0 where it
+   * is played as it is; on the way from the inner voice, as at the ideas.
+   */
+  readonly exaggerated: number;
   readonly words: number;
   readonly roll: number;
+  readonly notes: number;
   /** The stops on either side of the place, and how much there is of what only each of them shows. */
   readonly left: { readonly stop: number; readonly amount: number };
   readonly right: { readonly stop: number; readonly amount: number };
@@ -251,8 +276,10 @@ export function stageAt(at: number, branch = 0): Stage {
   const way = WAYS[first];
   return {
     played: playedAt(first, gone),
+    exaggerated: exaggerationLeft(first, gone),
     words: along(way.words, gone),
     roll: along(way.roll, gone),
+    notes: along(way.notes, gone),
     left: { stop: first, amount: along(way.left, gone) },
     right: { stop: first < FORK ? first + 1 : endOf(branch), amount: along(way.right, gone) },
     move: along(way.move, gone),

@@ -140,7 +140,7 @@ describe('the fader’s table', () => {
 describe('what the roll shows along the fader, and what is played', () => {
   it('is the inner voice alone at the inner voice: its voice, no words, none of the roll’s notes, the melody sung over the accompaniment', () => {
     const stage = stageAt(0);
-    assert.deepEqual([stage.words, stage.roll], [0, 0]);
+    assert.deepEqual([stage.words, stage.roll, stage.notes], [0, 0, 0]);
     assert.deepEqual(stage.left, { stop: 0, amount: 1 });
     assert.deepEqual(stage.played, { elaboration: INNER, factor: 1, hum: null });
     assert.equal(pianoPlays(INNER), 'accompaniment');
@@ -154,10 +154,14 @@ describe('what the roll shows along the fader, and what is played', () => {
     // what is played is the inner voice's up to half way, the ideas' from there
     assert.equal(stageAt(0.49).played.elaboration, INNER);
     assert.deepEqual(stageAt(0.5).played, stageAt(IDEAS).played);
+    // the words come as exaggerated as they are at the ideas, and none of the roll's notes unlit
+    for (const stage of [early, half, late]) assert.deepEqual([stage.exaggerated, stage.notes], [1, 0]);
   });
   it('is the page as it is at the ideas: the words and the roll’s own notes, the piece as exaggerated as it goes, hummed over as the inner voice sings', () => {
     const stage = stageAt(IDEAS);
     assert.deepEqual([stage.words, stage.roll, stage.right.amount], [1, 1, 0]);
+    // the words drawn as exaggerated as the piece is played; of the roll's notes only those lit
+    assert.deepEqual([stage.exaggerated, stage.notes, stage.move], [1, 0, 0]);
     assert.equal(stage.left.stop, IDEAS);
     assert.equal(stage.played.elaboration, PLAYED_PIECE);
     assert.equal(PLAYED_PIECE, PIECE);
@@ -171,6 +175,8 @@ describe('what the roll shows along the fader, and what is played', () => {
       const stage = stageAt(at, branch);
       assert.equal(stage.words, 0, `words at ${stop}`);
       assert.equal(stage.roll, 0, `the roll’s notes at ${stop}`);
+      assert.equal(stage.notes, 0, `the roll’s notes unlit at ${stop}`);
+      assert.equal(stage.exaggerated, 0, `the words’ exaggeration at ${stop}`);
       const whole = [stage.left, stage.right].filter(({ amount }) => amount === 1);
       assert.deepEqual(
         whole.map((side) => side.stop),
@@ -181,7 +187,7 @@ describe('what the roll shows along the fader, and what is played', () => {
       for (const near of [stageAt(at - 1e-6, branch), stageAt(Math.min(at + 1e-6, END), branch)]) {
         const there = [near.left, near.right].find((side) => side.stop === stop);
         assert.ok(there && there.amount > 0.999, `beside stop ${stop}`);
-        assert.ok(near.words < 1e-3 && near.roll < 1e-3);
+        assert.ok(near.words < 1e-3 && near.roll < 1e-3 && near.exaggerated === 0);
       }
     }
   });
@@ -203,6 +209,8 @@ describe('what the roll shows along the fader, and what is played', () => {
       assert.deepEqual([stage.words, stage.roll, stage.right.amount], [1, 1, 0], `at ${gone}`);
       assert.ok(stage.played.factor < before.factor, `at ${gone}`);
       assert.ok((stage.played.hum ?? 0) < (before.hum ?? 0), `at ${gone}`);
+      // the words are drawn as exaggerated as the piece is played
+      assert.ok(Math.abs(1 + 0.9 * stage.exaggerated - stage.played.factor) < 0.006, `at ${gone}`);
       before = stage.played;
     }
     // where the ideas give way the piece is played as Grünfeld plays it, and after them
@@ -220,16 +228,44 @@ describe('what the roll shows along the fader, and what is played', () => {
     // the thumb is at the ideas until their words are half gone
     assert.ok(Math.abs(stageAt(IDEAS + TURNS[1]).words - 0.5) < 1e-9);
   });
-  it('lets the words give way first past that point, and what the roll gave come in behind', () => {
+  it('brings the roll’s notes in unlit as the piece is played less exaggerated, and moves them to where they were played', () => {
+    const notes = (gone: number): number => stageAt(IDEAS + gone).notes;
+    assert.ok(notes(0) === 0 && notes(0.1) < 1e-9);
+    assert.ok(notes(0.4) > 0.1 && notes(0.4) < 0.25);
+    assert.ok(Math.abs(notes(GIVING_WAY) - 0.5) < 1e-9);
+    // they move as they come, and are where the corrections have them before those come
+    for (let k = 0; k <= 100; k++) {
+      const stage = stageAt(IDEAS + k / 100);
+      assert.ok(Math.abs(stage.move - stage.notes / notes(GIVING_WAY)) < 1e-9, `at ${k / 100}`);
+      if (stage.right.amount > 0) assert.equal(stage.move, 1, `at ${k / 100}`);
+    }
+  });
+  it('lets the words give way past that point, and the corrections come in under them', () => {
     const past = (part: number): number => IDEAS + GIVING_WAY + (1 - GIVING_WAY) * part;
     const [early, half, late] = [stageAt(past(0.2)), stageAt(past(0.5)), stageAt(past(0.8))];
     assert.ok(early.words > 0.5 && early.words < 1);
-    assert.equal(early.right.amount, 0);
+    assert.ok(early.right.amount > 0 && early.right.amount < 0.25);
     assert.equal(half.words, 0);
-    assert.ok(half.right.amount > 0 && half.right.amount < 0.5);
-    assert.equal(late.roll, 0);
-    assert.ok(late.right.amount > 0.5 && late.right.amount < 1);
+    assert.ok(Math.abs(half.right.amount - 0.5) < 1e-9);
+    assert.ok(late.roll > 0 && late.roll < 0.5);
+    assert.ok(late.right.amount > 0.8 && late.right.amount < 1);
     assert.equal(STOPS[late.right.stop].shows.the, 'corrected');
+  });
+  it('shows the notes ever more from the ideas to the corrections, the roll’s own turning into theirs', () => {
+    /** How much a note shows: the roll's own unlit, and the corrections' over them in the same place. */
+    const shown = (at: number): number => {
+      const { notes, roll, left, right } = stageAt(at);
+      const corrected = [left, right].find((side) => STOPS[side.stop].shows.the === 'corrected');
+      return 1 - (1 - notes * roll) * (1 - (corrected?.amount ?? 0));
+    };
+    let before = 0;
+    for (let k = 0; k <= 400; k++) {
+      const now = shown(IDEAS + k / 400);
+      assert.ok(now >= before - 1e-12 && now - before < 0.03, `at ${k / 400}`);
+      before = now;
+    }
+    assert.equal(shown(IDEAS), 0);
+    assert.equal(before, 1);
   });
   it('passes from the corrections to the base text continuously: a note comes apart as far as the way is gone', () => {
     let before = stageAt(2 + 1e-9);
@@ -244,12 +280,12 @@ describe('what the roll shows along the fader, and what is played', () => {
   });
   it('changes nowhere by a leap, from one end to the other', () => {
     const amounts = (at: number): number[] => {
-      const { words, roll, left, right } = stageAt(at);
+      const { words, roll, notes, exaggerated, left, right } = stageAt(at);
       // what each stop shows of its own, whichever side of the place it is on
       const shown = STOPS.map((_, stop) =>
         left.stop === stop ? left.amount : right.stop === stop ? right.amount : 0,
       );
-      return [words, roll, ...shown];
+      return [words, roll, notes * roll, exaggerated, ...shown];
     };
     for (let at = 0; at < END; at += 0.001) {
       const [a, b] = [amounts(at), amounts(at + 0.001)];

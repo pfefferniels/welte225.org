@@ -1,12 +1,13 @@
 // Drawing the remarks as laid out by words.ts: arrows quiet at rest, hulls while lit,
-// words on a pale ground, lit words last and in full above their mark; and the remarks about the
-// whole piece above the ruler. Returns what the pointer can find.
+// words on a pale ground, as large and heavy as the piece is played exaggerated, lit words last and
+// in full above their mark; and the remarks about the whole piece above the ruler. Returns what the
+// pointer can find.
 import { HULL_REACH, hullOf, lerp, LEAST, smoothstep, type Rect } from './geometry.ts';
 import { arrow, soft } from './marks.ts';
 import { LANE, type Sheet } from './sheet.ts';
 import type { Marked } from './types.ts';
 import type { Lanes, Shown } from './words.ts';
-import { WORDS, type Lettering } from './words-text.ts';
+import { SWELL, swellAt, WORDS, type Lettering, type Swell } from './words-text.ts';
 
 /** How much a remark must show to be found by the pointer and the arrow keys. */
 export const FOUND = 0.3;
@@ -35,6 +36,8 @@ export interface WordsLook {
   readonly chosen: Marked | null;
   /** How much shows of what is not lit: all of it at the ideas, nothing after them. */
   readonly unlit: number;
+  /** How exaggerated the words are drawn, from 0 (as written) to 1. */
+  readonly exaggerated: number;
   /** How much the staff positions show: where a copy's paper replaces them, marks fade and lit words go to the top. */
   readonly staffed: number;
   /** Where the chosen idea's words stand lit, and the frame round them and its buttons (places.ts). */
@@ -55,7 +58,10 @@ function frame(sheet: Sheet, { x, y, w, h }: Rect, alpha: number): void {
   c.globalAlpha = 1;
 }
 
-/** Words centred at (`cx`, `cy`) on a pale ground, underlined while lit. Returns their box. */
+/**
+ * Words centred at (`cx`, `cy`) on a pale ground, underlined while lit, as large and heavy as
+ * `swell` has them. Returns their box.
+ */
 function label(
   sheet: Sheet,
   text: Lettering,
@@ -64,9 +70,10 @@ function label(
   cx: number,
   cy: number,
   look: { readonly strength: number; readonly ground: number; readonly lit: number },
+  { scale, stroke }: Swell,
 ): Rect {
   const { c, palette } = sheet;
-  const width = text.width(words, font);
+  const width = text.width(words, font) * scale;
   const x = cx - width / 2;
   if (look.ground > 0) {
     c.globalAlpha = look.ground;
@@ -74,17 +81,29 @@ function label(
     sheet.rounded(x - 4, cy - WORDS / 2, width + 8, WORDS, 3);
     c.fill();
   }
+  c.save();
+  c.translate(x, cy + 0.5);
+  c.scale(scale, scale);
   c.font = font;
   c.textBaseline = 'middle';
   c.textAlign = 'left';
   c.globalAlpha = look.strength;
   c.fillStyle = palette.ink;
-  c.fillText(words, x, cy + 0.5);
+  c.fillText(words, 0, 0);
+  if (stroke > 0) {
+    c.strokeStyle = palette.ink;
+    c.lineWidth = stroke / scale;
+    c.lineJoin = 'round';
+    c.strokeText(words, 0, 0);
+  }
+  c.restore();
   if (look.lit > 0) {
+    // under the words as large as they are drawn
+    const under = cy + 0.5 + 9 * scale * SWELL;
     c.globalAlpha = look.lit;
     c.strokeStyle = palette.ink;
     c.lineWidth = 1;
-    sheet.line(x, cy + 9.5, x + width, cy + 9.5);
+    sheet.line(x, under, x + width, under);
   }
   c.globalAlpha = 1;
   return { x: x - 4, y: cy - WORDS / 2, w: width + 8, h: WORDS };
@@ -129,6 +148,7 @@ export function paintRemarks(
 ): Painted {
   const { view } = sheet;
   const { any, pointed, chosen, unlit, staffed, chosenAt } = look;
+  const swell = swellAt(look.exaggerated);
   const marks: Painted['marks'] = [];
   const holds: Painted['holds'] = [];
   const drawn: (readonly [Marked, Rect])[] = [];
@@ -182,7 +202,7 @@ export function paintRemarks(
     };
     const draw = (): void => {
       if (framed) frame(sheet, framed.frame, lit * staffed);
-      const box = label(sheet, text, said, font, cx, cy, ink);
+      const box = label(sheet, text, said, font, cx, cy, ink, swell);
       if (whole >= FOUND || lit > 0) marks.push({ marked, ...box });
       drawn.push([marked, box]);
     };
@@ -200,16 +220,17 @@ export function paintWhole(
   sheet: Sheet,
   text: Lettering,
   lanes: Lanes,
-  any: number,
-  unlit: number,
+  look: Pick<WordsLook, 'any' | 'unlit' | 'exaggerated'>,
 ): (Rect & { readonly marked: Marked })[] {
+  const { any, unlit } = look;
+  const swell = swellAt(look.exaggerated);
   const marks: (Rect & { readonly marked: Marked })[] = [];
   for (const { marked, x, row, text: said, font, lit } of lanes.places) {
     const strength = Math.max(lit, unlit * lerp(1, BESIDE.words, Math.max(0, any - lit)));
     if (row >= sheet.lanes || said === null || strength < 0.02) continue;
     const cx = x + text.width(said, font) / 2;
     const cy = sheet.over + 3 + row * LANE + 10;
-    marks.push({ marked, ...label(sheet, text, said, font, cx, cy, { strength, ground: 0, lit }) });
+    marks.push({ marked, ...label(sheet, text, said, font, cx, cy, { strength, ground: 0, lit }, swell) });
   }
   return marks;
 }

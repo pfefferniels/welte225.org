@@ -25,7 +25,7 @@ import type { Sounded } from './rendering.ts';
 import { AFTER, type Sheet } from './sheet.ts';
 import type { Marked, RollData, RollNote } from './types.ts';
 import { FOUND, paintRemarks, paintWhole, type Painted, type WordsLook } from './words-paint.ts';
-import { INSET, lengthOf, Lettering, WORDS, type Resting } from './words-text.ts';
+import { INSET, lengthOf, Lettering, swellAt, WORDS, type Resting } from './words-text.ts';
 
 /** Room changes smaller than this, as the zoom changes, are taken at once; larger ones glide. */
 const STEP = 12;
@@ -234,12 +234,17 @@ export class Remarks {
     return this.#spans.get(marked);
   }
 
-  /** Where a remark's words stand once it is lit, in full; null for one without a passage. */
-  litWords(marked: Marked, sounded: (note: RollNote) => Sounded): Rect | null {
+  /**
+   * Where a remark's words stand once it is lit, in full, as large as they are drawn at an
+   * exaggeration; null for one without a passage.
+   */
+  litWords(marked: Marked, sounded: (note: RollNote) => Sounded, exaggerated: number): Rect | null {
     const span = this.#spans.get(marked);
     if (!span) return null;
     const [xa, xb] = this.#across(span);
-    return this.#litBox(marked, xa, xb, this.#markOf(marked, xa, xb, sounded));
+    const laid = this.#litBox(marked, xa, xb, this.#markOf(marked, xa, xb, sounded));
+    const w = laid.w * swellAt(exaggerated).scale;
+    return { ...laid, x: laid.x + (laid.w - w) / 2, w };
   }
 
   /** Where a passage lies across the sheet: at least wide enough for a mark. */
@@ -635,7 +640,10 @@ export class Remarks {
   }
 
   /** Draws the remarks about the whole piece above the ruler. */
-  paintWhole(lanes: Lanes, any: number, unlit: number): (Rect & { readonly marked: Marked })[] {
-    return paintWhole(this.#sheet, this.#text, lanes, any, unlit);
+  paintWhole(
+    lanes: Lanes,
+    look: Pick<WordsLook, 'any' | 'unlit' | 'exaggerated'>,
+  ): (Rect & { readonly marked: Marked })[] {
+    return paintWhole(this.#sheet, this.#text, lanes, look);
   }
 }

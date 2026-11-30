@@ -59,3 +59,41 @@ describe('the notes around the line', () => {
     assert.equal(lightOf([], 0, 1, head, 0, 1).level(head, head + 200), 0);
   });
 });
+
+describe('the roll’s notes unlit, on the way from the ideas', () => {
+  const head = 10_000;
+  const near = note('near', head + 100);
+  const far = note('far', head + 20_000);
+  const held = note('held', head + 600);
+  const chosen = (lit: number, kept: number): Lit => ({
+    own: [held],
+    around: [],
+    lit: lit * kept,
+    from: head + 500,
+    to: head + 900,
+    heard: [head + 400, head + 1000],
+    kept,
+  });
+
+  it('show everywhere as much as the fader has them, the lit ones over them', () => {
+    const light = lightOf([chosen(1, 1)], 0, 0, head, 0.8, 0, 0.5);
+    assert.equal(light.note(far), 0.4);
+    assert.equal(light.at(head + 20_000), 0.4);
+    assert.ok(Math.abs(light.note(held) - 0.8) < 1e-12);
+    // not their pedals: those come with the corrections
+    assert.equal(light.rest, 0);
+    assert.equal(lightOf([], 0, 0, head, 1).note(far), 0);
+  });
+
+  it('give way to a level where it takes their place: around the line, and in the chosen idea’s passage', () => {
+    const playing = lightOf([], 0, 1, head, 1, 1, 0.5);
+    assert.equal(playing.note(near), 0);
+    assert.equal(playing.note(far), 0.5);
+    const shown = lightOf([chosen(1, 0)], 0, 0, head, 1, 0, 0.5);
+    assert.equal(shown.note(held), 0);
+    assert.equal(shown.at(head + 450), 0);
+    assert.equal(shown.note(far), 0.5);
+    // half way there, half of them
+    assert.equal(lightOf([chosen(1, 0.5)], 0, 0, head, 1, 0, 0.5).note(note('beside', head + 450)), 0.25);
+  });
+});

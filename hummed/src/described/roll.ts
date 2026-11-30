@@ -54,6 +54,18 @@ const PAGE_LEAD = 48;
 /** When a transition starts: now; without `glide`, or for reduced motion, never, so it is done at once. */
 const startOf = (glide: boolean): number => (glide && glideTime() > 0 ? performance.now() : -Infinity);
 
+/** A note sounded a part `t` of the way from one time and loudness to another. */
+const towards = (from: Sounded, to: Sounded, t: number): Sounded =>
+  t <= 0
+    ? from
+    : t >= 1
+      ? to
+      : {
+          ms: lerp(from.ms, to.ms, t),
+          msEnd: lerp(from.msEnd, to.msEnd, t),
+          velocity: lerp(from.velocity, to.velocity, t),
+        };
+
 /** A rendering brought out: where it has the notes, on the roll's clock. */
 type Brought = { readonly marked: Marked | null; readonly shown: ReadonlyMap<string, Sounded> } | null;
 
@@ -294,8 +306,8 @@ export class RollView {
   }
 
   /**
-   * Draws the notes where a rendering has them (on the roll's clock), or with null where the MPM
-   * does; `glide` moves them there.
+   * Draws the notes where a rendering has them (on the roll's clock), or with null where the fader
+   * has them (`#tweened`); `glide` moves them there.
    */
   bring(rendering: Brought, glide: boolean): void {
     if (glide && this.#data && glideTime() > 0) {
@@ -476,17 +488,22 @@ export class RollView {
     this.laid();
   }
 
-  /** A note as drawn now: where the brought-out rendering has it, else where the MPM does, gliding there. */
+  /**
+   * A note as drawn now, gliding there: where the brought-out rendering has it, else where the MPM
+   * does or, as far as the fader has moved it, where it was played.
+   */
   #tweened(note: RollNote): Sounded {
-    const to = this.#brought?.shown.get(note.id) ?? note.mpm;
+    const to = this.#brought?.shown.get(note.id) ?? towards(note.mpm, note.played, this.#towardsPlayed);
     const from = this.#tween?.from.get(note.id);
     if (!this.#tween || !from) return to;
-    const t = this.#tween.t;
-    return {
-      ms: lerp(from.ms, to.ms, t),
-      msEnd: lerp(from.msEnd, to.msEnd, t),
-      velocity: lerp(from.velocity, to.velocity, t),
-    };
+    return towards(from, to, this.#tween.t);
+  }
+
+  /** How far the roll's own notes have moved to where they were played: along the way from the ideas. */
+  get #towardsPlayed(): number {
+    const { left, move } = this.#stage;
+    const shows = STOPS[left.stop].shows.the;
+    return shows === 'inner' ? 0 : shows === 'ideas' ? move : 1;
   }
 
   /** The inner voice, where the fader shows it. */
@@ -536,7 +553,12 @@ export class RollView {
     const place = places.find(({ marked }) => marked === chosen);
     const beside =
       this.#line && place
-        ? panelBeside(sheet, place, this.#remarks.litWords(place.marked, sounded), this.#line)
+        ? panelBeside(
+            sheet,
+            place,
+            this.#remarks.litWords(place.marked, sounded, stage.exaggerated),
+            this.#line,
+          )
         : null;
     const following = this.#following.at(now);
     const shown = this.#remarks.arrange(
@@ -559,13 +581,15 @@ export class RollView {
     const own = chosen?.own;
     const kept = 1 - (local?.share ?? 0);
     const played = following > 0.01 ? this.#global.at(now) : null;
+    const piece = chosen?.remark.about.kind === 'piece';
     const light = lightOf(
-      lit.map((one) => (one.own === own ? { ...one, lit: one.lit * kept } : one)),
-      chosen?.remark.about.kind === 'piece' ? whole * kept : whole,
+      lit.map((one) => (one.own === own ? { ...one, lit: one.lit * kept, kept } : one)),
+      piece ? whole * kept : whole,
       following,
       ms,
       stage.roll,
       played?.share ?? 0,
+      piece ? stage.notes * kept : stage.notes,
     );
     // pedals show everywhere for a remark about the whole piece, and at the stops after the ideas
     const before = STOPS[stage.left.stop].shows.the;
@@ -603,13 +627,18 @@ export class RollView {
       pointed: this.#pointed,
       chosen,
       unlit: stage.words,
+      exaggerated: stage.exaggerated,
       staffed,
       chosenAt: beside,
     });
     c.restore();
 
     paintHeader(sheet);
-    const above = this.#remarks.paintWhole(lanes, any, stage.words);
+    const above = this.#remarks.paintWhole(lanes, {
+      any,
+      unlit: stage.words,
+      exaggerated: stage.exaggerated,
+    });
     paintRuler(sheet, this.#bars, data.total);
     const head = sheet.x(ms);
     if (playing && head > sheet.width - PAGE_AT && head < sheet.width + PAGE_REACH)
