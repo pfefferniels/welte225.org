@@ -299,8 +299,9 @@
         flex-basis: 500px;
       }
 
-      /* the panels over the roll: the chosen idea's over its words (the page puts it there), and
-         the stop's at the top left: a name, at most one sentence, a button for each call */
+      /* over the roll: the chosen idea's buttons, without a box, between its words and its notes (the
+         page puts them there), and the stop's panel at the top left: a name, at most one sentence, a
+         button for each call */
       .line,
       .caption {
         position: fixed;
@@ -323,7 +324,7 @@
         opacity: 0;
         pointer-events: none;
       }
-      /* an idea about the whole piece has no place: its panel stands where the stop's would */
+      /* an idea about the whole piece has no place: its buttons stand where the stop's panel would */
       .line.apart {
         left: var(--gutter);
         top: calc(var(--roll-top) + 6px);
@@ -345,7 +346,7 @@
       .where {
         color: var(--muted);
       }
-      /* the chosen idea's words stand on the roll: the panel has them for screen readers only */
+      /* the chosen idea's words stand on the roll: its buttons have them for screen readers only */
       .line .said {
         position: absolute;
         width: 1px;
@@ -414,6 +415,15 @@
         outline: 2px solid var(--accent);
         outline-offset: 1px;
       }
+      /* the idea's, smaller, standing on the roll itself */
+      .line .calls {
+        gap: 8px;
+        font-size: 11px;
+      }
+      .line .calls a {
+        padding: 0 6px;
+        border-radius: 8px;
+      }
       @media (max-width: 640px) {
         .mix {
           flex-basis: 100%;
@@ -470,10 +480,10 @@
       <div class="calls" id="note-calls"></div>
     </section>
 
-    <!-- the chosen idea's panel: a button for each instruction it wrote -->
+    <!-- the chosen idea's buttons, one for each instruction it wrote -->
     <section
       id="line"
-      class="panel line"
+      class="line"
       aria-live="polite"
       aria-label="The idea that is chosen"
       hidden

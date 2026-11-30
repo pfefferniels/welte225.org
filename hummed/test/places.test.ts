@@ -82,10 +82,10 @@ describe('words in a lit idea’s place', () => {
   });
 });
 
-describe('the chosen idea’s panel', () => {
+describe('the chosen idea’s buttons', () => {
   // the roll from under the ruler to over the pedals
   const sheet = { top: 70, floor: 650, width: 1280, gutter: 16 } as const;
-  const size = { w: 300, h: 46 };
+  const size = { w: 300, h: 22 };
   const place = (top: number, bottom: number): Place => ({
     marked: {} as Marked,
     xa: 400,
@@ -96,34 +96,39 @@ describe('the chosen idea’s panel', () => {
   const words = (x: number, y: number) => ({ x, y, w: 200, h: 20 });
   const panel = (x: number, y: number) => ({ x, y, ...size });
 
-  it('stands just above the idea’s words, centred on them, within the window', () => {
+  it('stand between the idea’s words and its place, centred on the words, within the window', () => {
     assert.deepEqual(panelBeside(sheet, place(300, 400), words(500, 270), size), {
-      panel: panel(450, 220),
-      words: words(500, 270),
+      panel: panel(450, 274),
+      words: words(500, 250),
     });
     assert.equal(panelBeside(sheet, place(300, 400), words(20, 270), size)?.panel.x, 24);
     assert.equal(panelBeside(sheet, place(300, 400), words(1100, 270), size)?.panel.x, 964);
     assert.equal(panelBeside(sheet, place(300, 400), null, size), null);
   });
-  it('takes the words with it over what of the place reaches above them', () => {
+  it('take the words up over what of the place reaches above them, and stay right under words higher up', () => {
     assert.deepEqual(panelBeside(sheet, place(260, 400), words(500, 270), size), {
-      panel: panel(450, 190),
-      words: words(500, 240),
+      panel: panel(450, 234),
+      words: words(500, 210),
+    });
+    assert.deepEqual(panelBeside(sheet, place(300, 400), words(500, 150), size), {
+      panel: panel(450, 174),
+      words: words(500, 150),
     });
   });
-  it('goes below the place near the ruler, else to the top or bottom, whichever hides less', () => {
+  it('go below the place near the ruler, with the words under them', () => {
     assert.deepEqual(panelBeside(sheet, place(110, 400), words(500, 86), size), {
       panel: panel(450, 404),
-      words: words(500, 86),
+      words: words(500, 430),
     });
-    // at the top, the words right under it
+  });
+  it('else go to the top or bottom, whichever hides less, the words still the farther from the place', () => {
     assert.deepEqual(panelBeside(sheet, place(110, 620), words(500, 86), size), {
-      panel: panel(450, 74),
-      words: words(500, 124),
+      panel: panel(450, 98),
+      words: words(500, 74),
     });
     assert.deepEqual(panelBeside(sheet, place(90, 605), words(500, 74), size), {
       panel: panel(450, 600),
-      words: words(500, 74),
+      words: words(500, 626),
     });
   });
 });

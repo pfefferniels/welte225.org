@@ -1,5 +1,5 @@
 // The places lit remarks take on the sheet, which other words keep out of (words.ts), and where the
-// chosen idea's panel stands: over its words.
+// chosen idea's buttons stand: between its words and its notes.
 import { clamp, type Rect } from './geometry.ts';
 import type { LevelAt } from './level-shown.ts';
 import { reachOfLaid, type Laid } from './level-voice.ts';
@@ -101,21 +101,22 @@ export function placesOf(
   });
 }
 
-/** The room between the chosen idea's panel and its words, or its place. */
+/** The room between the chosen idea's words and its buttons, and between those and its place. */
 const GAP = 4;
 
-/** The chosen idea's panel, and where its lit words stand with it. */
+/** The chosen idea's buttons, and where its lit words stand with them. */
 export interface Beside {
   readonly panel: Rect;
   readonly words: Rect;
 }
 
 /**
- * Where the chosen idea's panel (`size`) stands: just above its lit `words`, centred on them, the
- * two over all of its place, so that they read as one above its notes; where the ruler leaves no
- * room, below its place; where neither fits, at the top or bottom, whichever hides less of it. The
- * words stand right under the panel wherever it is over them. It stays within the visible roll,
- * so it remains in view when the idea is scrolled away.
+ * Where the chosen idea's row of buttons (`size`) stands: between its lit `words` and its place,
+ * centred on the words, so that they read as one: the words, under them the buttons, under those
+ * its notes. Where the ruler leaves no room, the same turned over below its place; where neither
+ * fits, at the top or bottom, whichever hides less of it. The words stand right over the buttons,
+ * or under them below the place. It stays within the visible roll, so it remains in view when the
+ * idea is scrolled away.
  */
 export function panelBeside(
   sheet: Pick<Sheet, 'top' | 'floor' | 'width' | 'gutter'>,
@@ -124,16 +125,25 @@ export function panelBeside(
   size: { readonly w: number; readonly h: number },
 ): Beside | null {
   if (!words) return null;
-  const [highest, lowest] = [sheet.top + 4, sheet.floor - size.h - 4];
-  const over = Math.min(words.y, place.top - words.h) - GAP - size.h;
+  const [highest, lowest] = [sheet.top + 4, sheet.floor - 4];
+  const both = words.h + GAP + size.h;
+  // where the two start: over the place, under it, else at the top or the bottom
+  const over = Math.min(words.y, place.top - GAP - both);
   const under = place.bottom + GAP;
-  const least = highest + size.h - place.top <= place.bottom - lowest ? highest : lowest;
-  const y = over >= highest ? over : under <= lowest ? under : least;
+  const [fitsOver, fitsUnder] = [over >= highest, under + both <= lowest];
+  const atTop = highest + both - place.top <= place.bottom - (lowest - both);
+  const y = fitsOver ? over : fitsUnder ? under : atTop ? highest : lowest - both;
+  // the words first where the two stand over the place, the buttons first where under it
+  const wordsFirst = fitsOver || (!fitsUnder && atTop);
   // clear of the window's edges as the other panels are where there is room, and never outside it
   const right = Math.max((sheet.width - size.w) / 2, sheet.width - size.w - 16);
   const left = Math.min(sheet.gutter + 8, Math.max(0, (sheet.width - size.w) / 2));
   return {
-    panel: { x: clamp(words.x + (words.w - size.w) / 2, left, Math.max(left, right)), y, ...size },
-    words: y < words.y ? { ...words, y: y + size.h + GAP } : words,
+    panel: {
+      x: clamp(words.x + (words.w - size.w) / 2, left, Math.max(left, right)),
+      y: wordsFirst ? y + words.h + GAP : y,
+      ...size,
+    },
+    words: { ...words, y: wordsFirst ? y : y + size.h + GAP },
   };
 }
