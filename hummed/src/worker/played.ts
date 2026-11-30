@@ -2,9 +2,19 @@
 // (the same scores, performances and sung line) but short of the voice's gestures and sound. It needs
 // no worker: a page may call `pictureOf` on its own thread.
 import { computeMillisecondsAt } from 'espressivo';
-import { Clock, readDynamics, readPerformance, repair, sungLine, turningPoints } from '../hummer/index.ts';
+import {
+  Clock,
+  effortOf,
+  presenceAt,
+  readDynamics,
+  readPerformance,
+  repair,
+  sungLine,
+  turningPoints,
+} from '../hummer/index.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
+import { interp } from '../shared/math.ts';
 import { mix, voiceElaboration } from '../shared/mix.ts';
 import { temposOf, type Tempo } from '../shared/mpm.ts';
 import { attribute } from '../shared/parse.ts';
@@ -39,6 +49,8 @@ const CLOCK_STEP: Ticks = 60;
 /** Where it bends: where a straight line strays further than this from the tempo, down to points this close. */
 const CLOCK_WITHIN: Ms = 2;
 const CLOCK_CLOSEST: Ticks = 7.5;
+/** A note's effort is given about this often: how much of the voice is heard moves over seconds. */
+const EFFORT_STEP: Ms = 100;
 
 /**
  * Where an MPM's tempo map alone has a score date, in ms from the beginning, by espressivo's own
@@ -174,25 +186,43 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
   let voice: PictureVoice[] = [];
   if (heard.hum > 0) {
     const sung = made.sung(at, texts.melodic);
+    const dynamics = readDynamics(performDynamics(followed, mpm));
     const line = sungLine({
       reduction: sung,
       notes,
       sustain,
       clock: playhead,
-      dynamics: readDynamics(performDynamics(followed, mpm)),
+      dynamics,
       turns: turningPoints(texts.mpm),
       threshold: threshold(shape),
     });
+    const presence = line.heard;
+    /** The dynamics at a time of the performance. */
+    const curve = (ms: Ms): number => interp(ms / 1000, dynamics.times, dynamics.values);
+    /**
+     * How hard a note is sung at a time: its velocity moving with the dynamics from its onset on,
+     * as the hummer has it, where so much of the voice is heard.
+     */
+    const effortAt = ({ velocity, onsetMs }: (typeof line.melody)[number], ms: Ms): number =>
+      effortOf(velocity + curve(ms) - curve(onsetMs), presence ? presenceAt(presence, ms) : 1);
     // the line has a note for each the reduction writes, in its order
     voice = sung.events
       .filter((event) => event.kind === 'note')
-      .map((event, k) => ({
-        pitch: line.melody[k].pitch,
-        date: event.start,
-        end: event.end,
-        on: line.melody[k].onsetMs,
-        off: line.voice[k].off * 1000,
-      }));
+      .map((event, k) => {
+        const note = line.melody[k];
+        const off = line.voice[k].off * 1000;
+        const steps = Math.max(1, Math.round((off - note.onsetMs) / EFFORT_STEP));
+        return {
+          pitch: note.pitch,
+          date: event.start,
+          end: event.end,
+          on: note.onsetMs,
+          off,
+          effort: Array.from({ length: steps + 1 }, (_, j) =>
+            effortAt(note, note.onsetMs + ((off - note.onsetMs) * j) / steps),
+          ),
+        };
+      });
   }
 
   return {

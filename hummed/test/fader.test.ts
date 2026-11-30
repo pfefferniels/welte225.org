@@ -284,7 +284,7 @@ describe('a level laid on the roll', () => {
         // rolled: a tenth of a second after its beat, which lasts half a second there
         { pitch: 67, date: 720, on: 1100, off: 1500, velocity: 70, part: 'harmonies' },
       ],
-      voice: [{ pitch: 48, date: 0, end: 1440, on: 0, off: 1500 }],
+      voice: [{ pitch: 48, date: 0, end: 1440, on: 0, off: 1500, effort: [0.5, 0.5] }],
       // the pedals keep to the tempo: down on the second beat, up again halfway through it
       pedals: {
         sustain: [

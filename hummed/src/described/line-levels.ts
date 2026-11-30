@@ -1,7 +1,8 @@
 // What the roll draws for the piece played from the line, as the fader has it played (fader.ts,
 // `Played`): from the ideas on, the player's picture of the piece exaggerated, with its voice as it
 // sounds, or until that has come Grünfeld's playing's voice moved onto it as a guess; at the inner
-// voice, its own level and voice. Where nothing is exaggerated, the roll's own notes.
+// voice, its own level and voice. Under both, a voice guessed from the level's line stands in where
+// nothing has come (level-notes.ts). Where nothing is exaggerated, the roll's own notes.
 import type { Ms, Ticks } from '../shared/units.ts';
 import { exaggeration, IDEAS, INNER, PIECE, playedKey, type Played } from './fader.ts';
 import { Sung, type Laid } from './level-voice.ts';
@@ -28,18 +29,18 @@ export class LineLevels {
   /** The piece as Grünfeld plays it, and its voice as it sounds, drawn whole from its recording. */
   readonly #piece: Pictures;
   #pieceVoice: PassageVoice | null = null;
-  #pieceSung: Sung | null = null;
+  #pieceSung: Sung<PassageVoice> | null = null;
   #pieceGuess: Laid | null = null;
   /**
    * The voice of the exaggerated piece as the workers render it while it plays, and what playing it
    * is of.
    */
   #live: { readonly voice: PassageVoice; readonly key: string } | null = null;
-  #liveSung: Sung | null = null;
+  #liveSung: Sung<PassageVoice> | null = null;
   /** The inner voice, the melody sung over the accompaniment, and its voice as it sounds. */
   readonly #inner: Pictures;
   #innerVoice: PassageVoice | null = null;
-  #innerSung: Sung | null = null;
+  #innerSung: Sung<PassageVoice> | null = null;
 
   constructor(
     player: Pick<PassagePlayer, 'picture' | 'voice'>,
@@ -137,7 +138,7 @@ export class LineLevels {
     const level = this.#inner.laid(null);
     if (!level) return;
     if (this.#innerVoice && (this.#innerSung?.voice !== this.#innerVoice || this.#innerSung.level !== level))
-      this.#innerSung = new Sung(this.#innerVoice, level);
+      this.#innerSung = Sung.heard(this.#innerVoice, level);
     this.#view.inner(level, this.#innerSung ? [this.#innerSung.own] : []);
   }
 
@@ -150,16 +151,16 @@ export class LineLevels {
     const live = this.#live;
     if (live?.key === key) {
       if (this.#liveSung?.voice !== live.voice || this.#liveSung.level !== level)
-        this.#liveSung = new Sung(live.voice, level);
+        this.#liveSung = Sung.heard(live.voice, level);
       laid.push(this.#liveSung.own);
     }
     const whole = this.#piece.laid(null);
     if (this.#pieceVoice && whole) {
       if (this.#pieceSung?.voice !== this.#pieceVoice || this.#pieceSung.level !== whole)
-        this.#pieceSung = new Sung(this.#pieceVoice, whole);
+        this.#pieceSung = Sung.heard(this.#pieceVoice, whole);
       // the same guess as long as it is of the same voice on the same level
       if (this.#pieceGuess?.sung !== this.#pieceSung || this.#pieceGuess.level !== level)
-        this.#pieceGuess = this.#pieceSung.on(level, true);
+        this.#pieceGuess = this.#pieceSung.movedTo(level);
       laid.push(this.#pieceGuess);
     }
     return laid;

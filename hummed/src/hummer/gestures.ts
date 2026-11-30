@@ -53,6 +53,19 @@ const SIGH = { pressure: 2500, lengthMs: 450 } as const;
  * dynamics' shape, so that the voice keeps its colour however quiet (not a breathy flute).
  */
 const FADE = { depth: 3.5 } as const;
+const FADE_FLOOR = Math.exp(-FADE.depth);
+
+/** The share of its lung pressure the voice keeps where `heard` of it is heard (`FADE`). */
+const faded = (heard: number): number =>
+  (Math.exp(-FADE.depth * (1 - heard)) - FADE_FLOOR) / (1 - FADE_FLOOR);
+
+/**
+ * How hard the voice sings a note at a velocity of the dynamics where `heard` of it is heard: its
+ * lung pressure against `EFFORT.pRef`, before the register, the phrase and the calibration.
+ */
+export const effortOf = (velocity: number, heard: number): number =>
+  Math.pow(Math.max(1, velocity) / EFFORT.vRef, EFFORT.exponent) * faded(heard);
+
 /**
  * Lung pressure while breathing in, at depth 1 (dPa): `inward` of it before a phrase that stays
  * inward, rising to all of it as the phrase's beginning, within `aheadMs`, is heard.
@@ -305,8 +318,6 @@ function effort(
   // how much of the voice is heard at a ms of the rendering, each gesture's target early by its lag
   const heard = (t: Ms, lag: Ms): number =>
     presence ? presenceAt(presence, t + lag - PAD_MS + LATENCY_MS) : 1;
-  const floor = Math.exp(-FADE.depth);
-  const loud = (x: number): number => (Math.exp(-FADE.depth * (1 - x)) - floor) / (1 - floor);
 
   const gridSet = new Set<Ms>();
   for (let t = 0; t < endMs; t += EFFORT.stepMs) gridSet.add(t);
@@ -333,7 +344,7 @@ function effort(
         Math.pow(10, (calS[i] - register) / 20) *
         interp(i, fx, fy) *
         dip[i] *
-        loud(heard(t, lagOf(TIME_CONSTANT_MS.pressure))),
+        faded(heard(t, lagOf(TIME_CONSTANT_MS.pressure))),
     );
     const adduction = clip((v - EFFORT.breathyAt) / (EFFORT.modalAt - EFFORT.breathyAt), 0, 1);
     pq.push(p < 1 ? 0 : Math.round(Math.exp(Math.round(Math.log(p) / quantum) * quantum) * 10) / 10);

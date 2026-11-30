@@ -33,7 +33,7 @@ export class ShownLevel {
   }
 
   /**
-   * Shows `level` (null: the roll's own notes) with its line at `voiced`, the transition starting at
+   * Shows `level` (null: the roll's own notes) with its voice at `voiced`, the transition starting at
    * `start` (−Infinity: none). Returns false where it is shown already.
    */
   show(level: Level | null, voiced: number, start: number): boolean {

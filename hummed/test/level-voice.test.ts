@@ -1,10 +1,12 @@
 // A level's voice drawn as it sounds (described/level-voice.ts): pitches on the staff rows, the
-// voice's image, and its slices laid on another level; which level a voice is laid on, as heard or
-// as a guess (described/local.ts); and the transition between levels shown (level-shown.ts).
+// voice's image, and its slices laid on another level and under the voices laid before it; which
+// level a voice is laid on, as heard or as a guess (described/local.ts); and the transition between
+// levels shown (level-shown.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   columnsOn,
+  coverOf,
   fundamentalOf,
   imageLines,
   ink,
@@ -13,6 +15,8 @@ import {
   slices,
   Sung,
   turning,
+  uncovered,
+  type Cover,
   type Frame,
   type Laid,
 } from '../src/described/level-voice.ts';
@@ -359,23 +363,42 @@ describe('slices', () => {
     for (const { dx, dw } of seen) assert.ok(dx + dw >= 250 && dx <= 300);
   });
 
-  it('give way to the heard voice up to where it has arrived', () => {
-    // that voice has come to 12 s, and ends there over 90 ms
-    const cut = slices(frame, own, own, own.length, x, all, 12000);
-    for (const { dx, dw, share } of cut) {
-      const middle = 10000 + (dx + dw / 2 - 200) / 0.05;
-      if (middle >= 12000) assert.equal(share, 1, `at ${dx}`);
-      else assert.ok(share > 0 && share < 1 && middle > 12000 - 90, `at ${dx}`);
-    }
-    assert.equal(cut[cut.length - 1].dx + cut[cut.length - 1].dw, 400);
-    assert.ok(cut[0].dx >= x(11900));
-    // while that voice fades in, the guess stays under it as much as it is not yet shown
-    const under = slices(frame, own, own, own.length, x, all, 12000, 0.4);
-    assert.deepEqual([under[0].sx, under[0].dx, under[0].share], [0, 200, 0.4]);
-    for (const { dx, dw, share } of under) {
-      const middle = 10000 + (dx + dw / 2 - 200) / 0.05;
-      assert.ok(middle >= 12000 ? share === 1 : share >= 0.4 && share < 1, `at ${dx}`);
-    }
+  it('are cut alike however far the sheet has scrolled', () => {
+    // a column every 10 ms, a pixel to 20 ms: slices of several columns each
+    const dense = Float64Array.from({ length: 401 }, (_, k) => 10000 + k * 10);
+    const edges = (seen: readonly [number, number]): number[] =>
+      slices(frame, dense, dense, dense.length, x, seen).map(({ dx }) => dx);
+    const both = (dx: number): boolean => dx >= 253 && dx <= 300;
+    const [near, on] = [edges([250, 300]).filter(both), edges([253, 303]).filter(both)];
+    assert.ok(near.length > 10);
+    assert.deepEqual(near, on);
+  });
+
+  /** Each slice's share, by the roll time at its middle. */
+  const shares = (cut: ReturnType<typeof slices>): Map<number, number> =>
+    new Map(cut.map(({ dx, dw, share }) => [10000 + (dx + dw / 2 - 200) / 0.05, share]));
+
+  it('give way to the voices before them as far as those have come', () => {
+    // a voice from 10.5 s to 14 s that has come to 12 s: it fades in over 120 ms, out over 90 at its front
+    const before: Cover = { first: 10500, last: 14000, front: 12000, there: 1 };
+    const cut = shares(slices(frame, own, own, own.length, x, all, [before]));
+    assert.equal(cut.get(10450), 1);
+    assert.ok(Math.abs((cut.get(10550) ?? 0) - (1 - 50 / 120)) < 1e-9);
+    // none where that voice is wholly laid
+    for (let middle = 10650; middle < 11900; middle += 100) assert.equal(cut.has(middle), false);
+    assert.ok(Math.abs((cut.get(11950) ?? 0) - (1 - 50 / 90)) < 1e-9);
+    for (let middle = 12050; middle < 14000; middle += 100) assert.equal(cut.get(middle), 1);
+    // once all of it has come, up to its last column
+    const whole = shares(slices(frame, own, own, own.length, x, all, [{ ...before, front: Infinity }]));
+    assert.equal(whole.has(12050), false);
+    assert.ok(Math.abs((whole.get(13950) ?? 0) - (1 - 50 / 120)) < 1e-9);
+    // while it fades in, the guess stays under it as much as it is not yet shown
+    const fading = shares(slices(frame, own, own, own.length, x, all, [{ ...before, there: 0.6 }]));
+    assert.ok(Math.abs((fading.get(11050) ?? 0) - 0.4) < 1e-9);
+    // under two, what both leave
+    const other: Cover = { first: 10000, last: 11000, front: Infinity, there: 0.5 };
+    assert.ok(Math.abs(uncovered([before, other], 10550) - (1 - 50 / 120) * 0.5) < 1e-9);
+    assert.equal(uncovered([], 10550), 1);
   });
 });
 
@@ -413,8 +436,26 @@ describe('the level a voice is laid on', () => {
       notes: [],
       pedals: [],
       voice: [
-        { key: 'a', date: 720, end: 1440, pitch: 53, step: 38, ms: 720 * slower, msEnd: 1440 * slower },
-        { key: 'b', date: 2880, end: 3600, pitch: 57, step: 40, ms: 2880 * slower, msEnd: 3600 * slower },
+        {
+          key: 'a',
+          date: 720,
+          end: 1440,
+          pitch: 53,
+          step: 38,
+          ms: 720 * slower,
+          msEnd: 1440 * slower,
+          effort: [0.4, 0.4],
+        },
+        {
+          key: 'b',
+          date: 2880,
+          end: 3600,
+          pitch: 57,
+          step: 40,
+          ms: 2880 * slower,
+          msEnd: 3600 * slower,
+          effort: [0.4, 0.4],
+        },
       ],
       headAt: (tick) => tick * slower,
     };
@@ -475,14 +516,16 @@ describe('the level a voice is laid on', () => {
         laid = next;
       },
     });
+    // what an idea's passage lays are the voices the player told of
+    const told = (one?: Laid): PassageVoice | null => (one ? (one.sung.voice as PassageVoice) : null);
     const shown = (): ReturnType<ReturnType<typeof page>['shown']> => {
-      const heard = laid.find((one) => !one.guessed);
-      const guess = laid.find((one) => one.guessed);
+      const heard = laid.find((one) => one.kind === 'heard');
+      const guess = laid.find((one) => one.kind === 'moved');
       return {
         level,
-        voice: heard?.sung.voice ?? null,
+        voice: told(heard),
         on: heard?.level ?? null,
-        guess: guess?.sung.voice ?? null,
+        guess: told(guess),
       };
     };
     return { local, come, shown, laid: () => laid };
@@ -491,11 +534,13 @@ describe('the level a voice is laid on', () => {
   it('spans from where the sound begins, and starts hidden', () => {
     const level = levelOf('plain');
     // the passage begins before the first note that is written in it: the note before is still sung
-    const sung = new Sung(voiceOf(), { ...level, voice: level.voice.slice(0, 1) });
+    const sung = Sung.heard(voiceOf(), { ...level, voice: level.voice.slice(0, 1) });
     assert.deepEqual(reachOfLaid(sung.own), { from: 0, to: 2100 });
     assert.ok(sung.own.at[0] < level.voice[0].ms);
     // laid on a level that goes slower, it takes what its columns take there
-    const there = reachOfLaid(sung.on(levelOf('brought 2'), true));
+    const moved = sung.movedTo(levelOf('brought 2'));
+    assert.deepEqual([sung.own.kind, moved.kind], ['heard', 'moved']);
+    const there = reachOfLaid(moved);
     assert.deepEqual(there, { from: 0, to: 4200 });
     assert.equal(reachOfLaid({ at: Float64Array.of(1000) }), null);
     // none of it is there until whoever shows it has it come
@@ -503,6 +548,16 @@ describe('the level a voice is laid on', () => {
     sung.there.aim(1, 1000, 280);
     assert.ok(sung.there.at(1140) > 0 && sung.there.at(1140) < 1);
     assert.equal(sung.there.at(1280), 1);
+  });
+
+  it('covers, for a guess under it, what has come of it as far as it is shown', () => {
+    const level = levelOf('plain');
+    assert.equal(coverOf(Sung.heard({ ...voiceOf(), come: 0 }, level).own, 0), null);
+    const coming = Sung.heard({ ...voiceOf(), come: 2 }, level);
+    assert.deepEqual(coverOf(coming.own, 0), { first: 0, last: 2100, front: 700, there: 0 });
+    coming.there.aim(1, 1000, 0);
+    assert.equal(coverOf(coming.own, 1000)?.there, 1);
+    assert.equal(coverOf(Sung.heard(voiceOf(), level).own, 0)?.front, Infinity);
   });
 
   it('is the level with the idea brought out, once that has been drawn', () => {
@@ -616,8 +671,8 @@ describe('the level a voice is laid on', () => {
     local.sung(coming);
     assert.deepEqual([shown().voice, shown().guess], [coming, heard]);
     assert.deepEqual(
-      laid().map((one) => one.guessed),
-      [false, true],
+      laid().map((one) => one.kind),
+      ['heard', 'moved'],
     );
     const whole = { ...coming, come: 4 };
     local.sung(whole);
@@ -700,14 +755,14 @@ describe('a level shown on the roll', () => {
     const shown = new ShownLevel();
     const [a, b] = [level(), level()];
     shown.show(a, 1, -Infinity);
-    const onA = new Sung(voice, a).own;
+    const onA = Sung.heard(voice, a).own;
     shown.sound([onA], 0, 0);
     assert.deepEqual(shown.sounding, [onA]);
     // switching to b before b's sound has come: a's stays, to fade with it
     shown.show(b, 1, 1000);
     shown.sound([], 1000, 0);
     assert.deepEqual(shown.sounding, [onA]);
-    const onB = new Sung(voice, b).own;
+    const onB = Sung.heard(voice, b).own;
     shown.sound([onA, onB], 1100, 0);
     assert.deepEqual(shown.sounding, [onB, onA]);
   });

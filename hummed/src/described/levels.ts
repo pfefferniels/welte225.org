@@ -23,7 +23,7 @@ import type { Marked, RollNote } from './types.ts';
  */
 export const VOICE_DRAWN_UP = -12 * MELODY_OCTAVES;
 
-/** How strongly the voice's line is drawn, 0 to 1, where it hums as loud as a gain. */
+/** How strongly the voice is drawn, 0 to 1, where it hums as loud as a gain. */
 export const voicedOf = (hum: number): number => clamp(1.25 * Math.sqrt(hum), 0, 1);
 
 /** A note of a level as the roll draws it: spelled, at its staff position, where the roll's clock has it. */
@@ -49,6 +49,23 @@ export interface LevelVoice {
   readonly step: number;
   readonly ms: Ms;
   readonly msEnd: Ms;
+  /** How hard it is sung, at even steps over it (`PictureVoice.effort`). */
+  readonly effort: readonly number[];
+}
+
+/** How hard a note of the voice is sung `share` of the way through it (0 to 1). */
+export function effortAt({ effort }: Pick<LevelVoice, 'effort'>, share: number): number {
+  const x = clamp(share, 0, 1) * (effort.length - 1);
+  const k = Math.min(Math.floor(x), effort.length - 2);
+  return k < 0 ? (effort[0] ?? 0) : effort[k] + (effort[k + 1] - effort[k]) * (x - k);
+}
+
+/** A note of the voice falling silent at `end` instead, as hard as it was sung until then. */
+function cut(note: LevelVoice, end: Ms): LevelVoice {
+  const share = clamp((end - note.ms) / (note.msEnd - note.ms), 0, 1);
+  const steps = Math.max(1, Math.round(share * (note.effort.length - 1)));
+  const effort = Array.from({ length: steps + 1 }, (_, k) => effortAt(note, (share * k) / steps));
+  return { ...note, msEnd: Math.max(note.ms, end), effort };
 }
 
 /** Where a pedal is from a moment on, as the piano is played with it at a level: 0 up, 127 down. */
@@ -145,10 +162,10 @@ export function layLevel(
   notes.sort((a, b) => b.sounded.velocity - a.sounded.velocity);
 
   const voice = picture.voice.map((note): LevelVoice => {
-    const { date, end, pitch } = note;
+    const { date, end, pitch, effort } = note;
     const key = keyed(`voice:${date}:${pitch}`);
     const step = stepOf(spell(pitch + VOICE_DRAWN_UP, ground.signature));
-    return { key, date, end, pitch, step, ms: laid(note.on), msEnd: laid(note.off) };
+    return { key, date, end, pitch, step, ms: laid(note.on), msEnd: laid(note.off), effort };
   });
 
   const pedals = (['sustain', 'soft'] as const)
@@ -250,14 +267,16 @@ export function standingTo(
 }
 
 /**
- * A level as far as a stretch of the score goes (`to` exclusive). The pedals are left whole: one
- * may be down from a move before the stretch, and whoever draws them does so over the stretch.
+ * A level as far as a stretch of the score goes (`to` exclusive), its voice falling silent where the
+ * stretch ends, as when the stretch is played alone. The pedals are left whole: one may be down from
+ * a move before the stretch, and whoever draws them does so over the stretch.
  */
 export function within(level: Level, { from, to }: { readonly from: Ticks; readonly to: Ticks }): Level {
   const inside = ({ date }: { readonly date: Ticks }): boolean => date >= from && date < to;
+  const end = level.headAt(to);
   return {
     notes: level.notes.filter(inside),
-    voice: level.voice.filter(inside),
+    voice: level.voice.filter(inside).map((note) => (note.msEnd > end ? cut(note, end) : note)),
     pedals: level.pedals,
     headAt: level.headAt,
   };

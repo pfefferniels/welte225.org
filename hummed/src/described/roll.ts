@@ -633,7 +633,7 @@ export class RollView {
 
   /**
    * The levels shown: the chosen idea's passage at its level, the inner voice alone (its sound, or
-   * nothing yet), and around the line the level the piece is played at.
+   * a guess at it), and around the line the level the piece is played at.
    */
   #paintLevels(
     data: RollData,
@@ -668,7 +668,7 @@ export class RollView {
         // the voice alone: none of the accompaniment
         (note) => ('hand' in note ? 0 : 1),
         data.signature,
-        { sounding: inner.sounding, now, lined: false },
+        { sounding: inner.sounding, now },
       );
     if (played && stage.roll > 0.01)
       paintLevels(
@@ -680,7 +680,7 @@ export class RollView {
             ? light.level(note.sounded.ms, note.sounded.msEnd)
             : light.level(note.ms, note.msEnd),
         data.signature,
-        { sounding: this.#global.sounding, now, window: light.levelStretch, lined: false },
+        { sounding: this.#global.sounding, now, window: light.levelStretch },
       );
   }
 

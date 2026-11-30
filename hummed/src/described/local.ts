@@ -2,9 +2,9 @@
 // everything as exaggerated as the fader has the piece played (the emphasis `base`), the
 // instructions the idea wrote `BRING` further on top, and the voice humming as loud as the fader
 // has it. The roll shows the player's picture of that over the passage and what is played around it
-// (pictures.ts, levels.ts); once the passage has been heard, the voice as it sounded takes the place
-// of the voice's line. Where the fader has moved on since, that voice is laid on the new level as a
-// guess until the passage is heard again.
+// (pictures.ts, levels.ts); as the passage is heard, the voice as it sounded takes the place of the
+// voice guessed from its line. Where the fader has moved on since, that voice is laid on the new
+// level as a guess until the passage is heard again.
 import { ELABORATION, pianoPlays, type Plays } from '../shared/shape.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { Sung, type Laid } from './level-voice.ts';
@@ -71,7 +71,7 @@ export class Local {
    * yet; and the guess that stands in for its voice meanwhile.
    */
   readonly #voices = new Map<string, PassageVoice>();
-  readonly #sungs = new Map<string, Sung>();
+  readonly #sungs = new Map<string, Sung<PassageVoice>>();
   readonly #heard = new Map<string, Heard>();
   #wanted: (Heard & { readonly key: string }) | null = null;
   #sounds = false;
@@ -91,9 +91,9 @@ export class Local {
   }
 
   /**
-   * Show the idea's passage in sixteenths, brought out as `emphasis` says, the voice's line as
-   * strong as `voiced`; with no idea, the roll's own notes. Until its picture has come, the level
-   * as it is stands in.
+   * Show the idea's passage in sixteenths, brought out as `emphasis` says, the voice as strong as
+   * `voiced`; with no idea, the roll's own notes. Until its picture has come, the level as it is
+   * stands in.
    */
   show(
     idea: { readonly marked: Marked; readonly emphasis?: BroughtOut['emphasis'] } | null,
@@ -136,9 +136,8 @@ export class Local {
   }
 
   /**
-   * The voice of a passage as it sounds, reported as it comes: drawn on the level shown in place of
-   * the voice's line where it is that passage's, and as a guess where it is that passage's at
-   * another strength.
+   * The voice of a passage as it sounds, reported as it comes: drawn on the level shown where it is
+   * that passage's, and as a guess where it is that passage's at another strength.
    */
   sung(voice: PassageVoice): void {
     // the idea chosen is heard again and again, at one strength and another
@@ -165,7 +164,7 @@ export class Local {
     if (shown && voice) {
       let sung = this.#sungs.get(voice.key);
       if (sung?.voice !== voice || sung.level !== shown.cut)
-        this.#sungs.set(voice.key, (sung = new Sung(voice, shown.cut)));
+        this.#sungs.set(voice.key, (sung = Sung.heard(voice, shown.cut)));
       laid.push(sung.own);
     }
     let guess: Laid | null = null;
@@ -180,10 +179,10 @@ export class Local {
       if (from) {
         let sung = this.#sungs.get(from.voice.key);
         if (sung?.voice !== from.voice)
-          this.#sungs.set(from.voice.key, (sung = new Sung(from.voice, shown.cut)));
+          this.#sungs.set(from.voice.key, (sung = Sung.heard(from.voice, shown.cut)));
         // the same guess while it is of the same voice on the same level
         const before = this.#guess;
-        guess = before?.sung === sung && before.level === shown.cut ? before : sung.on(shown.cut, true);
+        guess = before?.sung === sung && before.level === shown.cut ? before : sung.movedTo(shown.cut);
         laid.push(guess);
       }
     }

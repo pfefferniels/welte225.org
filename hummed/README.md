@@ -170,8 +170,11 @@ latest; `passage.ts` plays a stretch of the score at a setting.
   sampled Salamander grand (`playback/outputs.ts`, `playback/piano.ts`).
 - **Pictures.** A further worker without VocalTractLab (`performer.ts`) performs the piece, makes the
   pictures of what a setting plays that the roll draws (`worker/played.ts`), and draws the spectrogram
-  of a recorded voice. The roll draws the voice as it sounds, two octaves up where the melody is played, from the columns
-  of the very samples that are played (`level-voice.ts`, `passage-voice.ts`).
+  of a recorded voice. The roll draws the voice as it sounds, two octaves up where the melody is
+  played, from the columns of the very samples that are played (`level-voice.ts`, `passage-voice.ts`).
+  Until they have come a guess stands in, paler: the voice heard at another setting moved onto the
+  level's notes, or one made at once from the level's line, each note's pitch and how hard it is sung
+  (`level-guess.ts`). It gives way to the voice column by column as that comes.
 
 The page checks each Pianoteq recording against the performance and plays the sampled grand where they
 differ. Of the voice it checks only that the recordings are of the current elaboration table (else it
