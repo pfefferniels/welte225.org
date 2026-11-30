@@ -1,7 +1,6 @@
-// The pages in a real browser: serve the site (the repository root, as GitHub Pages does), open the
-// roll, the front page, and play it from the line with Space, and open the take's page and listen to
-// its bars; fail on any page error, any file that is not there, and a voice rendered ahead that the
-// roll asks for and its manifest does not list. Needs Playwright with Chromium installed (not a
+// The page in a real browser: serve the site (the repository root, as GitHub Pages does), open the
+// roll, the front page, and play it from the line with Space; fail on any page error, any file that
+// is not there, and a voice rendered ahead that the roll asks for and its manifest does not list. Needs Playwright with Chromium installed (not a
 // dependency of this project):   npm run smoke
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -123,21 +122,6 @@ try {
     if (!listed.has(path.slice(voice.length)))
       errors.push(`the roll: ${path} is not in the voice's manifest`);
   console.log(`the roll: ${(await roll.textContent('#status')) ?? ''}`);
-
-  // the take's page: read, then a few bars of the roll played on the sampled grand
-  const take = await browser.newPage();
-  const taken = watch(take, 'the take');
-  const opened = Date.now();
-  await take.goto(`http://localhost:${port}/take/`);
-  await take.waitForFunction("!document.getElementById('listen').disabled", undefined, { timeout: 60000 });
-  console.log(`the take: read in ${seconds(opened)}`);
-  await take.click('#listen');
-  await take.waitForTimeout(5000);
-  const samples = taken.filter((path) => /^\/hummed\/piano\/p\d+v\d+\.mp3$/.test(path)).length;
-  console.log(
-    `the take: listened, ${samples} of the piano's samples; ${(await take.textContent('#status')) ?? ''}`,
-  );
-  if (samples === 0) errors.push('the take: the piano’s samples were not loaded');
 } finally {
   await browser.close();
   server.close();

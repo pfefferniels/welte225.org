@@ -1,9 +1,9 @@
 // The piece as the roll shows it: the notes of the score the roll plays, each as written
-// (../mpm/score.msm) and as recorded (../mpm/transcription.mei, read by take/roll.ts with the work
+// (../mpm/score.msm) and as recorded (../mpm/transcription.mei, read by shared/transcription.ts with the work
 // file's corrections); the grace notes, which only the recording has; the pedals; the bars.
 import { attribute } from '../shared/parse.ts';
 import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
-import { readRoll, withCorrections, type Correction, type Roll } from '../take/roll.ts';
+import { readRoll, withCorrections, type Correction, type Roll } from '../shared/transcription.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { isLetter, signatureOf, stepOf, type Signature, type Spelled } from './staff.ts';
 

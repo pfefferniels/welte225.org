@@ -23,7 +23,7 @@ import {
 } from '../src/described/layers/scan.ts';
 import { EDITION_BASE, readTakes } from '../src/described/layers/takes.ts';
 import type { Copy, LayerNote, RollSymbol, Rolls, Scan } from '../src/described/layers/types.ts';
-import { readRoll, withCorrections, type Correction } from '../src/take/roll.ts';
+import { readRoll, withCorrections, type Correction } from '../src/shared/transcription.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');

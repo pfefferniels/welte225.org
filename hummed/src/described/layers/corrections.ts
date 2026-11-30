@@ -1,7 +1,7 @@
 // What the reconstruction changed in what the roll was read as, before anything was fitted: the
 // work file's choice between the takes, and its `Modify` calls on the velocities, each of which
 // either maps them onto another scale (it states `points`) or shifts some by a `change`. They are
-// read as the site's reader applies them (take/roll.ts, `withCorrections`): every mapping before
+// read as the site's reader applies them (shared/transcription.ts, `withCorrections`): every mapping before
 // every shift, and only to the notes of the score, not to the grace notes, which have no date.
 import { isObject, number, string, strings, type Json } from '../../shared/parse.ts';
 import type { Ticks } from '../../shared/units.ts';
