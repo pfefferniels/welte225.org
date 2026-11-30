@@ -1,9 +1,16 @@
 // The MPM's rendering laid on the recording's clock. espressivo performs the MPM on its own clock,
 // starting at zero; the rendering is re-anchored at every <tempo> on the chord where that tempo
 // starts, as MPM Desk's chain does, so one stretch's timing error does not carry into the next.
-import { computeMillisecondsAt, performMsmToData } from 'espressivo';
+import {
+  computeMillisecondsAt,
+  dynamicsAt,
+  performMsmToData,
+  resolveDynamics,
+  type Dynamics,
+} from 'espressivo';
 import { groupBy } from '../shared/math.ts';
 import type { Tempo } from '../shared/mpm.ts';
+import { attribute, numberAttribute } from '../shared/parse.ts';
 import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
 
 /** A note as it sounds: struck, released, and how loud. */
@@ -71,6 +78,39 @@ export function perform(msm: string, mpm: string): Performance {
     }
   }
   return { notes, pedals: [...pedals.values()].sort((a, b) => a.ms - b.ms) };
+}
+
+/**
+ * The loudness the MPM's global dynamics call for at a date, as espressivo renders it: its curve,
+ * before accents and articulations; null before its first instruction. An instruction whose volume
+ * is not a number (a style's name) is left out.
+ */
+export function loudnessOf(mpm: string): (date: Ticks) => number | null {
+  const global = /<global\b[\s\S]*?<\/global>/.exec(mpm)?.[0] ?? '';
+  const tags = [...global.matchAll(/<dynamics\b[^>]*>/g)].map(([tag]) => tag);
+  const dates = tags.map((tag) => numberAttribute(tag, 'date'));
+  const instructions = tags.flatMap((tag, k): Dynamics[] => {
+    const [date, volume] = [dates[k], numberAttribute(tag, 'volume')];
+    if (date === undefined || volume === undefined) return [];
+    const to = numberAttribute(tag, 'transition.to');
+    return [
+      resolveDynamics({
+        startDate: date,
+        endDate: dates.slice(k + 1).find((next) => next !== undefined) ?? Number.MAX_VALUE,
+        volumeString: String(volume),
+        volume,
+        transitionToString: to === undefined ? null : String(to),
+        transitionTo: to ?? null,
+        curvature: numberAttribute(tag, 'curvature') ?? null,
+        protraction: numberAttribute(tag, 'protraction') ?? null,
+        subNoteDynamics: attribute(tag, 'subNoteDynamics') === 'true',
+      }),
+    ];
+  });
+  return (date) => {
+    const governing = instructions.findLast(({ startDate }) => startDate <= date);
+    return governing ? dynamicsAt(governing, date) : null;
+  };
 }
 
 /** The stretch a tempo governs, and where it lies on both clocks. */

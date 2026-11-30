@@ -141,7 +141,7 @@ export class PaperOnRoll {
             base,
             pedals,
             // the copy's take's readings are drawn by the paper as they turn into its holes
-            { left: 0, right: 1, move: 1, whole, without: on?.copy.take ?? -1 },
+            { right: 1, move: 1, whole, without: on?.copy.take ?? -1 },
             data.signature,
           )
         : { rects: [], things: [] };

@@ -1,15 +1,11 @@
-// The stops after the ideas drawn (base.ts). Corrections: the roll's notes drawn as a level, a dotted
-// outline at the loudness a shifted note was read at (as MPM Desk's describe roll marks a note that
-// arrived otherwise), a hull round each shift's notes, the grace notes, and the pedals as pressed.
-// Base Text, as MPM Desk draws it: a bar per take's reading in the take's colour, the reading taken
-// solid and the one set aside faint and dashed, braced where they differ. Between the two, each note
-// splits into its readings.
-import type { Base, Corrected, Read, ReadNote, Written } from './base.ts';
-import { clamp, HULL, HULL_REACH, hullOf, lerp, type Point } from './geometry.ts';
+// The Base Text stop drawn (base.ts), as MPM Desk draws it: a bar per take's reading in the take's
+// colour, the reading taken solid and the one set aside faint and dashed, braced where they differ,
+// and each take's pedals. On the way from the dynamics (base-dynamics.ts) the notes come back to their
+// staff rows as boxes, and then each splits into its readings.
+import type { Base, Read, ReadNote, Written } from './base.ts';
+import { clamp, lerp } from './geometry.ts';
 import { accidental } from './glyphs.ts';
-import { paintLevels, type Between } from './level-notes.ts';
-import { soft } from './marks.ts';
-import { paintBox, type Drawn } from './notes.ts';
+import type { Drawn } from './notes.ts';
 import type { Press } from './piece.ts';
 import type { ThingAt } from './pointer.ts';
 import { PEDAL, type NoteRect, type PedalRows, type Sheet } from './sheet.ts';
@@ -19,92 +15,6 @@ import type { Signature } from './staff.ts';
 export const ASIDE = 0.35;
 /** A reading's opacity by its velocity on the roll, as in MPM Desk's base text. */
 const readingInk = (velocity: number): number => clamp((velocity + 40) / 127, 0.25, 1);
-
-/** Where a shifted note was read: a dotted outline at that loudness, round the note or within it. */
-function paintWasRead(sheet: Sheet, corrected: Corrected, amount: number): void {
-  const { c, palette } = sheet;
-  if (amount <= 0.01) return;
-  c.strokeStyle = palette.ink;
-  c.lineWidth = 1;
-  c.setLineDash([1.5, 2.5]);
-  for (const note of corrected.level.notes) {
-    const read = corrected.read.get(note.key);
-    if (read === undefined) continue;
-    const r = sheet.rect(note, { ...note.sounded, velocity: read });
-    if (!sheet.seen(r.x, r.x + r.w)) continue;
-    c.globalAlpha = 0.75 * amount;
-    sheet.rounded(r.x + 0.5, r.y + 0.5, Math.max(1, r.w - 1), Math.max(1, r.h - 1), 2.5);
-    c.stroke();
-  }
-  c.setLineDash([]);
-  c.globalAlpha = 1;
-}
-
-/** How a hull is drawn: its outline's opacity and width, and its fill's opacity. */
-interface HullLook {
-  readonly line: number;
-  readonly width: number;
-  readonly fill: number;
-}
-/** A shift's hull at rest, and emphasized. */
-const HULLS: HullLook = { line: 0.4, width: 1, fill: 0.035 };
-const HULL_LIT: HullLook = { line: 0.9, width: 1.5, fill: 0.08 };
-
-/**
- * A hull round each shift's notes in view, at their corrected loudness and the loudness read, at
- * opacity `amount`; the one of the shift `lit` (by its call) emphasized. Returns them for the pointer.
- */
-function paintHulls(sheet: Sheet, corrected: Corrected, amount: number, lit: string | null): ThingAt[] {
-  const { c, palette, gutter, width } = sheet;
-  if (amount <= 0.01) return [];
-  const hulls = corrected.shifts.flatMap(({ shift, notes }) => {
-    const rects = notes.map((note) => {
-      const r = sheet.rect(note, note.sounded);
-      const read = corrected.read.get(note.key);
-      if (read === undefined) return r;
-      const was = sheet.rect(note, { ...note.sounded, velocity: read });
-      const [top, bottom] = [Math.min(r.y, was.y), Math.max(r.y + r.h, was.y + was.h)];
-      return { ...r, y: top, h: bottom - top };
-    });
-    const xa = Math.min(...rects.map((r) => r.x)) - HULL;
-    const xb = Math.max(...rects.map((r) => r.x + r.w)) + HULL;
-    if (!sheet.seen(xa, xb)) return [];
-    const outline = hullOf(rects, gutter - HULL_REACH, width + HULL_REACH);
-    const ys = outline.map((p) => p.y);
-    const [ya, yb] = [Math.min(...ys), Math.max(...ys)];
-    return [
-      { thing: { kind: 'shift', id: shift.call } as const, x: xa, y: ya, w: xb - xa, h: yb - ya, outline },
-    ];
-  });
-  c.strokeStyle = palette.ink;
-  c.fillStyle = palette.ink;
-  const paint = (outline: readonly Point[], look: HullLook): void => {
-    soft(c, outline);
-    c.globalAlpha = look.fill * amount;
-    c.fill();
-    c.globalAlpha = look.line * amount;
-    c.lineWidth = look.width;
-    c.stroke();
-  };
-  for (const { thing, outline } of hulls) if (thing.id !== lit) paint(outline, HULLS);
-  // the emphasized one over the rest
-  const one = hulls.find(({ thing }) => thing.id === lit);
-  if (one) paint(one.outline, HULL_LIT);
-  c.globalAlpha = 1;
-  c.lineWidth = 1;
-  return hulls;
-}
-
-/** The grace notes as the take plays them: boxes like the notes', in the grace colour. */
-function paintGraceNotes(sheet: Sheet, corrected: Corrected, amount: number, signature: Signature): void {
-  if (amount <= 0.01) return;
-  for (const { grace, sounded } of corrected.graces) {
-    const r = sheet.rect(grace, sounded);
-    if (!sheet.seen(r.x - 14, r.x + r.w)) continue;
-    paintBox(sheet, grace, r, sheet.palette.grace, amount, signature);
-  }
-  sheet.c.globalAlpha = 1;
-}
 
 /** Pedal presses in the pedal rows: a colour, a band of the row's height (0 top to 1 bottom), filled or dashed. */
 interface Pressed {
@@ -148,37 +58,6 @@ function paintPresses(sheet: Sheet, pedals: PedalRows, sets: readonly Pressed[])
   c.globalAlpha = 1;
 }
 
-/**
- * The Corrections stop at opacity `amount`: the roll's notes drawn as the level `laid`
- * (`between(null, corrected.level)`), with the outlines, hulls, grace notes and pedals that go with
- * them; the hull of the shift `lit` emphasized. Returns the hulls.
- */
-export function paintCorrected(
-  sheet: Sheet,
-  corrected: Corrected,
-  laid: Between,
-  amount: number,
-  pedals: PedalRows,
-  signature: Signature,
-  lit: string | null,
-): ThingAt[] {
-  paintLevels(sheet, laid, { left: 0, right: amount, move: 1, voiced: 0, whole: 1 }, () => 1, signature);
-  const hulls = paintHulls(sheet, corrected, amount, lit);
-  paintWasRead(sheet, corrected, amount);
-  paintGraceNotes(sheet, corrected, amount, signature);
-  paintPresses(sheet, pedals, [
-    {
-      presses: corrected.presses,
-      colour: sheet.palette.muted,
-      alpha: 0.85 * amount,
-      from: 0,
-      to: 1,
-      dashed: false,
-    },
-  ]);
-  return hulls;
-}
-
 /** A small brace left of a note's differing readings, added to the current path. */
 function braceLeft(c: CanvasRenderingContext2D, x: number, top: number, bottom: number): void {
   const mid = (top + bottom) / 2;
@@ -213,9 +92,8 @@ class Together<T> {
   }
 }
 
-/** How much there is of the corrected notes (left) and of the readings (right), and how far notes have split. */
+/** How much there is of the readings set aside (right), and how far the notes have split. */
 export interface Apart {
-  readonly left: number;
   readonly right: number;
   readonly move: number;
   /**
@@ -224,6 +102,11 @@ export interface Apart {
    */
   readonly whole?: number;
   readonly without?: number;
+  /**
+   * On the way from the dynamics: how far the notes they do not show have come back, and those
+   * they do, which they draw until these are back in their rows.
+   */
+  readonly back?: { readonly amount: number; readonly drawn: ReadonlySet<string> };
 }
 
 /** A reading bar's height: half a note's, within bounds. */
@@ -254,17 +137,15 @@ export interface Found {
 }
 
 /**
- * The takes' readings; on the way from the corrected notes, each note's box turns into the bar of
- * the reading taken while the one set aside emerges from under it, and the hulls fade, the shift
- * `lit`'s emphasized. Returns what can be pointed at.
+ * The takes' readings; on the way from the dynamics, each note's box turns into the bar of the
+ * reading taken while the one set aside emerges from under it. Returns what can be pointed at.
  */
 export function paintReadings(
   sheet: Sheet,
-  { corrected, readings }: Base,
+  { readings }: Pick<Base, 'readings'>,
   pedals: PedalRows,
-  { left, right, move, whole = 1, without = -1 }: Apart,
+  { right, move, whole = 1, without = -1, back }: Apart,
   signature: Signature,
-  lit: string | null = null,
 ): Found {
   const { c, palette } = sheet;
   const drawn: Drawn[] = [];
@@ -305,34 +186,37 @@ export function paintReadings(
       [ya, yb] = [Math.min(ya, bar.y), Math.max(yb, bar.y + bar.h)];
     }
     if (!sheet.seen(Math.min(xa, box.x) - 14, Math.max(xb, box.x + box.w))) return;
+    // a note's accidental comes back with it, wherever the note is drawn on its way
+    const returned = whole * (back?.amount ?? 1);
+    const shown = back?.drawn.has(note.id) ? 0 : returned;
     bars.forEach((bar, take) => {
       if (!bar || take === without) return;
       const r = between(box, bar, move);
       if (take === base) {
         // the note's box with its onset marked, turning into the take's bar
         const colour = !note.note ? palette.grace : note.note.part === 1 ? palette.right : palette.left;
-        fill(r, colour, (1 - move) * box.ink * whole);
-        c.globalAlpha = (1 - move) * Math.min(1, box.ink + 0.25) * whole;
+        fill(r, colour, (1 - move) * box.ink * shown);
+        c.globalAlpha = (1 - move) * Math.min(1, box.ink + 0.25) * shown;
         c.fillRect(r.x, r.y, Math.min(2, r.w), r.h);
-        fill(r, colourOf(take), move * bar.ink * whole);
-        taken.put(0.8 * move * whole, r);
+        fill(r, colourOf(take), move * bar.ink * shown);
+        taken.put(0.8 * move * shown, r);
       } else {
-        fill(r, colourOf(take), ASIDE * right * bar.ink * whole);
-        aside.put(0.7 * right * whole, r);
+        fill(r, colourOf(take), ASIDE * right * bar.ink * shown);
+        aside.put(0.7 * right * shown, r);
       }
     });
     if (written.alter !== (signature.get(written.letter) ?? 0)) {
-      c.globalAlpha = whole;
+      c.globalAlpha = returned;
       c.strokeStyle = palette.ink;
       c.lineWidth = 1;
       const y = sheet.y(written.step);
       accidental(c, written.alter, lerp(box.x, first.x, move) - 6, y, sheet.rows.rowH);
     }
     if (note.differs.length > 0 && bars.filter(Boolean).length > 1)
-      braces.put(0.9 * right * whole, { x: xa - 1.5, top: ya, bottom: yb });
+      braces.put(0.9 * right * shown, { x: xa - 1.5, top: ya, bottom: yb });
     // pointed at by whichever is more present: the box, or the readings
     const at = right < 0.5 ? box : { x: xa, y: ya, w: xb - xa, h: yb - ya, ink: 1 };
-    if (whole < 0.5) return;
+    if (shown < 0.5) return;
     if (note.note) drawn.push({ note: note.note, ...at });
     else things.push({ thing: { kind: 'grace', id: note.id }, ...at });
   };
@@ -366,52 +250,17 @@ export function paintReadings(
   }
   c.setLineDash([]);
 
-  // what belongs to the corrected notes fades as they split
-  const hulls = paintHulls(sheet, corrected, left, lit);
-  if (left >= 0.5) things.push(...hulls);
-  paintWasRead(sheet, corrected, left);
+  // the pedals come with the readings: the preferred take's above, the other's dashed below
   const { preferred } = readings;
-  paintPresses(sheet, pedals, [
-    ...readings.presses.map((presses, take): Pressed =>
+  paintPresses(
+    sheet,
+    pedals,
+    readings.presses.map((presses, take): Pressed =>
       take === preferred
-        ? {
-            presses,
-            colour: palette.muted,
-            alpha: 0.85 * (1 - move) * whole,
-            from: 0,
-            to: lerp(1, 0.45, move),
-            dashed: false,
-          }
+        ? { presses, colour: colourOf(take), alpha: 0.8 * move * whole, from: 0, to: 0.45, dashed: false }
         : { presses, colour: colourOf(take), alpha: 0.8 * right * whole, from: 0.55, to: 1, dashed: true },
     ),
-    {
-      presses: readings.presses[preferred] ?? [],
-      colour: colourOf(preferred),
-      alpha: 0.8 * move * whole,
-      from: 0,
-      to: lerp(1, 0.45, move),
-      dashed: false,
-    },
-  ]);
+  );
   c.globalAlpha = 1;
   return { rects: drawn, things };
-}
-
-/** The corrected notes and grace notes as drawn, for the pointer. */
-export function correctedRects(
-  sheet: Sheet,
-  corrected: Corrected,
-  notes: ReadonlyMap<string, Drawn['note']>,
-): Found {
-  return {
-    rects: corrected.level.notes.flatMap((laid) => {
-      const note = notes.get(laid.key);
-      const r = sheet.rect(laid, laid.sounded);
-      return note && sheet.seen(r.x, r.x + r.w) ? [{ note, ...r }] : [];
-    }),
-    things: corrected.graces.flatMap(({ grace, sounded }) => {
-      const r = sheet.rect(grace, sounded);
-      return sheet.seen(r.x, r.x + r.w) ? [{ thing: { kind: 'grace', id: grace.id } as const, ...r }] : [];
-    }),
-  };
 }

@@ -29,13 +29,13 @@ export const COPIES: readonly CopyNamed[] = [
 
 /**
  * What a stop shows of its own: the inner voice (its voice alone); the ideas (their words, and the
- * notes of the idea that is lit); the roll as it was read and corrected; every take's reading of
- * each note; a copy's paper under the holes of its version.
+ * notes of the idea that is lit); the roll's loudness where its corrections shift it; every take's
+ * reading of each note; a copy's paper under the holes of its version.
  */
 export type Shows =
   | { readonly the: 'inner' }
   | { readonly the: 'ideas' }
-  | { readonly the: 'corrected' }
+  | { readonly the: 'dynamics' }
   | { readonly the: 'readings' }
   | ({ readonly the: 'copy' } & CopyNamed);
 
@@ -50,14 +50,18 @@ export interface Stop {
   readonly branch?: number;
 }
 
-/** What the reconstruction rests on goes without saying: its group has no name. */
+/**
+ * The corrections of the roll as it was read, of which there are only those of its loudness; and the
+ * base text, which goes without saying: its group has no name.
+ */
+const CORRECTIONS = 'Corrections';
 const RESTS_ON = '';
 const ON_PAPER = 'On paper';
 
 export const STOPS: readonly Stop[] = [
   { key: 'inner-voice', label: 'Inner voice', group: 'Inner voice', shows: { the: 'inner' } },
   { key: 'ideas', label: 'Ideas', group: 'Ideas', shows: { the: 'ideas' } },
-  { key: 'corrections', label: 'Corrections', group: RESTS_ON, shows: { the: 'corrected' } },
+  { key: 'dynamics', label: 'Dynamics', group: CORRECTIONS, shows: { the: 'dynamics' } },
   { key: 'base-text', label: 'Base Text', group: RESTS_ON, shows: { the: 'readings' } },
   ...COPIES.map((copy, branch): Stop => ({
     key: copy.copy.toLowerCase(),
@@ -148,9 +152,9 @@ const WORDS_GO = [0.76, late(0.8)] as const;
 /**
  * From the ideas: as the piece is played less and less exaggerated the inner voice goes, as slowly
  * as its humming; a little before `GIVING_WAY` the roll's notes come in unlit under the words, to
- * `UNLIT` by it, and move from where the MPM renders them to where they were played, where the
- * corrections have them. Around it the words go, slowly, and the notes turn into the corrections,
- * which come with what they draw.
+ * `UNLIT` by it, and move from where the MPM renders them to where they were played. Around it the
+ * words go, slowly; the notes the dynamics show move from their staff rows to their loudness as the
+ * rest of them goes.
  */
 const FROM_IDEAS: Way = {
   words: { from: 1, to: 0, over: WORDS_GO },
@@ -160,6 +164,23 @@ const FROM_IDEAS: Way = {
   left: held(0),
   right: { from: 0, to: 1, over: [late(0), 1] },
   move: { from: 0, to: 1, over: [NOTES_COME, GIVING_WAY] },
+};
+
+/** Where on the way from the dynamics to the base text the notes are back in their staff rows. */
+const BACK = 0.5;
+
+/**
+ * From the dynamics to the base text: the notes shown go back from their loudness to their staff
+ * rows while the rest come back, and only then does each come apart into its readings.
+ */
+const FROM_DYNAMICS: Way = {
+  words: held(0),
+  roll: held(0),
+  notes: held(0),
+  voice: held(0),
+  left: { from: 1, to: 0, over: [0, BACK] },
+  right: { from: 0, to: 1, over: [BACK, 1] },
+  move: { from: 0, to: 1, over: [BACK, 1] },
 };
 
 /**
@@ -180,7 +201,7 @@ const ONE_TO_THE_NEXT: Way = {
  * The ways from each stop to the next, the last the way out of the fork along either branch: the
  * readings of the take followed become the holes of its version, and the paper comes.
  */
-export const WAYS: readonly Way[] = [FROM_INNER_VOICE, FROM_IDEAS, ONE_TO_THE_NEXT, ONE_TO_THE_NEXT];
+export const WAYS: readonly Way[] = [FROM_INNER_VOICE, FROM_IDEAS, FROM_DYNAMICS, ONE_TO_THE_NEXT];
 
 /** The ideas' words can be pointed at, and an idea chosen, while at least this much of them is shown. */
 export const WORDS_SHOWN = 0.5;
@@ -200,10 +221,10 @@ export const nearest = (at: number, branch = 0): number => {
 
 /**
  * How much wider than the others the way between two groups is on the track; the way from the inner
- * voice, for its two names; and the way from the ideas, wider still.
+ * voice, for its two names; and the way from the ideas, wider still: a third of the track and more.
  */
 const APART = 1.35;
-const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = { inner: APART, ideas: 2 };
+const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = { inner: APART, ideas: 2.2 };
 
 /** Where the stops of the trunk and the branches' ends stand on the track, from 0 to 1. */
 export function placesOf(all: readonly Pick<Stop, 'group' | 'branch' | 'shows'>[]): number[] {
@@ -307,3 +328,17 @@ export function stageAt(at: number, branch = 0): Stage {
     move: along(way.move, gone),
   };
 }
+
+/**
+ * How much there is of the dynamics at a stage: how far the notes they show are at their loudness
+ * rather than in their staff rows, and how much of what goes with them is drawn.
+ */
+export const dynamicsOf = ({ left, right }: Pick<Stage, 'left' | 'right'>): number =>
+  [left, right].find(({ stop }) => STOPS[stop].shows.the === 'dynamics')?.amount ?? 0;
+
+/** The stops that show the pedals: those of the takes' readings. No pedal is corrected. */
+const PEDALLED: ReadonlySet<Shows['the']> = new Set(['readings', 'copy']);
+
+/** How much of the pedals the stops show at a stage: from the way to the base text on. */
+export const pedalsOf = ({ left, right }: Pick<Stage, 'left' | 'right'>): number =>
+  PEDALLED.has(STOPS[left.stop].shows.the) ? 1 : PEDALLED.has(STOPS[right.stop].shows.the) ? right.amount : 0;

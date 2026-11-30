@@ -1,11 +1,12 @@
 // The roll's view: what is shown (the fader's stage, the chosen and pointed ideas, the levels, the
 // playhead), the canvas's layout, zoom and scroll, and the frame loop. A frame is painted by
-// ruler.ts, notes.ts, level-notes.ts, base-notes.ts, paper-roll.ts and words.ts on the sheet
-// (sheet.ts); pointer.ts hit-tests what was last painted.
+// ruler.ts, notes.ts, level-notes.ts, base-dynamics.ts, base-notes.ts, paper-roll.ts and words.ts on
+// the sheet (sheet.ts); pointer.ts hit-tests what was last painted.
 import type { Ms } from '../shared/units.ts';
-import { correctedRects, paintCorrected, paintReadings, type Found } from './base-notes.ts';
+import { paintDynamics, type DynamicsFrame } from './base-dynamics.ts';
+import { paintReadings, type Found } from './base-notes.ts';
 import type { Base } from './base.ts';
-import { stageAt, STOPS, type Stage } from './fader.ts';
+import { dynamicsOf, pedalsOf, stageAt, STOPS, type Stage } from './fader.ts';
 import {
   clamp,
   FARTHEST,
@@ -38,6 +39,9 @@ const PEDALS: PedalRows = [
   ['sustain', 'Ped'],
   ['soft', 'u.c.'],
 ];
+/** Below this much of the dynamics, the roll's own notes and the readings draw every note. */
+const SHOWN = 0.003;
+const NONE: ReadonlySet<string> = new Set();
 
 /** The most rows of remarks about the whole piece shown above the ruler. */
 const MOST_LANES = 6;
@@ -108,11 +112,14 @@ export class RollView {
   lineAt: (at: { readonly x: number; readonly y: number } | null) => void = () => undefined;
   /** Told after every layout: the ruler's position may have changed. */
   laid: () => void = () => undefined;
-  /** What the reconstruction rests on, once built; the corrected notes as a level; the roll's notes by id. */
+  /**
+   * What the reconstruction rests on, once built; the notes the dynamics show, by key; the roll's
+   * notes by id.
+   */
   #base: Base | null = null;
-  #corrected: Between | null = null;
+  #dynamic: ReadonlySet<string> = new Set();
   #byId: ReadonlyMap<string, RollNote> | null = null;
-  /** The shift whose hull is emphasized at Corrections, by its call. */
+  /** The shift whose hull is emphasized at Dynamics, by its call. */
   #shift: string | null = null;
   readonly #paper: PaperOnRoll;
   /** Told when a scan turns out unavailable: the caption of its stop changes. */
@@ -253,11 +260,12 @@ export class RollView {
   /** What the reconstruction rests on (base.ts), for the stops after the ideas. */
   set base(base: Base) {
     this.#base = base;
-    this.#corrected = between(null, base.corrected.level);
+    this.#dynamic = new Set(base.dynamics.notes.keys());
+    this.#sheet.velocities = base.dynamics.scale;
     this.draw();
   }
 
-  /** The shift whose hull is emphasized at Corrections, by its call; null for none. */
+  /** The shift whose hull is emphasized at Dynamics, by its call; null for none. */
   set shift(call: string | null) {
     if (call === this.#shift) return;
     this.#shift = call;
@@ -590,15 +598,22 @@ export class RollView {
       played?.share ?? 0,
       piece ? stage.notes * kept : stage.notes,
     );
-    // pedals show everywhere for a remark about the whole piece, and at the stops after the ideas
-    const before = STOPS[stage.left.stop].shows.the;
-    const atStops = before === 'ideas' ? stage.right.amount : before === 'inner' ? 0 : 1;
     // on a copy's paper, the staff positions give way to the roll's tracks
     const on = this.#onCopy;
     const staffed = on ? 1 - ease(on.gone) : 1;
-    const everywhere = Math.max(light.rest, atStops) * staffed;
+    // pedals show everywhere for a remark about the whole piece, and with the takes' readings
+    const everywhere = Math.max(light.rest, pedalsOf(stage)) * staffed;
     const any = Math.max(whole, ...lit.map((one) => one.lit));
-    const notes = paintNotes(sheet, this.#loudFirst, light, data.signature, sounded);
+    // on the way from the ideas, the notes the dynamics show are theirs to draw, moving
+    const theirs =
+      STOPS[stage.left.stop].shows.the === 'ideas' && dynamicsOf(stage) > SHOWN ? this.#dynamic : null;
+    const notes = paintNotes(
+      sheet,
+      this.#loudFirst,
+      theirs ? { ...light, note: (note) => (theirs.has(note.id) ? 0 : light.note(note)) } : light,
+      data.signature,
+      sounded,
+    );
     paintPedals(sheet, data, this.#pedals, light);
     // a level's pedals in the chosen idea's stretch, in place of the roll's own
     const mine = local && lit.find((one) => one.own === own);
@@ -627,7 +642,7 @@ export class RollView {
       now,
       mine ? { heard: mine.heard, share: local.share } : null,
     );
-    const under = this.#paintStops(now);
+    const under = this.#paintStops(now, light);
     const remarks = this.#remarks.paint(shown, {
       any,
       pointed: this.#pointed,
@@ -727,42 +742,53 @@ export class RollView {
   }
 
   /**
-   * What the stops either side of the fader show of their own: Corrections fading in as the ideas
-   * give way; Corrections turning into Base Text; Base Text turning into a copy's paper. Returns
-   * what can be pointed at.
+   * What the stops either side of the fader show of their own: the dynamics coming as the ideas
+   * give way, the roll's own notes they show (as strongly as `light` has them) moving to their
+   * loudness; the dynamics turning into the base text; the base text turning into a copy's paper.
+   * Returns what can be pointed at.
    */
-  #paintStops(now: number): Found {
+  #paintStops(now: number, light: Light): Found {
     const sheet = this.#sheet;
     const data = this.#data;
     const base = this.#base;
-    const { left, right, move } = this.#stage;
-    const [from, to] = [STOPS[left.stop].shows, STOPS[right.stop].shows];
+    const { right, move } = this.#stage;
+    const to = STOPS[right.stop].shows;
     const none: Found = { rects: [], things: [] };
     if (!data || !base) return none;
     if (to.the === 'copy') return this.#paper.paint(this.#onCopy, { data, base, pedals: this.#pedals, now });
-    if (from.the === 'corrected' && to.the === 'readings')
-      return paintReadings(
-        sheet,
-        base,
-        this.#pedals,
-        { left: left.amount, right: right.amount, move },
-        data.signature,
-        this.#shift,
-      );
-    if (to.the !== 'corrected' || !this.#corrected || right.amount <= 0.003) return none;
-    const hulls = paintCorrected(
-      sheet,
-      base.corrected,
-      this.#corrected,
-      right.amount,
-      this.#pedals,
-      data.signature,
-      this.#shift,
-    );
-    if (right.amount < 0.5) return none;
-    this.#byId ??= new Map(data.notes.map((note) => [note.id, note]));
-    const found = correctedRects(sheet, base.corrected, this.#byId);
-    return { rects: found.rects, things: [...found.things, ...hulls] };
+    const byId = (this.#byId ??= new Map(data.notes.map((note) => [note.id, note])));
+    const at = dynamicsOf(this.#stage);
+    const dynamics = (frame: Pick<DynamicsFrame, 'boxed' | 'accidentals'>): Found =>
+      at > SHOWN
+        ? paintDynamics(sheet, base.dynamics, { ...frame, at, lit: this.#shift }, data.signature, byId)
+        : none;
+    if (to.the === 'readings') {
+      // the notes the dynamics show go back to their rows as the rest come back, then all come apart
+      const readings =
+        at < 1
+          ? paintReadings(
+              sheet,
+              base,
+              this.#pedals,
+              {
+                right: right.amount,
+                move,
+                back: { amount: 1 - at, drawn: at > SHOWN ? this.#dynamic : NONE },
+              },
+              data.signature,
+            )
+          : none;
+      const shown = dynamics({ boxed: () => 1, accidentals: false });
+      return { rects: [...readings.rects, ...shown.rects], things: [...readings.things, ...shown.things] };
+    }
+    if (to.the !== 'dynamics') return none;
+    return dynamics({
+      boxed: (note) => {
+        const own = byId.get(note.key);
+        return own ? light.note(own) : 0;
+      },
+      accidentals: true,
+    });
   }
 
   /** Tells `lineAt` where the chosen idea's panel stands, when that changes. */

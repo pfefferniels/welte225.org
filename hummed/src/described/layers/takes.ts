@@ -1,7 +1,7 @@
 // The takes as the transcription holds them (../mpm/transcription.mei): a <recording> each, the
 // emulation of one version of the roll, every note and pedal a <when> that names the note of the
 // score it plays and the symbols of the edition it is read from. The site's own reader
-// (take/roll.ts) reads one take against the score; this reads them all, on their own clocks.
+// (shared/transcription.ts) reads one take against the score; this reads them all, on their own clocks.
 import { attribute, extData } from '../../shared/parse.ts';
 import type { Ms } from '../../shared/units.ts';
 

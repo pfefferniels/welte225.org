@@ -1,7 +1,7 @@
 // What the reconstruction changed in what the roll was read as, before anything was fitted: the
 // work file's choice between the takes, and its `Modify` calls on the velocities, each of which
 // either maps them onto another scale (it states `points`) or shifts some by a `change`. They are
-// read as the site's reader applies them (take/roll.ts, `withCorrections`): every mapping before
+// read as the site's reader applies them (shared/transcription.ts, `withCorrections`): every mapping before
 // every shift, and only to the notes of the score, not to the grace notes, which have no date.
 import { isObject, number, string, strings, type Json } from '../../shared/parse.ts';
 import type { Ticks } from '../../shared/units.ts';
@@ -51,6 +51,13 @@ export function mapped(points: readonly (readonly [number, number])[], value: nu
   const [x1, y1] = points[k];
   return y0 + ((value - x0) * (y1 - y0)) / (x1 - x0);
 }
+
+/** What a mapping takes to `value`: the inverse of `mapped`, for a mapping that rises throughout. */
+export const unmapped = (points: readonly (readonly [number, number])[], value: number): number =>
+  mapped(
+    points.map(([x, y]) => [y, x] as const),
+    value,
+  );
 
 /** The work file's `MakeChoice`: the take preferred where the takes differ. */
 function choiceOf(work: unknown): Corrections['choice'] {
