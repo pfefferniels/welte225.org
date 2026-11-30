@@ -4,7 +4,7 @@
       "id": "d74f774f-c463-4fd7-85ee-ab477b031624",
       "name": "Describe",
       "options": {
-        "text": "R4, die letzte Fassung: dynamisch differenzierter als r1",
+        "text": "R4 als letzte, dynamisch differenziertere Fassung",
         "about": {
           "kind": "piece",
           "from": 0,
@@ -24,7 +24,7 @@
       "id": "0269e652-579f-4a69-9b37-658483c21b41",
       "name": "Describe",
       "options": {
-        "text": "„Fast unhörbares Pianissimo“ (Hanslick): die Skala der Rolle nach unten geöffnet",
+        "text": "Neuskalierung: Erweiterung unterhalb der pp-Schwelle",
         "about": {
           "kind": "piece",
           "from": 0,
@@ -44,7 +44,7 @@
       "id": "87782f88-8087-47a7-a6ed-5d62a6239a13",
       "name": "Describe",
       "options": {
-        "text": "Nachschlag zum Nachlauschen: leiser, als die Rolle ihn verzeichnen konnte",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 1440,
@@ -69,7 +69,7 @@
       "id": "dfc5086d-8051-4af0-8f7a-e4138efb7e65",
       "name": "Describe",
       "options": {
-        "text": "Mittelstimme f′ hinter die Melodie zurück",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 4320,
@@ -91,7 +91,7 @@
       "id": "576edbe6-de07-47d8-8676-6e87cc9a7f0b",
       "name": "Describe",
       "options": {
-        "text": "Das d′ der linken Hand unter dem f″ schattiert",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 4320,
@@ -113,7 +113,7 @@
       "id": "f1985597-6fca-4e22-91c3-cfcc123163c4",
       "name": "Describe",
       "options": {
-        "text": "Zum d-Moll stark zurücknehmen, wo die Rolle nach unten keinen Raum mehr hat",
+        "text": "Differenzierung basierend auf akustischer Aufnahme (1913)",
         "about": {
           "kind": "notes",
           "from": 16920,
@@ -142,7 +142,7 @@
       "id": "cf080ad7-bdf3-4a39-ac44-f193e7bd11a8",
       "name": "Describe",
       "options": {
-        "text": "Der d-Moll-Klang als Tiefpunkt, statt nach oben auszubrechen",
+        "text": "Korrektur des Ausbruchs nach oben (akustische Aufnahme 1913)",
         "about": {
           "kind": "notes",
           "from": 17640,
@@ -168,7 +168,7 @@
       "id": "dfca664c-549b-4385-9aac-1e8472fcbf52",
       "name": "Describe",
       "options": {
-        "text": "Arpeggio schattieren: c″ und e′ unter der Schwelle der Rolle",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 19800,
@@ -191,7 +191,7 @@
       "id": "5d919c7a-7162-4bc2-8b32-f925f1513c7f",
       "name": "Describe",
       "options": {
-        "text": "Das e′ vor dem verminderten Septakkord noch eine Spur leiser",
+        "text": "Weitere Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 20160,
@@ -213,7 +213,7 @@
       "id": "1125e076-be01-4686-b4ec-e7aa03b04425",
       "name": "Describe",
       "options": {
-        "text": "Das leichte Achtel g′ der linken Hand zurückgenommen",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 21240,
@@ -235,7 +235,7 @@
       "id": "88312aa9-7397-40c1-a023-ab39badebf22",
       "name": "Describe",
       "options": {
-        "text": "Die Oktave a/a′ als leichtes Achtel der Inegalité",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 30600,
@@ -258,7 +258,7 @@
       "id": "f2d1a2a6-35e6-40fc-9473-cb1c1a3bf1d4",
       "name": "Describe",
       "options": {
-        "text": "Auftakt unter C-Dur schattieren: das B im Bass leiser",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 34200,
@@ -280,7 +280,7 @@
       "id": "1f308d8c-7b46-4282-8ecd-b3aa6ec265e7",
       "name": "Describe",
       "options": {
-        "text": "Nachschlag schattieren, unter der Schwelle der Rolle",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 36000,
@@ -305,7 +305,7 @@
       "id": "180d0202-c57a-4446-8482-11f0893539a8",
       "name": "Describe",
       "options": {
-        "text": "Leiser in den d-Moll-Akkord hineinfallen: das e″ zurück",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 40680,
@@ -327,7 +327,7 @@
       "id": "7fb61ddd-55f1-43f0-98be-fe8ab28fa694",
       "name": "Describe",
       "options": {
-        "text": "Nachschlagende Brechung schattieren: das e′ vor dem verminderten Septakkord",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 43200,
@@ -349,7 +349,7 @@
       "id": "db21f9c8-aa29-4402-9528-7f07f4695f11",
       "name": "Describe",
       "options": {
-        "text": "Wie beim ersten Mal das leichte g′ der linken Hand zurück",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 44280,
@@ -371,7 +371,7 @@
       "id": "1a706808-36ac-4935-90d9-b7cab3fae18c",
       "name": "Describe",
       "options": {
-        "text": "Die Überleitung wird träger: der Nebenton d im Bass leiser",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 45720,
@@ -393,7 +393,7 @@
       "id": "879428cb-e71f-4d2b-ad1f-960221c3359a",
       "name": "Describe",
       "options": {
-        "text": "Nach der „Station“ auf dem Quartsextakkord das d′ zurück",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 55800,
@@ -415,7 +415,7 @@
       "id": "e6a78293-d46a-49f0-b17c-63fea94bc2b8",
       "name": "Describe",
       "options": {
-        "text": "Decrescendo dem Tonhöhenverlauf nach: das tiefe g am leisesten",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 56160,
@@ -437,7 +437,7 @@
       "id": "3e359f2c-d7b2-4f0a-8f96-87ebf3c5c918",
       "name": "Describe",
       "options": {
-        "text": "Ins Pianissimo zurück, aus dem heraus der Weg zum b″ wächst",
+        "text": "Differenzierung unterhalb der pp-Schwelle (Abschnitt)",
         "about": {
           "kind": "notes",
           "from": 56520,
@@ -477,7 +477,7 @@
       "id": "6e0fead2-7e1e-4ffc-b86a-1d627a74462e",
       "name": "Describe",
       "options": {
-        "text": "Zurücknehmen: das g noch eine Spur leiser",
+        "text": "Weitere Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 57240,
@@ -499,7 +499,7 @@
       "id": "1caccca3-097d-4583-a40b-5307a33431a6",
       "name": "Describe",
       "options": {
-        "text": "Nachschlag schattieren im großflächigen Zurückgehen",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 65880,
@@ -522,7 +522,7 @@
       "id": "256e4564-0f4d-49ce-ba04-732ce0b7a427",
       "name": "Describe",
       "options": {
-        "text": "Das f′ des Nachschlags noch leiser",
+        "text": "Weitere Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 66240,
@@ -544,7 +544,7 @@
       "id": "1165114a-09da-4376-81fd-71f8080f6d94",
       "name": "Describe",
       "options": {
-        "text": "Nachschlag schattieren zur Beruhigung vor dem Phrasenende",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 67320,
@@ -567,7 +567,7 @@
       "id": "9975a832-59cc-41b2-a5a3-cff19fcf79bd",
       "name": "Describe",
       "options": {
-        "text": "Das d′ zuletzt, am leisesten: zur Ruhe kommen",
+        "text": "Weitere Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 67680,
@@ -589,7 +589,7 @@
       "id": "a7874722-52d9-4ee4-a102-b929d27f8bfd",
       "name": "Describe",
       "options": {
-        "text": "Beruhigung vor dem Phrasenende: das b der linken Hand zurück",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 68760,
@@ -611,7 +611,7 @@
       "id": "81d2f771-6967-433e-a449-a2087c5737cc",
       "name": "Describe",
       "options": {
-        "text": "Der Auftakt c im Bass leise, vor dem neuen Einsatz",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 69480,
@@ -633,7 +633,7 @@
       "id": "71ae0fc4-5a5f-4445-b589-dd92c34322a4",
       "name": "Describe",
       "options": {
-        "text": "In der Reprise der Nachschlag wie zu Beginn zurückgenommen",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 70560,
@@ -658,7 +658,7 @@
       "id": "ee991bae-d951-4fb9-a5e0-1b8ec96d6f09",
       "name": "Describe",
       "options": {
-        "text": "Wie in der ersten Hälfte: die Oktave a/a′ als leichtes Achtel",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 76680,
@@ -681,7 +681,7 @@
       "id": "2bc6f786-434e-47e4-a6e7-9237e3bb4ab3",
       "name": "Describe",
       "options": {
-        "text": "Den C-Dur-Klang zurücknehmen, um ins F-Dur hineinzufallen",
+        "text": "Differenzierung im pp-Bereich",
         "about": {
           "kind": "notes",
           "from": 78120,
@@ -706,7 +706,7 @@
       "id": "035af18b-7d98-479f-b5a4-ee6a0740c9a2",
       "name": "Describe",
       "options": {
-        "text": "Weich ins F-Dur: das B im Bass leiser",
+        "text": "Angleichung an die Parallelstelle",
         "about": {
           "kind": "notes",
           "from": 80280,
@@ -728,7 +728,7 @@
       "id": "f6b5754d-3e3e-428e-b321-c1eeda9af9a5",
       "name": "Describe",
       "options": {
-        "text": "Nachschlag schattieren, auch hier unter der Schwelle der Rolle",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 82080,
@@ -753,7 +753,7 @@
       "id": "d4f3b77a-91b7-4087-ae06-3383d097bb59",
       "name": "Describe",
       "options": {
-        "text": "Zurücknehmen zum Quartsextakkord: das d″ leiser",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 86760,
@@ -775,7 +775,7 @@
       "id": "787874d2-5b51-471b-9612-837ebc3aec46",
       "name": "Describe",
       "options": {
-        "text": "Beruhigen bis zum Schluss: tiefer ins Pianissimo, als die Rolle reicht",
+        "text": "Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 90360,
@@ -808,7 +808,7 @@
       "id": "d28e8537-509e-44a4-add8-827537b6d4e1",
       "name": "Describe",
       "options": {
-        "text": "Die Dominante vor dem Schlussklang noch weiter zurück",
+        "text": "Weitere Differenzierung unterhalb der pp-Schwelle",
         "about": {
           "kind": "notes",
           "from": 91080,
