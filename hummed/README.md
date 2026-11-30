@@ -273,8 +273,10 @@ which are not in this repository; the file goes once the work file has remarks o
 VocalTractLab's sound to fingerprints in `test/golden.json`. `test/voice-recordings.test.ts` and
 `test/recordings.test.ts` fail when `voice/` or `piano/pianoteq/` is not of the voice and the piano as
 they are now, `test/layers.test.ts` when `data/rolls.json` is stale, `test/melody.test.ts` when
-`data/melody.json` is. CI (`../.github/workflows/hummed.yml`) runs `npm run check` and the bundles'
-check on every change to `hummed/`, `index.html`, `mpm/` or `edition.jsonld`.
+`data/melody.json` is. The check of `piano/pianoteq/` is off for now: the recordings there are of an
+earlier performance, and it goes back on once `npm run pianoteq` has rendered them again. CI
+(`../.github/workflows/hummed.yml`) runs `npm run check` and the bundles' check on every change to
+`hummed/`, `index.html`, `mpm/` or `edition.jsonld`.
 
 ## /take/
 
