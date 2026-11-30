@@ -346,13 +346,16 @@ export class Track {
     if (this.#width <= 2 * PAD) return;
     const [fork, last] = [this.#x(Math.min(this.#fork, this.#last)), this.#x(this.#last)];
     // each named group's name over its stops, bracketed where it has more than one, unless it is a
-    // single stop of that name; cut short where it would reach the next group's
+    // single stop of that name (a single stop's other name stands centred over it); cut short where
+    // it would reach the next group's
     let first = 0;
     for (let i = 0; i < this.#trunk; i++) {
       const stop = this.#stops[i];
       if (i + 1 < this.#trunk && this.#stops[i + 1].group === stop.group) continue;
       const [xa, xb] = [this.#x(first), this.#x(i)];
-      const room = (i + 1 < this.#trunk ? this.#x(i + 1) : this.#width) - xa - APART;
+      const next = (i + 1 < this.#trunk ? this.#x(i + 1) : this.#width) - xa - APART;
+      const alone = i === first && first > 0;
+      const room = alone ? 2 * Math.min(xa - this.#x(i - 1) - APART, next) : next;
       if (i > first && stop.group !== '')
         make('path', svg, { class: 'bracket', d: `M${xa} ${BRACKET + 4}V${BRACKET}H${xb}V${BRACKET + 4}` });
       if ((i > first || stop.group !== stop.label) && stop.group !== '') {
@@ -360,6 +363,7 @@ export class Track {
           class: 'group',
           x: first === 0 ? xa - NAME_GAP : xa,
           y: BRACKET - 5,
+          ...(alone && { 'text-anchor': 'middle' }),
         });
         name.textContent = stop.group;
         for (let cut = stop.group.length - 1; cut > 0 && name.getComputedTextLength() > room; cut--)

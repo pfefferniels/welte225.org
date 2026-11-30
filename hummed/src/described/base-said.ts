@@ -1,6 +1,6 @@
-// What is said at the Corrections and Base Text stops: what the corrections come to, what was done
-// to a note and what a shift did; how far the takes' readings agree and how each reads a note. A
-// call's button opens MPM Desk at it, a hole's opens the hole on the site.
+// What is said at the Dynamics and Base Text stops: what the corrections come to, what was done to
+// a note and what a shift did; how far the takes' readings agree, which take is chosen, and how each
+// reads a note. A call's button opens MPM Desk at it, a hole's opens the hole on the site.
 import type { Ticks } from '../shared/units.ts';
 import { correctionsSaid, readingsSaid, type ShiftedNote } from './base.ts';
 import { clamp } from './geometry.ts';
@@ -58,10 +58,7 @@ export function correctionsIdle(layers: Layers): Said {
   return {
     said: '',
     where: `The roll as it was read and corrected: ${mapped}, ${plural(shifted, 'note')} shifted in ${plural(shifts, 'place')}.`,
-    buttons: [
-      ...mappings.map(({ call }) => callButton('', 'The mapping', call)),
-      ...(layers.corrections.choice ? [callButton('', CHOICE, layers.corrections.choice.call)] : []),
-    ],
+    buttons: mappings.map(({ call }) => callButton('', 'The mapping', call)),
     tip: [],
   };
 }
@@ -97,18 +94,6 @@ export function correctedNote(
   const { mappings, shifts } = layers.corrections;
   const its = shifts.filter(({ call }) => layer.calls.includes(call));
   if (!velocity) return { said: name, where: place, buttons: [], tip: [] };
-  // a grace note is none of the notes the corrections name
-  if (layer.calls.length === 0)
-    return {
-      said: name,
-      at: place,
-      where: `${place}: read at velocity ${figure(velocity.read)}. No correction names it, the score giving it no date; it is drawn on the mapping’s scale.`,
-      buttons: [],
-      tip: [
-        ['read', `velocity ${figure(velocity.read)}`],
-        ['corrected', 'not at all: no correction names it'],
-      ],
-    };
   const through = its.reduce((sum, { change }) => sum + change, 0);
   const shifted =
     its.length > 0 ? `shifted by ${signed(through)} to ${figure(velocity.corrected)}` : 'not shifted';

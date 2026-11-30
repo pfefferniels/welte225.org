@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { assemble } from '../src/described/assemble.ts';
 import {
   COPIES,
+  dynamicsOf,
   END,
   endOf,
   FORK,
@@ -14,6 +15,7 @@ import {
   IDEAS,
   INNER,
   nearest,
+  pedalsOf,
   PIECE as PLAYED_PIECE,
   placesOf,
   stageAt,
@@ -86,7 +88,7 @@ describe('the fader’s table', () => {
       [
         ['Inner voice', 'inner-voice', 'Inner voice', 'inner', undefined],
         ['Ideas', 'ideas', 'Ideas', 'ideas', undefined],
-        ['Corrections', 'corrections', '', 'corrected', undefined],
+        ['Dynamics', 'dynamics', 'Corrections', 'dynamics', undefined],
         ['Base Text', 'base-text', '', 'readings', undefined],
         ['R4 · St2', 'st2', 'On paper', 'copy', 0],
         ['r1 · Wi1', 'wi1', 'On paper', 'copy', 1],
@@ -114,10 +116,19 @@ describe('the fader’s table', () => {
     assert.equal(places[0], 0);
     assert.ok(Math.abs(places[places.length - 1] - 1) < 1e-12);
     for (let i = 1; i < places.length; i++) assert.ok(places[i] > places[i - 1]);
-    const [inner, ideas, within, across] = [1, 2, 3, 4].map((i) => places[i] - places[i - 1]);
+    const [inner, ideas, corrections, across] = [1, 2, 3, 4].map((i) => places[i] - places[i - 1]);
     // the way along which the piece is played ever less exaggerated has a third of the track and more
     assert.ok(ideas > 1 / 3 && ideas > inner && ideas > across);
-    assert.ok(across > within * 1.2);
+    // the dynamics stand in a group of their own, the corrections, as far from the base text as it
+    // is from the copies
+    assert.ok(Math.abs(corrections - across) < 1e-12);
+    // stops of one group stand closer together than stops of two
+    const within = placesOf([
+      { group: 'a', shows: { the: 'readings' } },
+      { group: 'a', shows: { the: 'readings' } },
+      { group: 'b', shows: { the: 'readings' } },
+    ]);
+    assert.ok(within[2] - within[1] > (within[1] - within[0]) * 1.2);
   });
   it('knows the stop a place is nearest, on the branch taken', () => {
     assert.equal(nearest(0), 0);
@@ -250,7 +261,7 @@ describe('what the roll shows along the fader, and what is played', () => {
     assert.ok(voice(GIVING_WAY) < 1e-9);
     for (const at of [2, 2.5, END]) assert.equal(stageAt(at).voice, 0);
   });
-  it('lets the words go slowly around that point, and the corrections come in under them', () => {
+  it('lets the words go slowly around that point, and the dynamics come in under them', () => {
     const past = (part: number): number => IDEAS + GIVING_WAY + (1 - GIVING_WAY) * part;
     const [early, half, late] = [stageAt(past(0.2)), stageAt(past(0.5)), stageAt(past(0.8))];
     const words = (gone: number): number => stageAt(IDEAS + gone).words;
@@ -263,43 +274,62 @@ describe('what the roll shows along the fader, and what is played', () => {
     assert.ok(Math.abs(half.right.amount - 0.5) < 1e-9);
     assert.ok(late.roll > 0 && late.roll < 0.5);
     assert.ok(late.right.amount > 0.8 && late.right.amount < 1);
-    assert.equal(STOPS[late.right.stop].shows.the, 'corrected');
+    assert.equal(STOPS[late.right.stop].shows.the, 'dynamics');
   });
-  it('shows the notes ever more from the ideas to the corrections, the roll’s own turning into theirs', () => {
-    /** How much a note shows: the roll's own unlit, and the corrections' over them in the same place. */
+  it('moves the notes the dynamics show from their rows to their loudness as the rest of the roll’s notes go', () => {
+    /** How much a note the dynamics show shows: as the roll's own unlit, turning into theirs. */
     const shown = (at: number): number => {
-      const { notes, roll, left, right } = stageAt(at);
-      const corrected = [left, right].find((side) => STOPS[side.stop].shows.the === 'corrected');
-      return 1 - (1 - notes * roll) * (1 - (corrected?.amount ?? 0));
+      const stage = stageAt(at);
+      return 1 - (1 - stage.notes * stage.roll) * (1 - dynamicsOf(stage));
     };
     let before = 0;
     for (let k = 0; k <= 400; k++) {
+      const stage = stageAt(IDEAS + k / 400);
       const now = shown(IDEAS + k / 400);
       assert.ok(now >= before - 1e-12 && now - before < 0.03, `at ${k / 400}`);
+      // they stay in their rows until the ideas give way, where they have come to where they were played
+      if (k / 400 <= GIVING_WAY) assert.equal(dynamicsOf(stage), 0, `at ${k / 400}`);
+      else if (k < 400) assert.equal(stage.move, 1, `at ${k / 400}`);
       before = now;
     }
     assert.equal(shown(IDEAS), 0);
     assert.equal(before, 1);
+    assert.deepEqual([stageAt(2).notes * stageAt(2).roll, dynamicsOf(stageAt(2))], [0, 1]);
   });
-  it('passes from the corrections to the base text continuously: a note comes apart as far as the way is gone', () => {
-    let before = stageAt(2 + 1e-9);
-    for (let step = 1; step < 50; step++) {
-      const stage = stageAt(2 + step / 50);
-      assert.ok(Math.abs(stage.left.amount + stage.right.amount - 1) < 1e-12);
-      assert.ok(stage.move >= before.move && stage.move - before.move < 0.04);
-      assert.ok(stage.right.amount >= (step === 1 ? 0 : before.right.amount));
+  it('goes from the dynamics to the base text in two steps: the notes back to their rows as the rest come back, then each apart', () => {
+    let before = stageAt(2);
+    for (let step = 1; step <= 100; step++) {
+      const gone = step / 100;
+      // the base text as the way comes to it, before the next begins
+      const stage = stageAt(2 + gone - (step === 100 ? 1e-9 : 0));
+      const dynamics = dynamicsOf(stage);
+      assert.ok(dynamics <= dynamicsOf(before) && dynamicsOf(before) - dynamics < 0.04, `at ${gone}`);
+      assert.ok(stage.move >= before.move && stage.move - before.move < 0.04, `at ${gone}`);
+      assert.equal(stage.right.amount, stage.move, `at ${gone}`);
+      // nothing comes apart before every note is back in its row
+      if (gone <= 0.5) assert.equal(stage.move, 0, `at ${gone}`);
+      else assert.equal(dynamics, 0, `at ${gone}`);
       before = stage;
     }
-    assert.equal(stageAt(2.5).move, 0.5);
+    assert.equal(dynamicsOf(stageAt(2.25)), 0.5);
+    assert.equal(stageAt(2.75).move, 0.5);
+  });
+  it('shows the pedals with the takes’ readings and the copies, not with the dynamics: no pedal is corrected', () => {
+    assert.deepEqual(
+      [IDEAS, 2, 2.5, 2.75, 3, END].map((at) => pedalsOf(stageAt(at))),
+      [0, 0, 0, 0.5, 1, 1],
+    );
+    assert.equal(pedalsOf(stageAt(END, 1)), 1);
   });
   it('changes nowhere by a leap, from one end to the other', () => {
     const amounts = (at: number): number[] => {
-      const { words, roll, notes, voice, exaggerated, left, right } = stageAt(at);
+      const stage = stageAt(at);
+      const { words, roll, notes, voice, exaggerated, left, right } = stage;
       // what each stop shows of its own, whichever side of the place it is on
       const shown = STOPS.map((_, stop) =>
         left.stop === stop ? left.amount : right.stop === stop ? right.amount : 0,
       );
-      return [words, roll, notes * roll, voice, exaggerated, ...shown];
+      return [words, roll, notes * roll, voice, exaggerated, dynamicsOf(stage), pedalsOf(stage), ...shown];
     };
     for (let at = 0; at < END; at += 0.001) {
       const [a, b] = [amounts(at), amounts(at + 0.001)];

@@ -1,7 +1,7 @@
 // What the stops past the ideas show, as the page comes to have it, and what is said there. The
 // layers (layers/) are made of the texts the page has, when it is idle or the fader leaves the
 // ideas, whichever comes first; the rolls' file is fetched when the fader first goes past
-// Corrections, for the names of the takes' versions and for the copies' paper (paper.ts). Nothing
+// Dynamics, for the names of the takes' versions and for the copies' paper (paper.ts). Nothing
 // is waited for: a stop shows what there is.
 import { fetched } from '../shared/files.ts';
 import type { Ms } from '../shared/units.ts';
@@ -155,12 +155,12 @@ export class Under {
   }
 
   /**
-   * The shift spoken of with what is pointed at, by its call: at Corrections, a hull, or the
+   * The shift spoken of with what is pointed at, by its call: at Dynamics, a hull, or the
    * innermost round a note.
    */
   shiftOf(stop: number, pointed: Pointed | null): string | null {
-    const hulls = this.#base?.corrected.shifts;
-    if (!pointed || !hulls || STOPS[stop].shows.the !== 'corrected') return null;
+    const hulls = this.#base?.dynamics.shifts;
+    if (!pointed || !hulls || STOPS[stop].shows.the !== 'dynamics') return null;
     if (isThing(pointed)) return pointed.kind === 'shift' ? pointed.id : null;
     return innermost(hulls, pointed.id)?.shift.call ?? null;
   }
@@ -199,28 +199,25 @@ export class Under {
     }
     const names = takeNames(layers.all, this.#rolls);
     if (!pointed)
-      return shows.the === 'corrected' ? correctionsIdle(layers.all) : readingsIdle(layers.all, names);
+      return shows.the === 'dynamics' ? correctionsIdle(layers.all) : readingsIdle(layers.all, names);
     const layer = layers.notes.get(pointed.id);
     if (!isThing(pointed)) {
       if (!layer) return null;
-      if (shows.the !== 'corrected') return readNote(named(pointed, bars), layer, names);
+      if (shows.the !== 'dynamics') return readNote(named(pointed, bars), layer, names);
       const said = correctedNote(named(pointed, bars), layer, layers.all, bars, this.#labelOf);
       // a note a shift changes: the tip speaks of the shift
-      const hull = this.#base && innermost(this.#base.corrected.shifts, pointed.id);
+      const hull = this.#base && innermost(this.#base.dynamics.shifts, pointed.id);
       const shift = hull && this.#shiftSaid(hull, pointed.id);
       return shift ? { ...said, head: { name: shift.said, at: shift.at ?? '' }, tip: shift.tip } : said;
     }
     if (pointed.kind === 'shift') {
-      const hull = this.#base?.corrected.shifts.find(({ shift }) => shift.call === pointed.id);
-      return shows.the === 'corrected' && hull ? this.#shiftSaid(hull, null) : null;
+      const hull = this.#base?.dynamics.shifts.find(({ shift }) => shift.call === pointed.id);
+      return shows.the === 'dynamics' && hull ? this.#shiftSaid(hull, null) : null;
     }
     if (pointed.kind === 'grace') {
-      const grace = this.#base?.corrected.graces.find((one) => one.grace.id === pointed.id);
-      if (!grace || !layer) return null;
-      const of = namedGrace(grace.grace, grace.date, bars);
-      return shows.the === 'corrected'
-        ? correctedNote(of, layer, layers.all, bars, this.#labelOf)
-        : readNote(of, layer, names);
+      // drawn with the takes' readings only: no correction names a grace note
+      const grace = this.#base?.readings.notes.find((one) => one.id === pointed.id);
+      return grace && layer ? readNote(namedGrace(grace.written, grace.date, bars), layer, names) : null;
     }
     if (pointed.kind !== 'unplayed') return null;
     const unplayed = this.#base?.readings.unplayed.find((one) => one.id === pointed.id);

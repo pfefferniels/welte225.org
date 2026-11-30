@@ -5,8 +5,8 @@ The code and data of the site's front page, <https://welte225.org/>, and of the 
 The front page shows the reconstruction of WM 225 (`/mpm/`, Grünfeld playing Schumann's _Träumerei_)
 as a piano roll with its ideas, the remarks made about the playing, over their passages. It plays the
 piece with a pianist's inner voice humming along, synthesised by VocalTractLab, and a fader leads from
-the inner voice by the ideas to what the reconstruction rests on: the roll as it was read and corrected,
-the base text of its takes and the copies of the roll on paper.
+the inner voice by the ideas to what the reconstruction rests on: the corrections of the roll as it was
+read, the base text of its takes and the copies of the roll on paper.
 
 The page is the repository's root `index.html`. It sets `<base href="/hummed/">` and loads everything
 else from here; `/hummed/` itself redirects to `/`. GitHub Pages serves the repository as it is, so
@@ -31,7 +31,7 @@ cd .. && python3 -m http.server 8000   # http://localhost:8000/ and http://local
 
 `/?silent` starts no worker and makes no sound (the page keeps time on its own thread), which is
 enough for work on the drawing. A stop of the fader is named in the address: `/#inner-voice`,
-`/#corrections`, `/#base-text`, `/#st2`, `/#wi1` (the ideas, where the page opens, need none).
+`/#dynamics`, `/#base-text`, `/#st2`, `/#wi1` (the ideas, where the page opens, need none).
 
 ### npm scripts
 
@@ -89,8 +89,8 @@ browser code in Node.
   and `segments.ts` (the ideas), `context.ts` (how much music around a passage is played with it);
   `types.ts` holds the types they share.
 - **Drawing**: `roll.ts` holds the view's state, layout, zoom and frame loop; a frame is painted on
-  `sheet.ts` by `ruler.ts`, `notes.ts`, `level-notes.ts`, `base-notes.ts`, `paper-roll.ts` and the
-  `words*.ts`; `pointer.ts` hit-tests what was painted. `geometry.ts`, `staff.ts` (spelling, one
+  `sheet.ts` by `ruler.ts`, `notes.ts`, `level-notes.ts`, `base-dynamics.ts`, `base-notes.ts`,
+  `paper-roll.ts` and the `words*.ts`; `pointer.ts` hit-tests what was painted. `geometry.ts`, `staff.ts` (spelling, one
   continuous system of staff positions, no lines drawn), `glyphs*.ts` (accidentals in Bravura Text,
   stroked until the font has loaded), `marks.ts`, `aside.ts`, `places.ts`, `reach.ts`, `motion.ts` (one
   easing for everything, none under reduced motion).
@@ -117,7 +117,7 @@ so that one stretch's error is not carried into the next.
 
 The stops past the ideas need more (`under.ts`). `layers/layers.ts` makes the takes' readings and the
 corrections of the texts already loaded, in idle time; `data/rolls.json` is fetched when the fader
-first goes past Corrections, for the versions' sigla and the copies' holes; the copies' scans come in
+first goes past Dynamics, for the versions' sigla and the copies' holes; the copies' scans come in
 tiles from their IIIF image servers (Stanford's, Roll Desk's), only for the stretch in view
 (`scans.ts`). Nothing is waited for: a stop shows what there is.
 
@@ -133,16 +133,26 @@ are drawn as large and heavy as the piece is exaggerated (×1.9: 1.15 times as l
 a stroke; ×1: as written), laid out once at their largest so that they never move for it
 (`words-text.ts`). The inner voice's sound, still hummed, shows faintly at Ideas and goes as slowly as
 the humming; a little before `GIVING_WAY` the roll's notes come in unlit, to half their strength,
-moving from where the MPM renders them to where they were played. Around `GIVING_WAY` the words go, slowly, and
-the notes turn in place into the corrected ones as the rest of Corrections comes.
+moving from where the MPM renders them to where they were played. Around `GIVING_WAY` the words go,
+slowly; the notes Dynamics shows move from their staff rows to their loudness, and the rest go.
 
-| Stop               | The roll shows                                                                                                                                                   | Played from the line                                                                                                                                                                                  |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Inner voice        | the voice alone, as it sounds                                                                                                                                    | the accompaniment (`reduction/harmonies.mei`) with the melody sung over it two octaves down: the elaboration table's point `INNER`                                                                    |
-| Ideas              | the ideas' words over their passages, as large as the piece is exaggerated, over the inner voice's sound, faint; an idea's notes when it is pointed at or chosen | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to Corrections |
-| Corrections        | the notes as the preferred take plays them, at their corrected loudness; each shift of loudness a hull round the notes it moves                                  | the piece as Grünfeld plays it                                                                                                                                                                        |
-| Base Text          | each note split into the takes' readings                                                                                                                         | the same                                                                                                                                                                                              |
-| R4 · St2, r1 · Wi1 | after the fork, a branch per take: the scan of the copy its version is on, with the holes marked that the two takes' versions do not share                       | the same                                                                                                                                                                                              |
+Dynamics, the corrections' only stop, draws the roll's y axis as loudness (`base-dynamics.ts`): a scale
+of velocity (`velocityScale`, `Sheet.loud`) as the mapping that reaches every note leaves it, each tick
+with the velocity read beside it, faint. Only the notes a shift of loudness reaches are drawn, with the
+notes struck in its stretch and the chords just before and after it (`windowsOf`): each a mark at its
+onset and velocity, each hand's joined by a thin line, a shifted note hollow where the mapping had it
+and solid where its shift put it, and a hull round each shift's notes. The work file corrects nothing
+but the velocities, so there is no stop for timing; nor any pedal, so the pedal rows come with the
+takes' readings. On the way to Base Text the notes go back to their staff rows as the rest come back,
+and only then does each come apart into its readings.
+
+| Stop                   | The roll shows                                                                                                                                                                    | Played from the line                                                                                                                                                                               |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inner voice            | the voice alone, as it sounds                                                                                                                                                     | the accompaniment (`reduction/harmonies.mei`) with the melody sung over it two octaves down: the elaboration table's point `INNER`                                                                 |
+| Ideas                  | the ideas' words over their passages, as large as the piece is exaggerated, over the inner voice's sound, faint; an idea's notes when it is pointed at or chosen                  | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to Dynamics |
+| Dynamics (Corrections) | on a scale of velocity, the notes each shift of loudness reaches, where the mapping had them and where the shift put them, with the notes around; a hull round each shift's notes | the piece as Grünfeld plays it                                                                                                                                                                     |
+| Base Text              | each note split into the takes' readings, and each take's pedals                                                                                                                  | the same                                                                                                                                                                                           |
+| R4 · St2, r1 · Wi1     | after the fork, a branch per take: the scan of the copy its version is on, with the holes marked that the two takes' versions do not share                                        | the same                                                                                                                                                                                           |
 
 An idea's passage, chosen or pointed at, is played as the table's point `SIXTEENTHS` has it (the piece
 with its melody struck again on every sixteenth), everything as exaggerated as the fader has the piece

@@ -1,5 +1,5 @@
-// The canvas the roll is drawn on: its layout, zoom and scroll, the mapping from time and staff
-// position to pixels, and the page's colours. RollView sets it; every painter reads it.
+// The canvas the roll is drawn on: its layout, zoom and scroll, the mapping from time, staff position
+// and velocity to pixels, and the page's colours. RollView sets it; every painter reads it.
 import type { Ms } from '../shared/units.ts';
 import { solidity, tallness, type LoudnessScale, type Rect, type Rows } from './geometry.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
@@ -12,6 +12,11 @@ export const PEDAL = 9;
 export const PEDAL_ROW = PEDAL + 4;
 /** How far the roll scrolls past its end. */
 export const AFTER = 60;
+/**
+ * How far under the ruler the stop's panel reaches, with a sentence and its buttons, and room for
+ * the heading of a scale under it.
+ */
+const PANEL = 140;
 
 /** The pedal rows drawn, in order: each pedal's kind and its label. */
 export type PedalRows = readonly (readonly [PedalKind, string])[];
@@ -69,6 +74,8 @@ export class Sheet {
   left = 0;
   down = 0;
   scale: LoudnessScale = { level: 1, perOctave: 1 };
+  /** The scale of velocity the dynamics are drawn on, from its bottom to its top. */
+  velocities: { readonly lo: number; readonly hi: number } = { lo: 0, hi: 127 };
 
   constructor(c: CanvasRenderingContext2D) {
     this.c = c;
@@ -138,6 +145,12 @@ export class Sheet {
   /** The middle of a row; a fractional row lies between two positions. */
   y(row: number): number {
     return this.top + this.head + this.rows.pad + (this.rows.hi - row + 0.5) * this.rows.rowH;
+  }
+  /** The height of a velocity on the dynamics' scale: up the notes' area, below the stop's panel. */
+  loud(velocity: number): number {
+    const { lo, hi } = this.velocities;
+    const [top, bottom] = [this.top + PANEL, this.floor - this.rows.rowH];
+    return bottom - ((velocity - lo) / Math.max(1, hi - lo)) * Math.max(0, bottom - top);
   }
   /** The top of pedal row `row`. */
   pedalRow(row: number): number {
