@@ -1,8 +1,9 @@
-// The roll as MPM Desk's alignment has it: the recorded notes (../mpm/transcription.mei) with the
-// score positions of the notes they play (../mpm/score.msm), its pedalling, chords and bars.
-import { groupBy } from '../shared/math.ts';
-import { attribute, extData } from '../shared/parse.ts';
-import { QUARTER, type Midi, type Seconds, type Ticks } from '../shared/units.ts';
+// The transcription read as a roll, as MPM Desk's alignment has it: the recorded notes
+// (../mpm/transcription.mei) with the score positions of the notes they play (../mpm/score.msm),
+// its pedalling, chords and bars, and the reconstruction's corrections of it.
+import { groupBy } from './math.ts';
+import { attribute, extData } from './parse.ts';
+import { QUARTER, type Midi, type Seconds, type Ticks } from './units.ts';
 
 export interface RollNote {
   /** The written note's `xml:id` (the repeat's notes end in `-rend2`). */
@@ -206,50 +207,4 @@ function piecewiseLinear(points: readonly (readonly [number, number])[], x: numb
   const [x0, y0] = points[k - 1];
   const [x1, y1] = points[k];
   return y0 + ((x - x0) * (y1 - y0)) / (x1 - x0);
-}
-
-/**
- * When the roll is at a score position: linear between the chords' first notes, extrapolated from
- * the nearest two beyond the ends.
- */
-export function timeAt(roll: Roll, date: Ticks): Seconds {
-  const c = roll.chords;
-  let i = 0;
-  while (i + 2 < c.length && c[i + 1].date <= date) i++;
-  const a = c[i];
-  const b = c[i + 1];
-  return a.first + ((date - a.date) / (b.date - a.date)) * (b.first - a.first);
-}
-
-/** The score position the roll is at at a time: the inverse of `timeAt`. */
-export function dateAt(roll: Roll, time: Seconds): Ticks {
-  const c = roll.chords;
-  let i = 0;
-  while (i + 2 < c.length && c[i + 1].first <= time) i++;
-  const a = c[i];
-  const b = c[i + 1];
-  if (b.first === a.first) return a.date;
-  return a.date + ((time - a.first) / (b.first - a.first)) * (b.date - a.date);
-}
-
-/** A stretch of whole bars, `firstBar` to `lastBar` (counted from 1), and its score range. */
-export interface Section {
-  readonly firstBar: number;
-  readonly lastBar: number;
-  readonly from: Ticks;
-  readonly to: Ticks;
-}
-
-export function sectionOf(roll: Roll, firstBar: number, lastBar: number): Section {
-  const first = roll.bars.find((b) => b.number === firstBar);
-  const last = roll.bars.find((b) => b.number === lastBar);
-  if (!first || !last || lastBar < firstBar) throw new RollError(`no bars ${firstBar} to ${lastBar}`);
-  // an upbeat belongs to bar 1
-  const upbeat = roll.bars.find((b) => b.number === 0);
-  return {
-    firstBar,
-    lastBar,
-    from: firstBar === 1 && upbeat ? upbeat.date : first.date,
-    to: last.date + last.length,
-  };
 }

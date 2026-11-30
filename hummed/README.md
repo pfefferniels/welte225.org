@@ -1,6 +1,6 @@
 # hummed
 
-The code and data of the site's front page, <https://welte225.org/>, and of the prototype at `/take/`.
+The code and data of the site's front page, <https://welte225.org/>.
 
 The front page shows the reconstruction of WM 225 (`/mpm/`, Grünfeld playing Schumann's _Träumerei_)
 as a piano roll with its ideas, the remarks made about the playing, over their passages. It plays the
@@ -10,8 +10,8 @@ the base text of its takes and the copies of the roll on paper.
 
 The page is the repository's root `index.html`. It sets `<base href="/hummed/">` and loads everything
 else from here; `/hummed/` itself redirects to `/`. GitHub Pages serves the repository as it is, so
-the bundles built from `src/` (`described.js`, `worker.js`, `take.js`, `take-worker.js`, with source
-maps) and VocalTractLab's `vtl.js` are committed.
+the bundles built from `src/` (`described.js` and `worker.js`, with source maps) and VocalTractLab's
+`vtl.js` are committed.
 
 ## Getting started
 
@@ -26,7 +26,7 @@ npm run build   # the bundles: commit them together with the sources
 To open the page, serve the repository root as GitHub Pages does:
 
 ```sh
-cd .. && python3 -m http.server 8000   # http://localhost:8000/ and http://localhost:8000/take/
+cd .. && python3 -m http.server 8000   # http://localhost:8000/
 ```
 
 `/?silent` starts no worker and makes no sound (the page keeps time on its own thread), which is
@@ -37,7 +37,7 @@ enough for work on the drawing. A stop of the fader is named in the address: `/#
 
 | Script      | What it does                                                                                                                                                                                                                                                               |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `build`     | `tools/build.ts`: esbuild bundles `src/described/main.ts` → `described.js`, `src/worker/worker.ts` → `worker.js`, `src/take/page.ts` → `take.js`, `src/take/worker.ts` → `take-worker.js`; minified, with linked source maps                                               |
+| `build`     | `tools/build.ts`: esbuild bundles `src/described/main.ts` → `described.js` and `src/worker/worker.ts` → `worker.js`; minified, with linked source maps                                                                                                                     |
 | `check`     | `typecheck` (`tsc --noEmit`, strict), `lint` (ESLint with typescript-eslint, strict and type-aware), `format:check` (Prettier; `format` writes) and `test` (`node --test 'test/**/*.test.ts'`)                                                                             |
 | `calibrate` | `tools/calibrate.ts`: renders the voice at `DEFAULT_ELABORATION` (0.65), measures each sung note against the dynamics, and writes per-note corrections and the output gain to `data/calibration.json` (`-- <rounds>`, default 2)                                           |
 | `voices`    | `tools/voices.ts`: renders the voice ahead into `voice/` (below; `--elaborations`, `--jobs`). Needs ffmpeg; where Playwright is installed it also checks Chromium's decoding                                                                                               |
@@ -46,8 +46,7 @@ enough for work on the drawing. A stop of the fader is named in the address: `/#
 | `layers`    | `tools/layers.ts`: writes `data/rolls.json`, the rolls under the takes, from `../edition.jsonld` and `../mpm/`                                                                                                                                                             |
 | `remarks`   | `tools/remarks.ts`: writes `data/remarks.json` (below) from the work file that still had segments, today's work file and the segments' places                                                                                                                              |
 | `bench`     | `tools/bench.ts`: renders a setting's voice in Node as a worker does; prints where the time goes and SHA-256 fingerprints of the samples and the spectrogram (`--elaboration`, `--seconds`, `--vtl <build>`, `--audio <file>`)                                             |
-| `smoke`     | `tools/smoke.ts`: serves the repository root, opens `/` and `/take/` in Chromium and plays them; fails on any page error or missing file. Needs Playwright with Chromium (not a dependency)                                                                                |
-| `take`      | `tools/take.ts`: the take's analysis in Node, on the hummer's own voice with made-up taps or on a saved take (`--bars`, `--take`, `--calls`, `--mpm`, `--save`)                                                                                                            |
+| `smoke`     | `tools/smoke.ts`: serves the repository root, opens `/` in Chromium and plays it; fails on any page error or missing file. Needs Playwright with Chromium (not a dependency)                                                                                               |
 | `figure`    | `tools/elaboration-figure.ts`: writes `figures/elaboration.tex`                                                                                                                                                                                                            |
 
 `tools/audio.ts`, `mp3.ts`, `smf.ts` and `node-support.ts` are what the tools and tests share:
@@ -77,10 +76,9 @@ browser code in Node.
   (`chunks.ts`), emphases (`emphasis.ts`), the reconstruction's calls as instructions
   (`instructions.ts`), the piano's parts and their MIDI messages (`piano.ts`), what a setting plays
   (`played.ts`), the spectrogram's styles (`spectrogram.ts`), the recordings' manifests
-  (`recordings.ts`, `voice-recordings.ts`), fetching (`files.ts`), reading attributes and JSON
-  (`parse.ts`), and units, maths, MPM and DOM helpers.
-- `take/`: the `/take/` prototype (below); `take/roll.ts` is also the front page's reader of the
-  transcription.
+  (`recordings.ts`, `voice-recordings.ts`), the transcription read as a roll with the reconstruction's
+  corrections (`transcription.ts`), fetching (`files.ts`), reading attributes and JSON (`parse.ts`), and
+  units, maths, MPM and DOM helpers.
 
 `src/described/`, by concern:
 
@@ -264,24 +262,15 @@ VocalTractLab's sound to fingerprints in `test/golden.json`. `test/voice-recordi
 `test/recordings.test.ts` fail when `voice/` or `piano/pianoteq/` is not of the voice and the piano as
 they are now, `test/layers.test.ts` when `data/rolls.json` is stale, `test/melody.test.ts` when
 `data/melody.json` is. CI (`../.github/workflows/hummed.yml`) runs `npm run check` and the bundles'
-check on every change to `hummed/`, `index.html`, `take/`, `mpm/` or `edition.jsonld`.
+check on every change to `hummed/`, `index.html`, `mpm/` or `edition.jsonld`.
 
 ## /take/
 
-A prototype of the other direction: not a voice made from the reconstruction, but calls of the
-reconstruction made from a voice. `../take/index.html` (`src/take/page.ts`) plays a few bars of the roll
-as recorded (`../mpm/transcription.mei`); the listener hums along and taps the beat on any key, with
-wired headphones, while an audio worklet records the microphone on the audio clock (`capture.ts`).
-`take-worker.js` (`src/take/worker.ts`) reads the voice back into a body, VocalTractLab's speaker
-moved by lung pressure, vocal-fold adduction, pitch and lip opening (`body.ts`; the pitch by YIN,
-`acoustics.ts`; the rest by analysis by synthesis, `inversion.ts`), reads that as phrases, breaths and
-swells (`movements.ts`), and sets it against the roll as MPM Desk calls (`reading.ts`: tempo and
-dynamics per movement, temporal spreads, rubato, accentuation) and as MPM (`mpm.ts`), which espressivo
-plays with its expression scaled. A take (its sound as WAV, `wav.ts`, and its timing as JSON), its
-calls and its MPM can be saved, and a take opened again.
-
-`npm run take` runs the same analysis in Node, by default on the hummer's own voice, so that what comes
-back can be held against what went in; `test/take.test.ts` inverts a voice the model sang itself.
+The prototype that went the other way, not a voice made from the reconstruction but calls of the
+reconstruction made from a voice hummed and tapped along with the roll, has become the take desk of
+[MPM Desk](https://github.com/pfefferniels/mpm-desk), and `../take/` redirects there. A take saved by
+the prototype, its `.wav` and its `.json`, opens on that desk. It reads the voice back with the
+`vtl.js` and the speaker of this directory, which MPM Desk carries in its `vendor/vocaltractlab/`.
 
 ## research/ and figures/
 
@@ -294,7 +283,7 @@ dissertation (`npm run figure`; it needs the dissertation's `keynotefigures.sty`
 
 ## Licences
 
-- The code is GPL-3.0-only (`LICENSE`). `described.js`, `worker.js` and `take-worker.js` bundle
+- The code is GPL-3.0-only (`LICENSE`). `described.js` and `worker.js` bundle
   espressivo (GPL-3.0-only); `vtl.js` is VocalTractLab 2.4.2 (GPL-3.0, Peter Birkholz et al.), built
   from the vocaltractlab-cython 0.0.17 sdist on PyPI with `vtl/vocaltractlab.patch` applied.
 - The reductions, the data and the texts are CC BY 4.0, like the rest of the site (`../LICENSE`).
