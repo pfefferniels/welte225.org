@@ -35,6 +35,8 @@ export interface RollData {
   readonly signature: Signature;
   /** When the tempo has a score position, on the recording's clock. */
   readonly msAt: (date: Ticks) => Ms;
+  /** The loudness the MPM's dynamics call for at a score position (rendering.ts, `loudnessOf`). */
+  readonly loudness: (date: Ticks) => number | null;
   /** How long the roll is. */
   readonly total: Ms;
 }

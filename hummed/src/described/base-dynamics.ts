@@ -1,9 +1,9 @@
-// The Dynamics stop drawn (base.ts): the notes the corrections shift and those around them as a
-// curve of loudness, each a mark at its onset and its velocity, each hand's joined by a thin line; a
-// shifted note hollow where the mapping had it and solid where its shift put it; a hull round each
-// shift's notes; the scale at the left, as mapped and, beside it, as read. On the way there and back
+// The Dynamics stop drawn (base.ts): the notes the corrections shift and those around them, each a
+// mark at its onset and its velocity, with the MPM's loudness through them as a curve; a shifted
+// note hollow where the mapping had it and solid where its shift put it; a hull round each shift's
+// notes; the scale at the left, as mapped and, beside it, as read. On the way there and back
 // the marks are the notes' boxes, moving between their staff rows and their loudness.
-import type { Dynamics, Hulled, Plotted, Tick } from './base.ts';
+import type { Dynamics, Hulled, Loud, Plotted, Tick } from './base.ts';
 import type { Found } from './base-notes.ts';
 import { HULL, HULL_REACH, hullOf, lerp, smoothstep, type Point, type Rect } from './geometry.ts';
 import { accidental } from './glyphs.ts';
@@ -19,12 +19,13 @@ import type { RollNote } from './types.ts';
 const DOT = 3;
 /**
  * The opacity of a shifted note's mark, of a note's around it, of the hollow mark and its stroke,
- * and of a hand's line.
+ * and of the MPM's loudness; and how wide that is drawn.
  */
 const SHIFTED = 0.95;
 const AROUND = 0.4;
 const HOLLOW = 0.8;
-const LINE = 0.4;
+const CURVE = 0.45;
+const CURVE_WIDTH = 1.5;
 /** The least room between a hollow mark and a solid one for an arrowhead. */
 const HEAD = 9;
 /** How far over its top tick the scale's heading stands. */
@@ -130,26 +131,23 @@ function paintHulls(sheet: Sheet, hulls: readonly ThingAt[], amount: number, lit
   c.lineWidth = 1;
 }
 
-/** Each hand's notes in a window joined by a line through their marks. */
-function paintLines(sheet: Sheet, window: readonly Placed[], alpha: number): void {
+/** The MPM's loudness through a window, which the corrections were brought in line with. */
+function paintCurve(sheet: Sheet, curve: readonly Loud[], alpha: number): void {
   const { c, palette } = sheet;
-  c.lineWidth = 1;
-  c.lineJoin = 'round';
+  if (curve.length < 2) return;
   c.globalAlpha = alpha;
-  for (const [hand, colour] of [
-    [1, palette.right],
-    [2, palette.left],
-  ] as const) {
-    const points = window.filter(({ plotted }) => plotted.note.hand === hand).map(({ now }) => middleOf(now));
-    if (points.length < 2) continue;
-    c.strokeStyle = colour;
-    c.beginPath();
-    points.forEach(({ x, y }, k) => {
-      if (k === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
-    });
-    c.stroke();
-  }
+  c.strokeStyle = palette.ink;
+  c.lineWidth = CURVE_WIDTH;
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  c.beginPath();
+  curve.forEach(({ ms, velocity }, k) => {
+    const [x, y] = [sheet.x(ms), sheet.loud(velocity)];
+    if (k === 0) c.moveTo(x, y);
+    else c.lineTo(x, y);
+  });
+  c.stroke();
+  c.lineCap = 'butt';
 }
 
 /** Where a shifted note was as mapped: a hollow mark, and a stroke from it to where it is now. */
@@ -253,22 +251,24 @@ export function paintDynamics(
   const { at } = frame;
   const colourOf = (note: LevelNote): string => (note.hand === 1 ? palette.right : palette.left);
   // the windows in view, and their notes as drawn now
-  const windows = dynamics.windows.flatMap((window) => {
+  const windows = dynamics.windows.flatMap((window, k) => {
     const ms = window.map(({ note }) => note.sounded);
     const [xa, xb] = [
       sheet.x(Math.min(...ms.map((s) => s.ms))),
       sheet.x(Math.max(...ms.map((s) => s.msEnd))),
     ];
-    return sheet.seen(xa - 2 * HULL, xb + 2 * HULL) ? [placed(sheet, window, at)] : [];
+    return sheet.seen(xa - 2 * HULL, xb + 2 * HULL)
+      ? [{ notes: placed(sheet, window, at), curve: dynamics.curves[k] ?? [] }]
+      : [];
   });
-  const drawn = new Map(windows.flat().map((one) => [one.plotted.note.key, one]));
+  const drawn = new Map(windows.flatMap(({ notes: its }) => its.map((one) => [one.plotted.note.key, one])));
   const hulls = hullsOf(sheet, dynamics.shifts, drawn);
-  // the hulls, the lines and the strokes come once the notes are nearly there
+  // the hulls, the curves and the strokes come once the notes are nearly there
   const late = smoothstep(0.5, 1, at);
   if (late > 0.01) paintHulls(sheet, hulls, late, frame.lit);
-  for (const window of windows) {
-    if (late > 0.01) paintLines(sheet, window, LINE * late);
-    for (const one of window) paintWas(sheet, one, colourOf(one.plotted.note), HOLLOW * at, HOLLOW * late);
+  for (const { notes: its, curve } of windows) {
+    if (late > 0.01) paintCurve(sheet, curve, CURVE * late);
+    for (const one of its) paintWas(sheet, one, colourOf(one.plotted.note), HOLLOW * at, HOLLOW * late);
   }
   // the notes around under the notes shifted
   for (const shifted of [false, true])

@@ -140,8 +140,10 @@ Dynamics, the corrections' only stop, draws the roll's y axis as loudness (`base
 of velocity (`velocityScale`, `Sheet.loud`) as the mapping that reaches every note leaves it, each tick
 with the velocity read beside it, faint. Only the notes a shift of loudness reaches are drawn, with the
 notes struck in its stretch and the chords just before and after it (`windowsOf`): each a mark at its
-onset and velocity, each hand's joined by a thin line, a shifted note hollow where the mapping had it
-and solid where its shift put it, and a hull round each shift's notes. The work file corrects nothing
+onset and velocity, with the MPM's loudness drawn through them as a curve (its global dynamics as
+espressivo renders them, `loudnessOf`, taken chord to chord where they were played: `curveOver`), a
+shifted note hollow where the mapping had it and solid where its shift put it, and a hull round each
+shift's notes. The work file corrects nothing
 but the velocities, so there is no stop for timing; nor any pedal, so the pedal rows come with the
 takes' readings. On the way to Base Text the notes go back to their staff rows as the rest come back,
 and only then does each come apart into its readings.

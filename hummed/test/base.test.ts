@@ -19,6 +19,7 @@ import {
 import {
   baseOf,
   correctionsSaid,
+  curveOver,
   hulledOf,
   innermost,
   readingsSaid,
@@ -28,6 +29,7 @@ import {
   type Hulled,
 } from '../src/described/base.ts';
 import { velocityScale } from '../src/described/geometry.ts';
+import { loudnessOf } from '../src/described/rendering.ts';
 import { mapped, unmapped } from '../src/described/layers/corrections.ts';
 import { layersOf } from '../src/described/layers/layers.ts';
 import { rollsFrom } from '../src/described/layers/read.ts';
@@ -205,6 +207,38 @@ describe('the dynamics', () => {
     );
     assert.deepEqual(windowsOf(notes, []), []);
   });
+  it('draw the MPM’s loudness through each window, from its first chord to its last as they were played', () => {
+    const { windows, curves, scale } = dynamics;
+    assert.equal(curves.length, windows.length);
+    windows.forEach((window, k) => {
+      const curve = curves[k];
+      const struck = window.map(({ note }) => note.sounded.ms);
+      assert.ok(curve.length > 1);
+      assert.equal(curve[0].ms, Math.min(...struck));
+      for (let j = 1; j < curve.length; j++) assert.ok(curve[j].ms >= curve[j - 1].ms);
+      // as the MPM has it at the first chord, and within the scale all the way
+      const first = Math.min(...window.map(({ note }) => note.date));
+      assert.equal(curve[0].velocity, roll.loudness(first));
+      for (const { velocity } of curve) assert.ok(velocity >= scale.lo && velocity <= scale.hi);
+    });
+  });
+  it('take the loudness at every chord of a window and between them, never back in time', () => {
+    // three chords, the second played before the first: it is drawn where the first was
+    const notes = [levelNote('r0', 0), levelNote('l0', 0), levelNote('r1', 720), levelNote('r2', 1440)];
+    const played = notes.map((note, k) =>
+      k === 2 ? { ...note, sounded: { ...note.sounded, ms: -50 } } : note,
+    );
+    const curve = curveOver(played, (date) => (date < 0 ? null : date / 72));
+    assert.equal(curve.length, 2 * 12 + 1);
+    assert.deepEqual(curve[0], { ms: 0, velocity: 0 });
+    assert.deepEqual(curve[12], { ms: 0, velocity: 10 });
+    assert.deepEqual(curve.at(-1), { ms: 1440, velocity: 20 });
+    // where the MPM has no loudness yet there is none to draw
+    assert.deepEqual(
+      curveOver(notes, () => null),
+      [],
+    );
+  });
   it('speak of a note in several hulls with the innermost', () => {
     const { shifts } = dynamics;
     const within = shifts.find(({ notes }, k) =>
@@ -242,6 +276,23 @@ describe('the dynamics', () => {
       }
     }
     assert.ok(besides > 0);
+  });
+});
+
+describe('the MPM’s loudness', () => {
+  const loudness = loudnessOf(
+    '<mpm><performance><global><dynamicsMap>' +
+      '<dynamics date="720" volume="20" transition.to="40" curvature="0.5" protraction="0"/>' +
+      '<dynamics date="2160" volume="30"/>' +
+      '</dynamicsMap></global><part number="1"><dynamicsMap><dynamics date="0" volume="90"/></dynamicsMap></part></performance></mpm>',
+  );
+  it('is the global dynamics’ curve as espressivo renders it, none before its first instruction', () => {
+    assert.equal(loudness(0), null);
+    assert.equal(loudness(720), 20);
+    assert.ok(Math.abs((loudness(1440) ?? 0) - 30) < 1e-6);
+    assert.ok((loudness(1000) ?? 0) > 20 && (loudness(1000) ?? 0) < 30);
+    assert.equal(loudness(2160), 30);
+    assert.equal(loudness(99999), 30);
   });
 });
 

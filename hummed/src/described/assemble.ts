@@ -14,7 +14,7 @@ import {
   type Remark,
   type Written,
 } from './remarks.ts';
-import { lay, perform, type Laid } from './rendering.ts';
+import { lay, loudnessOf, perform, type Laid } from './rendering.ts';
 import type { Marked, RollData, RollNote } from './types.ts';
 
 export interface Texts {
@@ -104,6 +104,7 @@ export function assemble({ msm, mei, mpm, work, remarks }: Texts): Described {
       bars: piece.bars,
       signature: piece.signature,
       msAt: laid.msAt,
+      loudness: loudnessOf(mpm),
       total,
     },
     marked: read.map((remark) =>
