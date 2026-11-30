@@ -506,10 +506,9 @@ export class RollView {
     return shows === 'inner' ? 0 : shows === 'ideas' ? move : 1;
   }
 
-  /** The inner voice, where the fader shows it. */
+  /** The inner voice, where the fader shows its sound. */
   get #innerShown(): { readonly between: Between; readonly sounding: readonly Laid[] } | null {
-    const { left } = this.#stage;
-    return STOPS[left.stop].shows.the === 'inner' && left.amount > 0.01 ? this.#inner : null;
+    return this.#stage.voice > 0.01 ? this.#inner : null;
   }
 
   #paint(): void {
@@ -620,7 +619,14 @@ export class RollView {
     c.beginPath();
     c.rect(0, sheet.top - 4, sheet.width, sheet.height - sheet.top + 4);
     c.clip();
-    this.#paintLevels(data, local, played, light, now);
+    this.#paintLevels(
+      data,
+      local,
+      played,
+      light,
+      now,
+      mine ? { heard: mine.heard, share: local.share } : null,
+    );
     const under = this.#paintStops(now);
     const remarks = this.#remarks.paint(shown, {
       any,
@@ -661,8 +667,9 @@ export class RollView {
   }
 
   /**
-   * The levels shown: the chosen idea's passage at its level, the inner voice alone (its sound, or
-   * nothing yet), and around the line the level the piece is played at.
+   * The levels shown: the chosen idea's passage at its level (`mine`: its stretch, and how far the
+   * level has taken it), the inner voice alone (its sound, or nothing yet), and around the line the
+   * level the piece is played at.
    */
   #paintLevels(
     data: RollData,
@@ -670,6 +677,7 @@ export class RollView {
     played: LevelAt | null,
     light: Light,
     now: number,
+    mine: { readonly heard: readonly [Ms, Ms]; readonly share: number } | null,
   ): void {
     const sheet = this.#sheet;
     const stage = this.#stage;
@@ -689,16 +697,21 @@ export class RollView {
         { sounding: this.#local.sounding, now },
       );
     const inner = this.#innerShown;
-    if (inner)
+    if (inner) {
+      // the voice alone, none of the accompaniment, giving way where another voice is drawn: around
+      // the line where the level played there shows, and in the chosen idea's passage
+      const around = stage.roll > 0.01 ? light.level : (): number => 0;
+      const free = (from: Ms, to: Ms): number =>
+        (1 - around(from, to)) * (mine && from >= mine.heard[0] && from < mine.heard[1] ? 1 - mine.share : 1);
       paintLevels(
         sheet,
         inner.between,
-        { left: 0, right: stage.left.amount, move: 1, voiced: 1, whole: stage.left.amount },
-        // the voice alone: none of the accompaniment
-        (note) => ('hand' in note ? 0 : 1),
+        { left: 0, right: stage.voice, move: 1, voiced: 1, whole: stage.voice },
+        (note) => ('hand' in note ? 0 : free(note.ms, note.msEnd)),
         data.signature,
         { sounding: inner.sounding, now, lined: false },
       );
+    }
     if (played && stage.roll > 0.01)
       paintLevels(
         sheet,

@@ -93,13 +93,14 @@ interface Ramp {
 /**
  * The way from a stop to the next: how much there is of the words of the ideas not chosen, of the
  * roll's own notes (`roll`: wherever they show, lit or around the line; `notes`: everywhere, unlit),
- * of what only the stop on the left shows and of what only the one on the right does, and how far
- * what both show has moved from the one's place to the other's.
+ * of the inner voice's sound, of what else only the stop on the left shows and of what only the one
+ * on the right does, and how far what both show has moved from the one's place to the other's.
  */
 export interface Way {
   readonly words: Ramp;
   readonly roll: Ramp;
   readonly notes: Ramp;
+  readonly voice: Ramp;
   readonly left: Ramp;
   readonly right: Ramp;
   readonly move: Ramp;
@@ -116,12 +117,22 @@ export const GIVING_WAY = 0.86;
 /** A part of the way past `GIVING_WAY`, as a place along the whole way. */
 const late = (part: number): number => GIVING_WAY + (1 - GIVING_WAY) * part;
 
-/** From the inner voice to the ideas: its voice goes; the words come, and the roll's notes with them. */
+/**
+ * How much of the inner voice's sound shows at the ideas: it is still sung there, as loud as at the
+ * inner voice, and goes as the humming does.
+ */
+const VOICE_AT_IDEAS = 0.4;
+
+/**
+ * From the inner voice to the ideas: the words come, and the roll's notes with them, while its
+ * voice is still there.
+ */
 const FROM_INNER_VOICE: Way = {
-  words: { from: 0, to: 1, over: [0.25, 1] },
-  roll: { from: 0, to: 1, over: [0.25, 1] },
+  words: { from: 0, to: 1, over: [0.1, 0.85] },
+  roll: { from: 0, to: 1, over: [0.1, 0.85] },
   notes: held(0),
-  left: { from: 1, to: 0, over: [0, 0.75] },
+  voice: { from: 1, to: VOICE_AT_IDEAS, over: [0.15, 1] },
+  left: held(0),
   right: held(0),
   move: held(1),
 };
@@ -129,19 +140,25 @@ const FROM_INNER_VOICE: Way = {
 /** How much of the roll's notes shows unlit where the piece comes to be played as Grünfeld plays it. */
 const UNLIT = 0.5;
 
+/** Where on the way from the ideas the roll's notes begin to come in unlit, as the inner voice goes. */
+const NOTES_COME = 0.3;
+/** Over which part of the way from the ideas their words go: from a little before `GIVING_WAY`. */
+const WORDS_GO = [0.76, late(0.8)] as const;
+
 /**
- * From the ideas: as the piece is played less and less exaggerated, the roll's notes come in unlit
- * under the words, to `UNLIT` by `GIVING_WAY`, and move from where the MPM renders them to where
- * they were played, where the corrections have them. Past it the words go, and the notes turn into
- * the corrections, which come with what they draw.
+ * From the ideas: as the piece is played less and less exaggerated, the inner voice goes, and the
+ * roll's notes come in unlit under the words, to `UNLIT` by `GIVING_WAY`, and move from where the
+ * MPM renders them to where they were played, where the corrections have them. Around it the words
+ * go, slowly, and the notes turn into the corrections, which come with what they draw.
  */
 const FROM_IDEAS: Way = {
-  words: { from: 1, to: 0, over: [late(0), late(0.5)] },
+  words: { from: 1, to: 0, over: WORDS_GO },
   roll: { from: 1, to: 0, over: [late(0.4), 1] },
-  notes: { from: 0, to: UNLIT, over: [0.1, GIVING_WAY] },
+  notes: { from: 0, to: UNLIT, over: [NOTES_COME, GIVING_WAY] },
+  voice: { from: VOICE_AT_IDEAS, to: 0, over: [0, 0.6] },
   left: held(0),
   right: { from: 0, to: 1, over: [late(0), 1] },
-  move: { from: 0, to: 1, over: [0.1, GIVING_WAY] },
+  move: { from: 0, to: 1, over: [NOTES_COME, GIVING_WAY] },
 };
 
 /**
@@ -152,6 +169,7 @@ const ONE_TO_THE_NEXT: Way = {
   words: held(0),
   roll: held(0),
   notes: held(0),
+  voice: held(0),
   left: { from: 1, to: 0, over: ALL_THE_WAY },
   right: { from: 0, to: 1, over: ALL_THE_WAY },
   move: { from: 0, to: 1, over: ALL_THE_WAY },
@@ -170,7 +188,7 @@ export const WORDS_SHOWN = 0.5;
  * For each way, how far along it a place is nearer the next stop: half way, and on the way from the
  * ideas where their words are half gone.
  */
-export const TURNS: readonly number[] = [0.5, late(0.25), 0.5, 0.5];
+export const TURNS: readonly number[] = [0.5, (WORDS_GO[0] + WORDS_GO[1]) / 2, 0.5, 0.5];
 
 /** The stop a place is nearest, on the branch taken. */
 export const nearest = (at: number, branch = 0): number => {
@@ -262,6 +280,8 @@ export interface Stage {
   readonly words: number;
   readonly roll: number;
   readonly notes: number;
+  /** How much of the inner voice's sound shows. */
+  readonly voice: number;
   /** The stops on either side of the place, and how much there is of what only each of them shows. */
   readonly left: { readonly stop: number; readonly amount: number };
   readonly right: { readonly stop: number; readonly amount: number };
@@ -280,6 +300,7 @@ export function stageAt(at: number, branch = 0): Stage {
     words: along(way.words, gone),
     roll: along(way.roll, gone),
     notes: along(way.notes, gone),
+    voice: along(way.voice, gone),
     left: { stop: first, amount: along(way.left, gone) },
     right: { stop: first < FORK ? first + 1 : endOf(branch), amount: along(way.right, gone) },
     move: along(way.move, gone),

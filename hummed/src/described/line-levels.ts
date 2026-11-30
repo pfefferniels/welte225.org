@@ -3,7 +3,7 @@
 // sounds, or until that has come Grünfeld's playing's voice moved onto it as a guess; at the inner
 // voice, its own level and voice. Where nothing is exaggerated, the roll's own notes.
 import type { Ms, Ticks } from '../shared/units.ts';
-import { exaggeration, IDEAS, INNER, PIECE, playedKey, type Played } from './fader.ts';
+import { exaggeration, INNER, PIECE, playedKey, type Played } from './fader.ts';
 import { Sung, type Laid } from './level-voice.ts';
 import { layLevel, voicedOf, type Ground, type Level } from './levels.ts';
 import type { PassagePlayer, PassageVoice } from './passage.ts';
@@ -12,7 +12,7 @@ import type { RollView } from './roll.ts';
 
 /** How many exaggerated levels are kept: what the fader has gone through of late. */
 const EXAGGERATED_KEPT = 12;
-/** How much of the inner voice's stop has to be shown before its pictures are asked for. */
+/** How much of the inner voice's sound has to be shown before its pictures are asked for. */
 const INNER_SHOWN = 0.01;
 
 /** What tells exaggerated levels apart: the humming does not change one. */
@@ -123,11 +123,10 @@ export class LineLevels {
 
   /**
    * Draw the inner voice's level and its voice, as far as they have come; with `ask`, ask for them
-   * where the fader shows any of the inner voice.
+   * where the fader shows any of the inner voice's sound.
    */
   showInner(ask = false): void {
-    const { left } = this.#view.stage;
-    if (ask && this.#ground && left.stop < IDEAS && left.amount > INNER_SHOWN) {
+    if (ask && this.#ground && this.#view.stage.voice > INNER_SHOWN) {
       void this.#inner.want();
       this.#player.voice({ from: 0, to: this.#end, elaboration: INNER }, (voice) => {
         this.#innerVoice = voice;
