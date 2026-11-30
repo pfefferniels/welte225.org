@@ -95,11 +95,14 @@ describe('the chosen idea’s buttons', () => {
   });
   const words = (x: number, y: number) => ({ x, y, w: 200, h: 20 });
   const panel = (x: number, y: number) => ({ x, y, ...size });
+  // the frame round both: 6 + 20 + 4 + 22 + 6 tall, 10 wider either side than the wider of the two
+  const frame = (x: number, y: number, w = 320) => ({ x, y, w, h: 58 });
 
-  it('stand between the idea’s words and its place, centred on the words, within the window', () => {
+  it('stand between the idea’s words and its place, centred on the words, framed with them', () => {
     assert.deepEqual(panelBeside(sheet, place(300, 400), words(500, 270), size), {
-      panel: panel(450, 274),
-      words: words(500, 250),
+      panel: panel(450, 268),
+      words: words(500, 244),
+      frame: frame(440, 238),
     });
     assert.equal(panelBeside(sheet, place(300, 400), words(20, 270), size)?.panel.x, 24);
     assert.equal(panelBeside(sheet, place(300, 400), words(1100, 270), size)?.panel.x, 964);
@@ -107,28 +110,33 @@ describe('the chosen idea’s buttons', () => {
   });
   it('take the words up over what of the place reaches above them, and stay right under words higher up', () => {
     assert.deepEqual(panelBeside(sheet, place(260, 400), words(500, 270), size), {
-      panel: panel(450, 234),
-      words: words(500, 210),
+      panel: panel(450, 228),
+      words: words(500, 204),
+      frame: frame(440, 198),
     });
     assert.deepEqual(panelBeside(sheet, place(300, 400), words(500, 150), size), {
       panel: panel(450, 174),
       words: words(500, 150),
+      frame: frame(440, 144),
     });
   });
   it('go below the place near the ruler, with the words under them', () => {
     assert.deepEqual(panelBeside(sheet, place(110, 400), words(500, 86), size), {
-      panel: panel(450, 404),
-      words: words(500, 430),
+      panel: panel(450, 410),
+      words: words(500, 436),
+      frame: frame(440, 404),
     });
   });
   it('else go to the top or bottom, whichever hides less, the words still the farther from the place', () => {
     assert.deepEqual(panelBeside(sheet, place(110, 620), words(500, 86), size), {
-      panel: panel(450, 98),
-      words: words(500, 74),
+      panel: panel(450, 104),
+      words: words(500, 80),
+      frame: frame(440, 74),
     });
     assert.deepEqual(panelBeside(sheet, place(90, 605), words(500, 74), size), {
-      panel: panel(450, 600),
-      words: words(500, 626),
+      panel: panel(450, 594),
+      words: words(500, 620),
+      frame: frame(440, 588),
     });
   });
 });

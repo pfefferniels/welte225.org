@@ -468,7 +468,7 @@ export class RollView {
     sheet.top = sheet.over + sheet.lanes * LANE + RULER + 6;
     this.#paper.layout(this.#onCopy, anew);
     sheet.foot = sheet.under + 8 + this.#pedals.length * PEDAL_ROW;
-    // room above the highest note for a brace and for lit words
+    // room above the highest note for lit words
     sheet.head = this.#remarks.any ? clamp(sheet.height * 0.11, 46, 68) : 26;
     const room = sheet.height - sheet.top - sheet.head - sheet.foot;
     sheet.rows = positionRows(room, this.#positions);
@@ -546,9 +546,7 @@ export class RollView {
       // past the ideas, the other remarks' words are gone: nothing to keep clear of
       stage.words <= 0.01
         ? []
-        : places.map((one) =>
-            beside && one.marked === chosen ? { ...one, also: [beside.panel, beside.words] } : one,
-          ),
+        : places.map((one) => (beside && one.marked === chosen ? { ...one, also: [beside.frame] } : one)),
       {
         amount: following,
         on: this.#following.target === 1,
@@ -606,7 +604,7 @@ export class RollView {
       chosen,
       unlit: stage.words,
       staffed,
-      chosenWords: beside?.words ?? null,
+      chosenAt: beside,
     });
     c.restore();
 

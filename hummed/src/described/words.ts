@@ -1,6 +1,6 @@
 // The remarks on the roll, laid out frame by frame: each remark's words at the height of its notes
 // over its passage's middle, placed so none overlap, and the mark of its range (a direction's
-// arrow, or a brace or hull while lit). A remark shows by how wide its passage is on screen; a lit
+// arrow, or a hull while lit). A remark shows by how wide its passage is on screen; a lit
 // remark has its place to itself, the others' words moving aside (aside.ts). While the piece plays
 // from the line with nothing chosen, only the remarks the line is in show, clear of the notes around
 // it. Everything glides; words-paint.ts draws the result.
@@ -18,7 +18,7 @@ import {
   standing,
   type Rect,
 } from './geometry.ts';
-import { BRACE, type RangeMark } from './marks.ts';
+import type { RangeMark } from './marks.ts';
 import { Eased } from './motion.ts';
 import type { Lit } from './notes.ts';
 import type { Sounded } from './rendering.ts';
@@ -402,7 +402,7 @@ export class Remarks {
     return present;
   }
 
-  /** A remark's range mark: a direction's arrow over its hand's notes, a passage's brace, or a hull. */
+  /** A remark's range mark: a direction's arrow over its hand's notes, a hull, or a passage's top. */
   #markOf(marked: Marked, xa: number, xb: number, sounded: (note: RollNote) => Sounded): RangeMark {
     const sheet = this.#sheet;
     const kind = marked.remark.about.kind;
@@ -423,10 +423,10 @@ export class Remarks {
     }
     if (kind === 'span' || kind === 'arrow')
       return {
-        kind: 'brace',
+        kind: 'span',
         xa,
         xb,
-        y: Math.max(this.#extentOf(marked).top - 5, this.#text.room.top + BRACE),
+        y: Math.max(this.#extentOf(marked).top - 5, this.#text.room.top),
       };
     const rects = marked.own.map((note) => sheet.rect(note, sounded(note)));
     return {

@@ -222,20 +222,25 @@ describe('the remarks carried over from the segments', () => {
       assert.ok(marked.ends[0].date < marked.ends[1].date, marked.remark.text);
     }
   });
-  it('are each played with what is heard around their own notes, and no more than is within reach', () => {
-    const { piece, laid } = described;
+  it('are each played with the chord before their passage and the chord after', () => {
+    const { piece } = described;
     for (const marked of described.marked) {
       const { about, text } = marked.remark;
       assert.ok(marked.heard, text);
       const { from, to } = marked.heard;
-      // its own passage, and at least the chord before and the chord after
-      assert.ok(from <= about.from && to >= about.to, text);
-      const first = marked.own[0].date;
-      const last = marked.own[marked.own.length - 1].date;
-      assert.ok(from < first || first === piece.dates[0], text);
-      assert.ok(to > last, text);
-      assert.ok(first - from <= 2 * 720 && to - last <= 3 * 720, `${text}: ${from}–${to}`);
-      assert.ok(laid.msAt(to) - laid.msAt(from) < laid.msAt(about.to) - laid.msAt(about.from) + 9000, text);
+      const inside = piece.dates.filter((date) => date >= about.from && date < about.to);
+      const [first, last] = [inside[0], inside[inside.length - 1]];
+      // one chord before its first and one after its last, where there are
+      assert.equal(
+        piece.dates.filter((date) => date >= from && date < first).length,
+        first === piece.dates[0] ? 0 : 1,
+        text,
+      );
+      assert.equal(
+        piece.dates.filter((date) => date > last && date < to).length,
+        last === piece.dates.at(-1) ? 0 : 1,
+        text,
+      );
       // around its own notes: the rest of what is played, none of them twice
       const own = new Set(marked.own);
       for (const note of marked.around) {
@@ -245,7 +250,7 @@ describe('the remarks carried over from the segments', () => {
       assert.ok(marked.around.length > 0, text);
     }
   });
-  it('wrote instructions the MPM has, of the kinds the context is chosen by', () => {
+  it('wrote instructions the MPM has', () => {
     const names = elementNames(mpm);
     let bringsOut = 0;
     for (const marked of described.marked) {
@@ -253,14 +258,9 @@ describe('the remarks carried over from the segments', () => {
       assert.ok(written);
       for (const id of written.ids) assert.ok(names.has(id), id);
       if (written.ids.length > 0) bringsOut += 1;
-      assert.equal(written.topics.size > 0, written.ids.length > 0);
     }
     // all but those that only correct the source or press a pedal the MPM has otherwise
     assert.ok(bringsOut >= 105, `${bringsOut} remarks have something to bring out`);
-    const topics = new Set(
-      described.marked.flatMap((m) => [...(described.written.get(m.remark.id)?.topics ?? [])]),
-    );
-    assert.deepEqual([...topics].sort(), ['accent', 'dynamics', 'pedal', 'roll', 'rubato', 'tempo', 'touch']);
   });
 });
 
@@ -416,7 +416,7 @@ describe('remarks in a work file', () => {
       ['r2'],
     );
   });
-  it('wrote what the MPM has of their calls’ elements, and are about the notes an articulation names', () => {
+  it('wrote what the MPM has of their calls’ elements', () => {
     const names = elementNames(
       '<mpm><articulationDef name="d" xml:id="def_1"/><tempo date="0" bpm="60" xml:id="tempo_0" /><articulation date="0" xml:id="art_1"/></mpm>',
     );
@@ -431,13 +431,7 @@ describe('remarks in a work file', () => {
     const written = writtenBy(remarks[0], callsOf(file), names);
     // the definition is no instruction, and the correction wrote nothing
     assert.deepEqual(written.ids, ['tempo_0', 'art_1']);
-    assert.deepEqual([...written.topics].sort(), ['tempo', 'touch']);
-    assert.deepEqual(written.touched, ['n1', 'n2']);
-    assert.deepEqual(writtenBy(remarks[1], callsOf(file), names), {
-      ids: [],
-      topics: new Set(),
-      touched: [],
-    });
+    assert.deepEqual(writtenBy(remarks[1], callsOf(file), names), { ids: [] });
   });
   it('are about the notes they name, or those that begin in their stretch', () => {
     const notes = [

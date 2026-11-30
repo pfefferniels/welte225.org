@@ -3,7 +3,7 @@
 // what it wrote.
 import { temposOf } from '../shared/mpm.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
-import { contextOf, withinReach } from './context.ts';
+import { contextOf } from './context.ts';
 import { readPiece, type Piece, type WorkFile } from './piece.ts';
 import {
   callsOf,
@@ -37,25 +37,9 @@ export interface Described {
   readonly written: ReadonlyMap<string, Written>;
 }
 
-/**
- * The stretch of the score played for a remark, `to` exclusive: its passage with what it takes
- * around it by what it wrote (context.ts), within reach in the roll's time.
- */
-function heardFor(remark: Remark, written: Written, piece: Piece, laid: Laid): { from: Ticks; to: Ticks } {
-  const { about } = remark;
-  const scope = { kind: about.kind, from: about.from, to: about.to, ids: about.notes };
-  const score = {
-    dates: piece.dates,
-    beats: piece.beats,
-    bars: piece.bars.map((bar) => bar.from),
-    notes: piece.notes,
-  };
-  const context = withinReach(
-    piece.dates,
-    scope,
-    contextOf(score, scope, written.topics, written.touched),
-    laid.msAt,
-  );
+/** The stretch of the score played for a remark, `to` exclusive: its passage, the chord before and the chord after. */
+function heardFor(remark: Remark, piece: Piece): { from: Ticks; to: Ticks } {
+  const context = contextOf(piece.dates, remark.about);
   return { from: context.from, to: piece.dates.find((date) => date > context.to) ?? piece.end };
 }
 
@@ -109,8 +93,6 @@ export function assemble({ msm, mei, mpm, work, remarks }: Texts): Described {
   const calls = callsOf(work);
   const names = elementNames(mpm);
   const written = new Map(read.map((remark) => [remark.id, writtenBy(remark, calls, names)]));
-  const writtenOf = (remark: Remark): Written =>
-    written.get(remark.id) ?? { ids: [], topics: new Set(), touched: [] };
   return {
     piece,
     laid,
@@ -125,12 +107,7 @@ export function assemble({ msm, mei, mpm, work, remarks }: Texts): Described {
       total,
     },
     marked: read.map((remark) =>
-      mark(
-        remark,
-        notes,
-        byId,
-        remark.about.kind === 'piece' ? null : heardFor(remark, writtenOf(remark), piece, laid),
-      ),
+      mark(remark, notes, byId, remark.about.kind === 'piece' ? null : heardFor(remark, piece)),
     ),
     written,
   };

@@ -299,8 +299,8 @@
         flex-basis: 500px;
       }
 
-      /* over the roll: the chosen idea's buttons, without a box, between its words and its notes (the
-         page puts them there), and the stop's panel at the top left: a name, at most one sentence, a
+      /* over the roll: the chosen idea's buttons, between its words and its notes in one frame the roll
+         draws (the page puts them there), and the stop's panel at the top left: a name, at most one sentence, a
          button for each call */
       .line,
       .caption {
@@ -328,6 +328,10 @@
       .line.apart {
         left: var(--gutter);
         top: calc(var(--roll-top) + 6px);
+        padding: 8px 12px;
+        border: 1px solid var(--rule);
+        border-radius: 10px;
+        background: var(--panel);
       }
       .caption {
         top: calc(var(--roll-top) + 6px);

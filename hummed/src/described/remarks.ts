@@ -3,7 +3,6 @@
 // Desk's `Describe`, which changes nothing and names its calls.
 import { attribute, isObject, strings } from '../shared/parse.ts';
 import type { Ticks } from '../shared/units.ts';
-import type { Topic } from './context.ts';
 
 /** What a remark is about: the whole piece, a passage, some notes, or a direction from a note to another. */
 export type AboutKind = 'piece' | 'span' | 'notes' | 'box' | 'arrow';
@@ -71,11 +70,8 @@ export function readRemarks(work: unknown): Remark[] {
 
 /** A call of a work file, as far as a remark needs it. */
 export interface CallRead {
-  readonly name: string;
   /** The xml:ids of what it wrote into the MPM. */
   readonly elements: readonly string[];
-  /** The notes it names, where it is about single notes (an articulation). */
-  readonly notes: readonly string[];
 }
 
 /** The calls of a work file, by their ids. */
@@ -83,13 +79,8 @@ export function callsOf(work: unknown): Map<string, CallRead> {
   const steps = isObject(work) && Array.isArray(work['provenance']) ? (work['provenance'] as unknown[]) : [];
   const calls = new Map<string, CallRead>();
   for (const step of steps) {
-    if (!isObject(step) || typeof step['id'] !== 'string' || typeof step['name'] !== 'string') continue;
-    const options = isObject(step['options']) ? step['options'] : {};
-    calls.set(step['id'], {
-      name: step['name'],
-      elements: strings(step['elements']) ?? [],
-      notes: strings(options['noteIDs']) ?? [],
-    });
+    if (!isObject(step) || typeof step['id'] !== 'string') continue;
+    calls.set(step['id'], { elements: strings(step['elements']) ?? [] });
   }
   return calls;
 }
@@ -104,28 +95,21 @@ export function elementNames(mpm: string): Map<string, string> {
   return names;
 }
 
-/**
- * What an instruction of the MPM is of, by its element's name, in the terms of context.ts: the
- * elements espressivo can bring out, each governing a dimension of the performance.
- */
-const TOPICS: Readonly<Record<string, Topic>> = {
-  tempo: 'tempo',
-  rubato: 'rubato',
-  dynamics: 'dynamics',
-  ornament: 'roll',
-  articulation: 'touch',
-  accentuationPattern: 'accent',
-  movement: 'pedal',
-};
+/** The elements of the MPM that are instructions espressivo can bring out, each governing a dimension of the performance. */
+const INSTRUCTIONS: ReadonlySet<string> = new Set([
+  'tempo',
+  'rubato',
+  'dynamics',
+  'ornament',
+  'articulation',
+  'accentuationPattern',
+  'movement',
+]);
 
 /** What a remark wrote into the MPM. */
 export interface Written {
   /** The xml:ids of the instructions it wrote that the MPM has, each once. */
   readonly ids: readonly string[];
-  /** What they are of. */
-  readonly topics: ReadonlySet<Topic>;
-  /** The notes whose touch it is about, where its calls name them. */
-  readonly touched: readonly string[];
 }
 
 /**
@@ -138,15 +122,10 @@ export function writtenBy(
   names: ReadonlyMap<string, string>,
 ): Written {
   const own = remark.calls.flatMap((id) => calls.get(id) ?? []);
-  const ids = [...new Set(own.flatMap((call) => call.elements))].filter(
-    (id) => (names.get(id) ?? '') in TOPICS,
-  );
   return {
-    ids,
-    topics: new Set(ids.map((id) => TOPICS[names.get(id) ?? ''])),
-    touched: [
-      ...new Set(own.filter((call) => call.name === 'InsertArticulation').flatMap((call) => call.notes)),
-    ],
+    ids: [...new Set(own.flatMap((call) => call.elements))].filter((id) =>
+      INSTRUCTIONS.has(names.get(id) ?? ''),
+    ),
   };
 }
 

@@ -1,15 +1,12 @@
-// The marks of a remark's range, stroked on the canvas: a brace over a passage, a bowed arrow from
-// one note to another, and the outline of a hull round a set of notes.
+// The marks of a remark's range, stroked on the canvas: a bowed arrow from one note to another, and
+// the outline of a hull round a set of notes. A passage has none: its lit notes show it.
 import type { Point, Rect } from './geometry.ts';
 
 type Context = CanvasRenderingContext2D;
 
-/** How tall a brace is. */
-export const BRACE = 9;
-
 /** A remark's range mark as laid out in a frame. */
 export type RangeMark =
-  | { readonly kind: 'brace'; readonly xa: number; readonly xb: number; readonly y: number }
+  | { readonly kind: 'span'; readonly xa: number; readonly xb: number; readonly y: number }
   | { readonly kind: 'arrow'; readonly from: Point; readonly to: Point; readonly apex: number }
   | {
       readonly kind: 'hull';
@@ -20,24 +17,7 @@ export type RangeMark =
     };
 
 /** The y just above a mark. */
-export const markTop = (mark: RangeMark): number =>
-  mark.kind === 'brace' ? mark.y - BRACE : mark.kind === 'arrow' ? mark.apex - 2 : mark.y;
-
-/** A brace over `x0` to `x1`, its ends at `y` and its point above. */
-export function brace(c: Context, x0: number, x1: number, y: number): void {
-  const mid = (x0 + x1) / 2;
-  const q = Math.min(BRACE, (x1 - x0) / 4);
-  const half = y - BRACE / 2;
-  c.beginPath();
-  c.moveTo(x0, y);
-  c.quadraticCurveTo(x0, half, x0 + q, half);
-  c.lineTo(mid - q, half);
-  c.quadraticCurveTo(mid, half, mid, y - BRACE);
-  c.quadraticCurveTo(mid, half, mid + q, half);
-  c.lineTo(x1 - q, half);
-  c.quadraticCurveTo(x1, half, x1, y);
-  c.stroke();
-}
+export const markTop = (mark: RangeMark): number => (mark.kind === 'arrow' ? mark.apex - 2 : mark.y);
 
 /** A bowed arrow whose middle passes through the height `apex`. */
 export function arrow(c: Context, from: Point, to: Point, apex: number): void {

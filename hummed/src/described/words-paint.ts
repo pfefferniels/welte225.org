@@ -1,8 +1,8 @@
-// Drawing the remarks as laid out by words.ts: arrows quiet at rest, braces and hulls while lit,
+// Drawing the remarks as laid out by words.ts: arrows quiet at rest, hulls while lit,
 // words on a pale ground, lit words last and in full above their mark; and the remarks about the
 // whole piece above the ruler. Returns what the pointer can find.
 import { HULL_REACH, hullOf, lerp, LEAST, smoothstep, type Rect } from './geometry.ts';
-import { arrow, brace, soft } from './marks.ts';
+import { arrow, soft } from './marks.ts';
 import { LANE, type Sheet } from './sheet.ts';
 import type { Marked } from './types.ts';
 import type { Lanes, Shown } from './words.ts';
@@ -37,8 +37,22 @@ export interface WordsLook {
   readonly unlit: number;
   /** How much the staff positions show: where a copy's paper replaces them, marks fade and lit words go to the top. */
   readonly staffed: number;
-  /** Where the chosen idea's words stand lit: with its panel, which does not repeat them (places.ts). */
-  readonly chosenWords: Rect | null;
+  /** Where the chosen idea's words stand lit, and the frame round them and its buttons (places.ts). */
+  readonly chosenAt: { readonly words: Rect; readonly frame: Rect } | null;
+}
+
+/** The rounded frame round the chosen idea's words and its buttons. */
+function frame(sheet: Sheet, { x, y, w, h }: Rect, alpha: number): void {
+  const { c, palette } = sheet;
+  sheet.rounded(x, y, w, h, 10);
+  c.globalAlpha = 0.88 * alpha;
+  c.fillStyle = GROUND;
+  c.fill();
+  c.globalAlpha = alpha;
+  c.strokeStyle = palette.rule;
+  c.lineWidth = 1;
+  c.stroke();
+  c.globalAlpha = 1;
 }
 
 /** Words centred at (`cx`, `cy`) on a pale ground, underlined while lit. Returns their box. */
@@ -76,7 +90,7 @@ function label(
   return { x: x - 4, y: cy - WORDS / 2, w: width + 8, h: WORDS };
 }
 
-/** The range marks: every arrow, quiet at rest, fading where a lit remark's place is; braces and hulls while lit. */
+/** The range marks: every arrow, quiet at rest, fading where a lit remark's place is; hulls while lit. */
 function paintMarks(sheet: Sheet, shown: readonly Shown[], look: WordsLook, marks: Painted['marks']): void {
   const { c, palette, gutter, width } = sheet;
   const { any, unlit, staffed } = look;
@@ -92,15 +106,12 @@ function paintMarks(sheet: Sheet, shown: readonly Shown[], look: WordsLook, mark
       arrow(c, mark.from, mark.to, mark.apex);
       if (there * lerp(rest, 1, lit) >= FOUND)
         marks.push({ marked, x: mark.from.x, y: mark.apex - 6, w: mark.to.x - mark.from.x, h: 14 });
-    } else if (lit > 0 && sheet.seen(mark.xa, mark.xb)) {
+    } else if (mark.kind === 'hull' && lit > 0 && sheet.seen(mark.xa, mark.xb)) {
       c.globalAlpha = lit * staffed;
-      if (mark.kind === 'brace') brace(c, mark.xa, mark.xb, mark.y);
-      else {
-        soft(c, hullOf(mark.rects, gutter - HULL_REACH, width + HULL_REACH));
-        c.stroke();
-        c.globalAlpha = lit * 0.05 * staffed;
-        c.fill();
-      }
+      soft(c, hullOf(mark.rects, gutter - HULL_REACH, width + HULL_REACH));
+      c.stroke();
+      c.globalAlpha = lit * 0.05 * staffed;
+      c.fill();
     }
   }
   c.globalAlpha = 1;
@@ -117,7 +128,7 @@ export function paintRemarks(
   look: WordsLook,
 ): Painted {
   const { view } = sheet;
-  const { any, pointed, chosen, unlit, staffed, chosenWords } = look;
+  const { any, pointed, chosen, unlit, staffed, chosenAt } = look;
   const marks: Painted['marks'] = [];
   const holds: Painted['holds'] = [];
   const drawn: (readonly [Marked, Rect])[] = [];
@@ -133,10 +144,10 @@ export function paintRemarks(
     const { text: rest, w: restW, at, room } = text.atRest(marked, words);
     const said = lit > 0 ? text.fit(marked, font, lerp(Math.max(room, restW), view - 20, lit)) : rest;
     const w = said === null ? 0 : text.width(said, font);
-    const over =
-      marked === chosen && chosenWords
-        ? { x: chosenWords.x + chosenWords.w / 2, y: chosenWords.y + chosenWords.h / 2 }
-        : text.litAt(w, xa, xb, mark);
+    const framed = marked === chosen ? chosenAt : null;
+    const over = framed
+      ? { x: framed.words.x + framed.words.w / 2, y: framed.words.y + framed.words.h / 2 }
+      : text.litAt(w, xa, xb, mark);
     const out = { x: over.x, y: lerp(sheet.top + ON_PAPER + WORDS / 2, over.y, staffed) };
     if (held) {
       // the pointer stays on it over its notes, its words at rest, and where they were when lit
@@ -155,6 +166,7 @@ export function paintRemarks(
       holds.push({ marked, x: left, y: top, w: right - left, h: bottom - top });
       // and over its place and the words that moved aside for it, so they can be reached
       for (const r of cleared) holds.push({ marked, x: r.x - 5, y: r.y - 5, w: r.w + 10, h: r.h + 10 });
+      if (framed) holds.push({ marked, ...framed.frame });
     }
     if (said === null) continue;
     const cx = lerp(at, out.x, lit);
@@ -169,6 +181,7 @@ export function paintRemarks(
       lit,
     };
     const draw = (): void => {
+      if (framed) frame(sheet, framed.frame, lit * staffed);
       const box = label(sheet, text, said, font, cx, cy, ink);
       if (whole >= FOUND || lit > 0) marks.push({ marked, ...box });
       drawn.push([marked, box]);
