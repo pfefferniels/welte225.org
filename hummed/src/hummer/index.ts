@@ -29,6 +29,8 @@ export type { Note } from './performance.ts';
 export type { Calibration, HumStyle } from './style.ts';
 export { Clock } from './clock.ts';
 export { moveArticulators, type ArticulatorMove } from './articulators.ts';
+export { effortOf } from './gestures.ts';
+export { presenceAt } from './presence.ts';
 
 export interface VoiceInput {
   /** The performance the voice follows. */

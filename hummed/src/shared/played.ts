@@ -33,6 +33,11 @@ export interface PictureVoice {
   /** Where the voice takes the note up and lets go of it, in ms on the performance's own clock. */
   readonly on: Ms;
   readonly off: Ms;
+  /**
+   * How hard it is sung (hummer: `effortOf`), by the dynamics and how much of the voice is heard, at
+   * even steps from where it is taken up to where it is let go, both included.
+   */
+  readonly effort: readonly number[];
 }
 
 /**

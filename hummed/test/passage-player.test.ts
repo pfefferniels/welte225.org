@@ -518,7 +518,7 @@ describe('the passage player', () => {
     const made = (elaboration: number, pitch: number): Picture => ({
       elaboration,
       piano: [{ id: 'n1', pitch, date: 0, on: 0, off: 500, velocity: 40, part: 'piece' }],
-      voice: [{ pitch: pitch - 24, date: 0, end: 720, on: 0, off: 900 }],
+      voice: [{ pitch: pitch - 24, date: 0, end: 720, on: 0, off: 900, effort: [0.5, 0.5] }],
       pedals: { sustain: [{ date: 0, at: 0, value: 100 }], soft: [] },
       clock: [
         [0, 0],

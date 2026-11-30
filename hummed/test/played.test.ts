@@ -135,6 +135,18 @@ describe('the picture of what is played', () => {
     }
   });
 
+  it('has how hard each note is sung, about every tenth of a second over it', () => {
+    for (const picture of pictures.values()) {
+      const efforts = picture.voice.flatMap(({ effort }) => effort);
+      for (const { on, off, effort } of picture.voice) {
+        assert.equal(effort.length, Math.max(1, Math.round((off - on) / 100)) + 1);
+        assert.ok(effort.every((one) => Number.isFinite(one) && one >= 0));
+      }
+      // louder and softer, and quiet where little of the voice is heard
+      assert.ok(Math.max(...efforts) > 0.4 && Math.min(...efforts) < 0.1, `${picture.elaboration}`);
+    }
+  });
+
   it('has the pedals as the part that sounds is played with them, move by move as the plan has them', () => {
     for (const picture of pictures.values()) {
       const plan = planOf(picture);
