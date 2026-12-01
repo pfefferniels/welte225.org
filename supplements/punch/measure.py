@@ -20,15 +20,16 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / "condon-dates" / "perforator"))   # the libraries
+SITE = HERE.parent.parent                                            # the checkout of welte225.org
+sys.path.insert(0, str(SITE.parent / "condon-dates" / "perforator"))   # the libraries
 
 import images                                                        # noqa: E402
 from advance import gaps, peaks                                      # noqa: E402
 from holes import Hole, alone, aton, from_edition, rollinfo, spread  # noqa: E402
 
-SCANS = HERE.parent.parent / "rollscan2image" / "scans"
-EDITION = HERE.parent / "edition.jsonld"
-FIXTURE = HERE.parent.parent / "linked-rolls" / "test" / "fixtures" / "mf320jq4997_analysis.txt"
+SCANS = SITE.parent / "rollscan2image" / "scans"
+EDITION = SITE / "edition.jsonld"
+FIXTURE = SITE.parent / "linked-rolls" / "test" / "fixtures" / "mf320jq4997_analysis.txt"
 
 DPI = 300.25
 LEVELS = (0.3, 0.4, 0.5, 0.6, 0.7)

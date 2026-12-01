@@ -16,13 +16,9 @@ repository as it is.
 | `/<id>`           | identifiers of the edition's entities: a version, a copy, a symbol (`symbol_<uuid>`), a feature, an edit, a motivation, a belief. `404.html` sends them on to Roll Desk, which opens at that entity                                                                                                                                                                       |
 | `/mpm/`           | the roll's performance reconstructed as Music Performance Markup, exported from MPM Desk                                                                                                                                                                                                                                                                                  |
 | `/mpm/<id>`       | identifiers of the reconstruction's calls; `404.html` sends them on to MPM Desk's viewer, which opens at that call                                                                                                                                                                                                                                                        |
-| `/schmitz-225/`   | the comparison of TACET's recording of Hans-W. Schmitz's copy with the edition's versions: scripts and derived data, cited by the edition's beliefs about that copy                                                                                                                                                                                                       |
-| `/licensee-225/`  | the comparison of Peter Phillips's and Philippe Gourlin's Licensee copies with the edition's versions: scripts and derived data, cited by the edition's beliefs about version L1, the lost state r3 and Gourlin's copy                                                                                                                                                    |
-| `/simonton-225/`  | the comparison of the 1962/63 recording from Richard C. Simonton's copy with the edition's versions: scripts and derived data, cited by the edition's beliefs about that copy                                                                                                                                                                                             |
-| `/punch-225/`     | the punch, the bridges and the perforator's advance on every copy that exists as a scan, measured against the dating figures of Hagmann's table: scripts and derived data. The corpus behind it, a dated control and Stanford's red rolls, is kept in condon-dates                                                                                                        |
+| `/supplements/`  | the studies behind the edition's beliefs about single copies and about the dating of the roll: scripts and derived data ([`supplements/README.md`](supplements/README.md)) |
 
-Data of a further project goes into a directory of its own, with an entry in the redirect table of
-`404.html` if it has entity paths.
+A further study goes into `supplements/` (see its README).
 
 ## Identifiers
 
