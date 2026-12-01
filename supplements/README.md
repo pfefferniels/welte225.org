@@ -21,21 +21,6 @@ whatever happens to the directory later. Until December 2026 the studies lay at 
 repository as `schmitz-225/`, `simonton-225/`, `licensee-225/` and `punch-225/`; the edition's links
 from that time name those paths at their commits and still resolve.
 
-## Reading the edition from a script
-
-A place along the roll is in millimetres of St1's paper, counted from where its scan begins; the
-edition names St1 as `referenceCopy`. The file keeps each copy's features and tears at the copy's own
-places, as they were read, and beside them, in `measurements.alignment`, the alignment that carries
-them onto St1's axis, found by matching the copy's notes with St1's:
-
-```
-x_axis = (x + shift.horizontal) · scale
-```
-
-linked-rolls' `importJsonLd` applies it. A script that reads the JSON itself has to. How far a copy has
-stretched, or how long Licensee and green paper run against red, is worked out from the scales; the
-file does not state it.
-
 ## Sigla in the comparisons
 
 `schmitz/`, `simonton/` and `licensee/` were written before the sigla of 16 September 2026, and their

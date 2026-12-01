@@ -14,7 +14,7 @@ repository as it is.
 | `edition.jsonld` | the edition of the roll in the Roll Edition Format, exported from Roll Desk                                                                  |
 | `rules.html`     | the editorial principles the edition follows, served as `/rules`, one section and anchor per principle                                       |
 | `mpm/`           | the reconstruction of the roll's performance as Music Performance Markup, saved by MPM Desk                                                  |
-| `overview/`      | the projects of the dissertation, the data, the identifiers, the sigla                                                                       |
+| `overview/`      | the projects of the dissertation, the data, the identifiers                                                                                  |
 | `supplements/`   | the studies that the edition's beliefs about single copies and about dating cite: scripts and derived data ([README](supplements/README.md)) |
 | `404.html`       | sends the identifiers of the edition and of the reconstruction on to Roll Desk and MPM Desk                                                  |
 | `.github/`       | the checks of the front page, and the release of the edition                                                                                 |
