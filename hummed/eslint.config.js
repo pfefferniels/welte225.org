@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['node_modules', 'worker.js', 'described.js', 'vtl.js', '*.map', 'research'],
+    ignores: ['node_modules', 'worker.js', 'page.js', 'vtl.js', '*.map', 'research'],
   },
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,

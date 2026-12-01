@@ -1,18 +1,18 @@
-// The copies at the ends of the fader's branches (described/paper.ts), where their paper lies on
+// The copies at the ends of the fader's branches (page/paper.ts), where their paper lies on
 // the sheet (holes.ts), their captions (paper-said.ts), and the scans' credits (scans.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { assemble } from '../src/described/assemble.ts';
-import { COPIES } from '../src/described/fader.ts';
-import { bandOf, KEYS, MIDDLE, TRACKS } from '../src/described/holes.ts';
-import { layersOf } from '../src/described/layers/layers.ts';
-import { isIn, lineTo, rollsFrom } from '../src/described/layers/read.ts';
-import { copyIdle, holeSaid } from '../src/described/paper-said.ts';
-import { paperOf } from '../src/described/paper.ts';
-import type { DescribeStep } from '../src/described/remarks.ts';
-import { creditOf } from '../src/described/scans.ts';
+import { assemble } from '../src/page/assemble.ts';
+import { COPIES } from '../src/page/fader.ts';
+import { bandOf, KEYS, MIDDLE, TRACKS } from '../src/page/holes.ts';
+import { layersOf } from '../src/page/layers/layers.ts';
+import { isIn, lineTo, rollsFrom } from '../src/page/layers/read.ts';
+import { copyIdle, holeSaid } from '../src/page/paper-said.ts';
+import { paperOf } from '../src/page/paper.ts';
+import type { DescribeStep } from '../src/page/remarks.ts';
+import { creditOf } from '../src/page/scans.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');

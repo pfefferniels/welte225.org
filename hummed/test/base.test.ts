@@ -1,10 +1,10 @@
-// The stops after the ideas: the dynamics and the takes' readings (described/base.ts), what is heard
+// The stops after the ideas: the dynamics and the takes' readings (page/base.ts), what is heard
 // of a shift, and their captions (base-said.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { assemble } from '../src/described/assemble.ts';
+import { assemble } from '../src/page/assemble.ts';
 import {
   correctedNote,
   correctedShift,
@@ -16,7 +16,7 @@ import {
   readNote,
   symbolIri,
   takeNames,
-} from '../src/described/base-said.ts';
+} from '../src/page/base-said.ts';
 import {
   baseOf,
   correctionsSaid,
@@ -28,15 +28,15 @@ import {
   ticksOf,
   windowsOf,
   type Hulled,
-} from '../src/described/base.ts';
-import { velocityScale } from '../src/described/geometry.ts';
-import { mapped, unmapped } from '../src/described/layers/corrections.ts';
-import { layersOf } from '../src/described/layers/layers.ts';
-import { rollsFrom } from '../src/described/layers/read.ts';
-import type { LayerNote, Shift } from '../src/described/layers/types.ts';
-import type { LevelNote } from '../src/described/levels.ts';
-import { readRemarks, type DescribeStep, type Remark } from '../src/described/remarks.ts';
-import { nameOf } from '../src/described/staff.ts';
+} from '../src/page/base.ts';
+import { velocityScale } from '../src/page/geometry.ts';
+import { mapped, unmapped } from '../src/page/layers/corrections.ts';
+import { layersOf } from '../src/page/layers/layers.ts';
+import { rollsFrom } from '../src/page/layers/read.ts';
+import type { LayerNote, Shift } from '../src/page/layers/types.ts';
+import type { LevelNote } from '../src/page/levels.ts';
+import { readRemarks, type DescribeStep, type Remark } from '../src/page/remarks.ts';
+import { nameOf } from '../src/page/staff.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');

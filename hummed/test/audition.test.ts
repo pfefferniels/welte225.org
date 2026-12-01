@@ -1,9 +1,9 @@
-// A shift heard (described/audition.ts): its stretch's two versions as the sampled grand plays them.
+// A shift heard (page/audition.ts): its stretch's two versions as the sampled grand plays them.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { versionsOf } from '../src/described/audition.ts';
-import type { Struck } from '../src/described/base.ts';
-import type { Press } from '../src/described/piece.ts';
+import { versionsOf } from '../src/page/audition.ts';
+import type { Struck } from '../src/page/base.ts';
+import type { Press } from '../src/page/piece.ts';
 import type { HeldNote } from '../src/shared/piano.ts';
 
 /** Three notes, the first and the last shifted by −6: struck 1 s, 1.5 s and 2 s into the roll. */

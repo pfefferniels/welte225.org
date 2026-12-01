@@ -1,9 +1,9 @@
-// The notes visible around the line while the piece plays from it (described/notes.ts `lightOf`),
+// The notes visible around the line while the piece plays from it (page/notes.ts `lightOf`),
 // where the level it is played at replaces the roll's own notes except in a lit remark's passage.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { lightOf, type Lit } from '../src/described/notes.ts';
-import type { RollNote } from '../src/described/types.ts';
+import { lightOf, type Lit } from '../src/page/notes.ts';
+import type { RollNote } from '../src/page/types.ts';
 
 /** A roll note as far as `lightOf` reads it. */
 const note = (id: string, ms: number): RollNote =>

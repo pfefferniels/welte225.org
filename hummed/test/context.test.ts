@@ -1,7 +1,7 @@
 // How much of the music around a passage is played and shown with it.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { contextOf } from '../src/described/context.ts';
+import { contextOf } from '../src/page/context.ts';
 
 // Two bars of 4/4: a note on every eighth, and one more a sixteenth before the second bar.
 const EIGHTH = 360;

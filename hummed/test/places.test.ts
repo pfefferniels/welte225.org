@@ -1,4 +1,4 @@
-// The time an idea's notes span (described/reach.ts), where other words move when an idea is lit
+// The time an idea's notes span (page/reach.ts), where other words move when an idea is lit
 // (aside.ts), where the chosen idea's panel stands (places.ts), how large the words are drawn
 // (words-text.ts), and the panel's line (said.ts).
 import assert from 'node:assert/strict';
@@ -6,15 +6,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
-import { assemble } from '../src/described/assemble.ts';
-import type { DescribeStep } from '../src/described/remarks.ts';
-import { aside, within } from '../src/described/aside.ts';
-import { panelBeside } from '../src/described/places.ts';
-import { remarkSaid, rendered } from '../src/described/said.ts';
-import { bothReaches, mixReach, reachOf } from '../src/described/reach.ts';
-import type { Marked } from '../src/described/types.ts';
-import type { Place } from '../src/described/words.ts';
-import { SWELL, swellAt, WORDS } from '../src/described/words-text.ts';
+import { assemble } from '../src/page/assemble.ts';
+import type { DescribeStep } from '../src/page/remarks.ts';
+import { aside, within } from '../src/page/aside.ts';
+import { panelBeside } from '../src/page/places.ts';
+import { remarkSaid, rendered } from '../src/page/said.ts';
+import { bothReaches, mixReach, reachOf } from '../src/page/reach.ts';
+import type { Marked } from '../src/page/types.ts';
+import type { Place } from '../src/page/words.ts';
+import { SWELL, swellAt, WORDS } from '../src/page/words-text.ts';
 import { INSTRUCTION_KINDS, readInstructions } from '../src/shared/instructions.ts';
 import { mpmElements } from '../src/shared/mpm.ts';
 import { ROOT } from '../tools/node-support.ts';

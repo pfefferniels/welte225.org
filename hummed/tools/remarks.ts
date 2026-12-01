@@ -1,5 +1,5 @@
 // Writes data/remarks.json: the reconstruction's hand-made segments carried over as remarks
-// (src/described/segments.ts), which the described page shows until remarks made in MPM Desk are
+// (src/page/segments.ts), which the described page shows until remarks made in MPM Desk are
 // published in ../mpm/work.json. It is given the work file that still had segments, today's work
 // file, and the directory of the places the segments were given when they were replayed (one JSON
 // file each, with the segment's `id` and its `scope`):
@@ -7,7 +7,7 @@
 //     npm run remarks -- <work file with segments> <today's work file> <directory of places>
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { carryOver, type CarriedCall, type Placed, type Segment } from '../src/described/segments.ts';
+import { carryOver, type CarriedCall, type Placed, type Segment } from '../src/page/segments.ts';
 import { ROOT } from './node-support.ts';
 
 const [thenPath, todayPath, placesPath] = process.argv.slice(2);

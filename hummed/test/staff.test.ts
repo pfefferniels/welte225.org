@@ -1,7 +1,7 @@
-// Staff positions, spelling and the key signature (described/staff.ts).
+// Staff positions, spelling and the key signature (page/staff.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { nameOf, signatureOf, spell, stepOf, type Spelled } from '../src/described/staff.ts';
+import { nameOf, signatureOf, spell, stepOf, type Spelled } from '../src/page/staff.ts';
 
 const note = (letter: Spelled['letter'], pitch: number, alter = 0): Spelled => ({ letter, alter, pitch });
 

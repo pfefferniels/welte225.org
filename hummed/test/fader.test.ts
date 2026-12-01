@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { assemble } from '../src/described/assemble.ts';
+import { assemble } from '../src/page/assemble.ts';
 import {
   COPIES,
   dynamicsOf,
@@ -23,7 +23,7 @@ import {
   TURNS,
   WAYS,
   type Stage,
-} from '../src/described/fader.ts';
+} from '../src/page/fader.ts';
 import {
   broughtOut,
   layLevel,
@@ -33,10 +33,10 @@ import {
   voicedOf,
   within,
   type Ground,
-} from '../src/described/levels.ts';
-import { pitchRows } from '../src/described/level-voice.ts';
-import { BRING, elaborationOf, SIXTEENTHS } from '../src/described/local.ts';
-import type { DescribeStep } from '../src/described/remarks.ts';
+} from '../src/page/levels.ts';
+import { pitchRows } from '../src/page/level-voice.ts';
+import { BRING, elaborationOf, SIXTEENTHS } from '../src/page/local.ts';
+import type { DescribeStep } from '../src/page/remarks.ts';
 import { median } from '../src/shared/math.ts';
 import type { Picture } from '../src/shared/played.ts';
 import { pianoPlays, voiceDb } from '../src/shared/shape.ts';

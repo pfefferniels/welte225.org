@@ -1,4 +1,4 @@
-// The roll's geometry (described/geometry.ts): loudness as height, staff rows, the hull, remark
+// The roll's geometry (page/geometry.ts): loudness as height, staff rows, the hull, remark
 // presence, word placement and zooming.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -29,7 +29,7 @@ import {
   zoomAbout,
   type Placed,
   type Words,
-} from '../src/described/geometry.ts';
+} from '../src/page/geometry.ts';
 
 describe('along', () => {
   it('interpolates linearly and extrapolates past both ends', () => {
