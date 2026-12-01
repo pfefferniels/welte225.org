@@ -46,7 +46,7 @@
 
     <dl>
       <dt><a href="/mpm/transcription.mei">transcription.mei</a></dt>
-      <dd>The score as MEI, with one <code>&lt;recording&gt;</code> per take of the roll.</dd>
+      <dd>The score as MEI, with one <code>&lt;recording&gt;</code> per take of the roll. Its header describes the takes and the print the score is encoded after, the first edition (Breitkopf &amp; Härtel, 1839), with the repeat written out.</dd>
 
       <dt><a href="/mpm/work.json">work.json</a></dt>
       <dd>The reconstruction: the transformer calls, and the MPM elements each of them wrote.</dd>
@@ -57,6 +57,8 @@
       <dt><a href="/mpm/score.msm">score.msm</a></dt>
       <dd>The score, as MSM, that the MPM is performed against.</dd>
     </dl>
+
+    <p>A take is the emulation of one version of the roll that a recording holds. It is the manifestation <code>take-&lt;id&gt;</code>, after the version's id in the edition, and its recording names it <code>#take-&lt;id&gt;</code>, as does the work file where it chooses a take. Every note a take plays names, in the <code>@corresp</code> of its <code>&lt;when&gt;</code>, the IRI of the edition's symbol that sounds it, <code>https://welte225.org/symbol_&lt;id&gt;</code>; a pedal names the symbols of its steps, and a note of the score the symbol of the reading the reconstruction took.</p>
 
     <p>Every call of the reconstruction, one fitted curve, frame, pattern or press, has the identifier <code>https://welte225.org/mpm/&lt;id&gt;</code>, which opens the viewer at that call, with the notes or presses it was fitted to marked. The first eight characters of the id do as well, as long as no other call shares them.</p>
 
