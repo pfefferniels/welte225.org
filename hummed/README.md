@@ -9,9 +9,8 @@ the inner voice by the ideas to what the reconstruction rests on: the correction
 read, the base text of its takes and the copies of the roll on paper.
 
 The page is the repository's root `index.html`. It sets `<base href="/hummed/">` and loads everything
-else from here; `/hummed/` itself redirects to `/`. GitHub Pages serves the repository as it is, so
-the bundles built from `src/` (`described.js` and `worker.js`, with source maps) and VocalTractLab's
-`vtl.js` are committed.
+else from here. GitHub Pages serves the repository as it is, so the bundles built from `src/`
+(`described.js` and `worker.js`, with source maps) and VocalTractLab's `vtl.js` are committed.
 
 ## Getting started
 
@@ -293,13 +292,11 @@ earlier performance, and it goes back on once `npm run pianoteq` has rendered th
 (`../.github/workflows/hummed.yml`) runs `npm run check` and the bundles' check on every change to
 `hummed/`, `index.html`, `mpm/` or `edition.jsonld`.
 
-## /take/
+## MPM Desk's copy of the voice
 
-The prototype that went the other way, not a voice made from the reconstruction but calls of the
-reconstruction made from a voice hummed and tapped along with the roll, has become the take desk of
-[MPM Desk](https://github.com/pfefferniels/mpm-desk), and `../take/` redirects there. A take saved by
-the prototype, its `.wav` and its `.json`, opens on that desk. It reads the voice back with the
-`vtl.js` and the speaker of this directory, which MPM Desk carries in its `vendor/vocaltractlab/`.
+MPM Desk's take desk reads a hummed take back with `vtl.js` and the speaker of this directory
+(`data/hummer.speaker.xml`), of which it carries copies in its `vendor/vocaltractlab/`. A change to
+either is to be carried over there.
 
 ## research/ and figures/
 
