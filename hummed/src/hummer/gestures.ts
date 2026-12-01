@@ -356,9 +356,10 @@ function effort(
 /**
  * The pitch line: for each sung note a target that holds still (a moving one would carry the pitch
  * past the next), taking over so that the pitch is half way there when the note is heard, or in the
- * middle of a slide. A breath-led note scoops up from below; a note lands a little off its pitch and
- * settles nearer it; the pitch wobbles about it; a phrase's last note falls. `approximateness`, from
- * 0 to 1, makes all of it later, further off, slower to settle and wider.
+ * middle of a slide. A breath-led note scoops up from below; a note lands a little off its pitch,
+ * settles nearer it and, held, comes back to it, as a voice does that hears itself against the piano;
+ * the pitch wobbles about it; a phrase's last note falls as the voice lets go of it. `approximateness`,
+ * from 0 to 1, makes all of it later, further off, slower to settle and wider.
  */
 function pitchLine(
   pitches: readonly PitchEvent[],
@@ -377,6 +378,10 @@ function pitchLine(
   const landSd = 0.1 + 0.3 * a;
   const settleMs = 160 + 120 * a;
   const keep = 0.35;
+  // what a held note keeps of how it landed halves this often once it has settled
+  const returnMs = 250 + 350 * a;
+  // the fall is half done this far into the release, where the voice has mostly let go
+  const fallHeard = 0.75;
   const wobble = (style.wobbleCents / 100) * Math.SQRT1_2 * (0.85 + 0.5 * a);
   const step = 125 * (1 + 0.6 * a);
   const scoopScale = 0.8 * (0.8 + 0.4 * a);
@@ -420,16 +425,17 @@ function pitchLine(
       t = low;
     }
     const fall = inflections.find(([at, e]) => e.type === 'fall' && p.on < at && at < nextOn);
-    const stop = fall ? clip(fall[0], t + 40, next) : next;
+    const stop = fall ? clip(fall[0] + fallHeard * fall[1].durationMs - lead, t + 40, next) : next;
     const settled = Math.min(stop, t + settleMs);
     hold(t, settled, p.st + off);
     t = settled;
+    const kept = (at: Ms): number => keep * off * Math.pow(0.5, (at - settled) / returnMs);
     while (t < stop - 1) {
       const t1 = Math.min(stop, t + step * random.uniform(0.7, 1.3));
-      hold(t, t1, p.st + keep * off + random.normal(0, 1) * wobble);
+      hold(t, t1, p.st + kept(t) + random.normal(0, 1) * wobble);
       t = t1;
     }
-    if (fall) hold(stop, next, p.st + keep * off + fall[1].depthSt * fallScale);
+    if (fall) hold(stop, next, p.st + kept(stop) + fall[1].depthSt * fallScale);
   });
   return { f0, timeConstantMs };
 }
