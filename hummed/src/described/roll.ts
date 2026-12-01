@@ -3,7 +3,8 @@
 // ruler.ts, notes.ts, level-notes.ts, base-dynamics.ts, base-notes.ts, paper-roll.ts and words.ts on
 // the sheet (sheet.ts); pointer.ts hit-tests what was last painted.
 import type { Ms } from '../shared/units.ts';
-import { paintDynamics, type DynamicsFrame } from './base-dynamics.ts';
+import type { Hearing } from './audition.ts';
+import { paintDynamics, type DynamicsFrame, type Texts } from './base-dynamics.ts';
 import { paintReadings, type Found } from './base-notes.ts';
 import type { Base } from './base.ts';
 import { dynamicsOf, pedalsOf, stageAt, STOPS, type Stage } from './fader.ts';
@@ -29,10 +30,12 @@ import { PaperOnRoll, type OnCopy } from './paper-roll.ts';
 import type { Paper } from './paper.ts';
 import { panelBeside, placesOf } from './places.ts';
 import { hitAt, noTargets, type Targets } from './pointer.ts';
+import type { Remark } from './remarks.ts';
 import type { Sounded } from './rendering.ts';
 import { AFTER, LANE, PEDAL_ROW, RULER, Sheet, type PedalRows } from './sheet.ts';
 import { paintHeader, paintPedalNames, paintPlayhead, paintRuler, type BarAt } from './ruler.ts';
 import type { Hit, Marked, RollData, RollNote } from './types.ts';
+import { Lettering } from './words-text.ts';
 import { Remarks } from './words.ts';
 
 const PEDALS: PedalRows = [
@@ -119,8 +122,11 @@ export class RollView {
   #base: Base | null = null;
   #dynamic: ReadonlySet<string> = new Set();
   #byId: ReadonlyMap<string, RollNote> | null = null;
-  /** The shift whose hull is emphasized at Dynamics, by its call. */
+  /** The shift whose hull is emphasized at Dynamics, by its call; which version of a shift is heard. */
   #shift: string | null = null;
+  #heard: Hearing | null = null;
+  /** The corrections' texts, drawn over their hulls. */
+  #texts: Texts;
   readonly #paper: PaperOnRoll;
   /** Told when a scan turns out unavailable: the caption of its stop changes. */
   scansChanged: () => void = () => undefined;
@@ -146,6 +152,7 @@ export class RollView {
     this.#spacer = spacer;
     this.#sheet = new Sheet(context);
     this.#remarks = new Remarks(this.#sheet);
+    this.#texts = { said: new Map(), lettering: new Lettering(this.#sheet) };
     this.#paper = new PaperOnRoll(
       this.#sheet,
       scroller,
@@ -165,11 +172,12 @@ export class RollView {
     });
   }
 
-  /** The roll to show, and the remarks over it. */
-  set(data: RollData, marked: readonly Marked[]): void {
+  /** The roll to show, the remarks over it, and the corrections' texts by the calls they name. */
+  set(data: RollData, marked: readonly Marked[], corrections: ReadonlyMap<string, Remark>): void {
     const sheet = this.#sheet;
     this.#data = data;
     this.#remarks.set(data, marked);
+    this.#texts = { ...this.#texts, said: corrections };
     this.#bars = data.bars.map((bar) => {
       const beats: Ms[] = [];
       for (let date = bar.from + bar.beat; date < bar.to - 1; date += bar.beat) beats.push(data.msAt(date));
@@ -269,6 +277,13 @@ export class RollView {
   set shift(call: string | null) {
     if (call === this.#shift) return;
     this.#shift = call;
+    this.draw();
+  }
+
+  /** Which version of which shift's stretch sounds; null for none. */
+  set heard(heard: Hearing | null) {
+    if (heard === this.#heard) return;
+    this.#heard = heard;
     this.draw();
   }
 
@@ -760,7 +775,14 @@ export class RollView {
     const at = dynamicsOf(this.#stage);
     const dynamics = (frame: Pick<DynamicsFrame, 'boxed' | 'accidentals'>): Found =>
       at > SHOWN
-        ? paintDynamics(sheet, base.dynamics, { ...frame, at, lit: this.#shift }, data.signature, byId)
+        ? paintDynamics(
+            sheet,
+            base.dynamics,
+            { ...frame, at, lit: this.#shift, heard: this.#heard },
+            data.signature,
+            byId,
+            this.#texts,
+          )
         : none;
     if (to.the === 'readings') {
       // the notes the dynamics show go back to their rows as the rest come back, then all come apart

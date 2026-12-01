@@ -87,16 +87,17 @@ browser code in Node.
   and `segments.ts` (the ideas), `context.ts` (how much music around a passage is played with it);
   `types.ts` holds the types they share.
 - **Drawing**: `roll.ts` holds the view's state, layout, zoom and frame loop; a frame is painted on
-  `sheet.ts` by `ruler.ts`, `notes.ts`, `level-notes.ts`, `base-dynamics.ts`, `base-notes.ts`,
-  `paper-roll.ts` and the `words*.ts`; `pointer.ts` hit-tests what was painted. `geometry.ts`, `staff.ts` (spelling, one
+  `sheet.ts` by `ruler.ts`, `notes.ts`, `level-notes.ts`, `base-dynamics.ts` (with `base-words.ts`),
+  `base-notes.ts`, `paper-roll.ts` and the `words*.ts`; `pointer.ts` hit-tests what was painted. `geometry.ts`, `staff.ts` (spelling, one
   continuous system of staff positions, no lines drawn), `glyphs*.ts` (accidentals in Bravura Text,
   stroked until the font has loaded), `marks.ts`, `aside.ts`, `places.ts`, `reach.ts`, `motion.ts` (one
   easing for everything, none under reduced motion).
 - **Fader**: `fader.ts` (the table of stops and ways), `track.ts` (the SVG slider), `branches.ts` (the
   branch as radio buttons).
 - **Playing**: `transport.ts`, `passage.ts` and the `passage-*.ts`, `performer.ts`, `sound.ts`
-  (`?silent`); what the roll draws of it: `local.ts` (the chosen idea's passage), `line-levels.ts` (the
-  piece from the line), `levels.ts`, `level-*.ts`, `pictures.ts`, `kept.ts`.
+  (`?silent`), `audition.ts` (a correction heard); what the roll draws of it: `local.ts` (the chosen
+  idea's passage), `line-levels.ts` (the piece from the line), `levels.ts`, `level-*.ts`,
+  `pictures.ts`, `kept.ts`.
 - **Past the ideas**: `under.ts`, `base*.ts`, `paper*.ts`, `holes.ts`, `scans.ts`, and `layers/`: the
   edition, the takes, the corrections and the rolls under the reconstruction.
 - **Panels and input**: `said.ts`, `panels.ts`, `input.ts`.
@@ -106,7 +107,10 @@ browser code in Node.
 ### Data flow
 
 `main.ts` fetches `../mpm/score.msm`, `transcription.mei`, `performance.mpm` and `work.json`. The ideas
-are the work file's `Describe` steps; while it has none, they come from `data/remarks.json`.
+are the work file's `Describe` steps; while it has none, they come from `data/remarks.json`. A step
+every call of which is a correction (the choice of take, a `Modify` of the velocities) is no idea but
+that correction's text, which heads what is said of it; while the work file has none, the texts come
+from `data/corrections.json`. A text marked `draft` in its options is shown as one, on yellow.
 `assemble.ts` makes of these the roll: the score's notes as espressivo renders the MPM, the grace
 notes and pedals, the bars, and each idea with the notes it is about and the instructions its calls
 wrote (`shared/instructions.ts`; each opens MPM Desk at its call). The rendering is laid on the
@@ -138,12 +142,17 @@ Dynamics, the corrections' only stop, draws the roll's y axis as loudness (`base
 of velocity (`velocityScale`, `Sheet.loud`) as the mapping that reaches every note leaves it, each tick
 with the velocity read beside it, faint. Only the notes a shift of loudness reaches are drawn, with the
 notes struck in its stretch and the chords just before and after it (`windowsOf`): each a mark at its
-onset and velocity, with the MPM's loudness drawn through them as a curve (its global dynamics as
-espressivo renders them, `loudnessOf`, taken chord to chord where they were played: `curveOver`), a
-shifted note hollow where the mapping had it and solid where its shift put it, and a hull round each
-shift's notes. The work file corrects nothing
-but the velocities, so there is no stop for timing; nor any pedal, so the pedal rows come with the
-takes' readings. On the way to Base Text the notes go back to their staff rows as the rest come back,
+onset and velocity, a shifted note hollow where the mapping had it and solid where its shift put it,
+and a hull round each shift's notes. A shift's text stands over its hull in the ideas' lettering,
+laid out as their words are at rest (`base-words.ts`): where hulls crowd it is cut or left out, and
+a text stands again only a view's width on from where it stood, so that zoomed out each stands once;
+the shift pointed at has its text in full, and heads the stop's panel with it (the mapping's text
+heads the panel itself). A shift pointed at a moment is heard (`audition.ts`): its stretch played twice on the
+sampled grand as the roll played it, with its sustain pedal, first without the shift and then with
+it, its hollow marks brought forward while the first sounds and its solid ones while the second
+does. It stops when the pointer leaves, the fader moves or the piece plays. The work file corrects
+nothing but the velocities, so there is no stop for timing; nor any pedal, so the pedal rows come with
+the takes' readings. On the way to Base Text the notes go back to their staff rows as the rest come back,
 and only then does each come apart into its readings.
 
 | Stop                   | The roll shows                                                                                                                                                                    | Played from the line                                                                                                                                                                               |
@@ -235,6 +244,7 @@ committed `vtl.js` is built without it, and the tests' fingerprints are of that 
 | `data/melody.json`                     | the ids of the piece's top voice, so that the worker need not load the transcription                                                                                                                                    | `npm run melody`                                      |
 | `data/rolls.json`                      | the versions, their texts as symbols on the roll's axis, the copies with their scans, the takes' clocks on the roll: `../edition.jsonld` is too large for the page to load                                              | `npm run layers`                                      |
 | `data/remarks.json`                    | the ideas until `../mpm/work.json` has `Describe` steps: the 109 segments the work file grouped its calls into, carried over as remarks naming today's calls (`described/segments.ts`)                                  | `npm run remarks`                                     |
+| `data/corrections.json`                | the corrections' texts until `../mpm/work.json` has `Describe` steps: remarks shaped as those of `data/remarks.json`, each naming corrections alone, `draft` where not yet reviewed                                     | by hand                                               |
 | `reduction/reduction.mei`              | what the voice hums over the piece: one bass staff, each note pointing with `@corresp` to the note of `../mpm/transcription.mei` it follows; `reduction.png` is an engraving of it                                      | drafted by `reduction/draft.py`, then edited by hand  |
 | `reduction/harmonies.mei`              | the harmonic reduction with every chord where the piece sounds it: the accompaniment at the inner voice                                                                                                                 | by hand                                               |
 | `reduction/halves.mei`, `quarters.mei` | the harmonic reduction in half notes as first drafted, and in quarter notes made from `harmonies.mei`: for the table's points the page does not play (`quarters.mei` is also the silent harmonies part under the piece) | by hand                                               |
@@ -265,9 +275,10 @@ The tests say what is stale. Within a row, run the commands in order:
 | `../edition.jsonld`                                        | `npm run layers`                                                                                                         |
 | `vtl/`                                                     | `vtl/build.sh`; `npm run bench` must print the same fingerprints as before                                               |
 
-`data/remarks.json` names calls of `../mpm/work.json`, and `test/described.test.ts` fails where one of
-them is gone. `npm run remarks` needs the work file that still had segments and the segments' places,
-which are not in this repository; the file goes once the work file has remarks of its own.
+`data/remarks.json` and `data/corrections.json` name calls of `../mpm/work.json`, and
+`test/described.test.ts` fails where one of them is gone (or, of the corrections' texts, is no
+correction). `npm run remarks` needs the work file that still had segments and the segments' places,
+which are not in this repository; both files go once the work file has `Describe` steps of its own.
 
 `test/voice.test.ts` and `test/engine.test.ts` hold the voice's gestural scores and six seconds of
 VocalTractLab's sound to fingerprints in `test/golden.json`. `test/voice-recordings.test.ts` and

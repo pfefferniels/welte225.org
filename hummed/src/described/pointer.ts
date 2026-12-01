@@ -1,13 +1,14 @@
 // Hit-testing the roll as last drawn: a remark's words or arrow, the lit remark whose place the
-// pointer is over, a note, and at the stops after the ideas anything else drawn there.
+// pointer is over, a note, and at the stops after the ideas anything else drawn there, a correction's
+// words over everything under them.
 import { enclosed, type Point, type Rect } from './geometry.ts';
 import type { Drawn } from './notes.ts';
 import type { Hit, Marked, Thing } from './types.ts';
 
 /** A box, and the outline within it of what is not a box (a hull). */
 type Outlined = Rect & { readonly outline?: readonly Point[] };
-/** A thing drawn past the ideas. */
-export type ThingAt = Outlined & { readonly thing: Thing };
+/** A thing drawn past the ideas; or its words, which are found before what lies under them. */
+export type ThingAt = Outlined & { readonly thing: Thing; readonly words?: boolean };
 
 /** What was drawn where. */
 export interface Targets {
@@ -43,10 +44,14 @@ export function hitAt(targets: Targets, x: number, y: number, top: number, gutte
     for (const r of rects) if (near(r, x, y) && (!best || r.w * r.h < best.w * best.h)) best = r;
     return best;
   };
+  // words drawn last lie over the rest, and so does the place of a note no take plays: it lies over
+  // the readings of the note sounding its key
+  const over = onRoll
+    ? (targets.things.findLast((r) => r.words === true && within(r)) ??
+      targets.things.find((r) => r.thing.kind === 'unplayed' && within(r)))
+    : undefined;
+  if (over) return { direct, held, note: null, thing: over.thing, above };
   const note = onRoll ? (smallest(targets.rects)?.note ?? null) : null;
-  // the place of a note no take plays lies over the readings of the note sounding its key, and wins
-  const place = onRoll ? targets.things.find((r) => r.thing.kind === 'unplayed' && within(r)) : undefined;
-  if (place) return { direct, held, note: null, thing: place.thing, above };
   const thing = !note && onRoll ? (smallest(targets.things)?.thing ?? null) : null;
   return { direct, held, note, thing, above };
 }

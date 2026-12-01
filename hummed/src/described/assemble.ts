@@ -1,20 +1,22 @@
 // The roll's material, made of the texts the site publishes: the piece as the roll plays it, the
-// MPM's rendering laid on the recording's clock, and the ideas, each with the notes it is about and
-// what it wrote.
+// MPM's rendering laid on the recording's clock, the ideas, each with the notes it is about and
+// what it wrote, and what is said of the corrections.
 import { temposOf } from '../shared/mpm.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { contextOf } from './context.ts';
+import { correctionsIn } from './layers/corrections.ts';
 import { readPiece, type Piece, type WorkFile } from './piece.ts';
 import {
+  byCall,
   callsOf,
   elementNames,
   notesOf,
-  readRemarks,
+  remarksOf,
   writtenBy,
   type Remark,
   type Written,
 } from './remarks.ts';
-import { lay, loudnessOf, perform, type Laid } from './rendering.ts';
+import { lay, perform, type Laid } from './rendering.ts';
 import type { Marked, RollData, RollNote } from './types.ts';
 
 export interface Texts {
@@ -24,8 +26,9 @@ export interface Texts {
   readonly mpm: string;
   /** ../mpm/work.json, parsed. */
   readonly work: unknown;
-  /** data/remarks.json, parsed: read where the work file has no remarks. */
+  /** data/remarks.json and data/corrections.json, parsed: read where the work file has no remarks. */
   readonly remarks: unknown;
+  readonly corrections: unknown;
 }
 
 export interface Described {
@@ -35,6 +38,8 @@ export interface Described {
   readonly marked: readonly Marked[];
   /** What each remark wrote, by the remark's id. */
   readonly written: ReadonlyMap<string, Written>;
+  /** The corrections' texts, by the calls they name. */
+  readonly corrections: ReadonlyMap<string, Remark>;
 }
 
 /** The stretch of the score played for a remark, `to` exclusive: its passage, the chord before and the chord after. */
@@ -67,7 +72,7 @@ function mark(
   return { remark, own, ends, heard, around };
 }
 
-export function assemble({ msm, mei, mpm, work, remarks }: Texts): Described {
+export function assemble({ msm, mei, mpm, work, remarks, corrections }: Texts): Described {
   const piece = readPiece(msm, mei, work as WorkFile);
   const laid = lay(
     perform(msm, mpm),
@@ -88,11 +93,10 @@ export function assemble({ msm, mei, mpm, work, remarks }: Texts): Described {
     ...piece.presses.map((press) => press.msEnd),
   );
 
-  const own = readRemarks(work);
-  const read = own.length > 0 ? own : readRemarks(remarks);
+  const { ideas, corrections: said } = remarksOf(work, { ideas: remarks, corrections }, correctionsIn(work));
   const calls = callsOf(work);
   const names = elementNames(mpm);
-  const written = new Map(read.map((remark) => [remark.id, writtenBy(remark, calls, names)]));
+  const written = new Map(ideas.map((remark) => [remark.id, writtenBy(remark, calls, names)]));
   return {
     piece,
     laid,
@@ -104,12 +108,12 @@ export function assemble({ msm, mei, mpm, work, remarks }: Texts): Described {
       bars: piece.bars,
       signature: piece.signature,
       msAt: laid.msAt,
-      loudness: loudnessOf(mpm),
       total,
     },
-    marked: read.map((remark) =>
+    marked: ideas.map((remark) =>
       mark(remark, notes, byId, remark.about.kind === 'piece' ? null : heardFor(remark, piece)),
     ),
     written,
+    corrections: byCall(said),
   };
 }

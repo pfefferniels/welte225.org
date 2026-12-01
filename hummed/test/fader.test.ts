@@ -52,6 +52,7 @@ const described = assemble({
   mpm,
   work: JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] },
   remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
+  corrections: null,
 });
 const ground: Ground = {
   msAt: described.laid.msAt,
