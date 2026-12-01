@@ -1,8 +1,9 @@
 // The roll, the site's front page: the reconstruction's ideas on the roll, to be read and heard,
 // and a fader from the inner voice by the ideas to what the reconstruction rests on. This module
 // wires the page together: the roll (roll.ts), what plays (transport.ts), what is drawn for the
-// line (line-levels.ts) and for the chosen idea (local.ts), the panels (panels.ts), the pointer and
-// the keys (input.ts), the fader (fader.ts, track.ts) and the loading.
+// line (line-levels.ts) and for the chosen idea (local.ts), a correction heard (audition.ts), the
+// panels (panels.ts), the pointer and the keys (input.ts), the fader (fader.ts, track.ts) and the
+// loading.
 import { element } from '../shared/dom.ts';
 import type { Emphasis } from '../shared/emphasis.ts';
 import { fetchedText } from '../shared/files.ts';
@@ -11,6 +12,8 @@ import { mpmElements, mpmTitle } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
 import type { Ms } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
+import { Audition, versionsOf } from './audition.ts';
+import { hearing } from './base-said.ts';
 import { branchChoice } from './branches.ts';
 import {
   endOf,
@@ -35,7 +38,7 @@ import { putCredits } from './paper-said.ts';
 import { createPassagePlayer, type PassagePlayer } from './passage.ts';
 import { Pictures } from './pictures.ts';
 import { RollView } from './roll.ts';
-import { remarkSaid } from './said.ts';
+import { remarkSaid, type Said } from './said.ts';
 import { silentPlayer } from './sound.ts';
 import { Track } from './track.ts';
 import { Transport } from './transport.ts';
@@ -140,6 +143,21 @@ const transport = new Transport({
   changed: showState,
 });
 
+// a correction pointed at is heard on the sampled grand, while nothing else plays
+const audition = new Audition({
+  sampled: () => player.sampled(),
+  versions: (call) => {
+    const struck = beneath.heard(call);
+    return described && struck && struck.length > 0 ? versionsOf(struck, described.roll.presses) : null;
+  },
+  free: () => transport.unlocked && transport.state === 'stopped',
+  changed: () => {
+    view.heard = audition.heard;
+    input.retell();
+    showFocus();
+  },
+});
+
 /**
  * How an idea's passage is brought out: everything as exaggerated as the fader has the piece
  * played, the instructions the idea wrote `BRING` further.
@@ -166,6 +184,7 @@ const TOUCH = window.matchMedia('(hover: none)');
 
 function showState(): void {
   const on = transport.state !== 'stopped';
+  if (on) audition.stop();
   ui.play.setAttribute('aria-label', on ? 'Pause' : 'Play');
   ui.iconPlay.toggleAttribute('hidden', on);
   ui.iconPause.toggleAttribute('hidden', !on);
@@ -190,12 +209,24 @@ function showStatus(): void {
   else ui.status.textContent = '';
 }
 
+/**
+ * What is said past the ideas of what is pointed at there, or of the stop; while a version of a
+ * shift's stretch is heard, of the shift or a note in it, which.
+ */
+function saidOf(on: Pointed | null): Said | null {
+  const said = beneath.said(stop, on);
+  const { heard } = audition;
+  return said && heard && on && beneath.shiftOf(stop, on) === heard.call
+    ? hearing(said, heard.version)
+    : said;
+}
+
 /** The panels: of the chosen idea, and of the stop or of what is pointed at there. */
 function showFocus(): void {
   const marked = described ? view.chosen : null;
   panels.showIdea(marked && described ? remarkSaid(marked, described.piece.bars, instructions) : null);
   // the note last pointed at is spoken of until another is, or the fader goes on
-  panels.showStop((noted ? beneath.said(stop, noted) : null) ?? beneath.said(stop, null));
+  panels.showStop((noted ? saidOf(noted) : null) ?? saidOf(null));
   // the hole of a copy's paper that the panel speaks of stays outlined, the hull of a shift emphasized
   view.hole = noted && 'kind' in noted && noted.kind === 'hole' ? noted.id : null;
   view.shift = beneath.shiftOf(stop, noted);
@@ -276,17 +307,21 @@ const input = new RollInput(ui, view, {
   leaveLine: (ms) => {
     transport.leaveLine(ms);
   },
-  said: (on) => beneath.said(stop, on),
+  said: saidOf,
   note: (on) => {
     if (noted?.id === on.id) return;
     noted = on;
     showFocus();
+  },
+  over: (on) => {
+    audition.want(on && beneath.shiftOf(stop, on));
   },
   tapped: (on) => beneath.shiftOf(stop, on) !== null,
   escape: () => {
     // first the note spoken of, then the idea
     if (noted) {
       noted = null;
+      audition.stop();
       showFocus();
     } else if (view.chosen) choose(null);
   },
@@ -345,6 +380,7 @@ let resting: ReturnType<typeof setTimeout> | undefined;
 /** The fader's thumb is at a place, on a branch. */
 function moved(place: number, branch: number): void {
   clearTimeout(resting);
+  audition.stop();
   const stage = stageAt(place, branch);
   view.stage = stage;
   // what a stop shows is made or asked for once the fader is on its way there
@@ -437,10 +473,15 @@ async function load(): Promise<void> {
     fetchedText('../mpm/work.json'),
   ]);
   const work = JSON.parse(workJson) as unknown;
-  // the remarks are the work file's; until it has any, those carried over from the segments
+  // the remarks are the work file's; until it has any, the ideas carried over from the segments and
+  // the corrections' texts
   const hasRemarks = /"name"\s*:\s*"Describe"/.test(workJson);
-  const remarks = hasRemarks ? null : (JSON.parse(await fetchedText('data/remarks.json')) as unknown);
-  described = assemble({ msm, mei, mpm, work, remarks });
+  const [remarks, corrections] = hasRemarks
+    ? [null, null]
+    : (await Promise.all([fetchedText('data/remarks.json'), fetchedText('data/corrections.json')])).map(
+        (text) => JSON.parse(text) as unknown,
+      );
+  described = assemble({ msm, mei, mpm, work, remarks, corrections });
   beneath.given(described, { msm, mei, work });
   performable({ msm, mpm });
 
@@ -460,7 +501,7 @@ async function load(): Promise<void> {
     document.title = title;
     ui.infoTitle.textContent = title;
   }
-  view.set(described.roll, described.marked);
+  view.set(described.roll, described.marked, described.corrections);
   const ground: Ground = {
     msAt: described.laid.msAt,
     notes: described.roll.notes,

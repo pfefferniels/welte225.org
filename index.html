@@ -53,6 +53,8 @@
         --went: #1565c0;
         --went-on-paper: #8fe6ff;
         --on-paper: #ffffff;
+        /* a text not yet reviewed, highlighted */
+        --draft: #fff2a8;
         --sans: Helvetica, Arial, sans-serif;
         --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
         /* set by the page: the ruler's lower edge, and the roll's scrollbar's height */
@@ -364,6 +366,21 @@
       .calls:empty {
         display: none;
       }
+      .said mark.draft {
+        padding: 0 3px;
+        border-radius: 2px;
+        background: var(--draft);
+        color: inherit;
+      }
+      /* for screen readers only */
+      .unseen {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
       /* the buttons, in one row that scrolls */
       .calls {
         display: flex;
@@ -579,11 +596,13 @@
         Dynamics, the corrections of the roll's loudness and the only ones there
         are, a dot is a note on a scale of velocity, each tick with what was
         read there beside it: only the notes a shift moves, hollow where the
-        mapping had them, with the notes around them and the reconstruction's
-        loudness through them as a curve, and a hull round each shift's notes
-        (point at it for the numbers). At Base Text a dashed bar is the reading
-        set aside. A copy is a photograph of its paper; a hole outlined in
-        colour on it is one the two takes' versions do not share.
+        mapping had them, with the notes around them, and a hull round each
+        shift's notes under what is said of it, on yellow while that is a draft
+        not yet reviewed. Point at a hull for the numbers and to hear its
+        stretch twice: without the shift, then with it. At Base Text a dashed
+        bar is the reading set aside. A copy is a photograph of its paper; a
+        hole outlined in colour on it is one the two takes' versions do not
+        share.
       </p>
       <p class="links">
         <a href="/overview/">All projects and data</a> ·

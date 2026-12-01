@@ -1,11 +1,15 @@
 // What is said at the Dynamics and Base Text stops: what the corrections come to, what was done to
-// a note and what a shift did; how far the takes' readings agree, which take is chosen, and how each
-// reads a note. A call's button opens MPM Desk at it, a hole's opens the hole on the site.
+// a note and what a shift did, and which version of a shift's stretch is heard; how far the takes'
+// readings agree, which take is chosen, and how each reads a note. A correction's text, where it has
+// one, heads what is said of it. A call's button opens MPM Desk at it, a hole's opens the hole on the
+// site.
 import type { Ticks } from '../shared/units.ts';
+import type { Version } from './audition.ts';
 import { correctionsSaid, readingsSaid, type ShiftedNote } from './base.ts';
 import { clamp } from './geometry.ts';
 import type { Difference, LayerNote, Layers, Reach, Reading, Rolls, Shift } from './layers/types.ts';
 import { where, type Bar } from './piece.ts';
+import type { Remark } from './remarks.ts';
 import { callButton, CORRECTIONS_ROW, handOf, plural, type Button, type Said } from './said.ts';
 import { nameOf, type Spelled } from './staff.ts';
 import type { RollNote } from './types.ts';
@@ -21,6 +25,10 @@ const holeButton = (label: string, symbol: string): Button => ({
   title: `${symbolIri(symbol)}: open this hole of the roll`,
 });
 const CHOICE = 'The choice of take';
+
+/** A correction's text, by its call, where it has one. */
+export type TextOf = (call: string) => Remark | undefined;
+const untold: TextOf = () => undefined;
 
 const figure = (value: number): string => String(Math.round(value * 10) / 10);
 const signed = (value: number): string => (value < 0 ? `−${figure(-value)}` : `+${figure(value)}`);
@@ -48,15 +56,17 @@ const reachOf = (reach: Reach, bars: readonly Bar[]): string =>
         ? where(bars, reach.from)
         : `${where(bars, reach.from)} to ${where(bars, reach.to)}`;
 
-/** What the corrections come to. */
-export function correctionsIdle(layers: Layers): Said {
+/** What the corrections come to, headed by the mapping's text. */
+export function correctionsIdle(layers: Layers, textOf: TextOf = untold): Said {
   const { mappings, shifts, shifted } = correctionsSaid(layers);
   const mapped =
     mappings.length > 0
       ? `every loudness mapped (${mappings.map((m) => pointsOf(m.points)).join('; ')})`
       : 'no loudness mapped';
+  const text = mappings.map(({ call }) => textOf(call)).find((one) => one !== undefined);
   return {
-    said: '',
+    said: text?.text ?? '',
+    draft: text?.draft === true,
     where: `The roll as it was read and corrected: ${mapped}, ${plural(shifted, 'note')} shifted in ${plural(shifts, 'place')}.`,
     buttons: mappings.map(({ call }) => callButton('', 'The mapping', call)),
     tip: [],
@@ -133,21 +143,30 @@ export function listed(count: number, at: number, most = LISTED): { from: number
 }
 
 /**
- * What a shift did, of its hull: where its notes are, and in the tip each one's velocity as read,
+ * What a shift did, of its hull, under its text or else its call's label (`labelOf`, where the page
+ * has one): where its notes are, and in the tip, under the label, each one's velocity as read,
  * mapped and corrected, the one `pointed` at (by its key) marked.
  */
 export function correctedShift(
   { call, change, reach }: Shift,
   notes: readonly ShiftedNote[],
   bars: readonly Bar[],
-  labelOf: (call: string) => string | undefined = () => undefined,
-  pointed: string | null = null,
+  {
+    labelOf = () => undefined,
+    textOf = untold,
+    pointed = null,
+  }: {
+    readonly labelOf?: (call: string) => string | undefined;
+    readonly textOf?: TextOf;
+    readonly pointed?: string | null;
+  } = {},
 ): Said {
   const dates = notes.map(({ note }) => note.date);
   const [first, last] = [Math.min(...dates), Math.max(...dates)];
   const span = first === last ? where(bars, first) : `${where(bars, first)} to ${where(bars, last)}`;
   const count = plural(notes.length, 'note');
   const label = labelOf(call) ?? `Velocity ${signed(change)}`;
+  const text = textOf(call);
   const also = notes.filter(({ besides }) => besides !== 0).length;
   const too =
     also === 0 ? '' : notes.length === 1 ? ' and by another shift' : `, ${also} of them by another shift too`;
@@ -162,8 +181,10 @@ export function correctedShift(
       (note.key === pointed ? '  ◂' : ''),
   ];
   return {
-    said: label,
+    said: text?.text ?? label,
+    draft: text?.draft === true,
     at: `${count} · ${span}`,
+    head: { name: label, at: `${count} · ${span}` },
     where: `${count} ${first === last ? 'at' : 'from'} ${span}: shifted by ${signed(change)} after the mapping${too}.`,
     buttons: [callButton(CORRECTIONS_ROW, label, call, reachOf(reach, bars))],
     tip: [
@@ -174,6 +195,18 @@ export function correctedShift(
     ],
   };
 }
+
+const VERSIONS: Readonly<Record<Version, string>> = {
+  before: 'before: without the shift',
+  after: 'after: with the shift',
+};
+
+/** What is said of a shift while a version of its stretch is heard: which, in the tip and the panel. */
+export const hearing = (said: Said, version: Version): Said => ({
+  ...said,
+  where: `${said.where} Playing ${VERSIONS[version]}.`,
+  tip: [['playing', VERSIONS[version]], ...said.tip],
+});
 
 const IN: Readonly<Record<Difference, string>> = {
   velocity: 'how loud',
@@ -190,8 +223,11 @@ const COUNTED: Readonly<Record<Difference, string>> = {
   duration: 'length',
 };
 
-/** How far the takes agree, shortly: the panel has to hold it on a narrow window too. */
-export function readingsIdle(layers: Layers, names: readonly string[]): Said {
+/**
+ * How far the takes agree, shortly: the panel has to hold it on a narrow window too. Headed by the
+ * text of the choice of take.
+ */
+export function readingsIdle(layers: Layers, names: readonly string[], textOf: TextOf = untold): Said {
   const { played, agree, differ, in: differs, unplayed } = readingsSaid(layers);
   const how = (Object.keys(COUNTED) as Difference[])
     .filter((difference) => differs[difference] > 0)
@@ -199,10 +235,13 @@ export function readingsIdle(layers: Layers, names: readonly string[]): Said {
     .join(', ');
   const none = unplayed > 0 ? `; ${unplayed} the roll does not play` : '';
   const takes = names.join(' and ');
+  const { choice } = layers.corrections;
+  const text = choice ? textOf(choice.call) : undefined;
   return {
-    said: '',
+    said: text?.text ?? '',
+    draft: text?.draft === true,
     where: `${takes.charAt(0).toUpperCase()}${takes.slice(1)} read ${plural(played, 'note')}: ${agree} alike, ${differ} otherwise (${how})${none}.`,
-    buttons: layers.corrections.choice ? [callButton('', CHOICE, layers.corrections.choice.call)] : [],
+    buttons: choice ? [callButton('', CHOICE, choice.call)] : [],
     tip: [],
   };
 }

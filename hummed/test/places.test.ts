@@ -183,6 +183,7 @@ describe('the chosen idea’s panel line', () => {
     mpm,
     work,
     remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
+    corrections: null,
   });
   const elements = mpmElements(new DOMParser().parseFromString(mpm, 'application/xml'));
   // each call read by itself, as main.ts does

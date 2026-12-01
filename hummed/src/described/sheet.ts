@@ -42,6 +42,8 @@ export interface Palette {
   readonly went: string;
   readonly wentOnPaper: string;
   readonly onPaper: string;
+  /** The ground of a text not yet reviewed. */
+  readonly draft: string;
   readonly sans: string;
   readonly serif: string;
 }
@@ -104,6 +106,7 @@ export class Sheet {
       went: get('--went', '#1565c0'),
       wentOnPaper: get('--went-on-paper', '#8fe6ff'),
       onPaper: get('--on-paper', '#ffffff'),
+      draft: get('--draft', '#fff2a8'),
       sans: get('--sans', 'Helvetica, Arial, sans-serif'),
       serif: get('--serif', 'Georgia, serif'),
     };

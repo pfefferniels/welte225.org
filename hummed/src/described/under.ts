@@ -1,8 +1,8 @@
-// What the stops past the ideas show, as the page comes to have it, and what is said there. The
-// layers (layers/) are made of the texts the page has, when it is idle or the fader leaves the
-// ideas, whichever comes first; the rolls' file is fetched when the fader first goes past
-// Dynamics, for the names of the takes' versions and for the copies' paper (paper.ts). Nothing
-// is waited for: a stop shows what there is.
+// What the stops past the ideas show, as the page comes to have it, what is said there, and what is
+// heard of a shift of the corrections. The layers (layers/) are made of the texts the page has, when
+// it is idle or the fader leaves the ideas, whichever comes first; the rolls' file is fetched when
+// the fader first goes past Dynamics, for the names of the takes' versions and for the copies' paper
+// (paper.ts). Nothing is waited for: a stop shows what there is.
 import { fetched } from '../shared/files.ts';
 import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
@@ -16,8 +16,9 @@ import {
   readNote,
   takeNames,
   unplayedNote,
+  type TextOf,
 } from './base-said.ts';
-import { baseOf, innermost, shiftedNotes, type Base, type Hulled } from './base.ts';
+import { baseOf, heardOf, innermost, shiftedNotes, type Base, type Hulled, type Struck } from './base.ts';
 import { COPIES, STOPS, type Shows } from './fader.ts';
 import { layersOf } from './layers/layers.ts';
 import { rollsFrom } from './layers/read.ts';
@@ -59,6 +60,8 @@ export class Under {
   /** When the rolls were asked for, and whether that failed. */
   #asked: number | null = null;
   #failed = false;
+  /** A correction's text, by its call. */
+  readonly #textOf: TextOf = (call) => this.#described?.corrections.get(call);
 
   /**
    * `changed` is told when what is said may have changed; `labelOf` is a call's label, where the
@@ -151,7 +154,21 @@ export class Under {
     const d = this.#described;
     if (!layers || !d) return null;
     const notes = shiftedNotes(hull, layers.notes, layers.all.corrections.shifts);
-    return correctedShift(hull.shift, notes, d.piece.bars, this.#labelOf, pointed);
+    return correctedShift(hull.shift, notes, d.piece.bars, {
+      labelOf: this.#labelOf,
+      textOf: this.#textOf,
+      pointed,
+    });
+  }
+
+  /** A shift's stretch, by its call, each note without the shift and with it; null until it is drawn. */
+  heard(call: string): Struck[] | null {
+    const layers = this.#layers;
+    const dynamics = this.#base?.dynamics;
+    const hull = dynamics?.shifts.find(({ shift }) => shift.call === call);
+    const around = dynamics?.around.get(call);
+    if (!layers || !hull || !around) return null;
+    return heardOf(hull.shift, around, layers.notes, layers.all.corrections.shifts);
   }
 
   /**
@@ -199,7 +216,9 @@ export class Under {
     }
     const names = takeNames(layers.all, this.#rolls);
     if (!pointed)
-      return shows.the === 'dynamics' ? correctionsIdle(layers.all) : readingsIdle(layers.all, names);
+      return shows.the === 'dynamics'
+        ? correctionsIdle(layers.all, this.#textOf)
+        : readingsIdle(layers.all, names, this.#textOf);
     const layer = layers.notes.get(pointed.id);
     if (!isThing(pointed)) {
       if (!layer) return null;
@@ -208,7 +227,9 @@ export class Under {
       // a note a shift changes: the tip speaks of the shift
       const hull = this.#base && innermost(this.#base.dynamics.shifts, pointed.id);
       const shift = hull && this.#shiftSaid(hull, pointed.id);
-      return shift ? { ...said, head: { name: shift.said, at: shift.at ?? '' }, tip: shift.tip } : said;
+      return shift
+        ? { ...said, head: shift.head ?? { name: shift.said, at: shift.at ?? '' }, tip: shift.tip }
+        : said;
     }
     if (pointed.kind === 'shift') {
       const hull = this.#base?.dynamics.shifts.find(({ shift }) => shift.call === pointed.id);

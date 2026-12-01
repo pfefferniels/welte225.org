@@ -1,9 +1,9 @@
 // What the reconstruction rests on, for the stops after the ideas (the layers themselves are built
-// in layers/): the roll's loudness where the corrections shift it, with the notes around each shift
-// and the MPM's loudness through them, on a scale of velocity; and every take's reading of each
-// note, on the page's clock. Also the counts the stops' captions give.
+// in layers/): the roll's loudness where the corrections shift it, with the notes around each shift,
+// on a scale of velocity, and each shift's stretch as it sounds without the shift and with it; and
+// every take's reading of each note, on the page's clock. Also the counts the stops' captions give.
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
-import { lerp, velocityScale } from './geometry.ts';
+import { velocityScale } from './geometry.ts';
 import { mapped, unmapped } from './layers/corrections.ts';
 import type { Difference, LayerNote, Layers, Mapping, Reading, Shift } from './layers/types.ts';
 import type { LevelNote } from './levels.ts';
@@ -24,12 +24,6 @@ export interface Plotted {
   readonly shifted: boolean;
 }
 
-/** A point of the MPM's loudness: when, on the roll's clock, and how loud. */
-export interface Loud {
-  readonly ms: Ms;
-  readonly velocity: number;
-}
-
 /** A tick of the dynamics' scale: a velocity as mapped, and the velocity read that is mapped to it. */
 export interface Tick {
   readonly velocity: number;
@@ -41,12 +35,15 @@ export interface Dynamics {
   /** Each shift with the notes it reaches, which the stop draws a hull round. */
   readonly shifts: readonly Hulled[];
   /**
+   * Each shift's own stretch, by its call: its notes with those struck from the chord before it to
+   * the chord after, in the order they are struck.
+   */
+  readonly around: ReadonlyMap<string, readonly Plotted[]>;
+  /**
    * The stretches drawn, each shift's notes with those around them, overlapping ones as one: their
    * notes in the order they are struck.
    */
   readonly windows: readonly (readonly Plotted[])[];
-  /** The MPM's loudness through each window, which the corrections were brought in line with. */
-  readonly curves: readonly (readonly Loud[])[];
   /** The same notes by key. */
   readonly notes: ReadonlyMap<string, Plotted>;
   /** The scale of velocity that holds them: its ends, and its ticks. */
@@ -103,21 +100,26 @@ export function shiftedNotes(
   });
 }
 
+/** The dates notes are struck on, ascending. */
+const datesOf = (notes: readonly LevelNote[]): Ticks[] =>
+  [...new Set(notes.map(({ date }) => date))].sort((a, b) => a - b);
+
+/** A shift's stretch: from the chord before its first note to the chord after its last, of `dates`. */
+function stretchOf(dates: readonly Ticks[], { notes }: Hulled): [Ticks, Ticks] {
+  const [first, last] = [
+    Math.min(...notes.map(({ date }) => date)),
+    Math.max(...notes.map(({ date }) => date)),
+  ];
+  return [dates.findLast((date) => date < first) ?? first, dates.find((date) => date > last) ?? last];
+}
+
 /**
  * The stretches the dynamics draw: from the chord before a shift's first note to the chord after its
  * last, overlapping ones as one; each with the notes struck within it, in the order they are struck.
  */
 export function windowsOf(notes: readonly LevelNote[], shifts: readonly Hulled[]): LevelNote[][] {
-  const dates = [...new Set(notes.map(({ date }) => date))].sort((a, b) => a - b);
-  const spans = shifts
-    .map(({ notes: its }): [Ticks, Ticks] => {
-      const [first, last] = [
-        Math.min(...its.map(({ date }) => date)),
-        Math.max(...its.map(({ date }) => date)),
-      ];
-      return [dates.findLast((date) => date < first) ?? first, dates.find((date) => date > last) ?? last];
-    })
-    .sort(([a], [b]) => a - b);
+  const dates = datesOf(notes);
+  const spans = shifts.map((hull) => stretchOf(dates, hull)).sort(([a], [b]) => a - b);
   const merged: [Ticks, Ticks][] = [];
   for (const [from, to] of spans) {
     const before = merged.at(-1);
@@ -129,31 +131,35 @@ export function windowsOf(notes: readonly LevelNote[], shifts: readonly Hulled[]
   );
 }
 
-/** How many points the MPM's loudness is taken at from one chord to the next: enough to draw it smooth. */
-const BETWEEN_CHORDS = 12;
+/** A note of a shift's stretch as the roll played it: its key, when, and how loud without the shift and with it. */
+export interface Struck {
+  readonly pitch: Midi;
+  readonly ms: Ms;
+  readonly msEnd: Ms;
+  readonly before: number;
+  readonly after: number;
+}
 
 /**
- * The MPM's loudness (`loudness`, by date) through a window: from its first chord to its last, each
- * chord where its first note was played and the dates between on the way from one to the next.
+ * A shift's stretch (`around`) to be heard: each note as the roll played it, and as loud as the
+ * corrections leave it without this shift (the mapping, then any other shift that reaches it, in
+ * their order) and with it. `layered` are the layers' notes by id, `shifts` all of them.
  */
-export function curveOver(
-  window: readonly Pick<LevelNote, 'date' | 'sounded'>[],
-  loudness: (date: Ticks) => number | null,
-): Loud[] {
-  const struck = new Map<Ticks, Ms>();
-  for (const { date, sounded } of window)
-    struck.set(date, Math.min(struck.get(date) ?? Infinity, sounded.ms));
-  const chords = [...struck].sort(([a], [b]) => a - b);
-  let latest = -Infinity;
-  return chords.flatMap(([date, ms], k): Loud[] => {
-    const [next, nextMs] = chords[k + 1] ?? [date, ms];
-    const steps = k + 1 < chords.length ? BETWEEN_CHORDS : 1;
-    return Array.from({ length: steps }, (_, step): Loud[] => {
-      const velocity = loudness(lerp(date, next, step / steps));
-      // never back in time, where a chord was played before the one written ahead of it
-      latest = Math.max(latest, lerp(ms, nextMs, step / steps));
-      return velocity === null ? [] : [{ ms: latest, velocity }];
-    }).flat();
+export function heardOf(
+  shift: Shift,
+  around: readonly Plotted[],
+  layered: ReadonlyMap<string, LayerNote>,
+  shifts: readonly Shift[],
+): Struck[] {
+  return around.map(({ note: { key, pitch, sounded } }) => {
+    const layer = layered.get(key);
+    const before =
+      layer?.velocity && layer.calls.includes(shift.call)
+        ? shifts
+            .filter(({ call }) => call !== shift.call && layer.calls.includes(call))
+            .reduce((velocity, { change }) => Math.max(0, velocity + change), layer.velocity.mapped)
+        : sounded.velocity;
+    return { pitch, ms: sounded.ms, msEnd: sounded.msEnd, before, after: sounded.velocity };
   });
 }
 
@@ -293,26 +299,17 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
   }
 
   return {
-    dynamics: dynamicsFrom(notes, layers, roll.loudness),
+    dynamics: dynamicsFrom(notes, layers),
     readings: { takes: layers.takes.length, preferred, notes: read, unplayed, presses },
   };
 }
 
-/**
- * What the dynamics show of the roll's notes (`notes`), as the layers correct them, with the MPM's
- * loudness (`loudness`, by date) through them.
- */
-function dynamicsFrom(
-  notes: readonly LevelNote[],
-  { notes: layered, corrections }: Layers,
-  loudness: (date: Ticks) => number | null,
-): Dynamics {
+/** What the dynamics show of the roll's notes (`notes`), as the layers correct them. */
+function dynamicsFrom(notes: readonly LevelNote[], { notes: layered, corrections }: Layers): Dynamics {
   const shifts = hulledOf(corrections.shifts, new Map(notes.map((note) => [note.key, note])));
   const reached = new Set(shifts.flatMap(({ notes: its }) => its.map(({ key }) => key)));
   const mappedOf = new Map(layered.flatMap(({ id, velocity }) => (velocity ? [[id, velocity.mapped]] : [])));
-  const laid = windowsOf(notes, shifts);
-  const curves = laid.map((window) => curveOver(window, loudness));
-  const windows = laid.map((window) =>
+  const windows = windowsOf(notes, shifts).map((window) =>
     window.map((note): Plotted => ({
       note,
       mapped: mappedOf.get(note.key) ?? note.sounded.velocity,
@@ -320,14 +317,18 @@ function dynamicsFrom(
     })),
   );
   const all = windows.flat();
-  const { lo, hi, ticks } = velocityScale([
-    ...all.flatMap(({ note, mapped }) => [note.sounded.velocity, mapped]),
-    ...curves.flat().map(({ velocity }) => velocity),
-  ]);
+  const dates = datesOf(notes);
+  const around = new Map(
+    shifts.map((hull) => {
+      const [from, to] = stretchOf(dates, hull);
+      return [hull.shift.call, all.filter(({ note }) => note.date >= from && note.date <= to)] as const;
+    }),
+  );
+  const { lo, hi, ticks } = velocityScale(all.flatMap(({ note, mapped }) => [note.sounded.velocity, mapped]));
   return {
     shifts,
+    around,
     windows,
-    curves,
     notes: new Map(all.map((plotted) => [plotted.note.key, plotted])),
     scale: { lo, hi, ticks: ticksOf(ticks, wholePiece(corrections.mappings)) },
   };

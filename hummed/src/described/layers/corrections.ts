@@ -35,6 +35,18 @@ function reachOf(options: Json): Reach {
   return from !== null && to !== null ? { kind: 'stretch', from, to } : { kind: 'piece' };
 }
 
+/** Whether a `Modify` is a global correction of the velocities, which the page reads. */
+const ofVelocities = (options: Json): boolean =>
+  options['aspect'] === 'velocity' && options['scope'] === 'global' && !('pedalIDs' in options);
+
+/** The ids of a work file's corrections: its choice between the takes, and its `Modify` calls on the velocities. */
+export const correctionsIn = (work: unknown): Set<string> =>
+  new Set(
+    callsOf(work).flatMap(({ id, name, options }) =>
+      name === 'MakeChoice' || (name === 'Modify' && ofVelocities(options)) ? [id] : [],
+    ),
+  );
+
 const reaches = (reach: Reach, note: Read): boolean =>
   reach.kind === 'named'
     ? reach.ids.includes(note.id)
@@ -83,8 +95,7 @@ export function readCorrections(work: unknown, notes: readonly Read[]): Correcti
   const mappings: Mapping[] = [];
   const shifts: Shift[] = [];
   for (const { id, name, options } of callsOf(work)) {
-    if (name !== 'Modify') continue;
-    if (options['aspect'] !== 'velocity' || options['scope'] !== 'global' || 'pedalIDs' in options) continue;
+    if (name !== 'Modify' || !ofVelocities(options)) continue;
     const reach = reachOf(options);
     const reached = notes.filter((note) => reaches(reach, note)).map((note) => note.id);
     const points = Array.isArray(options['points'])

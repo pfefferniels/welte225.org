@@ -4,6 +4,7 @@ import type { Ticks } from '../shared/units.ts';
 import type { Room } from './aside.ts';
 import { clamp, fitted, lerp, type Point } from './geometry.ts';
 import { markTop, type RangeMark } from './marks.ts';
+import type { Remark } from './remarks.ts';
 import type { Sheet } from './sheet.ts';
 import type { Marked } from './types.ts';
 
@@ -73,7 +74,11 @@ export class Lettering {
 
   /** The font a remark's words are laid out in, at their largest: the longer its passage, the larger. */
   face(marked: Marked): string {
-    const reach = marked.remark.about.kind === 'piece' ? Infinity : lengthOf(marked);
+    return this.faceOf(marked.remark);
+  }
+
+  faceOf({ about }: Remark): string {
+    const reach = about.kind === 'piece' ? Infinity : about.to - about.from;
     const [, weight, size] = FACES.find(([least]) => reach >= least) ?? FACES[FACES.length - 1];
     return `${weight} ${Math.round(size * SWELL * 100) / 100}px ${this.#sheet.palette.serif}`;
   }

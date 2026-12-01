@@ -25,6 +25,7 @@ const described = assemble({
   mpm: file('mpm/performance.mpm'),
   work,
   remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
+  corrections: null,
 });
 const layers = layersOf({ msm, mei, work });
 const rolls = rollsFrom(JSON.parse(file('hummed/data/rolls.json')));

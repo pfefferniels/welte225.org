@@ -1,15 +1,19 @@
 // The roll's material, from the files the site publishes: the piece as the roll shows it, the MPM's
-// rendering laid on the recording's clock, the remarks carried over from the segments.
+// rendering laid on the recording's clock, the remarks carried over from the segments, and the
+// corrections' texts.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble } from '../src/described/assemble.ts';
+import { correctionsIn } from '../src/described/layers/corrections.ts';
 import {
+  byCall,
   callsOf,
   elementNames,
   notesOf,
   readRemarks,
+  remarksOf,
   writtenBy,
   type DescribeStep,
   type Remark,
@@ -29,7 +33,8 @@ const mei = file('mpm/transcription.mei');
 const mpm = file('mpm/performance.mpm');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] };
 const remarksFile = JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] };
-const described = assemble({ msm, mei, mpm, work, remarks: remarksFile });
+const correctionsFile = JSON.parse(file('hummed/data/corrections.json')) as { provenance: DescribeStep[] };
+const described = assemble({ msm, mei, mpm, work, remarks: remarksFile, corrections: correctionsFile });
 /** How far the rendering's onsets lie from the recording's, in the middle, in ms. */
 const onsetDifference = (notes: readonly RollNote[]): number =>
   median(notes.map((note) => Math.abs(note.played.ms - note.mpm.ms)));
@@ -398,6 +403,7 @@ describe('remarks in a work file', () => {
       text: 'steady',
       about: { kind: 'span', from: 0, to: 720, notes: [] },
       calls: ['c1', 'c2', 'c3'],
+      draft: false,
     } satisfies Remark);
     assert.deepEqual(remarks[2].about.notes, ['n1']);
     assert.deepEqual(readRemarks(null), []);
@@ -410,11 +416,14 @@ describe('remarks in a work file', () => {
       mpm,
       work: { provenance: [...work.provenance, file.provenance[4]] },
       remarks: remarksFile,
+      corrections: correctionsFile,
     });
     assert.deepEqual(
       own.marked.map((marked) => marked.remark.id),
       ['r2'],
     );
+    // and the corrections' texts with them: it has none
+    assert.equal(own.corrections.size, 0);
   });
   it('wrote what the MPM has of their calls’ elements', () => {
     const names = elementNames(
@@ -446,5 +455,117 @@ describe('remarks in a work file', () => {
       notes[1],
       notes[2],
     ]);
+  });
+});
+
+describe('the corrections’ texts', () => {
+  const corrections = correctionsIn(work);
+  const step = (id: string, calls: string[], more: object = {}): unknown => ({
+    id,
+    name: 'Describe',
+    options: {
+      text: 'Differenzierung unterhalb der pp-Schwelle',
+      about: { kind: 'span', from: 0, to: 720, notes: [] },
+      model: null,
+      date: null,
+      steps: [],
+      calls,
+      ...more,
+    },
+  });
+  const calls = {
+    provenance: [
+      { id: 'choice', name: 'MakeChoice', options: { prefer: '#take-a' } },
+      { id: 'mapping', name: 'Modify', options: { scope: 'global', aspect: 'velocity', points: [[35, 20]] } },
+      { id: 'shift', name: 'Modify', options: { scope: 'global', aspect: 'velocity', change: -6 } },
+      { id: 'local', name: 'Modify', options: { scope: 'local', aspect: 'velocity', change: -6 } },
+      { id: 'pedal', name: 'Modify', options: { scope: 'global', aspect: 'velocity', pedalIDs: ['p'] } },
+      { id: 'tempo', name: 'InsertTempo', options: {} },
+    ],
+  };
+
+  it('are of the work file’s corrections: its choice of take and its global changes of the velocities', () => {
+    assert.deepEqual([...correctionsIn(calls)], ['choice', 'mapping', 'shift']);
+    // the real one: the choice, the mapping and the 33 shifts
+    assert.equal(corrections.size, 35);
+  });
+  it('are the remarks every call of which is a correction; the rest are ideas', () => {
+    const work = {
+      provenance: [
+        ...calls.provenance,
+        step('all', ['shift', 'mapping']),
+        step('choice', ['choice']),
+        step('mixed', ['shift', 'tempo']),
+        step('local', ['local']),
+        step('none', []),
+      ],
+    };
+    const { ideas, corrections: said } = remarksOf(
+      work,
+      { ideas: null, corrections: null },
+      correctionsIn(work),
+    );
+    assert.deepEqual(
+      said.map(({ id }) => id),
+      ['all', 'choice'],
+    );
+    assert.deepEqual(
+      ideas.map(({ id }) => id),
+      ['mixed', 'local', 'none'],
+    );
+  });
+  it('are the work file’s where it has remarks, else data/corrections.json’s, each file giving only its own', () => {
+    const carried = {
+      ideas: { provenance: [step('idea', ['tempo']), step('stray', ['shift'])] },
+      corrections: { provenance: [step('text', ['shift']), step('misplaced', ['tempo'])] },
+    };
+    const none = remarksOf(calls, carried, correctionsIn(calls));
+    assert.deepEqual(
+      [none.ideas.map(({ id }) => id), none.corrections.map(({ id }) => id)],
+      [['idea'], ['text']],
+    );
+    const own = { provenance: [...calls.provenance, step('mine', ['mapping'])] };
+    const mine = remarksOf(own, carried, correctionsIn(own));
+    assert.deepEqual([mine.ideas.map(({ id }) => id), mine.corrections.map(({ id }) => id)], [[], ['mine']]);
+  });
+  it('are drafts where they say so, and only there', () => {
+    const read = readRemarks({
+      provenance: [
+        step('yes', ['shift'], { draft: true }),
+        step('no', ['shift']),
+        step('odd', ['shift'], { draft: 'yes' }),
+      ],
+    });
+    assert.deepEqual(
+      read.map(({ id, draft }) => [id, draft]),
+      [
+        ['yes', true],
+        ['no', false],
+        ['odd', false],
+      ],
+    );
+  });
+  it('are found by the calls they name, each call by the first that names it', () => {
+    const [a, b] = readRemarks({ provenance: [step('a', ['x', 'y']), step('b', ['y', 'z'])] });
+    assert.deepEqual(
+      [...byCall([a, b])].map(([call, remark]) => [call, remark.id]),
+      [
+        ['x', 'a'],
+        ['y', 'a'],
+        ['z', 'b'],
+      ],
+    );
+  });
+  it('in data/corrections.json name corrections of today’s work file, and are read as their texts', () => {
+    for (const { id, options } of correctionsFile.provenance) {
+      assert.ok(options.calls.length > 0, id);
+      for (const call of options.calls) assert.ok(corrections.has(call), `${id}: ${call}`);
+    }
+    const named = correctionsFile.provenance.flatMap(({ options }) => options.calls);
+    assert.deepEqual([...described.corrections.keys()].sort(), [...new Set(named)].sort());
+    // none of them is an idea, and none of the ideas names a correction
+    const ideas = new Set(described.marked.map(({ remark }) => remark.id));
+    for (const { id } of correctionsFile.provenance) assert.ok(!ideas.has(id), id);
+    assert.equal(described.marked.length, 109);
   });
 });

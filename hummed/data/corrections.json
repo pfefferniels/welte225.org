@@ -1,0 +1,43 @@
+{
+  "provenance": [
+    {
+      "id": "c0a1b2c3-0000-4000-8000-000000000001",
+      "name": "Describe",
+      "options": {
+        "text": "Pianissimo unter der Schwelle der Rolle: die Skala nach unten gedehnt",
+        "about": { "kind": "piece", "from": 0, "to": 0, "notes": [] },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": ["0d980541-336c-4a4f-baed-785094eaeb7d"],
+        "draft": true
+      }
+    },
+    {
+      "id": "c0a1b2c3-0000-4000-8000-000000000002",
+      "name": "Describe",
+      "options": {
+        "text": "Der Nachschlag tritt hinter die Melodie zurück",
+        "about": { "kind": "span", "from": 1440, "to": 2160, "notes": [] },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": ["9f8b5d24-4423-431f-80dc-5178e79af043"],
+        "draft": true
+      }
+    },
+    {
+      "id": "c0a1b2c3-0000-4000-8000-000000000003",
+      "name": "Describe",
+      "options": {
+        "text": "Decrescendo bis zum d-Moll-Klang, wo die Rolle schon am Boden ist",
+        "about": { "kind": "span", "from": 16920, "to": 18720, "notes": [] },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": ["fbb12a14-9f25-49d5-b3dc-b9bee321c73b"],
+        "draft": true
+      }
+    }
+  ]
+}

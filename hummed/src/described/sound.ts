@@ -98,6 +98,7 @@ export function silentPlayer(
     // nothing sounds, so there is no voice to draw
     voice: () => undefined,
     unlock: () => undefined,
+    sampled: () => null,
     play: async (request, listeners = {}) => {
       stop();
       const mine = ++turn;

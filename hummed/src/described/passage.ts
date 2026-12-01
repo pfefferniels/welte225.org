@@ -7,7 +7,8 @@
 // grand (playback/outputs.ts). The last passage rendered is kept, to be heard again.
 //
 // Beside that it performs the piece and pictures what is played (performer.ts), without a gesture
-// and without stopping what plays; and it draws the voice as it sounds (passage-voice.ts).
+// and without stopping what plays; it draws the voice as it sounds (passage-voice.ts); and it lends
+// the sampled grand to the page's own short sounds (audition.ts).
 import { createAudioGraph, type AudioGraph } from '../playback/audio-graph.ts';
 import type { Lane } from '../playback/lane.ts';
 import { BuiltInPiano } from '../playback/outputs.ts';
@@ -15,7 +16,7 @@ import { PianoSampler } from '../playback/piano.ts';
 import { VoicePool, workerCount, type VoiceEvent } from '../playback/pool.ts';
 import { Recordings } from '../playback/recordings.ts';
 import { Rendering, renderingId, type PianoPartName } from '../playback/rendering.ts';
-import { marginOf } from '../playback/timeline.ts';
+import { marginOf, stopAll } from '../playback/timeline.ts';
 import { readReduction } from '../reduction/mei.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { chunkColumns, chunkOrder } from '../shared/chunks.ts';
@@ -23,6 +24,7 @@ import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
 import { fetchedText, messageOf } from '../shared/files.ts';
 import { clip } from '../shared/math.ts';
 import { mix as mixAt, voiceElaboration, type Mix } from '../shared/mix.ts';
+import type { HeldNote } from '../shared/piano.ts';
 import type { Picture } from '../shared/played.ts';
 import { plain, settingKey, VOICE_WORKER, type PerformedNote, type Setting } from '../shared/protocol.ts';
 import { ELABORATION } from '../shared/shape.ts';
@@ -62,6 +64,15 @@ export interface PassageListeners {
   onVoice?(voice: PassageVoice): void;
 }
 
+/** The sampled grand, heard as a passage's piano is. */
+export interface Sampled {
+  readonly context: BaseAudioContext;
+  /** Resolves once its samples are there; rejects where they did not load. */
+  loaded(): Promise<void>;
+  /** Play notes from context time `when` (each at its own `on` after it). Returns what stops them. */
+  play(notes: readonly HeldNote[], when: number): () => void;
+}
+
 export interface PassagePlayer {
   /**
    * Play a passage, stopping the one before. Resolves when its sound starts, or when it was stopped
@@ -83,6 +94,11 @@ export interface PassagePlayer {
   ): void;
   /** To be called from a user gesture: opens the audio, and loads what a passage will need. */
   unlock(): void;
+  /**
+   * The sampled grand for sounds of the page's own, which stop no passage: null until a gesture has
+   * opened the audio, and where nothing sounds.
+   */
+  sampled(): Sampled | null;
 }
 
 /** How far ahead sound is handed to the audio graph, and how far ahead of the clock a passage starts. */
@@ -121,6 +137,7 @@ const heardIn = (mix: Mix): PianoPartName[] =>
 /** What sounds: the audio graph and the piano, once a gesture has opened them. */
 interface Stage {
   readonly graph: AudioGraph;
+  readonly sampler: PianoSampler;
   readonly piano: BuiltInPiano;
   recordings: Recordings | null;
   /** Whether it is known yet if there are Pianoteq recordings. */
@@ -273,6 +290,39 @@ class Passages implements PassagePlayer {
     this.#drawings.apart(keyOf({ elaboration }, from, to), { from, to, elaboration }, onVoice);
   }
 
+  sampled(): Sampled | null {
+    const stage = this.#stage;
+    if (!stage) return null;
+    const { graph, sampler } = stage;
+    const { context } = graph;
+    return {
+      context,
+      loaded: () => sampler.loaded(),
+      play: (notes, when) => {
+        void context.resume();
+        this.#unhush(graph, when);
+        // as loud as the piece's part plays at the table's last point, faded out when stopped
+        const out = context.createGain();
+        out.gain.value = mixAt(PIECE).piece;
+        out.connect(graph.piano);
+        const sources = notes.flatMap((note) => sampler.play(note, out, when + note.on, 0) ?? []);
+        let sounding = sources.length;
+        const ended = (): void => {
+          if (--sounding <= 0) out.disconnect();
+        };
+        for (const source of sources) source.addEventListener('ended', ended);
+        if (sounding === 0) out.disconnect();
+        return () => {
+          const at = context.currentTime + marginOf(context);
+          out.gain.cancelScheduledValues(at);
+          out.gain.setValueAtTime(out.gain.value, at);
+          out.gain.linearRampToValueAtTime(0, at + STOP_FADE);
+          stopAll(sources, at + STOP_FADE + 0.01);
+        };
+      },
+    };
+  }
+
   /** The audio graph and the piano, made when first asked for. */
   #open(): Stage {
     if (this.#stage) return this.#stage;
@@ -286,6 +336,7 @@ class Passages implements PassagePlayer {
     );
     const stage: Stage = {
       graph,
+      sampler,
       piano: new BuiltInPiano(sampler),
       recordings: null,
       known: false,
@@ -472,14 +523,7 @@ class Passages implements PassagePlayer {
     const { from, to, listeners } = playing;
     const stretch = stretchOf(rendering, from, to);
     const begin = context.currentTime + START_MARGIN;
-    if (this.#hushed) {
-      // the room back from where a stop left it
-      const { gain } = graph.master;
-      gain.cancelScheduledValues(context.currentTime);
-      gain.setValueAtTime(gain.value, context.currentTime);
-      gain.linearRampToValueAtTime(1, begin);
-      this.#hushed = false;
-    }
+    this.#unhush(graph, begin);
     // one setting's Pianoteq recordings are kept decoded
     stage.recordings?.keep([playing.setting.elaboration]);
     const lane = laneOf(graph, rendering, stretch, playing.mix, stage.piano, begin, t);
@@ -551,6 +595,15 @@ class Passages implements PassagePlayer {
       console.warn('The passage could not go on.', error);
       this.#over(playing);
     });
+  }
+
+  /** The room back from where a stop left it, by context time `at`. */
+  #unhush({ master: { gain }, context }: AudioGraph, at: number): void {
+    if (!this.#hushed) return;
+    gain.cancelScheduledValues(context.currentTime);
+    gain.setValueAtTime(gain.value, context.currentTime);
+    gain.linearRampToValueAtTime(1, Math.max(at, context.currentTime + START_MARGIN));
+    this.#hushed = false;
   }
 
   /** Stop a passage's timers and frames. */

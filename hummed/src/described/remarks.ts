@@ -1,6 +1,7 @@
 // The ideas as remarks: what was said of the playing, each about a place in the score, with the
 // calls of the reconstruction that came of it. In a work file a remark is a step of its own, MPM
-// Desk's `Describe`, which changes nothing and names its calls.
+// Desk's `Describe`, which changes nothing and names its calls. A remark that names corrections
+// alone is no idea but what is said of them: the corrections' texts.
 import { attribute, isObject, strings } from '../shared/parse.ts';
 import type { Ticks } from '../shared/units.ts';
 
@@ -22,6 +23,8 @@ export interface Remark {
   readonly about: About;
   /** The ids of the calls that came of it. */
   readonly calls: readonly string[];
+  /** Whether its text is a draft that is not yet reviewed. */
+  readonly draft: boolean;
 }
 
 /** A remark as a work file holds it. */
@@ -36,6 +39,8 @@ export interface DescribeStep {
     readonly date: string | null;
     readonly steps: readonly { readonly name: string; readonly options: unknown }[];
     readonly calls: readonly string[];
+    /** Set where the text was written for the calls and is not yet reviewed. */
+    readonly draft?: boolean;
   };
 }
 
@@ -63,9 +68,45 @@ export function readRemarks(work: unknown): Remark[] {
         text: options['text'],
         about: { kind: kind as AboutKind, from, to, notes: strings(about['notes']) ?? [] },
         calls: strings(options['calls']) ?? [],
+        draft: options['draft'] === true,
       },
     ];
   });
+}
+
+/** The remarks the page shows: the ideas, and the corrections' texts. */
+export interface Remarked {
+  readonly ideas: readonly Remark[];
+  readonly corrections: readonly Remark[];
+}
+
+/**
+ * The work file's remarks, the ideas apart from the corrections' texts (those every call of which
+ * is one of `corrections`); until it has any, the ideas of data/remarks.json and the corrections'
+ * texts of data/corrections.json (`carried`).
+ */
+export function remarksOf(
+  work: unknown,
+  carried: { readonly ideas: unknown; readonly corrections: unknown },
+  corrections: ReadonlySet<string>,
+): Remarked {
+  const correcting = ({ calls }: Remark): boolean =>
+    calls.length > 0 && calls.every((call) => corrections.has(call));
+  const own = readRemarks(work);
+  const [ideas, said] =
+    own.length > 0 ? [own, own] : [readRemarks(carried.ideas), readRemarks(carried.corrections)];
+  return {
+    ideas: ideas.filter((remark) => !correcting(remark)),
+    corrections: said.filter(correcting),
+  };
+}
+
+/** Remarks by the calls they name: each call with the first that names it. */
+export function byCall(remarks: readonly Remark[]): Map<string, Remark> {
+  const named = new Map<string, Remark>();
+  for (const remark of remarks)
+    for (const call of remark.calls) if (!named.has(call)) named.set(call, remark);
+  return named;
 }
 
 /** A call of a work file, as far as a remark needs it. */

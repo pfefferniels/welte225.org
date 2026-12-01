@@ -1,5 +1,5 @@
-// The stops after the ideas: the dynamics and the takes' readings (described/base.ts), and their
-// captions (base-said.ts).
+// The stops after the ideas: the dynamics and the takes' readings (described/base.ts), what is heard
+// of a shift, and their captions (base-said.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import {
   correctedNote,
   correctedShift,
   correctionsIdle,
+  hearing,
   listed,
   named,
   readingsIdle,
@@ -19,7 +20,7 @@ import {
 import {
   baseOf,
   correctionsSaid,
-  curveOver,
+  heardOf,
   hulledOf,
   innermost,
   readingsSaid,
@@ -29,13 +30,12 @@ import {
   type Hulled,
 } from '../src/described/base.ts';
 import { velocityScale } from '../src/described/geometry.ts';
-import { loudnessOf } from '../src/described/rendering.ts';
 import { mapped, unmapped } from '../src/described/layers/corrections.ts';
 import { layersOf } from '../src/described/layers/layers.ts';
 import { rollsFrom } from '../src/described/layers/read.ts';
 import type { LayerNote, Shift } from '../src/described/layers/types.ts';
 import type { LevelNote } from '../src/described/levels.ts';
-import type { DescribeStep } from '../src/described/remarks.ts';
+import { readRemarks, type DescribeStep, type Remark } from '../src/described/remarks.ts';
 import { nameOf } from '../src/described/staff.ts';
 import { ROOT } from '../tools/node-support.ts';
 
@@ -49,6 +49,7 @@ const described = assemble({
   mpm: file('mpm/performance.mpm'),
   work,
   remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
+  corrections: JSON.parse(file('hummed/data/corrections.json')) as { provenance: DescribeStep[] },
 });
 const { roll } = described;
 const layers = layersOf({ msm, mei, work });
@@ -207,36 +208,76 @@ describe('the dynamics', () => {
     );
     assert.deepEqual(windowsOf(notes, []), []);
   });
-  it('draw the MPM’s loudness through each window, from its first chord to its last as they were played', () => {
-    const { windows, curves, scale } = dynamics;
-    assert.equal(curves.length, windows.length);
-    windows.forEach((window, k) => {
-      const curve = curves[k];
-      const struck = window.map(({ note }) => note.sounded.ms);
-      assert.ok(curve.length > 1);
-      assert.equal(curve[0].ms, Math.min(...struck));
-      for (let j = 1; j < curve.length; j++) assert.ok(curve[j].ms >= curve[j - 1].ms);
-      // as the MPM has it at the first chord, and within the scale all the way
-      const first = Math.min(...window.map(({ note }) => note.date));
-      assert.equal(curve[0].velocity, roll.loudness(first));
-      for (const { velocity } of curve) assert.ok(velocity >= scale.lo && velocity <= scale.hi);
-    });
+  it('keep each shift’s own stretch: its notes and those from the chord before it to the chord after', () => {
+    const dates = [...new Set(roll.notes.map(({ date }) => date))].sort((a, b) => a - b);
+    assert.equal(dynamics.around.size, dynamics.shifts.length);
+    for (const { shift, notes } of dynamics.shifts) {
+      const around = dynamics.around.get(shift.call);
+      assert.ok(around);
+      const [first, last] = [Math.min(...notes.map((n) => n.date)), Math.max(...notes.map((n) => n.date))];
+      const [before, after] = [
+        dates.findLast((d) => d < first) ?? first,
+        dates.find((d) => d > last) ?? last,
+      ];
+      assert.deepEqual(
+        new Set(around.map(({ note }) => note.key)),
+        new Set(roll.notes.filter(({ date }) => date >= before && date <= after).map(({ id }) => id)),
+      );
+      for (const one of around) assert.equal(dynamics.notes.get(one.note.key), one);
+      for (let k = 1; k < around.length; k++)
+        assert.ok(around[k].note.sounded.ms >= around[k - 1].note.sounded.ms);
+    }
   });
-  it('take the loudness at every chord of a window and between them, never back in time', () => {
-    // three chords, the second played before the first: it is drawn where the first was
-    const notes = [levelNote('r0', 0), levelNote('l0', 0), levelNote('r1', 720), levelNote('r2', 1440)];
-    const played = notes.map((note, k) =>
-      k === 2 ? { ...note, sounded: { ...note.sounded, ms: -50 } } : note,
+  it('hear a shift’s stretch as the roll played it, its notes without the shift and with it', () => {
+    const all = layers.corrections.shifts;
+    for (const { shift } of dynamics.shifts) {
+      const around = dynamics.around.get(shift.call) ?? [];
+      const heard = heardOf(shift, around, layerOf, all);
+      assert.equal(heard.length, around.length);
+      heard.forEach((struck, k) => {
+        const { note } = around[k];
+        assert.deepEqual(
+          [struck.pitch, struck.ms, struck.msEnd, struck.after],
+          [note.pitch, note.sounded.ms, note.sounded.msEnd, note.sounded.velocity],
+        );
+        const layer = layerAt(note.key);
+        if (!shift.notes.includes(note.key)) assert.equal(struck.before, struck.after);
+        else {
+          // as mapped, then every other shift that reaches it, in their order
+          const others = all.filter(({ call }) => call !== shift.call && layer.calls.includes(call));
+          const before = others.reduce(
+            (velocity, { change }) => velocity + change,
+            layer.velocity?.mapped ?? 0,
+          );
+          assert.ok(Math.abs(struck.before - before) < 1e-9);
+          assert.ok(Math.abs(struck.after - Math.max(0, struck.before + shift.change)) < 1e-3);
+        }
+      });
+    }
+  });
+  it('hear a note without one shift as the others still leave it, never below nothing', () => {
+    const notes = [levelNote('r0', 0), levelNote('r1', 720)];
+    const one = { ...shift('one', ['r0', 'r1']), change: -6 };
+    const two = { ...shift('two', ['r1']), change: -40 };
+    const layered = new Map(
+      notes.map((note): [string, LayerNote] => [
+        note.key,
+        {
+          ...layerAt(roll.notes[0].id),
+          id: note.key,
+          velocity: { read: 50, mapped: 34, corrected: note.key === 'r1' ? 0 : 28 },
+          calls: note.key === 'r1' ? ['one', 'two'] : ['one'],
+        },
+      ]),
     );
-    const curve = curveOver(played, (date) => (date < 0 ? null : date / 72));
-    assert.equal(curve.length, 2 * 12 + 1);
-    assert.deepEqual(curve[0], { ms: 0, velocity: 0 });
-    assert.deepEqual(curve[12], { ms: 0, velocity: 10 });
-    assert.deepEqual(curve.at(-1), { ms: 1440, velocity: 20 });
-    // where the MPM has no loudness yet there is none to draw
+    const plotted = notes.map((note) => ({ note, mapped: 34, shifted: true }));
     assert.deepEqual(
-      curveOver(notes, () => null),
-      [],
+      heardOf(one, plotted, layered, [one, two]).map(({ before }) => before),
+      [34, 0],
+    );
+    assert.deepEqual(
+      heardOf(two, plotted, layered, [one, two]).map(({ before }) => before),
+      [40, 28],
     );
   });
   it('speak of a note in several hulls with the innermost', () => {
@@ -276,23 +317,6 @@ describe('the dynamics', () => {
       }
     }
     assert.ok(besides > 0);
-  });
-});
-
-describe('the MPM’s loudness', () => {
-  const loudness = loudnessOf(
-    '<mpm><performance><global><dynamicsMap>' +
-      '<dynamics date="720" volume="20" transition.to="40" curvature="0.5" protraction="0"/>' +
-      '<dynamics date="2160" volume="30"/>' +
-      '</dynamicsMap></global><part number="1"><dynamicsMap><dynamics date="0" volume="90"/></dynamicsMap></part></performance></mpm>',
-  );
-  it('is the global dynamics’ curve as espressivo renders it, none before its first instruction', () => {
-    assert.equal(loudness(0), null);
-    assert.equal(loudness(720), 20);
-    assert.ok(Math.abs((loudness(1440) ?? 0) - 30) < 1e-6);
-    assert.ok((loudness(1000) ?? 0) > 20 && (loudness(1000) ?? 0) < 30);
-    assert.equal(loudness(2160), 30);
-    assert.equal(loudness(99999), 30);
   });
 });
 
@@ -510,7 +534,7 @@ describe('the captions', () => {
       correctedShift(twice.shift, shiftedNotes(twice, layerOf, layers.corrections.shifts), bars).where,
       /: shifted by −\d+ after the mapping and by another shift\.$/,
     );
-    const said = correctedShift(many.shift, numbers, bars, () => 'As read', middle.key);
+    const said = correctedShift(many.shift, numbers, bars, { labelOf: () => 'As read', pointed: middle.key });
     assert.equal(said.said, 'As read');
     assert.match(
       said.where,
@@ -565,6 +589,64 @@ describe('the captions', () => {
       ['The hole R4 reads', 'The hole r1 reads'],
     );
     for (const { href } of holes) assert.match(href, /^https:\/\/welte225\.org\/symbol_[0-9a-f]{8}$/);
+  });
+  it('head what is said of a correction with its text, a draft marked, the tip under the call’s label', () => {
+    const { mappings, choice } = layers.corrections;
+    const hull = base.dynamics.shifts[0];
+    const step = (text: string, call: string, draft?: boolean): unknown => ({
+      id: `t-${call}`,
+      name: 'Describe',
+      options: {
+        text,
+        about: { kind: 'piece', from: 0, to: 0, notes: [] },
+        model: null,
+        date: null,
+        steps: [],
+        calls: [call],
+        ...(draft === undefined ? {} : { draft }),
+      },
+    });
+    const texts = new Map<string, Remark>(
+      readRemarks({
+        provenance: [
+          step('Neuskalierung: Erweiterung unterhalb der pp-Schwelle', mappings[0].call, true),
+          step('R4 als letzte, dynamisch differenziertere Fassung', choice?.call ?? ''),
+          step('Differenzierung unterhalb der pp-Schwelle', hull.shift.call, true),
+        ],
+      }).map((remark) => [remark.calls[0], remark]),
+    );
+    const textOf = (call: string): Remark | undefined => texts.get(call);
+
+    const idle = correctionsIdle(layers, textOf);
+    assert.deepEqual(
+      [idle.said, idle.draft, idle.where],
+      ['Neuskalierung: Erweiterung unterhalb der pp-Schwelle', true, correctionsIdle(layers).where],
+    );
+    assert.deepEqual([correctionsIdle(layers).said, correctionsIdle(layers).draft], ['', false]);
+    const takes = readingsIdle(layers, names, textOf);
+    assert.deepEqual([takes.said, takes.draft], ['R4 als letzte, dynamisch differenziertere Fassung', false]);
+
+    const numbers = shiftedNotes(hull, layerOf, layers.corrections.shifts);
+    const plain = correctedShift(hull.shift, numbers, bars);
+    const told = correctedShift(hull.shift, numbers, bars, { textOf });
+    assert.deepEqual([plain.said, plain.draft], [plain.head?.name, false]);
+    assert.deepEqual(
+      [told.said, told.draft, told.head, told.where, told.tip, told.buttons],
+      ['Differenzierung unterhalb der pp-Schwelle', true, plain.head, plain.where, plain.tip, plain.buttons],
+    );
+    assert.match(told.head?.name ?? '', /^Velocity −\d+$/);
+    // the corrections' texts the page reads: the mapping's, a draft
+    assert.equal(described.corrections.get(mappings[0].call)?.draft, true);
+  });
+  it('say which version of a shift’s stretch is heard, in the tip and the panel', () => {
+    const hull = base.dynamics.shifts[0];
+    const said = correctedShift(hull.shift, shiftedNotes(hull, layerOf, layers.corrections.shifts), bars);
+    const before = hearing(said, 'before');
+    const after = hearing(said, 'after');
+    assert.deepEqual(before.tip, [['playing', 'before: without the shift'], ...said.tip]);
+    assert.deepEqual(after.tip[0], ['playing', 'after: with the shift']);
+    assert.equal(before.where, `${said.where} Playing before: without the shift.`);
+    assert.deepEqual([after.said, after.buttons], [said.said, said.buttons]);
   });
   it('name a symbol by the first eight characters of its id', () => {
     assert.equal(

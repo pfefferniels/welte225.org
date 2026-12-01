@@ -14,7 +14,7 @@ export const FOUND = 0.3;
 /** An arrow's opacity at rest; lit, it is whole. */
 const ARROW = 0.5;
 /** While something is lit, how much remains of the other remarks' words, their ground, and their arrows. */
-const BESIDE = { words: 0.3, ground: 0.12, arrow: 0.5 } as const;
+export const BESIDE = { words: 0.3, ground: 0.12, arrow: 0.5 } as const;
 /** The words' ground. */
 const GROUND = '#ffffff';
 /** Where a copy's paper replaces the staff, lit words stand this far below the ruler. */
@@ -58,18 +58,26 @@ function frame(sheet: Sheet, { x, y, w, h }: Rect, alpha: number): void {
   c.globalAlpha = 1;
 }
 
+/** How words are drawn: how strongly, on how much of their ground, how lit; a draft's ground is its own. */
+export interface Ink {
+  readonly strength: number;
+  readonly ground: number;
+  readonly lit: number;
+  readonly draft?: boolean;
+}
+
 /**
  * Words centred at (`cx`, `cy`) on a pale ground, underlined while lit, as large and heavy as
  * `swell` has them. Returns their box.
  */
-function label(
+export function label(
   sheet: Sheet,
   text: Lettering,
   words: string,
   font: string,
   cx: number,
   cy: number,
-  look: { readonly strength: number; readonly ground: number; readonly lit: number },
+  look: Ink,
   { scale, stroke }: Swell,
 ): Rect {
   const { c, palette } = sheet;
@@ -77,7 +85,7 @@ function label(
   const x = cx - width / 2;
   if (look.ground > 0) {
     c.globalAlpha = look.ground;
-    c.fillStyle = GROUND;
+    c.fillStyle = look.draft ? palette.draft : GROUND;
     sheet.rounded(x - 4, cy - WORDS / 2, width + 8, WORDS, 3);
     c.fill();
   }

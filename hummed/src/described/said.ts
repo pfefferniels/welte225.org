@@ -26,13 +26,18 @@ export interface Button {
 /** What is said: a name, a sentence, buttons, and lines for the tip beside the pointer. */
 export interface Said {
   readonly said: string;
+  /** Whether the name is a text not yet reviewed, marked as a draft. */
+  readonly draft?: boolean;
   readonly where: string;
   readonly buttons: readonly Button[];
   /** The tip's lines: a label and what it is. */
   readonly tip: readonly (readonly [string, string])[];
   /** Where it is, in short, for the tip; a note of the roll says its own. */
   readonly at?: string;
-  /** The tip's head where the tip speaks of more than what is pointed at: a shift's, for a note it changes. */
+  /**
+   * The tip's head where it is not the name: a shift's label over its numbers, also for a note it
+   * changes.
+   */
   readonly head?: { readonly name: string; readonly at: string };
 }
 
@@ -101,12 +106,31 @@ export const rendered = (note: RollNote): [string, string][] => [
   ],
 ];
 
+/** How a draft is marked: on its highlight, and said to those who do not see it. */
+const DRAFT = 'Draft, not yet reviewed';
+
+/** A name in a panel; a draft highlighted, with a note for screen readers. */
+function nameIn(element: HTMLElement, said: string, draft: boolean): void {
+  if (!draft || said === '') {
+    element.textContent = said;
+    return;
+  }
+  const mark = document.createElement('mark');
+  mark.className = 'draft';
+  mark.title = DRAFT;
+  mark.textContent = said;
+  const note = document.createElement('span');
+  note.className = 'unseen';
+  note.textContent = ` (${DRAFT})`;
+  element.replaceChildren(mark, note);
+}
+
 /** Put what is said into a panel: the name, the sentence where it has room for one, the buttons grouped. */
 export function putSaid(
   line: { readonly said: HTMLElement; readonly where?: HTMLElement; readonly calls: HTMLElement },
-  { said, where: sentence, buttons, at }: Said,
+  { said, draft = false, where: sentence, buttons, at }: Said,
 ): void {
-  line.said.textContent = said;
+  nameIn(line.said, said, draft);
   // the roll shows where an idea is; its title says it too
   line.said.title = at && sentence === '' ? `${said} (${at})` : said;
   if (line.where) line.where.textContent = sentence;
