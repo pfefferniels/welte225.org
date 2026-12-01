@@ -227,23 +227,25 @@ describe('the remarks carried over from the segments', () => {
       assert.ok(marked.ends[0].date < marked.ends[1].date, marked.remark.text);
     }
   });
-  it('are each played with the chord before their passage and the chord after', () => {
+  it('are each played as their passage, with the chord after it where they wrote articulations', () => {
     const { piece } = described;
+    const names = elementNames(mpm);
+    let articulating = 0;
     for (const marked of described.marked) {
       const { about, text } = marked.remark;
       assert.ok(marked.heard, text);
       const { from, to } = marked.heard;
       const inside = piece.dates.filter((date) => date >= about.from && date < about.to);
       const [first, last] = [inside[0], inside[inside.length - 1]];
-      // one chord before its first and one after its last, where there are
-      assert.equal(
-        piece.dates.filter((date) => date >= from && date < first).length,
-        first === piece.dates[0] ? 0 : 1,
-        text,
+      const articulates = (described.written.get(marked.remark.id)?.ids ?? []).some(
+        (id) => names.get(id) === 'articulation',
       );
+      if (articulates) articulating += 1;
+      // nothing before its first chord, and the chord after its last only to hear how it ends
+      assert.equal(from, first, text);
       assert.equal(
         piece.dates.filter((date) => date > last && date < to).length,
-        last === piece.dates.at(-1) ? 0 : 1,
+        articulates && last !== piece.dates.at(-1) ? 1 : 0,
         text,
       );
       // around its own notes: the rest of what is played, none of them twice
@@ -252,8 +254,11 @@ describe('the remarks carried over from the segments', () => {
         assert.ok(!own.has(note), `${text}: ${note.id}`);
         assert.ok(note.date >= from && note.date < to, `${text}: ${note.id}`);
       }
-      assert.ok(marked.around.length > 0, text);
+      // a passage is all its own; only what is played after it, or among the notes named, is around
+      if (about.kind === 'span' || about.kind === 'arrow')
+        assert.equal(marked.around.length > 0, articulates && last !== piece.dates.at(-1), text);
     }
+    assert.ok(articulating > 20, `${articulating} ideas wrote articulations`);
   });
   it('wrote instructions the MPM has', () => {
     const names = elementNames(mpm);

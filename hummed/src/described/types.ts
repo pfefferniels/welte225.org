@@ -17,8 +17,8 @@ export interface Marked {
   readonly own: readonly RollNote[];
   readonly ends: readonly [RollNote, RollNote] | null;
   /**
-   * The stretch of the score that is played for it, `to` exclusive: its passage with what it takes
-   * around it to hear what is said of it (context.ts). Null for a remark about the whole piece.
+   * The stretch of the score that is played for it, `to` exclusive: its passage, and for a remark
+   * that wrote articulations the chord after it (context.ts). Null for a remark about the whole piece.
    */
   readonly heard: { readonly from: Ticks; readonly to: Ticks } | null;
   /** The notes of that stretch that are not its own. */

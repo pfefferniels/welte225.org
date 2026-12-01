@@ -169,9 +169,10 @@ rows as the rest come back, and only then does each come apart into its readings
 An idea's passage, chosen or pointed at, is played as the table's point `SIXTEENTHS` has it (the piece
 with its melody struck again on every sixteenth), everything as exaggerated as the fader has the piece
 played there, the idea's own instructions `BRING` (×1.25) further on top (`main.ts`: `emphasisOf`;
-`shared/emphasis.ts`, `worker/emphasis.ts`), hummed over as loud as the fader has it. `context.ts`
-adds what has to be heard around the passage for the idea to be heard. espressivo exaggerates whole
-dimensions, not single instructions; playing only the passage is what keeps it to the idea.
+`shared/emphasis.ts`, `worker/emphasis.ts`), hummed over as loud as the fader has it. Only the
+passage is played: espressivo exaggerates whole dimensions, not single instructions, and playing only
+the passage is what keeps it to the idea. An idea that wrote articulations is the one exception: how
+its notes end is heard only against what comes next, so `context.ts` adds the chord after the passage.
 
 The elaboration table (`shared/shape.ts`, set by ear) gives at points from 0 to 1 what the piano plays
 and the voice follows, and how loud, fast, exaggerated and inexact each is; the page plays three of

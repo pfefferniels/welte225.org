@@ -42,11 +42,18 @@ export interface Described {
   readonly corrections: ReadonlyMap<string, Remark>;
 }
 
-/** The stretch of the score played for a remark, `to` exclusive: its passage, the chord before and the chord after. */
-function heardFor(remark: Remark, piece: Piece): { from: Ticks; to: Ticks } {
-  const context = contextOf(piece.dates, remark.about);
+/**
+ * The stretch of the score played for a remark, `to` exclusive: its passage, and for one that wrote
+ * articulations the chord after it, against which it is heard how its notes end.
+ */
+function heardFor(remark: Remark, piece: Piece, following: boolean): { from: Ticks; to: Ticks } {
+  const context = contextOf(piece.dates, remark.about, following);
   return { from: context.from, to: piece.dates.find((date) => date > context.to) ?? piece.end };
 }
+
+/** Whether a remark wrote articulations into the MPM. */
+const articulates = (written: Written | undefined, names: ReadonlyMap<string, string>): boolean =>
+  written?.ids.some((id) => names.get(id) === 'articulation') ?? false;
 
 /**
  * A remark with the notes of the roll it is about, and those played around them. An arrow goes from
@@ -111,7 +118,14 @@ export function assemble({ msm, mei, mpm, work, remarks, corrections }: Texts): 
       total,
     },
     marked: ideas.map((remark) =>
-      mark(remark, notes, byId, remark.about.kind === 'piece' ? null : heardFor(remark, piece)),
+      mark(
+        remark,
+        notes,
+        byId,
+        remark.about.kind === 'piece'
+          ? null
+          : heardFor(remark, piece, articulates(written.get(remark.id), names)),
+      ),
     ),
     written,
     corrections: byCall(said),

@@ -287,8 +287,8 @@ export class Transport {
   }
 
   /**
-   * The stretch of the score played for an idea, `to` exclusive: its passage with what it takes
-   * around it; for an idea about the whole piece, what is in view.
+   * The stretch of the score played for an idea, `to` exclusive: its passage, with the chord after
+   * it for one that wrote articulations; for an idea about the whole piece, what is in view.
    */
   #passageOf(marked: Marked, d: Described): { from: Ticks; to: Ticks } {
     if (marked.heard) return marked.heard;
