@@ -1,4 +1,4 @@
-// The layers under the piece (src/described/layers/): the takes' readings, the choice and the
+// The layers under the piece (src/page/layers/): the takes' readings, the choice and the
 // corrections against the published files and the site's own reader of a take; the roll's versions
 // and copies against the edition; the scans' geometry against the regions the edition gives for the
 // holes; the roll's law of motion under a take; and data/rolls.json against what the files give.
@@ -6,12 +6,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { mapped } from '../src/described/layers/corrections.ts';
-import { lineOf, readEdition, shownBy, siglaOf, textOf } from '../src/described/layers/edition.ts';
-import { layersOf } from '../src/described/layers/layers.ts';
-import { fitLaw, mmAtMs, msAtMm } from '../src/described/layers/maps.ts';
-import { isIn, lineTo, rollsFrom, standsAs } from '../src/described/layers/read.ts';
-import { rollsUnder, serialize } from '../src/described/layers/rolls.ts';
+import { mapped } from '../src/page/layers/corrections.ts';
+import { lineOf, readEdition, shownBy, siglaOf, textOf } from '../src/page/layers/edition.ts';
+import { layersOf } from '../src/page/layers/layers.ts';
+import { fitLaw, mmAtMs, msAtMm } from '../src/page/layers/maps.ts';
+import { isIn, lineTo, rollsFrom, standsAs } from '../src/page/layers/read.ts';
+import { rollsUnder, serialize } from '../src/page/layers/rolls.ts';
 import {
   axisAt,
   axisAtRow,
@@ -20,9 +20,9 @@ import {
   rowAt,
   tilesOver,
   trackAtColumn,
-} from '../src/described/layers/scan.ts';
-import { EDITION_BASE, readTakes } from '../src/described/layers/takes.ts';
-import type { Copy, LayerNote, RollSymbol, Rolls, Scan } from '../src/described/layers/types.ts';
+} from '../src/page/layers/scan.ts';
+import { EDITION_BASE, readTakes } from '../src/page/layers/takes.ts';
+import type { Copy, LayerNote, RollSymbol, Rolls, Scan } from '../src/page/layers/types.ts';
 import { readRoll, withCorrections, type Correction } from '../src/shared/transcription.ts';
 import { ROOT } from '../tools/node-support.ts';
 

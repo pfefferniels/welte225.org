@@ -1,13 +1,13 @@
-// A level's voice guessed from its line (described/level-guess.ts): its fundamental where each note
+// A level's voice guessed from its line (page/level-guess.ts): its fundamental where each note
 // is sung, as dark as it is sung hard, coming and going softly, sliding, breaking off and breathing
 // as the voice does; made alike every time, a column as it is drawn, and laid on its level once. And
 // how hard a note of a level is sung along it, where an idea's stretch cuts it (levels.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { effortOf } from '../src/hummer/index.ts';
-import { guessed, guessOf, type GuessedNote } from '../src/described/level-guess.ts';
-import { fundamentalOf } from '../src/described/level-voice.ts';
-import { effortAt, within, type Level, type LevelVoice } from '../src/described/levels.ts';
+import { guessed, guessOf, type GuessedNote } from '../src/page/level-guess.ts';
+import { fundamentalOf } from '../src/page/level-voice.ts';
+import { effortAt, within, type Level, type LevelVoice } from '../src/page/levels.ts';
 import { SPECTROGRAM, SPECTROGRAM_STYLES } from '../src/shared/spectrogram.ts';
 
 const { rows } = SPECTROGRAM;

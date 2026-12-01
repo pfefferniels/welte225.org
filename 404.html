@@ -22,9 +22,8 @@
           // Every entity of the edition is addressed by its id alone. The ids
           // are mostly UUIDs, but a motivation goes by a word, so anything of
           // that shape is sent on and Roll Desk, which is where the ids are
-          // known, says so where it knows none. `copy/<id>` is kept for links
-          // given out while a copy was named that way.
-          entity: /^(copy\/)?[A-Za-z0-9][A-Za-z0-9_-]*$/,
+          // known, says so where it knows none.
+          entity: /^[A-Za-z0-9][A-Za-z0-9_-]*$/,
           open: function (path) { return 'https://rolldesk.welte225.org/' + path + location.search + location.hash }
         }
       ]

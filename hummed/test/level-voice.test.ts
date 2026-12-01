@@ -1,6 +1,6 @@
-// A level's voice drawn as it sounds (described/level-voice.ts): pitches on the staff rows, the
+// A level's voice drawn as it sounds (page/level-voice.ts): pitches on the staff rows, the
 // voice's image, and its slices laid on another level and under the voices laid before it; which
-// level a voice is laid on, as heard or as a guess (described/local.ts); and the transition between
+// level a voice is laid on, as heard or as a guess (page/local.ts); and the transition between
 // levels shown (level-shown.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -19,14 +19,14 @@ import {
   type Cover,
   type Frame,
   type Laid,
-} from '../src/described/level-voice.ts';
-import { ShownLevel } from '../src/described/level-shown.ts';
-import type { Level } from '../src/described/levels.ts';
-import { Local, nearest, SIXTEENTHS } from '../src/described/local.ts';
-import { passageKey, type Emphasis, type PassageVoice } from '../src/described/passage.ts';
-import type { Pictures } from '../src/described/pictures.ts';
-import { spell, stepOf, type Signature } from '../src/described/staff.ts';
-import type { Marked } from '../src/described/types.ts';
+} from '../src/page/level-voice.ts';
+import { ShownLevel } from '../src/page/level-shown.ts';
+import type { Level } from '../src/page/levels.ts';
+import { Local, nearest, SIXTEENTHS } from '../src/page/local.ts';
+import { passageKey, type Emphasis, type PassageVoice } from '../src/page/passage.ts';
+import type { Pictures } from '../src/page/pictures.ts';
+import { spell, stepOf, type Signature } from '../src/page/staff.ts';
+import type { Marked } from '../src/page/types.ts';
 import { SPECTROGRAM, SPECTROGRAM_STYLES } from '../src/shared/spectrogram.ts';
 
 /** The piece's key, one flat. */

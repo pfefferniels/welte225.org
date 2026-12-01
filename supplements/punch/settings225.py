@@ -16,7 +16,7 @@ at least 0.35 and the pitch is within 0.15 of a whole number of it, possible
 when only one of the two holds, and unlikely when neither does.
 
 Ch1's scan was resampled from 180 lines per inch along the roll by
-../../rollscan2image/cis2roll.py, so its millimetres along the roll rest on
+../../../rollscan2image/cis2roll.py, so its millimetres along the roll rest on
 the scanner's header; the ratio of pitch to advance does not.
 
 Writes settings225.json beside this script.
@@ -31,7 +31,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PERFORATOR = HERE.parent.parent / "condon-dates" / "perforator"   # the libraries and the sweeps
+PERFORATOR = HERE.parent.parent.parent / "condon-dates" / "perforator"   # the libraries and the sweeps
 sys.path.insert(0, str(PERFORATOR))
 
 import corpus                          # noqa: E402

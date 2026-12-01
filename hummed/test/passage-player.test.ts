@@ -1,4 +1,4 @@
-// The passage player as a page has it (described/passage.ts: `createPassagePlayer`), on a page made
+// The passage player as a page has it (page/passage.ts: `createPassagePlayer`), on a page made
 // up for the test: an audio context whose clock the test moves on, timers the test ticks, files that
 // are there or not, and workers that say what the test has them say. What a playing tells whoever
 // listens, from the asking to the end: that it prepares, plays and stops, once each; that one asked
@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
-import { LEAD } from '../src/described/passage-lane.ts';
+import { LEAD } from '../src/page/passage-lane.ts';
 import {
   createPassagePlayer,
   passageKey,
@@ -19,7 +19,7 @@ import {
   type PassagePlayer,
   type PassageRequest,
   type PassageVoice,
-} from '../src/described/passage.ts';
+} from '../src/page/passage.ts';
 import { chunkColumns, chunkOrder } from '../src/shared/chunks.ts';
 import { interp } from '../src/shared/math.ts';
 import type { Picture } from '../src/shared/played.ts';

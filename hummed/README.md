@@ -9,9 +9,8 @@ the inner voice by the ideas to what the reconstruction rests on: the correction
 read, the base text of its takes and the copies of the roll on paper.
 
 The page is the repository's root `index.html`. It sets `<base href="/hummed/">` and loads everything
-else from here; `/hummed/` itself redirects to `/`. GitHub Pages serves the repository as it is, so
-the bundles built from `src/` (`described.js` and `worker.js`, with source maps) and VocalTractLab's
-`vtl.js` are committed.
+else from here. GitHub Pages serves the repository as it is, so the bundles built from `src/`
+(`page.js` and `worker.js`, with source maps) and VocalTractLab's `vtl.js` are committed.
 
 ## Getting started
 
@@ -37,7 +36,7 @@ enough for work on the drawing. A stop of the fader is named in the address: `/#
 
 | Script      | What it does                                                                                                                                                                                                                                                               |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `build`     | `tools/build.ts`: esbuild bundles `src/described/main.ts` → `described.js` and `src/worker/worker.ts` → `worker.js`; minified, with linked source maps                                                                                                                     |
+| `build`     | `tools/build.ts`: esbuild bundles `src/page/main.ts` → `page.js` and `src/worker/worker.ts` → `worker.js`; minified, with linked source maps                                                                                                                               |
 | `check`     | `typecheck` (`tsc --noEmit`, strict), `lint` (ESLint with typescript-eslint, strict and type-aware), `format:check` (Prettier; `format` writes) and `test` (`node --test 'test/**/*.test.ts'`)                                                                             |
 | `calibrate` | `tools/calibrate.ts`: renders the voice at `DEFAULT_ELABORATION` (0.65), measures each sung note against the dynamics, and writes per-note corrections and the output gain to `data/calibration.json` (`-- <rounds>`, default 2)                                           |
 | `voices`    | `tools/voices.ts`: renders the voice ahead into `voice/` (below; `--elaborations`, `--jobs`). Needs ffmpeg; where Playwright is installed it also checks Chromium's decoding                                                                                               |
@@ -57,7 +56,7 @@ browser code in Node.
 
 `src/` is one TypeScript project for the page, the workers, the tools and the tests (`tsconfig.json`).
 
-- `described/`: the front page; `main.ts` wires it together (below).
+- `page/`: the front page; `main.ts` wires it together (below).
 - `playback/`: what sounds in a page: the audio graph and its room (`audio-graph.ts`), the voice
   workers' pool (`pool.ts`), a rendering streaming in or decoded (`rendering.ts`), lanes with their
   weights and timelines (`lane.ts`, `blend.ts`, `timeline.ts`), the sampled grand (`piano.ts`) and the
@@ -80,7 +79,7 @@ browser code in Node.
   corrections (`transcription.ts`), fetching (`files.ts`), reading attributes and JSON (`parse.ts`), and
   units, maths, MPM and DOM helpers.
 
-`src/described/`, by concern:
+`src/page/`, by concern:
 
 - **Material**: `assemble.ts` builds the roll from the site's texts: `piece.ts` (score and
   transcription), `rendering.ts` (the MPM performed and laid on the recording's clock), `remarks.ts`
@@ -247,7 +246,7 @@ committed `vtl.js` is built without it, and the tests' fingerprints are of that 
 | `data/calibration.json`                | the output gain and per-note level corrections, by `xml:id`                                                                                                                                                             | `npm run calibrate`                                   |
 | `data/melody.json`                     | the ids of the piece's top voice, so that the worker need not load the transcription                                                                                                                                    | `npm run melody`                                      |
 | `data/rolls.json`                      | the versions, their texts as symbols on the roll's axis, the copies with their scans, the takes' clocks on the roll: `../edition.jsonld` is too large for the page to load                                              | `npm run layers`                                      |
-| `data/remarks.json`                    | the ideas until `../mpm/work.json` has `Describe` steps: the 109 segments the work file grouped its calls into, carried over as remarks naming today's calls (`described/segments.ts`)                                  | `npm run remarks`                                     |
+| `data/remarks.json`                    | the ideas until `../mpm/work.json` has `Describe` steps: the 109 segments the work file grouped its calls into, carried over as remarks naming today's calls (`page/segments.ts`)                                       | `npm run remarks`                                     |
 | `data/corrections.json`                | the corrections' texts until `../mpm/work.json` has `Describe` steps: remarks shaped as those of `data/remarks.json`, each naming corrections alone, `draft` where not yet reviewed                                     | by hand                                               |
 | `reduction/reduction.mei`              | what the voice hums over the piece: one bass staff, each note pointing with `@corresp` to the note of `../mpm/transcription.mei` it follows; `reduction.png` is an engraving of it                                      | drafted by `reduction/draft.py`, then edited by hand  |
 | `reduction/harmonies.mei`              | the harmonic reduction with every chord where the piece sounds it: the accompaniment at the inner voice                                                                                                                 | by hand                                               |
@@ -293,13 +292,11 @@ earlier performance, and it goes back on once `npm run pianoteq` has rendered th
 (`../.github/workflows/hummed.yml`) runs `npm run check` and the bundles' check on every change to
 `hummed/`, `index.html`, `mpm/` or `edition.jsonld`.
 
-## /take/
+## MPM Desk's copy of the voice
 
-The prototype that went the other way, not a voice made from the reconstruction but calls of the
-reconstruction made from a voice hummed and tapped along with the roll, has become the take desk of
-[MPM Desk](https://github.com/pfefferniels/mpm-desk), and `../take/` redirects there. A take saved by
-the prototype, its `.wav` and its `.json`, opens on that desk. It reads the voice back with the
-`vtl.js` and the speaker of this directory, which MPM Desk carries in its `vendor/vocaltractlab/`.
+MPM Desk's take desk reads a hummed take back with `vtl.js` and the speaker of this directory
+(`data/hummer.speaker.xml`), of which it carries copies in its `vendor/vocaltractlab/`. A change to
+either is to be carried over there.
 
 ## research/ and figures/
 
@@ -312,7 +309,7 @@ dissertation (`npm run figure`; it needs the dissertation's `keynotefigures.sty`
 
 ## Licences
 
-- The code is GPL-3.0-only (`LICENSE`). `described.js` and `worker.js` bundle
+- The code is GPL-3.0-only (`LICENSE`). `page.js` and `worker.js` bundle
   espressivo (GPL-3.0-only); `vtl.js` is VocalTractLab 2.4.2 (GPL-3.0, Peter Birkholz et al.), built
   from the vocaltractlab-cython 0.0.17 sdist on PyPI with `vtl/vocaltractlab.patch` applied.
 - The reductions, the data and the texts are CC BY 4.0, like the rest of the site (`../LICENSE`).

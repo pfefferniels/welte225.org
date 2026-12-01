@@ -1,6 +1,6 @@
-// Writes data/rolls.json: the roll under the piece on the described page, its versions in
+// Writes data/rolls.json: the roll under the piece on the front page, its versions in
 // the order they came from one another, their texts as symbols on the roll's axis, the copies and
-// their scans (src/described/layers/). It is made of the edition (../edition.jsonld), which is too
+// their scans (src/page/layers/). It is made of the edition (../edition.jsonld), which is too
 // large for the page to load, and of the reconstruction's takes (../mpm/). The page fetches it when
 // its fader goes on from the base text to the roll; test/layers.test.ts fails when it is not what
 // the published files give. The layers above it, the corrections and the takes' readings, need no
@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { rollsUnder, serialize } from '../src/described/layers/rolls.ts';
+import { rollsUnder, serialize } from '../src/page/layers/rolls.ts';
 import { ROOT } from './node-support.ts';
 
 const read = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');

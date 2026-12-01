@@ -1,4 +1,4 @@
-// Bundle the roll, the site's front page (described.js), and the voice's worker (worker.js), minified
+// Bundle the roll, the site's front page (page.js), and the voice's worker (worker.js), minified
 // with source maps. The bundles are committed: GitHub Pages serves the repository as it is. CI checks
 // that they match the sources.
 import { build, type BuildOptions } from 'esbuild';
@@ -29,8 +29,8 @@ await Promise.all([
   // the roll, the site's front page (../index.html)
   build({
     ...common,
-    entryPoints: ['src/described/main.ts'],
-    outfile: 'described.js',
+    entryPoints: ['src/page/main.ts'],
+    outfile: 'page.js',
     banner: { js: banner('the roll described, with espressivo (GPL-3.0-only, Niels Pfeffer)') },
   }),
 ]);

@@ -200,9 +200,9 @@ reading of the advance are done by the libraries in condon-dates'
 
 Run them with `python3 measure.py` and `python3 settings225.py`. They need
 `numpy`, `Pillow` and `requests`, the network, a checkout of condon-dates
-beside this one (`../../condon-dates`), whose `perforator/` holds the
+beside this one (`../../../condon-dates`), whose `perforator/` holds the
 libraries and the sweeps they read, and the scans of the three local copies
-at `../../rollscan2image/scans` or at `--scans`. Downloads are kept in
+at `../../../rollscan2image/scans` or at `--scans`. Downloads are kept in
 `cache/`, which is not committed.
 
 ## Sources

@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { assemble } from '../src/described/assemble.ts';
-import { correctionsIn } from '../src/described/layers/corrections.ts';
+import { assemble } from '../src/page/assemble.ts';
+import { correctionsIn } from '../src/page/layers/corrections.ts';
 import {
   byCall,
   callsOf,
@@ -17,12 +17,12 @@ import {
   writtenBy,
   type DescribeStep,
   type Remark,
-} from '../src/described/remarks.ts';
-import { governing, lay, perform, placeTempos } from '../src/described/rendering.ts';
-import { stretch, where } from '../src/described/piece.ts';
-import { carryOver, CarryError } from '../src/described/segments.ts';
-import { stepOf } from '../src/described/staff.ts';
-import type { RollNote } from '../src/described/types.ts';
+} from '../src/page/remarks.ts';
+import { governing, lay, perform, placeTempos } from '../src/page/rendering.ts';
+import { stretch, where } from '../src/page/piece.ts';
+import { carryOver, CarryError } from '../src/page/segments.ts';
+import { stepOf } from '../src/page/staff.ts';
+import type { RollNote } from '../src/page/types.ts';
 import { median } from '../src/shared/math.ts';
 import { temposOf } from '../src/shared/mpm.ts';
 import { ROOT } from '../tools/node-support.ts';

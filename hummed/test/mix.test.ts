@@ -1,8 +1,8 @@
 // The elaboration table (shared/shape.ts) and what is heard along it (shared/mix.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { INNER, PIECE } from '../src/described/fader.ts';
-import { SIXTEENTHS } from '../src/described/local.ts';
+import { INNER, PIECE } from '../src/page/fader.ts';
+import { SIXTEENTHS } from '../src/page/local.ts';
 import { mix, RENDERED, voiceElaboration } from '../src/shared/mix.ts';
 import {
   ELABORATION,

@@ -1,7 +1,7 @@
-// The roll's easing and eased values (described/motion.ts).
+// The roll's easing and eased values (page/motion.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ease, Eased, GLIDE } from '../src/described/motion.ts';
+import { ease, Eased, GLIDE } from '../src/page/motion.ts';
 
 describe('ease', () => {
   it('maps 0 to 0 and 1 to 1, clamped', () => {

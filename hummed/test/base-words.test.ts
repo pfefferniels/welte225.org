@@ -1,7 +1,7 @@
-// The corrections' texts at the Dynamics stop, laid out (described/base-words.ts).
+// The corrections' texts at the Dynamics stop, laid out (page/base-words.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { atRest, inView, litOver, unrepeated, type Hung } from '../src/described/base-words.ts';
+import { atRest, inView, litOver, unrepeated, type Hung } from '../src/page/base-words.ts';
 
 const LINE = 20;
 const room = { top: 50, bottom: 600, left: 22, right: 1000 };

@@ -9,7 +9,7 @@ holds the scripts and the derived data of a comparison of that recording
 with the versions of the edition. The edition's beliefs about the copy
 cite these files.
 
-The comparison follows `../schmitz-225/` and runs against the version
+The comparison follows `../schmitz/` and runs against the version
 tree as it stands after the lost state B2, the Licensee version D3 and
 the dissolution of B1. Every number below is in `trans/report_data.json`.
 
@@ -126,7 +126,7 @@ Paths resolve relative to the directory holding `emu/` and `trans/`.
 **Analyses.** All numbers use the model with scale and offset for each
 keyboard half, selected by `PER_HALF=1`.
 - `analysis.py`, `hybrid_analysis.py`, `cluster_analysis.py` and
-  `residual_runs.py` come from `../schmitz-225/`, adapted to the new tree.
+  `residual_runs.py` come from `../schmitz/`, adapted to the new tree.
   `cluster_analysis.py` also classes a passage by its span, and
   `residual_runs.py` takes `--base`.
 - `red_paper.py`: the note text and the timing against D3's paper.
@@ -138,14 +138,14 @@ keyboard half, selected by `PER_HALF=1`.
 - `export_report.py` writes `report_data.json`.
 
 **Control** (`control/`). `tacet_matched_transkun.json` is
-`../schmitz-225/trans/transkun_rec.json` aligned with this `align.py`.
+`../schmitz/trans/transkun_rec.json` aligned with this `align.py`.
 
 ## Software
 
 - **Python.** Python 3.13.5 with numpy 2.2.6, scipy 1.16.1, librosa
   0.11.0, soundfile 0.13.1 and mido 1.3.3.
 - **Transcription.** It ran in the environment named in
-  `../schmitz-225/README.md`: torch 2.10.0, piano_transcription_inference
+  `../schmitz/README.md`: torch 2.10.0, piano_transcription_inference
   0.0.6 with the checkpoint `note_F1=0.9677_pedal_F1=0.9186.pth`, and
   transkun 2.0.1 with its model 2.0.
 - **Emulation.** Node 24.19.0 with linked-rolls 0.29.0 and
@@ -170,7 +170,7 @@ keyboard half, selected by `PER_HALF=1`.
   262 of the unmatched ones with velocity 40 or more.
 - **The text of A.** A itself is reconstructed from the Widuch copy.
 - **Settings.**
-  - The statistical settings come unchanged from `../schmitz-225/`:
+  - The statistical settings come unchanged from `../schmitz/`:
     bootstrap blocks of 24 notes, a detectability threshold of 2, a cubic
     term in pitch, and a scale for each half.
   - The noise level of the simulation (R² 0.52) is taken from this

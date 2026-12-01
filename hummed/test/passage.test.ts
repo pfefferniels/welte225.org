@@ -1,11 +1,11 @@
-// A passage played alone (described/passage.ts), on an audio graph made up for the test and the
+// A passage played alone (page/passage.ts), on an audio graph made up for the test and the
 // plans of the voice rendered ahead (voice/): where it lies in a rendering through the rendering's
 // clock, and so in the recording's buffer; how it fades in up to its first tick and is gone at its
 // end, with nothing handed over past it; and when one the workers render can begin to play.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { canPlay, laneOf, LEAD, stretchOf } from '../src/described/passage-lane.ts';
+import { canPlay, laneOf, LEAD, stretchOf } from '../src/page/passage-lane.ts';
 import type { AudioGraph } from '../src/playback/audio-graph.ts';
 import type { PianoOutput } from '../src/playback/outputs.ts';
 import { Rendering, renderingId } from '../src/playback/rendering.ts';

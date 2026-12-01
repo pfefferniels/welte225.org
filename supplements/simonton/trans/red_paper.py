@@ -9,7 +9,7 @@ import numpy as np
 
 SCRATCH = Path(__file__).resolve().parent.parent
 TRANS = SCRATCH / 'trans'
-# Where both Licensee copies run longer than the red ones, after welte225.org/licensee-225/an/findings.md.
+# Where both Licensee copies run longer than the red ones, after welte225.org/supplements/licensee/an/findings.md.
 LICENSEE_STRETCHES = {'bar 3 → bar 4': (2073.0, 2244.0), 'bar 8 → bar 1′': (3340.0, 3474.0)}
 HEARD_WITHIN = 0.6
 CONTROL_SPAN_MM = (130.0, 175.0)
