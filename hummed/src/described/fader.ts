@@ -249,9 +249,9 @@ export const WORDS_SHOWN = 0.5;
 
 /**
  * For each way, how far along it a place is nearer the next stop: half way, and on the way from the
- * ideas where their words are half gone.
+ * ideas where they are gone and the corrections begin to come.
  */
-export const TURNS: readonly number[] = [0.5, (WORDS_GO[0] + WORDS_GO[1]) / 2, 0.5, 0.5];
+export const TURNS: readonly number[] = [0.5, IDEAS_GONE, 0.5, 0.5];
 
 /** The stop a place is nearest, on the branch taken. */
 export const nearest = (at: number, branch = 0): number => {

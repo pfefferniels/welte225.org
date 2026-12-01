@@ -148,7 +148,7 @@ describe('the fader’s table', () => {
     assert.equal(nearest(0), 0);
     assert.equal(nearest(0.49), 0);
     assert.equal(nearest(0.51), 1);
-    // on the way from the ideas, where their words are half gone
+    // on the way from the ideas, where they are gone and the corrections begin to come
     assert.equal(nearest(1.51), 1);
     assert.equal(nearest(1 + TURNS[1] - 1e-3), 1);
     assert.equal(nearest(1 + TURNS[1] + 1e-3), 2);
@@ -250,8 +250,10 @@ describe('what the roll shows along the fader, and what is played', () => {
       assert.deepEqual(stageAt(at, branch).played, his);
     // the factors are hundredths, from as much as there is to as it is
     assert.equal(stageAt(IDEAS + GIVING_WAY / 2).played.factor, 1.45);
-    // the thumb is at the ideas until their words are half gone
-    assert.ok(Math.abs(stageAt(IDEAS + TURNS[1]).words - 0.5) < 1e-9);
+    // the thumb is at the ideas until they are gone and the corrections begin to come
+    const turn = stageAt(IDEAS + TURNS[1]);
+    assert.deepEqual([turn.words, turn.right.amount], [0, 0]);
+    assert.ok(stageAt(IDEAS + TURNS[1] + 1e-3).right.amount > 0);
   });
   it('brings the roll’s notes in unlit as the piece is played less exaggerated, and moves them to where they were played', () => {
     const notes = (gone: number): number => stageAt(IDEAS + gone).notes;
