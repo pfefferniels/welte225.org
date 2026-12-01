@@ -619,13 +619,19 @@ export class RollView {
     // pedals show everywhere for a remark about the whole piece, and with the takes' readings
     const everywhere = Math.max(light.rest, pedalsOf(stage)) * staffed;
     const any = Math.max(whole, ...lit.map((one) => one.lit));
-    // on the way from the ideas, the notes the dynamics show are theirs to draw, moving
-    const theirs =
-      STOPS[stage.left.stop].shows.the === 'ideas' && dynamicsOf(stage) > SHOWN ? this.#dynamic : null;
+    // on the way from the ideas, the notes the dynamics show stay as the rest of the roll's go, until
+    // the dynamics come and draw them, moving
+    const staying = STOPS[stage.left.stop].shows.the === 'ideas' && stage.roll < 1 ? this.#dynamic : NONE;
+    const theirs = dynamicsOf(stage) > SHOWN;
     const notes = paintNotes(
       sheet,
       this.#loudFirst,
-      theirs ? { ...light, note: (note) => (theirs.has(note.id) ? 0 : light.note(note)) } : light,
+      staying.size > 0
+        ? {
+            ...light,
+            note: (note) => (!staying.has(note.id) ? light.note(note) : theirs ? 0 : light.unfaded(note)),
+          }
+        : light,
       data.signature,
       sounded,
     );
@@ -757,10 +763,10 @@ export class RollView {
   }
 
   /**
-   * What the stops either side of the fader show of their own: the dynamics coming as the ideas
-   * give way, the roll's own notes they show (as strongly as `light` has them) moving to their
-   * loudness; the dynamics turning into the base text; the base text turning into a copy's paper.
-   * Returns what can be pointed at.
+   * What the stops either side of the fader show of their own: the dynamics coming once the ideas
+   * have given way, the roll's own notes they show (as strongly as `light` has them, whatever share
+   * of the roll's notes it shows) moving to their loudness; the dynamics turning into the base text;
+   * the base text turning into a copy's paper. Returns what can be pointed at.
    */
   #paintStops(now: number, light: Light): Found {
     const sheet = this.#sheet;
@@ -807,7 +813,7 @@ export class RollView {
     return dynamics({
       boxed: (note) => {
         const own = byId.get(note.key);
-        return own ? light.note(own) : 0;
+        return own ? light.unfaded(own) : 0;
       },
       accidentals: true,
     });

@@ -85,6 +85,14 @@ describe('the roll’s notes unlit, on the way from the ideas', () => {
     assert.equal(lightOf([], 0, 0, head, 1).note(far), 0);
   });
 
+  it('stay as they are, for the notes a stop keeps, whatever share of them the fader shows', () => {
+    for (const share of [1, 0.4, 0]) {
+      const light = lightOf([chosen(1, 1)], 0, 0, head, share, 0, 0.5);
+      assert.deepEqual([light.unfaded(far), light.unfaded(held)], [0.5, 1]);
+      assert.equal(light.note(far), share * 0.5);
+    }
+  });
+
   it('give way to a level where it takes their place: around the line, and in the chosen idea’s passage', () => {
     const playing = lightOf([], 0, 1, head, 1, 1, 0.5);
     assert.equal(playing.note(near), 0);

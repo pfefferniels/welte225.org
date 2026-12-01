@@ -78,11 +78,34 @@ export const STOPS: readonly Stop[] = [
  */
 export const FORK = STOPS.findIndex((stop) => stop.branch !== undefined) - 1;
 export const END = FORK + 1;
-/** The ideas' stop, where the page opens. */
+/** The ideas' stop, where the page opens, and the corrections'. */
 export const IDEAS = STOPS.findIndex(({ shows }) => shows.the === 'ideas');
+const DYNAMICS = STOPS.findIndex(({ shows }) => shows.the === 'dynamics');
 /** The stop at the end of a branch. */
 export const endOf = (branch: number): number =>
   STOPS.findIndex((stop, index) => index > FORK && stop.branch === branch);
+
+/**
+ * How much wider than the others the way between two groups is on the track; the way from the inner
+ * voice, for its two names; and the way from the ideas, wider still: a third of the track and more.
+ */
+const APART = 1.35;
+const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = { inner: APART, ideas: 2.2 };
+
+/** Where the stops of the trunk and the branches' ends stand on the track, from 0 to 1. */
+export function placesOf(all: readonly Pick<Stop, 'group' | 'branch' | 'shows'>[]): number[] {
+  const stops = all.filter((stop) => (stop.branch ?? 0) === 0);
+  const ways = stops
+    .slice(1)
+    .map((stop, i) => WIDE[stops[i].shows.the] ?? (stop.group === stops[i].group ? 1 : APART));
+  const whole = ways.reduce((sum, way) => sum + way, 0) || 1;
+  let gone = 0;
+  return stops.map((_, i) => (i === 0 ? 0 : (gone += ways[i - 1]) / whole));
+}
+
+const PLACES = placesOf(STOPS);
+/** A share of the track as a part of the way from a stop to the next. */
+const partOf = (share: number, stop: number): number => share / (PLACES[stop + 1] - PLACES[stop]);
 
 /**
  * How much of something there is along the way between two stops: from one amount to another, over
@@ -118,8 +141,14 @@ const ALL_THE_WAY = [0, 1] as const;
  * begin to give way. Before it the way is theirs, and it is the widest on the track.
  */
 export const GIVING_WAY = 0.86;
-/** A part of the way past `GIVING_WAY`, as a place along the whole way. */
-const late = (part: number): number => GIVING_WAY + (1 - GIVING_WAY) * part;
+
+/**
+ * How much of the track on either side of the dynamics shows them alone: nothing of the ideas
+ * before them, nothing of the base text after.
+ */
+const ALONE = 0.02;
+/** The shortest part of a way over which something comes or goes whole without a leap. */
+const QUICK = 0.055;
 
 /**
  * How much of the inner voice's sound shows at the ideas: it is still sung there, as loud as at the
@@ -146,39 +175,51 @@ const UNLIT = 0.5;
 
 /** Where on the way from the ideas the roll's notes begin to come in unlit: a little before `GIVING_WAY`. */
 const NOTES_COME = 0.7;
+/**
+ * Where on the way from the ideas the dynamics stand alone, and where they begin to come: once the
+ * ideas are gone.
+ */
+const ALONE_FROM = 1 - partOf(ALONE, IDEAS);
+const IDEAS_GONE = ALONE_FROM - QUICK;
 /** Over which part of the way from the ideas their words go: from a little before `GIVING_WAY`. */
-const WORDS_GO = [0.76, late(0.8)] as const;
+const WORDS_GO = [0.76, IDEAS_GONE] as const;
 
 /**
  * From the ideas: as the piece is played less and less exaggerated the inner voice goes, as slowly
  * as its humming; a little before `GIVING_WAY` the roll's notes come in unlit under the words, to
  * `UNLIT` by it, and move from where the MPM renders them to where they were played. Around it the
- * words go, slowly; the notes the dynamics show move from their staff rows to their loudness as the
- * rest of them goes.
+ * words go, slowly, and with them those of the roll's notes the dynamics do not show; only then do
+ * the dynamics come, the notes they show moving from their staff rows to their loudness, and they
+ * stand alone from `ALONE_FROM`.
  */
 const FROM_IDEAS: Way = {
   words: { from: 1, to: 0, over: WORDS_GO },
-  roll: { from: 1, to: 0, over: [late(0.4), 1] },
+  roll: { from: 1, to: 0, over: [IDEAS_GONE - QUICK, IDEAS_GONE] },
   notes: { from: 0, to: UNLIT, over: [NOTES_COME, GIVING_WAY] },
   voice: { from: VOICE_AT_IDEAS, to: 0, over: [0, GIVING_WAY] },
   left: held(0),
-  right: { from: 0, to: 1, over: [late(0), 1] },
+  right: { from: 0, to: 1, over: [IDEAS_GONE, ALONE_FROM] },
   move: { from: 0, to: 1, over: [NOTES_COME, GIVING_WAY] },
 };
 
-/** Where on the way from the dynamics to the base text the notes are back in their staff rows. */
+/**
+ * Where on the way from the dynamics to the base text they stop standing alone, and where the
+ * notes are back in their staff rows.
+ */
+const ALONE_TO = partOf(ALONE, DYNAMICS);
 const BACK = 0.5;
 
 /**
- * From the dynamics to the base text: the notes shown go back from their loudness to their staff
- * rows while the rest come back, and only then does each come apart into its readings.
+ * From the dynamics to the base text: once they have stood alone, the notes shown go back from their
+ * loudness to their staff rows while the rest come back, and only then does each come apart into
+ * its readings.
  */
 const FROM_DYNAMICS: Way = {
   words: held(0),
   roll: held(0),
   notes: held(0),
   voice: held(0),
-  left: { from: 1, to: 0, over: [0, BACK] },
+  left: { from: 1, to: 0, over: [ALONE_TO, BACK] },
   right: { from: 0, to: 1, over: [BACK, 1] },
   move: { from: 0, to: 1, over: [BACK, 1] },
 };
@@ -218,24 +259,6 @@ export const nearest = (at: number, branch = 0): number => {
   const place = clamp(at - first >= TURNS[first] ? first + 1 : first, 0, END);
   return place <= FORK ? place : endOf(branch);
 };
-
-/**
- * How much wider than the others the way between two groups is on the track; the way from the inner
- * voice, for its two names; and the way from the ideas, wider still: a third of the track and more.
- */
-const APART = 1.35;
-const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = { inner: APART, ideas: 2.2 };
-
-/** Where the stops of the trunk and the branches' ends stand on the track, from 0 to 1. */
-export function placesOf(all: readonly Pick<Stop, 'group' | 'branch' | 'shows'>[]): number[] {
-  const stops = all.filter((stop) => (stop.branch ?? 0) === 0);
-  const ways = stops
-    .slice(1)
-    .map((stop, i) => WIDE[stops[i].shows.the] ?? (stop.group === stops[i].group ? 1 : APART));
-  const whole = ways.reduce((sum, way) => sum + way, 0) || 1;
-  let gone = 0;
-  return stops.map((_, i) => (i === 0 ? 0 : (gone += ways[i - 1]) / whole));
-}
 
 const along = ({ from, to, over }: Ramp, way: number): number =>
   from + (to - from) * smoothstep(over[0], over[1], way);

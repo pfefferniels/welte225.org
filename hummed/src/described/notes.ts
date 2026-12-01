@@ -40,6 +40,8 @@ export interface Lit {
 /** How visible the notes are: each note, and anything else sounding at a time. */
 export interface Light {
   readonly note: (note: RollNote) => number;
+  /** How visible a note is whatever share of the roll's notes the fader shows: those a stop keeps as the rest go. */
+  readonly unfaded: (note: RollNote) => number;
   readonly at: (ms: Ms) => number;
   /** How much of the pedals is visible everywhere. */
   readonly rest: number;
@@ -113,11 +115,13 @@ export function lightOf(
     alpha,
     fade: [BEHIND[0] - BEHIND[1], AHEAD[1] - AHEAD[0]] as const,
   });
+  const unfaded = ({ id, mpm }: RollNote): number =>
+    Math.max(whole, unlitOver(mpm.ms, mpm.msEnd), own.get(id) ?? 0, ownAround(mpm.ms, mpm.msEnd));
   return {
     any,
     rest,
-    note: ({ id, mpm }) =>
-      share * Math.max(whole, unlitOver(mpm.ms, mpm.msEnd), own.get(id) ?? 0, ownAround(mpm.ms, mpm.msEnd)),
+    note: (note) => share * unfaded(note),
+    unfaded,
     at: (ms) =>
       share *
       Math.max(

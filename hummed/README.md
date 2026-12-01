@@ -136,7 +136,10 @@ a stroke; ×1: as written), laid out once at their largest so that they never mo
 (`words-text.ts`). The inner voice's sound, still hummed, shows faintly at Ideas and goes as slowly as
 the humming; a little before `GIVING_WAY` the roll's notes come in unlit, to half their strength,
 moving from where the MPM renders them to where they were played. Around `GIVING_WAY` the words go,
-slowly; the notes Dynamics shows move from their staff rows to their loudness, and the rest go.
+slowly, and with them the roll's notes that Dynamics does not show; only once both are gone does
+Dynamics come, close to its stop, the notes it shows moving from their staff rows to their loudness.
+For two hundredths of the track on either side of Dynamics (`ALONE`) nothing else shows: nothing of
+the ideas before it, nothing of the base text after.
 
 Dynamics, the corrections' only stop, draws the roll's y axis as loudness (`base-dynamics.ts`): a scale
 of velocity (`velocityScale`, `Sheet.loud`) as the mapping that reaches every note leaves it, each tick
@@ -152,14 +155,14 @@ sampled grand as the roll played it, with its sustain pedal, first without the s
 it, its hollow marks brought forward while the first sounds and its solid ones while the second
 does. It stops when the pointer leaves, the fader moves or the piece plays. The work file corrects
 nothing but the velocities, so there is no stop for timing; nor any pedal, so the pedal rows come with
-the takes' readings. On the way to Base Text the notes go back to their staff rows as the rest come back,
-and only then does each come apart into its readings.
+the takes' readings. Past its stretch alone, on the way to Base Text the notes go back to their staff
+rows as the rest come back, and only then does each come apart into its readings.
 
 | Stop                   | The roll shows                                                                                                                                                                    | Played from the line                                                                                                                                                                               |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inner voice            | the voice alone, as it sounds                                                                                                                                                     | the accompaniment (`reduction/harmonies.mei`) with the melody sung over it two octaves down: the elaboration table's point `INNER`                                                                 |
 | Ideas                  | the ideas' words over their passages, as large as the piece is exaggerated, over the inner voice's sound, faint; an idea's notes when it is pointed at or chosen                  | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to Dynamics |
-| Dynamics (Corrections) | on a scale of velocity, the notes each shift of loudness reaches, where the mapping had them and where the shift put them, with the notes around; a hull round each shift's notes | the piece as Grünfeld plays it                                                                                                                                                                     |
+| Dynamics (Corrections) | on a scale of velocity, the notes each shift of loudness reaches, as mapped and as shifted, with the notes around; a hull round each shift's notes; alone a moment on either side | the piece as Grünfeld plays it                                                                                                                                                                     |
 | Base Text              | each note split into the takes' readings, and each take's pedals                                                                                                                  | the same                                                                                                                                                                                           |
 | R4 · St2, r1 · Wi1     | after the fork, a branch per take: the scan of the copy its version is on, with the holes marked that the two takes' versions do not share                                        | the same                                                                                                                                                                                           |
 
