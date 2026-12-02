@@ -1,7 +1,7 @@
 // The canvas the roll is drawn on: its layout, zoom and scroll, the mapping from time, staff position
 // and velocity to pixels, and the page's colours. RollView sets it; every painter reads it.
 import type { Ms } from '../shared/units.ts';
-import { solidity, tallness, type LoudnessScale, type Rect, type Rows } from './geometry.ts';
+import { clamp, lerp, solidity, tallness, type LoudnessScale, type Rect, type Rows } from './geometry.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 
 /** The height of a row of remarks about the whole piece, and of the ruler. */
@@ -12,11 +12,9 @@ export const PEDAL = 9;
 export const PEDAL_ROW = PEDAL + 4;
 /** How far the roll scrolls past its end. */
 export const AFTER = 60;
-/**
- * How far under the ruler the stop's panel reaches, with a sentence and its buttons, and room for
- * the heading of a scale under it.
- */
-const PANEL = 140;
+
+/** The least and the most a note's height in proportion to its velocity is, in notes at the scale's level. */
+const EVEN = [0.15, 4] as const;
 
 /** The pedal rows drawn, in order: each pedal's kind and its label. */
 export type PedalRows = readonly (readonly [PedalKind, string])[];
@@ -56,7 +54,7 @@ export interface NoteRect extends Rect {
 export class Sheet {
   readonly c: CanvasRenderingContext2D;
   #palette: Palette | null = null;
-  readonly #rgb = new Map<string, string | null>();
+  readonly #rgb = new Map<string, readonly number[] | null>();
   width = 0;
   height = 0;
   /** The heights of the panels lying over the sheet's top and bottom; only the ground is drawn there. */
@@ -76,8 +74,6 @@ export class Sheet {
   left = 0;
   down = 0;
   scale: LoudnessScale = { level: 1, perOctave: 1 };
-  /** The scale of velocity the dynamics are drawn on, from its bottom to its top. */
-  velocities: { readonly lo: number; readonly hi: number } = { lo: 0, hi: 127 };
 
   constructor(c: CanvasRenderingContext2D) {
     this.c = c;
@@ -113,8 +109,8 @@ export class Sheet {
     return this.#palette;
   }
 
-  /** A colour at an alpha, as `rgba()`; the canvas normalises the colour to hex first. */
-  tint(colour: string, alpha: number): string {
+  /** A colour's red, green and blue, as the canvas normalises it to hex; null for one it does not. */
+  #channels(colour: string): readonly number[] | null {
     let rgb = this.#rgb.get(colour);
     if (rgb === undefined) {
       this.c.fillStyle = colour;
@@ -122,11 +118,29 @@ export class Sheet {
         /^#(..)(..)(..)$/
           .exec(this.c.fillStyle)
           ?.slice(1)
-          .map((part) => parseInt(part, 16))
-          .join(', ') ?? null;
+          .map((part) => parseInt(part, 16)) ?? null;
       this.#rgb.set(colour, rgb);
     }
-    return rgb === null ? (alpha > 0.5 ? colour : 'transparent') : `rgba(${rgb}, ${alpha.toFixed(3)})`;
+    return rgb;
+  }
+
+  /** A colour at an alpha, as `rgba()`. */
+  tint(colour: string, alpha: number): string {
+    const rgb = this.#channels(colour);
+    return rgb === null
+      ? alpha > 0.5
+        ? colour
+        : 'transparent'
+      : `rgba(${rgb.join(', ')}, ${alpha.toFixed(3)})`;
+  }
+
+  /** A colour a part `t` of the way from one to another, as `rgb()`; the nearer where either is not known. */
+  mix(from: string, to: string, t: number): string {
+    if (t <= 0) return from;
+    if (t >= 1) return to;
+    const [a, b] = [this.#channels(from), this.#channels(to)];
+    if (!a || !b) return t < 0.5 ? from : to;
+    return `rgb(${a.map((value, k) => Math.round(value + (b[k] - value) * t)).join(', ')})`;
   }
 
   /** The lower edge of the notes' area; the pedal rows lie below it. */
@@ -149,12 +163,6 @@ export class Sheet {
   y(row: number): number {
     return this.top + this.head + this.rows.pad + (this.rows.hi - row + 0.5) * this.rows.rowH;
   }
-  /** The height of a velocity on the dynamics' scale: up the notes' area, below the stop's panel. */
-  loud(velocity: number): number {
-    const { lo, hi } = this.velocities;
-    const [top, bottom] = [this.top + PANEL, this.floor - this.rows.rowH];
-    return bottom - ((velocity - lo) / Math.max(1, hi - lo)) * Math.max(0, bottom - top);
-  }
   /** The top of pedal row `row`. */
   pedalRow(row: number): number {
     return this.floor + 6 + row * PEDAL_ROW;
@@ -164,9 +172,16 @@ export class Sheet {
     return xb >= 0 && xa <= this.width;
   }
 
-  /** A note's box in its position's row: the louder, the taller and the more solid. */
-  rect(note: { readonly step: number }, sounded: Sounded): NoteRect {
-    const h = this.rows.unit * tallness(this.scale, sounded.velocity);
+  /**
+   * A note's box in its position's row: the louder, the taller and the more solid. Its height is as
+   * the loudness scale has it, which tells the louder notes apart and draws the softer ones alike;
+   * or, as far as `even` says, in proportion to its velocity, which tells the softer ones apart too.
+   */
+  rect(note: { readonly step: number }, sounded: Sounded, even = 0): NoteRect {
+    const tall = tallness(this.scale, sounded.velocity);
+    const h =
+      this.rows.unit *
+      (even <= 0 ? tall : lerp(tall, clamp(sounded.velocity / this.scale.level, EVEN[0], EVEN[1]), even));
     return {
       x: this.x(sounded.ms),
       y: this.y(note.step) - h / 2,

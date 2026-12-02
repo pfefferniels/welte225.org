@@ -1,6 +1,8 @@
-// The corrections' texts at the Dynamics stop, laid out (page/base-words.ts).
+// The corrections' texts at the Corrections stop, laid out (page/base-words.ts), and the captions
+// over the roll at the stops after the ideas (base-reasons.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { captionPlace } from '../src/page/base-reasons.ts';
 import { atRest, inView, litOver, unrepeated, type Hung } from '../src/page/base-words.ts';
 
 const LINE = 20;
@@ -64,5 +66,29 @@ describe('the corrections’ texts', () => {
     assert.deepEqual(litOver({ xa: -100, xb: 60, top: 300, w: 200 }, LINE, room).cx, 122);
     // a hull high up: the text stays under the room's top
     assert.equal(litOver({ ...hung(300, 200), top: 40 }, LINE, room).cy, room.top + LINE / 2);
+  });
+});
+
+describe('a caption over the roll', () => {
+  const top = { top: 80, left: 16, right: 1384 };
+  /** The stop's panel at the left under the ruler, and the zoom at the right. */
+  const panel = { x: 16, y: 78, w: 430, h: 110 };
+  const zoom = { x: 1300, y: 78, w: 84, h: 24 };
+  it('stands at the top, in the widest stretch beside what lies over the roll', () => {
+    assert.deepEqual(captionPlace(top, [panel, zoom], 600, 40), { left: 456, right: 1290, top: 80 });
+    // with nothing over the roll, across it
+    assert.deepEqual(captionPlace(top, [], 600, 40), { left: 16, right: 1384, top: 80 });
+    // what lies over the roll lower down is no matter
+    assert.deepEqual(captionPlace(top, [{ ...panel, y: 400 }], 600, 40), { left: 16, right: 1384, top: 80 });
+  });
+  it('goes under what lies over the roll where the stretch beside it is narrow', () => {
+    const narrow = { ...top, right: 700 };
+    assert.deepEqual(captionPlace(narrow, [panel, { ...zoom, x: 616 }], 600, 40), {
+      left: 16,
+      right: 700,
+      top: 198,
+    });
+    // a narrower caption fits beside it
+    assert.equal(captionPlace(narrow, [panel, { ...zoom, x: 616 }], 140, 40).top, 80);
   });
 });

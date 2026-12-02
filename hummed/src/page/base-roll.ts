@@ -1,0 +1,388 @@
+// The stops after the ideas on the piano roll (base.ts): every note of the roll in its staff row, as
+// long and as loud as the step of the chain the fader is at has it, as tall as it is loud, so that
+// the softest notes, where most corrections are, are told apart too (sheet.ts, `rect`). From
+// Corrections to Base Text the corrections are undone: each note a shift softened grows back into
+// the dotted outline of its loudness as mapped, inside its shift's hull; then every note shrinks or
+// grows as the mapping is undone, to as loud as it was read. From Base Text to Emulation the choice
+// is undone: a note the takes read alike turns the colour of both, one they read otherwise the
+// colour of the copy whose take the base text follows, and the reading set aside comes out of it,
+// dashed, in the other copy's colour, where that take has it. The pedals come apart the same way.
+// What is said over the notes, the reasons, base-reasons.ts draws.
+import type { Hearing } from './audition.ts';
+import type { Base, Read, ReadNote } from './base.ts';
+import type { Rests } from './fader.ts';
+import { clamp, HULL, HULL_REACH, hullOf, lerp, type Point, type Rect } from './geometry.ts';
+import { soft } from './marks.ts';
+import { paintBox, type Drawn } from './notes.ts';
+import type { Press } from './piece.ts';
+import type { ThingAt } from './pointer.ts';
+import { PEDAL, type NoteRect, type PedalRows, type Sheet } from './sheet.ts';
+import type { Signature } from './staff.ts';
+
+/** The opacity of a reading set aside's fill, relative to the one taken, where it is drawn alone. */
+export const ASIDE = 0.3;
+/** How much of the notes no shift reaches shows while the shifts are: as much as of the roll's notes unlit. */
+const BACK = 0.5;
+/** Velocities this close are the same: the layers keep four decimals, the roll's notes all of them. */
+const SAME = 0.01;
+/** Boxes at least this tall are edged in the roll's ground, so that overlapping ones stay apart. */
+const EDGED = 6;
+
+/** What can be pointed at: the roll's notes, and other things (a grace note, a note no take plays, a hole, a hull). */
+export interface Found {
+  readonly rects: Drawn[];
+  readonly things: ThingAt[];
+}
+
+/** How the stops are drawn in a frame. */
+export interface RestsFrame {
+  readonly rests: Rests;
+  /** How strongly a note is drawn where the roll's own notes come in unlit, before the stops have it whole. */
+  readonly boxed: (note: ReadNote) => number;
+  /**
+   * On the way to a copy's paper: the opacity of everything, and the take whose readings the paper
+   * draws instead, as they turn into its holes.
+   */
+  readonly whole?: number;
+  readonly without?: number;
+  /** The shift whose hull is emphasized, by its call; which version of which shift's stretch sounds. */
+  readonly lit: string | null;
+  readonly heard: Hearing | null;
+}
+
+/** A shift's notes as drawn, where they are and where the mapping had them: its texts stand over these. */
+export interface Hung {
+  readonly call: string;
+  readonly rects: readonly Rect[];
+  readonly first: number;
+}
+
+/** How a reading is drawn: in the colour of the copy its take stands for, or of both where the takes read it alike. */
+export interface Look {
+  readonly colour: string;
+  readonly taken: boolean;
+  readonly alike: boolean;
+}
+
+/** Whether the takes read a note alike: more than one plays it, and they do not differ. */
+export const alike = (note: Pick<ReadNote, 'readings' | 'differs'>): boolean =>
+  note.differs.length === 0 && note.readings.filter((reading) => reading !== null).length > 1;
+
+/** A copy's colour, by the take that stands for it. */
+export const copyColour = (sheet: Sheet, take: number): string =>
+  sheet.palette.takes[take % sheet.palette.takes.length];
+
+/** How a take's reading of a note is drawn at the emulation. */
+export const lookOf = (sheet: Sheet, note: ReadNote, take: number): Look => {
+  const both = alike(note);
+  return {
+    colour: both ? sheet.palette.faint : copyColour(sheet, take),
+    taken: take === note.base,
+    alike: both,
+  };
+};
+
+/** A reading's box at the emulation: in its note's row, as long as the take has it, as tall as loud. */
+export const readingRect = (sheet: Sheet, note: ReadNote, read: Read): NoteRect =>
+  sheet.rect(note.written, read, 1);
+
+/** The colour a note is drawn in as the roll's: by its hand, a grace note's its own. */
+const handColour = (sheet: Sheet, note: ReadNote): string =>
+  !note.note ? sheet.palette.grace : note.note.part === 1 ? sheet.palette.right : sheet.palette.left;
+
+const between = (a: NoteRect, b: NoteRect, t: number): NoteRect =>
+  t <= 0
+    ? a
+    : t >= 1
+      ? b
+      : {
+          x: lerp(a.x, b.x, t),
+          y: lerp(a.y, b.y, t),
+          w: lerp(a.w, b.w, t),
+          h: lerp(a.h, b.h, t),
+          ink: lerp(a.ink, b.ink, t),
+        };
+
+/** Pedal presses in the pedal rows: a colour, a band of the row's height (0 top to 1 bottom), filled or dashed. */
+interface Pressed {
+  readonly presses: readonly Press[];
+  readonly colour: string;
+  readonly alpha: number;
+  readonly from: number;
+  readonly to: number;
+  readonly dashed: boolean;
+}
+
+function paintPresses(sheet: Sheet, pedals: PedalRows, sets: readonly Pressed[]): void {
+  const { c, width, floor } = sheet;
+  c.save();
+  c.beginPath();
+  c.rect(0, floor, width, sheet.foot);
+  c.clip();
+  c.lineWidth = 1;
+  for (const { presses, colour, alpha, from, to, dashed } of sets) {
+    if (alpha <= 0.01) continue;
+    c.fillStyle = colour;
+    c.strokeStyle = colour;
+    c.setLineDash(dashed ? [2, 2] : []);
+    pedals.forEach(([kind], row) => {
+      const y = sheet.pedalRow(row) + from * PEDAL;
+      const h = Math.max(2, (to - from) * PEDAL);
+      for (const press of presses) {
+        if (press.kind !== kind) continue;
+        const [xa, xb] = [sheet.x(press.ms), sheet.x(press.msEnd)];
+        if (!sheet.seen(xa, xb)) continue;
+        c.globalAlpha = alpha * (dashed ? 0.45 : 1);
+        c.fillRect(xa, y, Math.max(1, xb - xa), h);
+        if (!dashed) continue;
+        c.globalAlpha = alpha;
+        c.strokeRect(xa + 0.5, y + 0.5, Math.max(1, xb - xa - 1), h - 1);
+      }
+    });
+  }
+  c.setLineDash([]);
+  c.restore();
+  c.globalAlpha = 1;
+}
+
+/** How a hull is drawn: its outline's opacity and width, and its fill's opacity. */
+interface HullLook {
+  readonly line: number;
+  readonly width: number;
+  readonly fill: number;
+}
+/** A shift's hull at rest, and emphasized. */
+const HULLS: HullLook = { line: 0.4, width: 1, fill: 0.035 };
+const HULL_LIT: HullLook = { line: 0.9, width: 1.5, fill: 0.08 };
+
+/** The hulls at opacity `amount`, the one of the shift `lit` emphasized over the rest. */
+function paintHulls(sheet: Sheet, hulls: readonly ThingAt[], amount: number, lit: string | null): void {
+  const { c, palette } = sheet;
+  c.strokeStyle = palette.ink;
+  c.fillStyle = palette.ink;
+  const paint = (outline: readonly Point[], look: HullLook): void => {
+    soft(c, outline);
+    c.globalAlpha = look.fill * amount;
+    c.fill();
+    c.globalAlpha = look.line * amount;
+    c.lineWidth = look.width;
+    c.stroke();
+  };
+  for (const { thing, outline } of hulls) if (outline && thing.id !== lit) paint(outline, HULLS);
+  const one = hulls.find(({ thing }) => thing.id === lit);
+  if (one?.outline) paint(one.outline, HULL_LIT);
+  c.lineWidth = 1;
+  c.globalAlpha = 1;
+}
+
+/** A note as the frame draws it: the reading taken, and those set aside. */
+interface Placed {
+  readonly note: ReadNote;
+  readonly box: NoteRect | null;
+  readonly colour: string;
+  readonly alpha: number;
+  /** Where the mapping had it, for a note a shift softened, while that is shown. */
+  readonly was: NoteRect | null;
+  readonly aside: readonly { readonly r: NoteRect; readonly colour: string }[];
+}
+
+/**
+ * The stops after the ideas as far as the frame has them. Returns what can be pointed at, and each
+ * shift's notes as drawn, for its text.
+ */
+export function paintRests(
+  sheet: Sheet,
+  base: Base,
+  frame: RestsFrame,
+  pedals: PedalRows,
+  signature: Signature,
+): Found & { readonly hung: readonly Hung[] } {
+  const { c, palette } = sheet;
+  const { shown, shifts, mapping, apart, said } = frame.rests;
+  const { readings, corrected } = base;
+  const whole = frame.whole ?? 1;
+  const without = frame.without ?? -1;
+  const { heard } = frame;
+  const before = heard?.version === 'before' ? corrected.without.get(heard.call) : undefined;
+  const sounding = new Set(
+    heard
+      ? (corrected.shifts.find(({ shift }) => shift.call === heard.call)?.notes ?? []).map(({ key }) => key)
+      : [],
+  );
+  // a shift's dotted outline is filled as the shift is undone, and goes with its text; meanwhile
+  // the notes no shift reaches stand back
+  const outlined = said.shifts * (1 - shifts) * whole;
+  const reached = new Set(corrected.shifts.flatMap(({ notes }) => notes.map(({ key }) => key)));
+  const standing = lerp(1, BACK, said.shifts);
+
+  const placed: Placed[] = [];
+  for (const note of readings.notes) {
+    const taken = note.readings[note.base];
+    if (!taken) continue;
+    const { gave, written } = note;
+    const corrected = before?.get(note.id) ?? gave.velocity;
+    const velocity = lerp(lerp(corrected, note.mapped, shifts), taken.velocity, mapping);
+    // as the roll's own notes where they come from the ideas, then as tall as loud
+    const box = sheet.rect(written, { ms: gave.ms, msEnd: gave.msEnd, velocity }, shown);
+    const both = alike(note);
+    // what the paper draws turning into its holes, this does not
+    const papered = without >= 0 && (note.base === without || (both && note.readings[without] !== null));
+    const aside = note.readings.flatMap((read, take) =>
+      read && take !== note.base && take !== without && !both && apart > 0.003
+        ? [{ r: between(box, readingRect(sheet, note, read), apart), colour: copyColour(sheet, take) }]
+        : [],
+    );
+    const xa = Math.min(box.x, ...aside.map(({ r }) => r.x));
+    const xb = Math.max(box.x + box.w, ...aside.map(({ r }) => r.x + r.w));
+    if (!sheet.seen(xa - 14, xb)) continue;
+    const shifted = outlined > 0.01 && Math.abs(note.mapped - gave.velocity) > SAME && note.note !== null;
+    placed.push({
+      note,
+      box: papered ? null : box,
+      colour: sheet.mix(handColour(sheet, note), lookOf(sheet, note, note.base).colour, apart),
+      alpha: lerp(frame.boxed(note), reached.has(note.id) ? 1 : standing, shown) * whole,
+      was: shifted ? sheet.rect(written, { ...gave, velocity: note.mapped }, shown) : null,
+      aside,
+    });
+  }
+
+  // the hulls round the shifts' notes, reaching to where the mapping had them, under the notes
+  const hung: Hung[] = [];
+  const things: ThingAt[] = [];
+  if (said.shifts * whole > 0.01) {
+    const at = new Map(placed.map((one) => [one.note.id, one]));
+    const hulls: ThingAt[] = [];
+    for (const { shift, notes } of corrected.shifts) {
+      const rects = notes.flatMap(({ key }): Rect[] => {
+        const one = at.get(key);
+        if (!one?.box) return [];
+        const { box, was } = one;
+        if (!was) return [box];
+        const [top, bottom] = [Math.min(box.y, was.y), Math.max(box.y + box.h, was.y + was.h)];
+        return [{ ...box, y: top, h: bottom - top }];
+      });
+      if (rects.length === 0) continue;
+      const xa = Math.min(...rects.map((r) => r.x)) - HULL;
+      const xb = Math.max(...rects.map((r) => r.x + r.w)) + HULL;
+      hung.push({ call: shift.call, rects, first: Math.min(...notes.map(({ sounded }) => sounded.ms)) });
+      if (!sheet.seen(xa, xb)) continue;
+      const outline = hullOf(rects, sheet.gutter - HULL_REACH, sheet.width + HULL_REACH);
+      const ys = outline.map((p) => p.y);
+      const [ya, yb] = [Math.min(...ys), Math.max(...ys)];
+      hulls.push({ thing: { kind: 'shift', id: shift.call }, x: xa, y: ya, w: xb - xa, h: yb - ya, outline });
+    }
+    paintHulls(sheet, hulls, said.shifts * whole, frame.lit);
+    if (said.shifts * whole >= 0.5) things.push(...hulls);
+  }
+
+  // the loudest first, so that a soft note over a loud one stays visible, each edged in the ground
+  const order = [...placed].sort((a, b) => (b.box?.h ?? 0) - (a.box?.h ?? 0));
+  c.lineWidth = 1;
+  for (const { note, box, colour, alpha } of order) {
+    if (!box || alpha <= 0.01) continue;
+    paintBox(sheet, note.written, box, colour, alpha, signature);
+    if (box.h < EDGED) continue;
+    c.globalAlpha = 0.8 * alpha;
+    c.strokeStyle = palette.roll;
+    sheet.rounded(box.x + 0.5, box.y + 0.5, Math.max(1, box.w - 1), box.h - 1, 2.5);
+    c.stroke();
+  }
+
+  // where a shift had a note before it softened it, dotted; the notes heard, outlined
+  c.strokeStyle = palette.ink;
+  c.lineWidth = 1;
+  c.setLineDash([1.5, 2.5]);
+  for (const { was, box } of placed) {
+    if (!was || !box || outlined <= 0.01) continue;
+    c.globalAlpha = 0.75 * outlined;
+    sheet.rounded(was.x + 0.5, was.y + 0.5, Math.max(1, was.w - 1), Math.max(1, was.h - 1), 2.5);
+    c.stroke();
+  }
+  c.setLineDash([]);
+  if (heard) {
+    c.lineWidth = 1.5;
+    for (const { note, box } of placed) {
+      if (!box || !sounding.has(note.id)) continue;
+      c.globalAlpha = 0.9 * whole;
+      sheet.rounded(box.x - 1.5, box.y - 1.5, box.w + 3, box.h + 3, 3.5);
+      c.stroke();
+    }
+  }
+
+  // the readings set aside over the ones taken, dashed in their copy's colour
+  c.lineWidth = 1.3;
+  c.setLineDash([3, 2]);
+  for (const { aside } of placed)
+    for (const { r, colour } of aside) {
+      c.strokeStyle = colour;
+      c.globalAlpha = apart * whole;
+      sheet.rounded(r.x + 0.65, r.y + 0.65, Math.max(1, r.w - 1.3), Math.max(1, r.h - 1.3), 2);
+      c.stroke();
+    }
+  c.setLineDash([]);
+
+  // a dotted place where the score has a note no take plays, once the takes come apart
+  const places = apart * whole;
+  c.strokeStyle = palette.ink;
+  c.lineWidth = 1;
+  c.setLineDash([1.5, 2.5]);
+  const tall = clamp(sheet.rows.unit * 0.5, 3, 7);
+  for (const { id, written, ms } of readings.unplayed) {
+    const x = sheet.x(ms);
+    if (!sheet.seen(x - 4, x + 18) || places <= 0.01) continue;
+    const place = { x: x - 2.5, y: sheet.y(written.step) - tall - 3, w: 17, h: 2 * tall + 6 };
+    c.globalAlpha = 0.7 * places;
+    sheet.rounded(place.x, place.y, place.w, place.h, 3);
+    c.stroke();
+    if (places >= 0.5) things.push({ thing: { kind: 'unplayed', id }, ...place });
+  }
+  c.setLineDash([]);
+
+  // the preferred take's pedals as the roll's, coming apart into each take's in its copy's colour
+  const { preferred } = readings;
+  paintPresses(
+    sheet,
+    pedals,
+    readings.presses.map((presses, take): Pressed =>
+      take === preferred
+        ? {
+            presses,
+            colour: sheet.mix(palette.muted, copyColour(sheet, take), apart),
+            alpha: 0.8 * shown * whole,
+            from: 0,
+            to: lerp(1, 0.45, apart),
+            dashed: false,
+          }
+        : {
+            presses,
+            colour: copyColour(sheet, take),
+            alpha: 0.8 * apart * whole,
+            from: 0.55,
+            to: 1,
+            dashed: true,
+          },
+    ),
+  );
+  c.globalAlpha = 1;
+
+  // pointed at by the note's box, or with its readings apart, by all of them, once the stops have
+  // the notes and while the paper has not
+  const rects: Drawn[] = [];
+  for (const { note, box, aside } of placed) {
+    if (shown * whole < 0.5) continue;
+    const all = [...(box ? [box] : []), ...(apart >= 0.5 ? aside.map(({ r }) => r) : [])];
+    if (all.length === 0) continue;
+    const xa = Math.min(...all.map((r) => r.x));
+    const ya = Math.min(...all.map((r) => r.y));
+    const r = {
+      x: xa,
+      y: ya,
+      w: Math.max(...all.map((one) => one.x + one.w)) - xa,
+      h: Math.max(...all.map((one) => one.y + one.h)) - ya,
+      ink: 1,
+    };
+    if (note.note) rects.push({ note: note.note, ...r });
+    else things.push({ thing: { kind: 'grace', id: note.id }, ...r });
+  }
+  return { rects, things, hung };
+}

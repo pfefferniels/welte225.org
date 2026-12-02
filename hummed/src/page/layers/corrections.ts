@@ -64,13 +64,6 @@ export function mapped(points: readonly (readonly [number, number])[], value: nu
   return y0 + ((value - x0) * (y1 - y0)) / (x1 - x0);
 }
 
-/** What a mapping takes to `value`: the inverse of `mapped`, for a mapping that rises throughout. */
-export const unmapped = (points: readonly (readonly [number, number])[], value: number): number =>
-  mapped(
-    points.map(([x, y]) => [y, x] as const),
-    value,
-  );
-
 /** The work file's `MakeChoice`: the take preferred where the takes differ. */
 function choiceOf(work: unknown): Corrections['choice'] {
   for (const { id, name, options } of callsOf(work)) {

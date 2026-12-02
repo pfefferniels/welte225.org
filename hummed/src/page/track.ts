@@ -382,7 +382,13 @@ export class Track {
       const end = stop.branch !== undefined;
       const x = end ? last : this.#x(i);
       const y = end && stop.branch !== 0 ? LINE + DROP : LINE;
-      const tick = make('circle', svg, { class: 'tick', cx: x, cy: y, r: TICK });
+      // a branch's end is told by its branch, which the page may colour
+      const tick = make('circle', svg, {
+        class: end ? `tick end-${stop.branch ?? 0}` : 'tick',
+        cx: x,
+        cy: y,
+        r: TICK,
+      });
       // a branch's end has its name on its own side; the fork's ends at the fork, clear of the kink
       const side = i === 0 ? 'start' : end || i === this.#fork || i === this.#trunk - 1 ? 'end' : 'middle';
       const name = make('text', svg, {
