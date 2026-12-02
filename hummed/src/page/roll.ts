@@ -1,13 +1,13 @@
 // The roll's view: what is shown (the fader's stage, the chosen and pointed ideas, the levels, the
 // playhead), the canvas's layout, zoom and scroll, and the frame loop. A frame is painted by
-// ruler.ts, notes.ts, level-notes.ts, base-dynamics.ts, base-notes.ts, paper-roll.ts and words.ts on
-// the sheet (sheet.ts); pointer.ts hit-tests what was last painted.
+// ruler.ts, notes.ts, level-notes.ts, base-roll.ts with base-reasons.ts, paper-roll.ts and words.ts
+// on the sheet (sheet.ts); pointer.ts hit-tests what was last painted.
 import type { Ms } from '../shared/units.ts';
 import type { Hearing } from './audition.ts';
-import { paintDynamics, type DynamicsFrame, type Texts } from './base-dynamics.ts';
-import { paintReadings, type Found } from './base-notes.ts';
+import { paintCaption, paintShiftTexts, type Caption, type Texts } from './base-reasons.ts';
+import { copyColour, paintRests, type Found, type RestsFrame } from './base-roll.ts';
 import type { Base } from './base.ts';
-import { dynamicsOf, pedalsOf, stageAt, STOPS, type Stage } from './fader.ts';
+import { COPIES, pedalsOf, stageAt, STOPS, type Rests, type Stage } from './fader.ts';
 import {
   clamp,
   FARTHEST,
@@ -42,9 +42,8 @@ const PEDALS: PedalRows = [
   ['sustain', 'Ped'],
   ['soft', 'u.c.'],
 ];
-/** Below this much of the dynamics, the roll's own notes and the readings draw every note. */
+/** Below this much of the stops after the ideas, the roll's own notes are drawn as at the ideas. */
 const SHOWN = 0.003;
-const NONE: ReadonlySet<string> = new Set();
 
 /** The most rows of remarks about the whole piece shown above the ruler. */
 const MOST_LANES = 6;
@@ -115,19 +114,16 @@ export class RollView {
   lineAt: (at: { readonly x: number; readonly y: number } | null) => void = () => undefined;
   /** Told after every layout: the ruler's position may have changed. */
   laid: () => void = () => undefined;
-  /**
-   * What the reconstruction rests on, once built; the notes the dynamics show, by key; the roll's
-   * notes by id.
-   */
+  /** What the reconstruction rests on, once built. */
   #base: Base | null = null;
-  #dynamic: ReadonlySet<string> = new Set();
-  #byId: ReadonlyMap<string, RollNote> | null = null;
-  /** The shift whose hull is emphasized at Dynamics, by its call; which version of a shift is heard. */
+  /** The shift whose hull is emphasized at Corrections, by its call; which version of a shift is heard. */
   #shift: string | null = null;
   #heard: Hearing | null = null;
-  /** The corrections' texts, drawn over their hulls. */
+  /** The corrections' texts, drawn over the notes they changed or over the roll. */
   #texts: Texts;
   readonly #paper: PaperOnRoll;
+  /** What lies over the roll at its top, on the canvas: the stop's panel, the zoom. Captions keep clear of it. */
+  #over: readonly Rect[] = [];
   /** Told when a scan turns out unavailable: the caption of its stop changes. */
   scansChanged: () => void = () => undefined;
   /** How a level's notes stand to the chosen idea. */
@@ -268,12 +264,10 @@ export class RollView {
   /** What the reconstruction rests on (base.ts), for the stops after the ideas. */
   set base(base: Base) {
     this.#base = base;
-    this.#dynamic = new Set(base.dynamics.notes.keys());
-    this.#sheet.velocities = base.dynamics.scale;
     this.draw();
   }
 
-  /** The shift whose hull is emphasized at Dynamics, by its call; null for none. */
+  /** The shift whose hull is emphasized at Corrections, by its call; null for none. */
   set shift(call: string | null) {
     if (call === this.#shift) return;
     this.#shift = call;
@@ -449,6 +443,15 @@ export class RollView {
     this.draw();
   }
 
+  /** What lies over the roll at its top, on the canvas; captions over the roll keep clear of it. */
+  set over(rects: readonly Rect[]) {
+    const key = (all: readonly Rect[]): string =>
+      all.map(({ x, y, w, h }) => `${x} ${y} ${w} ${h}`).join(',');
+    if (key(rects) === key(this.#over)) return;
+    this.#over = rects;
+    this.draw();
+  }
+
   /** The size of the chosen idea's panel (null: none); `lineAt` is told where it is to stand. */
   set line(size: { readonly w: number; readonly h: number } | null) {
     if (size?.w === this.#line?.w && size?.h === this.#line?.h) return;
@@ -616,22 +619,17 @@ export class RollView {
     // on a copy's paper, the staff positions give way to the roll's tracks
     const on = this.#onCopy;
     const staffed = on ? 1 - ease(on.gone) : 1;
-    // pedals show everywhere for a remark about the whole piece, and with the takes' readings
+    // pedals show everywhere for a remark about the whole piece, and from the corrections on
     const everywhere = Math.max(light.rest, pedalsOf(stage)) * staffed;
     const any = Math.max(whole, ...lit.map((one) => one.lit));
-    // on the way from the ideas, the notes the dynamics show stay as the rest of the roll's go, until
-    // the dynamics come and draw them, moving
-    const staying = STOPS[stage.left.stop].shows.the === 'ideas' && stage.roll < 1 ? this.#dynamic : NONE;
-    const theirs = dynamicsOf(stage) > SHOWN;
+    // on the way from the ideas the roll's notes stay, unlit, as the rest goes, until the corrections
+    // come and draw them whole
+    const staying = STOPS[stage.left.stop].shows.the === 'ideas' && stage.roll < 1;
+    const theirs = stage.rests.shown > SHOWN;
     const notes = paintNotes(
       sheet,
       this.#loudFirst,
-      staying.size > 0
-        ? {
-            ...light,
-            note: (note) => (!staying.has(note.id) ? light.note(note) : theirs ? 0 : light.unfaded(note)),
-          }
-        : light,
+      staying ? { ...light, note: (note) => (theirs ? 0 : light.unfaded(note)) } : light,
       data.signature,
       sounded,
     );
@@ -763,60 +761,96 @@ export class RollView {
   }
 
   /**
-   * What the stops either side of the fader show of their own: the dynamics coming once the ideas
-   * have given way, the roll's own notes they show (as strongly as `light` has them, whatever share
-   * of the roll's notes it shows) moving to their loudness; the dynamics turning into the base text;
-   * the base text turning into a copy's paper. Returns what can be pointed at.
+   * What the stops after the ideas show, on the piano roll: the corrections coming once the ideas
+   * have given way, the roll's own notes (as strongly as `light` has them, whatever share of the
+   * roll's notes it shows) becoming theirs; the corrections, the choice of take and the emulation
+   * undone one after the other, each with its reason; the take's readings turning into a copy's
+   * paper. Returns what can be pointed at.
    */
   #paintStops(now: number, light: Light): Found {
     const sheet = this.#sheet;
     const data = this.#data;
     const base = this.#base;
-    const { right, move } = this.#stage;
-    const to = STOPS[right.stop].shows;
+    const { right, rests } = this.#stage;
     const none: Found = { rects: [], things: [] };
-    if (!data || !base) return none;
-    if (to.the === 'copy') return this.#paper.paint(this.#onCopy, { data, base, pedals: this.#pedals, now });
-    const byId = (this.#byId ??= new Map(data.notes.map((note) => [note.id, note])));
-    const at = dynamicsOf(this.#stage);
-    const dynamics = (frame: Pick<DynamicsFrame, 'boxed' | 'accidentals'>): Found =>
-      at > SHOWN
-        ? paintDynamics(
-            sheet,
-            base.dynamics,
-            { ...frame, at, lit: this.#shift, heard: this.#heard },
-            data.signature,
-            byId,
-            this.#texts,
-          )
-        : none;
-    if (to.the === 'readings') {
-      // the notes the dynamics show go back to their rows as the rest come back, then all come apart
-      const readings =
-        at < 1
-          ? paintReadings(
-              sheet,
-              base,
-              this.#pedals,
-              {
-                right: right.amount,
-                move,
-                back: { amount: 1 - at, drawn: at > SHOWN ? this.#dynamic : NONE },
-              },
-              data.signature,
-            )
-          : none;
-      const shown = dynamics({ boxed: () => 1, accidentals: false });
-      return { rects: [...readings.rects, ...shown.rects], things: [...readings.things, ...shown.things] };
+    if (!data || !base || rests.shown <= SHOWN) return none;
+    const frame: RestsFrame = {
+      rests,
+      boxed: (note) => (note.note ? light.unfaded(note.note) : 0),
+      lit: this.#shift,
+      heard: this.#heard,
+    };
+    const on = this.#onCopy;
+    const drawn =
+      STOPS[right.stop].shows.the === 'copy'
+        ? this.#paper.paint(on, { data, base, pedals: this.#pedals, now, frame })
+        : paintRests(sheet, base, frame, this.#pedals, data.signature);
+    const texts = paintShiftTexts(sheet, drawn.hung, this.#texts, rests.said.shifts, this.#shift);
+    for (const [caption, amount] of this.#captions(base, rests.said, on?.copy.longer ?? null))
+      paintCaption(sheet, this.#texts.lettering, caption, amount, this.#over);
+    return { rects: drawn.rects, things: [...drawn.things, ...texts] };
+  }
+
+  /**
+   * The captions over the roll, each with how much of it shows: why every note is mapped, why the
+   * base text follows the take it does and the colour of each copy, why a note sounds longer than
+   * its hole (`longer`: by how much, on the copy's paper) and how loud.
+   */
+  #captions(base: Base, said: Rests['said'], longer: { ms: Ms; mm: number } | null): [Caption, number][] {
+    const { palette } = this.#sheet;
+    const { mappings } = base.corrected;
+    const { choice, preferred } = base.readings;
+    const text = (call: string | undefined): Remark | undefined =>
+      call === undefined ? undefined : this.#texts.said.get(call);
+    const all: [Caption, number][] = [];
+    if (said.mapping > 0.01) {
+      const mapping = text(mappings[0]?.call);
+      all.push([
+        {
+          said: mapping?.text ?? 'Every note mapped onto another scale of loudness',
+          draft: mapping?.draft,
+          figures: mappings.map(
+            ({ points }) =>
+              `as read → as mapped: ${points.map(([from, to]) => `${from} → ${to}`).join(', ')}`,
+          ),
+        },
+        said.mapping,
+      ]);
     }
-    if (to.the !== 'dynamics') return none;
-    return dynamics({
-      boxed: (note) => {
-        const own = byId.get(note.key);
-        return own ? light.unfaded(own) : 0;
-      },
-      accidentals: true,
-    });
+    if (said.choice > 0.01) {
+      const chosen = text(choice ?? undefined);
+      all.push([
+        {
+          said:
+            chosen?.text ??
+            `Where the takes differ, the base text follows ${COPIES.at(preferred)?.for ?? 'one'}`,
+          draft: chosen?.draft,
+          figures: [
+            ...COPIES.map((copy, take) => ({
+              colour: copyColour(this.#sheet, take),
+              label: `${copy.for} · ${copy.copy}${take === preferred ? ', taken' : ''}`,
+            })),
+            { colour: palette.faint, label: 'read alike' },
+          ],
+        },
+        said.choice,
+      ]);
+    }
+    if (said.emulation > 0.01)
+      all.push([
+        {
+          said:
+            'A key sounds while its hole lies over the tracker bar' +
+            (longer
+              ? `: ${Math.round(longer.ms)} ms (${longer.mm.toFixed(1)} mm) longer than the hole`
+              : ': a little longer than the hole'),
+          figures: [
+            'How loud, no note’s hole says: the expression holes at the roll’s edges do, for each half of the keyboard',
+          ],
+        },
+        said.emulation,
+      ]);
+    return all;
   }
 
   /** Tells `lineAt` where the chosen idea's panel stands, when that changes. */

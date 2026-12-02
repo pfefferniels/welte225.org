@@ -1,6 +1,5 @@
-// The roll's geometry, independent of the canvas: loudness as height, a scale of velocity, staff
-// rows, the hull round a set of notes, how much of a remark is shown at a zoom, word placement, and
-// zooming.
+// The roll's geometry, independent of the canvas: loudness as height, staff rows, the hull round a
+// set of notes, how much of a remark is shown at a zoom, word placement, and zooming.
 
 export const clamp = (value: number, lo: number, hi: number): number =>
   Math.min(Math.max(value, lo), Math.max(lo, hi));
@@ -56,28 +55,6 @@ export const tallness = (scale: LoudnessScale, velocity: number): number =>
 /** A note's opacity: the louder, the more solid. */
 export const solidity = (scale: LoudnessScale, velocity: number): number =>
   clamp(0.7 + 0.15 * loudness(scale, velocity), 0.3, 1);
-
-/** A scale of velocity up the roll, from `lo` at the bottom to `hi` at the top, and its ticks. */
-export interface VelocityScale {
-  readonly lo: number;
-  readonly hi: number;
-  readonly ticks: readonly number[];
-}
-
-/** The steps a scale of velocity is ticked in, the finest that leaves at most `TICKS` ticks. */
-const EVERY = [5, 10, 20, 50] as const;
-const TICKS = 6;
-
-/** The scale that holds `velocities`, its ends on the ticks just beyond the softest and the loudest. */
-export function velocityScale(velocities: readonly number[]): VelocityScale {
-  const [soft, loud] = velocities.length > 0 ? [Math.min(...velocities), Math.max(...velocities)] : [0, 127];
-  const at = (every: number): VelocityScale => {
-    const lo = Math.max(0, Math.floor(soft / every) * every);
-    const hi = Math.max(lo + every, Math.ceil(loud / every) * every);
-    return { lo, hi, ticks: Array.from({ length: (hi - lo) / every + 1 }, (_, k) => lo + k * every) };
-  };
-  return EVERY.map(at).find(({ ticks }) => ticks.length <= TICKS) ?? at(EVERY[EVERY.length - 1]);
-}
 
 /** The lowest and highest staff positions written on. */
 export interface Positions {

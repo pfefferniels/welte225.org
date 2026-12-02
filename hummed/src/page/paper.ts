@@ -9,6 +9,7 @@
 // (layers/maps.ts) maps them onto the page's clock, so they line up with the notes they sound.
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
 import type { CopyNamed } from './fader.ts';
+import { median } from '../shared/math.ts';
 import { mmAtMs, msAtMm } from './layers/maps.ts';
 import { isIn, lineTo, standsAs } from './layers/read.ts';
 import type { AxisMm, Copy, Edit, Layers, RollSymbol, Rolls, Scan, Track, Version } from './layers/types.ts';
@@ -54,6 +55,11 @@ export interface PaperCopy {
   readonly holes: readonly Hole[];
   /** For that take, the hole each score note is read from, by note id. */
   readonly readFrom: ReadonlyMap<string, Hole>;
+  /**
+   * How much longer the take sounds a key than its hole is, as the middle of its notes has it: in
+   * time, and in paper passing the tracker bar meanwhile. Null where the take reads no hole here.
+   */
+  readonly longer: { readonly ms: Ms; readonly mm: number } | null;
   readonly counts: {
     /** Holes on the paper; how many of them belong to the version it stands for, of how many that has. */
     readonly holes: number;
@@ -151,6 +157,19 @@ export function paperOf(
       .map((symbol) => holeOf(symbol, true));
     const holes = [...there, ...lacking];
     const byHole = new Map(holes.map((hole) => [hole.symbol.id, hole]));
+    const readFrom = new Map(
+      [...read].flatMap(([note, id]) => {
+        const hole = byHole.get(id);
+        return hole ? [[note, hole] as const] : [];
+      }),
+    );
+    // a key sounds while its hole passes the tracker bar's: for longer than the hole is
+    const longer = layers.notes.flatMap(({ id, readings }) => {
+      const [reading, hole] = [readings.at(take), readFrom.get(id)];
+      if (!reading || !hole || hole.lacking || hole.msEnd <= hole.ms) return [];
+      const ms = reading.duration - (hole.msEnd - hole.ms);
+      return [{ ms, mm: (ms * (hole.mm[1] - hole.mm[0])) / (hole.msEnd - hole.ms) }];
+    });
     return {
       copy,
       shows,
@@ -159,12 +178,11 @@ export function paperOf(
       lines: new Set([...shown, ...stood, ...held]),
       take,
       holes,
-      readFrom: new Map(
-        [...read].flatMap(([note, id]) => {
-          const hole = byHole.get(id);
-          return hole ? [[note, hole] as const] : [];
-        }),
-      ),
+      readFrom,
+      longer:
+        longer.length > 0
+          ? { ms: median(longer.map(({ ms }) => ms)), mm: median(longer.map(({ mm }) => mm)) }
+          : null,
       counts: {
         holes: there.length,
         carried: there.filter((hole) => isIn(hole.symbol, stood)).length,

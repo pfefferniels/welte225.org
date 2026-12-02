@@ -122,6 +122,16 @@ describe('the copies', () => {
       }
     }
   });
+  it('know how much longer the copy’s take sounds a key than its hole is: about the tracker bar’s width', () => {
+    for (const copy of paper.copies) {
+      assert.ok(copy.longer, copy.copy.siglum);
+      const { ms, mm } = copy.longer;
+      // some 30 ms, a millimetre and a half of paper going by at some 50 mm a second
+      assert.ok(ms > 25 && ms < 36, `${copy.copy.siglum}: ${ms}`);
+      assert.ok(mm > 1.2 && mm < 1.8, `${copy.copy.siglum}: ${mm}`);
+      assert.ok(Math.abs(mm - ms * paper.speed) < 0.15);
+    }
+  });
 });
 
 describe('a copy’s band on the sheet', () => {

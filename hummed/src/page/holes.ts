@@ -1,12 +1,12 @@
 // A copy's paper drawn (paper.ts): the tracker bar's tracks across the sheet, bass at the bottom,
 // over the copy's scan (scans.ts). Over the scan only outlines are drawn: holes marked came or went,
 // the hole pointed at, and dashed, holes the paper lacks. Where there is no scan the holes
-// themselves are drawn, notes dark and expression grey. Coming from Base Text, the readings of the
-// copy's take turn into its holes.
+// themselves are drawn, notes dark and expression grey. Coming from the emulation, the readings of
+// the copy's take turn into its holes: as long as the holes, as tall as one another.
 //
 // The band fills the sheet's height until, zoomed in, a millimetre across would be drawn smaller
 // than one along; from there it keeps the paper's proportions and scrolls vertically.
-import { ASIDE, readingBar } from './base-notes.ts';
+import { ASIDE, lookOf, readingRect } from './base-roll.ts';
 import type { Base } from './base.ts';
 import { clamp, lerp, type Rect } from './geometry.ts';
 import type { Track } from './layers/types.ts';
@@ -153,7 +153,7 @@ function paintTracks(sheet: Sheet, band: Band, amount: number): void {
 
 /** What a frame at a copy needs besides the paper. */
 export interface CopyFrame {
-  /** How far the fader has come from Base Text, 0 to 1. */
+  /** How far the fader has come from the emulation, 0 to 1. */
   readonly gone: number;
   /** The takes' readings, which turn into the holes. */
   readonly base: Base | null;
@@ -200,7 +200,7 @@ export function paintCopy(
       const hole = copy.readFrom.get(note.id);
       if (!reading || !hole || hole.lacking) continue;
       moved.add(hole);
-      const [a, b] = [readingBar(sheet, base.readings.takes, note.written, reading, copy.take), rectOf(hole)];
+      const [a, b] = [readingRect(sheet, note, reading), rectOf(hole)];
       const r = {
         x: lerp(a.x, b.x, show),
         y: lerp(a.y, b.y, show),
@@ -208,13 +208,13 @@ export function paintCopy(
         h: lerp(a.h, b.h, show),
       };
       if (!sheet.seen(r.x - 4, r.x + r.w + 4)) continue;
-      const taken = copy.take === note.base;
-      // a bar's corners rounding into a hole's ends
-      const corner = lerp(2, tall / 2, show);
+      // a note's corners rounding into a hole's ends
+      const corner = lerp(2.5, tall / 2, show);
       // a reading set aside, faint and dashed, comes forward as the hole it was read from
-      const colour = palette.takes[copy.take % palette.takes.length];
-      boxes.fill(colour, (taken ? 1 : ASIDE) * a.ink * (1 - show), r, corner);
-      boxes.stroke(palette.ink, (taken ? 0.8 : 0.7) * (1 - show), 0.8, taken ? 'whole' : 'fine', r, corner);
+      const { colour, taken, alike } = lookOf(sheet, note, copy.take);
+      const solid = taken || alike;
+      boxes.fill(colour, (solid ? 1 : ASIDE) * a.ink * (1 - show), r, corner);
+      if (!solid) boxes.stroke(colour, 0.95 * (1 - show), 1, 'fine', r, corner);
       boxes.fill(inkOf(hole)[0], inkOf(hole)[1] * show * (1 - papered), r, corner);
     }
   }

@@ -253,10 +253,33 @@ view.laid = () => {
   if (view.top === rollTop) return;
   rollTop = view.top;
   document.documentElement.style.setProperty('--roll-top', `${rollTop}px`);
+  showOver();
 };
 new ResizeObserver(showInsets).observe(ui.controls);
 window.addEventListener('resize', showInsets);
 showInsets();
+
+/** What lies over the roll at its top, the stop's panel and the zoom: the roll's captions keep clear of it. */
+function showOver(): void {
+  const canvas = ui.roll.getBoundingClientRect();
+  view.over = [ui.caption, ui.zoomIn.parentElement ?? ui.zoomIn].flatMap((element) => {
+    const { left, top, width, height } = element.getBoundingClientRect();
+    return width > 0 && height > 0
+      ? [
+          {
+            x: Math.round(left - canvas.left),
+            y: Math.round(top - canvas.top),
+            w: Math.round(width),
+            h: Math.round(height),
+          },
+        ]
+      : [];
+  });
+}
+const overRoll = new ResizeObserver(showOver);
+overRoll.observe(ui.caption);
+overRoll.observe(ui.zoomIn.parentElement ?? ui.zoomIn);
+window.addEventListener('resize', showOver);
 
 // the piano's credit: the Pianoteq recordings' where there are any
 ui.info.addEventListener(

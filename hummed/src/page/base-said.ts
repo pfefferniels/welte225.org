@@ -1,8 +1,8 @@
-// What is said at the Dynamics and Base Text stops: what the corrections come to, what was done to
-// a note and what a shift did, and which version of a shift's stretch is heard; how far the takes'
-// readings agree, which take is chosen, and how each reads a note. A correction's text, where it has
-// one, heads what is said of it. A call's button opens MPM Desk at it, a hole's opens the hole on the
-// site.
+// What is said at the Corrections, Base Text and Emulation stops: what the corrections come to, what
+// was done to a note and what a shift did, and which version of a shift's stretch is heard; which
+// take the base text follows; how far the takes' emulations agree, and how each reads a note. A
+// correction's text, where it has one, heads what is said of it. A call's button opens MPM Desk at
+// it, a hole's opens the hole on the site.
 import type { Ticks } from '../shared/units.ts';
 import type { Version } from './audition.ts';
 import { correctionsSaid, readingsSaid, type ShiftedNote } from './base.ts';
@@ -224,8 +224,34 @@ const COUNTED: Readonly<Record<Difference, string>> = {
 };
 
 /**
- * How far the takes agree, shortly: the panel has to hold it on a narrow window too. Headed by the
- * text of the choice of take.
+ * The base text, shortly: the roll as it was read, before any correction, each note as the take the
+ * choice prefers reads it, or the one that alone plays it. Headed by the text of the choice of take.
+ */
+export function baseIdle(layers: Layers, names: readonly string[], textOf: TextOf = untold): Said {
+  const preferred = Math.max(
+    0,
+    layers.takes.findIndex((take) => take.preferred),
+  );
+  const played = layers.notes.filter(({ base }) => base !== null);
+  const others = played.filter(({ base }) => base !== preferred).length;
+  const { choice } = layers.corrections;
+  const text = choice ? textOf(choice.call) : undefined;
+  const alone =
+    others > 0
+      ? `, and ${plural(others, 'note')} only the other take plays as it reads ${others === 1 ? 'it' : 'them'}`
+      : '';
+  return {
+    said: text?.text ?? '',
+    draft: text?.draft === true,
+    where: `The roll as it was read, before any correction: ${plural(played.length, 'note')} as ${names[preferred] ?? 'the preferred take'} reads them${alone}.`,
+    buttons: choice ? [callButton('', CHOICE, choice.call)] : [],
+    tip: [],
+  };
+}
+
+/**
+ * How far the takes' emulations agree, shortly: the panel has to hold it on a narrow window too.
+ * Headed by the text of the choice of take.
  */
 export function readingsIdle(layers: Layers, names: readonly string[], textOf: TextOf = untold): Said {
   const { played, agree, differ, in: differs, unplayed } = readingsSaid(layers);
@@ -240,7 +266,7 @@ export function readingsIdle(layers: Layers, names: readonly string[], textOf: T
   return {
     said: text?.text ?? '',
     draft: text?.draft === true,
-    where: `${takes.charAt(0).toUpperCase()}${takes.slice(1)} read ${plural(played, 'note')}: ${agree} alike, ${differ} otherwise (${how})${none}.`,
+    where: `As emulated, ${takes} read ${plural(played, 'note')}: ${agree} alike, ${differ} otherwise (${how})${none}.`,
     buttons: choice ? [callButton('', CHOICE, choice.call)] : [],
     tip: [],
   };

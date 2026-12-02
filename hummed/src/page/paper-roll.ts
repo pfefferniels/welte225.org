@@ -1,7 +1,7 @@
 // A copy's paper on the roll (paper.ts, holes.ts, scans.ts): which copy the fader is at or heading
 // to, the paper's vertical layout and scroll as the roll is laid out, zoomed and scrolled, and its
-// drawing over what remains of the takes' readings.
-import { paintReadings, type Found } from './base-notes.ts';
+// drawing over what remains of the takes' emulations (base-roll.ts).
+import { paintRests, type Found, type Hung, type RestsFrame } from './base-roll.ts';
 import type { Base } from './base.ts';
 import { STOPS, type Stage } from './fader.ts';
 import { clamp } from './geometry.ts';
@@ -12,18 +12,19 @@ import { Scans } from './scans.ts';
 import type { PedalRows, Sheet } from './sheet.ts';
 import type { RollData } from './types.ts';
 
-/** The copy the fader is at or heading to, and how far it has come from Base Text. */
+/** The copy the fader is at or heading to, and how far it has come from the emulation. */
 export interface OnCopy {
   readonly copy: PaperCopy;
   readonly gone: number;
 }
 
-/** What a frame of the paper is drawn with besides the paper. */
+/** What a frame of the paper is drawn with besides the paper: the emulations as the frame has them. */
 export interface PaperFrame {
   readonly data: Pick<RollData, 'signature'>;
   readonly base: Base;
   readonly pedals: PedalRows;
   readonly now: number;
+  readonly frame: RestsFrame;
 }
 
 export class PaperOnRoll {
@@ -65,7 +66,7 @@ export class PaperOnRoll {
     return copy ? this.#scans.failed(copy.copy) : false;
   }
 
-  /** The copy the fader is at or heading to; none at Base Text itself, or before the readings (`based`) exist. */
+  /** The copy the fader is at or heading to; none at Emulation itself, or before the readings (`based`) exist. */
   on(stage: Stage, based: boolean): OnCopy | null {
     const stop = STOPS[stage.right.stop];
     const copy = stop.shows.the === 'copy' ? this.#paper?.copies.at(stop.branch ?? -1) : undefined;
@@ -126,25 +127,28 @@ export class PaperOnRoll {
   }
 
   /**
-   * The copy's paper, and on the way to it what remains of the takes' readings; until the rolls are
-   * read (or if they cannot be), the readings alone.
+   * The copy's paper, and on the way to it what remains of the takes' emulations; until the rolls are
+   * read (or if they cannot be), the emulations alone.
    */
-  paint(on: OnCopy | null, { data, base, pedals, now }: PaperFrame): Found {
+  paint(
+    on: OnCopy | null,
+    { data, base, pedals, now, frame }: PaperFrame,
+  ): Found & { readonly hung: readonly Hung[] } {
     const sheet = this.#sheet;
     const paper = this.#paper;
     const band = this.band(on);
     const whole = on ? 1 - ease(on.gone) : 1;
-    const readings: Found =
+    const readings =
       whole > 0.003
-        ? paintReadings(
+        ? paintRests(
             sheet,
             base,
-            pedals,
             // the copy's take's readings are drawn by the paper as they turn into its holes
-            { right: 1, move: 1, whole, without: on?.copy.take ?? -1 },
+            { ...frame, whole, without: on?.copy.take ?? -1 },
+            pedals,
             data.signature,
           )
-        : { rects: [], things: [] };
+        : { rects: [], things: [], hung: [] };
     if (!paper || !on || !band) return readings;
     const drawn = paintCopy(sheet, band, paper, on.copy, {
       gone: on.gone,
@@ -154,6 +158,6 @@ export class PaperOnRoll {
       now,
     });
     this.papered = drawn.papered;
-    return { rects: readings.rects, things: [...readings.things, ...drawn.things] };
+    return { rects: readings.rects, things: [...readings.things, ...drawn.things], hung: readings.hung };
   }
 }

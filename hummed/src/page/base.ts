@@ -1,10 +1,10 @@
 // What the reconstruction rests on, for the stops after the ideas (the layers themselves are built
-// in layers/): the roll's loudness where the corrections shift it, with the notes around each shift,
-// on a scale of velocity, and each shift's stretch as it sounds without the shift and with it; and
-// every take's reading of each note, on the page's clock. Also the counts the stops' captions give.
+// in layers/): the shifts of the corrections with the notes they reach, and each shift's stretch as
+// it sounds without the shift and with it; and every take's reading of each note, on the page's
+// clock, with how loud the base text's reading is as read, as mapped and as corrected. Also the
+// counts the stops' captions give.
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
-import { velocityScale } from './geometry.ts';
-import { mapped, unmapped } from './layers/corrections.ts';
+import { mapped } from './layers/corrections.ts';
 import type { Difference, LayerNote, Layers, Mapping, Reading, Shift } from './layers/types.ts';
 import type { LevelNote } from './levels.ts';
 import type { Press } from './piece.ts';
@@ -15,39 +15,22 @@ import type { RollData, RollNote } from './types.ts';
 /** A note as written, with its staff position. */
 export type Written = Spelled & { readonly step: number };
 
-/** A note the dynamics show: one a shift reaches, or one around it. */
-export interface Plotted {
-  /** The roll's note as the preferred take plays it, at its corrected loudness. */
-  readonly note: LevelNote;
-  /** Its loudness as every note is mapped, before any shift. */
-  readonly mapped: number;
-  readonly shifted: boolean;
-}
-
-/** A tick of the dynamics' scale: a velocity as mapped, and the velocity read that is mapped to it. */
-export interface Tick {
-  readonly velocity: number;
-  readonly read: number;
-}
-
-/** What the Dynamics stop shows: the roll's loudness where the corrections shift it, and around. */
-export interface Dynamics {
+/** What the Corrections stop shows of the shifts, besides the roll's notes. */
+export interface Corrected {
   /** Each shift with the notes it reaches, which the stop draws a hull round. */
   readonly shifts: readonly Hulled[];
   /**
    * Each shift's own stretch, by its call: its notes with those struck from the chord before it to
    * the chord after, in the order they are struck.
    */
-  readonly around: ReadonlyMap<string, readonly Plotted[]>;
+  readonly around: ReadonlyMap<string, readonly LevelNote[]>;
   /**
-   * The stretches drawn, each shift's notes with those around them, overlapping ones as one: their
-   * notes in the order they are struck.
+   * How loud each note a shift reaches would be without it, by the shift's call and the note's key:
+   * as mapped, and as any other shift that reaches it leaves it.
    */
-  readonly windows: readonly (readonly Plotted[])[];
-  /** The same notes by key. */
-  readonly notes: ReadonlyMap<string, Plotted>;
-  /** The scale of velocity that holds them: its ends, and its ticks. */
-  readonly scale: { readonly lo: number; readonly hi: number; readonly ticks: readonly Tick[] };
+  readonly without: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** The mappings that reach every note, which the stop's caption speaks of. */
+  readonly mappings: readonly Mapping[];
 }
 
 /** A shift with the level's notes it reaches, in the score's order. */
@@ -113,24 +96,6 @@ function stretchOf(dates: readonly Ticks[], { notes }: Hulled): [Ticks, Ticks] {
   return [dates.findLast((date) => date < first) ?? first, dates.find((date) => date > last) ?? last];
 }
 
-/**
- * The stretches the dynamics draw: from the chord before a shift's first note to the chord after its
- * last, overlapping ones as one; each with the notes struck within it, in the order they are struck.
- */
-export function windowsOf(notes: readonly LevelNote[], shifts: readonly Hulled[]): LevelNote[][] {
-  const dates = datesOf(notes);
-  const spans = shifts.map((hull) => stretchOf(dates, hull)).sort(([a], [b]) => a - b);
-  const merged: [Ticks, Ticks][] = [];
-  for (const [from, to] of spans) {
-    const before = merged.at(-1);
-    if (before && from <= before[1]) before[1] = Math.max(before[1], to);
-    else merged.push([from, to]);
-  }
-  return merged.map(([from, to]) =>
-    notes.filter(({ date }) => date >= from && date <= to).sort((a, b) => a.sounded.ms - b.sounded.ms),
-  );
-}
-
 /** A note of a shift's stretch as the roll played it: its key, when, and how loud without the shift and with it. */
 export interface Struck {
   readonly pitch: Midi;
@@ -141,34 +106,35 @@ export interface Struck {
 }
 
 /**
+ * How loud a note is without one shift: as mapped, then as every other shift that reaches it leaves
+ * it, in their order, never below nothing; null where the shift does not reach it.
+ */
+const withoutOne = (shift: Shift, layer: LayerNote | undefined, shifts: readonly Shift[]): number | null =>
+  layer?.velocity && layer.calls.includes(shift.call)
+    ? shifts
+        .filter(({ call }) => call !== shift.call && layer.calls.includes(call))
+        .reduce((velocity, { change }) => Math.max(0, velocity + change), layer.velocity.mapped)
+    : null;
+
+/**
  * A shift's stretch (`around`) to be heard: each note as the roll played it, and as loud as the
  * corrections leave it without this shift (the mapping, then any other shift that reaches it, in
  * their order) and with it. `layered` are the layers' notes by id, `shifts` all of them.
  */
 export function heardOf(
   shift: Shift,
-  around: readonly Plotted[],
+  around: readonly LevelNote[],
   layered: ReadonlyMap<string, LayerNote>,
   shifts: readonly Shift[],
 ): Struck[] {
-  return around.map(({ note: { key, pitch, sounded } }) => {
-    const layer = layered.get(key);
-    const before =
-      layer?.velocity && layer.calls.includes(shift.call)
-        ? shifts
-            .filter(({ call }) => call !== shift.call && layer.calls.includes(call))
-            .reduce((velocity, { change }) => Math.max(0, velocity + change), layer.velocity.mapped)
-        : sounded.velocity;
-    return { pitch, ms: sounded.ms, msEnd: sounded.msEnd, before, after: sounded.velocity };
-  });
-}
-
-/** The ticks of a scale of velocity, each with the velocity read that the mappings take there. */
-export const ticksOf = (ticks: readonly number[], mappings: readonly Pick<Mapping, 'points'>[]): Tick[] =>
-  ticks.map((velocity) => ({
-    velocity,
-    read: mappings.reduceRight((value, { points }) => unmapped(points, value), velocity),
+  return around.map(({ key, pitch, sounded }) => ({
+    pitch,
+    ms: sounded.ms,
+    msEnd: sounded.msEnd,
+    before: withoutOne(shift, layered.get(key), shifts) ?? sounded.velocity,
+    after: sounded.velocity,
   }));
+}
 
 /** A take's reading of a note, on the page's clock. */
 export interface Read {
@@ -188,6 +154,11 @@ export interface ReadNote {
   readonly date: Ticks;
   /** What the roll gave: the reading taken, at its corrected loudness. */
   readonly gave: Sounded;
+  /**
+   * How loud the reading taken is as the mapping leaves it, before any shift; a grace note, which no
+   * shift reaches, as loud as it gave.
+   */
+  readonly mapped: number;
   /** Each take's reading in take order; null where a take does not play it. */
   readonly readings: readonly (Read | null)[];
   /** The take whose reading the base text has. */
@@ -207,9 +178,10 @@ export interface Unplayed {
 }
 
 export interface Readings {
-  /** How many takes there are, and the preferred one's index. */
+  /** How many takes there are, and the preferred one's index; the call that chose it, if any. */
   readonly takes: number;
   readonly preferred: number;
+  readonly choice: string | null;
   readonly notes: readonly ReadNote[];
   readonly unplayed: readonly Unplayed[];
   /** Each take's pedal presses, on the page's clock. */
@@ -218,7 +190,7 @@ export interface Readings {
 
 /** What the stops after the ideas show. */
 export interface Base {
-  readonly dynamics: Dynamics;
+  readonly corrected: Corrected;
   readonly readings: Readings;
 }
 
@@ -282,16 +254,19 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
       if (date !== null) unplayed.push({ id, written, date, ms: roll.msAt(date), double });
       continue;
     }
+    const corrected = velocity && calls.length > 0;
+    const gave = note?.played ?? {
+      ms: first.ms,
+      msEnd: first.msEnd,
+      velocity: corrected ? velocity.corrected : onTheScale(first.velocity),
+    };
     read.push({
       id,
       note,
       written,
       date: date ?? dateAt(first.ms),
-      gave: note?.played ?? {
-        ms: first.ms,
-        msEnd: first.msEnd,
-        velocity: velocity && calls.length > 0 ? velocity.corrected : onTheScale(first.velocity),
-      },
+      gave,
+      mapped: corrected ? velocity.mapped : gave.velocity,
       readings: readings.map((reading, take) => onPage(take, reading)),
       base,
       differs,
@@ -299,42 +274,48 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
   }
 
   return {
-    dynamics: dynamicsFrom(notes, layers),
-    readings: { takes: layers.takes.length, preferred, notes: read, unplayed, presses },
+    corrected: correctedFrom(notes, layers),
+    readings: {
+      takes: layers.takes.length,
+      preferred,
+      choice: layers.corrections.choice?.call ?? null,
+      notes: read,
+      unplayed,
+      presses,
+    },
   };
 }
 
-/** What the dynamics show of the roll's notes (`notes`), as the layers correct them. */
-function dynamicsFrom(notes: readonly LevelNote[], { notes: layered, corrections }: Layers): Dynamics {
+/** What the Corrections stop shows of the shifts over the roll's notes (`notes`), as the layers correct them. */
+function correctedFrom(notes: readonly LevelNote[], { notes: layers, corrections }: Layers): Corrected {
   const shifts = hulledOf(corrections.shifts, new Map(notes.map((note) => [note.key, note])));
-  const reached = new Set(shifts.flatMap(({ notes: its }) => its.map(({ key }) => key)));
-  const mappedOf = new Map(layered.flatMap(({ id, velocity }) => (velocity ? [[id, velocity.mapped]] : [])));
-  const windows = windowsOf(notes, shifts).map((window) =>
-    window.map((note): Plotted => ({
-      note,
-      mapped: mappedOf.get(note.key) ?? note.sounded.velocity,
-      shifted: reached.has(note.key),
-    })),
-  );
-  const all = windows.flat();
+  const layered = new Map(layers.map((layer) => [layer.id, layer]));
   const dates = datesOf(notes);
-  const around = new Map(
-    shifts.map((hull) => {
-      const [from, to] = stretchOf(dates, hull);
-      return [hull.shift.call, all.filter(({ note }) => note.date >= from && note.date <= to)] as const;
-    }),
-  );
-  const { lo, hi, ticks } = velocityScale(all.flatMap(({ note, mapped }) => [note.sounded.velocity, mapped]));
+  const struck = [...notes].sort((a, b) => a.sounded.ms - b.sounded.ms);
   return {
     shifts,
-    around,
-    windows,
-    notes: new Map(all.map((plotted) => [plotted.note.key, plotted])),
-    scale: { lo, hi, ticks: ticksOf(ticks, wholePiece(corrections.mappings)) },
+    around: new Map(
+      shifts.map((hull) => {
+        const [from, to] = stretchOf(dates, hull);
+        return [hull.shift.call, struck.filter(({ date }) => date >= from && date <= to)] as const;
+      }),
+    ),
+    without: new Map(
+      shifts.map(({ shift, notes: its }) => [
+        shift.call,
+        new Map(
+          its.flatMap(({ key }) => {
+            const velocity = withoutOne(shift, layered.get(key), corrections.shifts);
+            return velocity === null ? [] : [[key, velocity] as const];
+          }),
+        ),
+      ]),
+    ),
+    mappings: wholePiece(corrections.mappings),
   };
 }
 
-/** The corrections in figures, for the Dynamics stop's caption. */
+/** The corrections in figures, for the Corrections stop's caption. */
 export interface CorrectionsSaid {
   /** Each mapping's points, as [the roll's velocity, what it becomes]. */
   readonly mappings: readonly {
