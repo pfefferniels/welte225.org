@@ -52,6 +52,8 @@ export interface RestsFrame {
 /** A shift's notes as drawn, where they are and where the mapping had them: its texts stand over these. */
 export interface Hung {
   readonly call: string;
+  /** Its correction's place among them. */
+  readonly step: number;
   readonly rects: readonly Rect[];
   readonly first: number;
 }
@@ -193,8 +195,12 @@ interface Placed {
   readonly box: NoteRect | null;
   readonly colour: string;
   readonly alpha: number;
-  /** Where the mapping had it, for a note a shift softened, while that is shown. */
+  /**
+   * Where it was before its correction, for a note a shift softened, while that correction's reason
+   * is said; and how strongly that is outlined.
+   */
   readonly was: NoteRect | null;
+  readonly outlined: number;
   readonly aside: readonly { readonly r: NoteRect; readonly colour: string }[];
 }
 
@@ -210,8 +216,9 @@ export function paintRests(
   signature: Signature,
 ): Found & { readonly hung: readonly Hung[] } {
   const { c, palette } = sheet;
-  const { shown, shifts, mapping, apart, said } = frame.rests;
+  const { shown, undone, apart, said } = frame.rests;
   const { readings, corrected } = base;
+  const { steps, changes } = corrected;
   const whole = frame.whole ?? 1;
   const without = frame.without ?? -1;
   const { heard } = frame;
@@ -221,19 +228,36 @@ export function paintRests(
       ? (corrected.shifts.find(({ shift }) => shift.call === heard.call)?.notes ?? []).map(({ key }) => key)
       : [],
   );
-  // a shift's dotted outline is filled as the shift is undone, and goes with its text; meanwhile
-  // the notes no shift reaches stand back
-  const outlined = said.shifts * (1 - shifts) * whole;
-  const reached = new Set(corrected.shifts.flatMap(({ notes }) => notes.map(({ key }) => key)));
-  const standing = lerp(1, BACK, said.shifts);
+  const madeOf = (step: number): number => 1 - (undone[step] ?? 0);
+  const saidOf = (step: number): number => said.steps[step] ?? 0;
+  // how far the mappings are made, which every shift is made after
+  const mapped = madeOf(steps.findIndex(({ mappings }) => mappings.length > 0));
+  // while a correction's reason is said, the notes its shifts do not reach stand back
+  const shifting = steps.map(({ shifts }, step) => (shifts.length > 0 ? saidOf(step) : 0));
 
   const placed: Placed[] = [];
   for (const note of readings.notes) {
     const taken = note.readings[note.base];
     if (!taken) continue;
     const { gave, written } = note;
-    const corrected = before?.get(note.id) ?? gave.velocity;
-    const velocity = lerp(lerp(corrected, note.mapped, shifts), taken.velocity, mapping);
+    const its = changes.get(note.id) ?? [];
+    // as loud as the mappings and the shifts as far as they are made leave it
+    const made = its.reduce((sum, { change, step }) => sum + change * madeOf(step), 0);
+    const velocity = before?.get(note.id) ?? lerp(taken.velocity, note.mapped, mapped) + made;
+    // where its correction's reason is said, a dotted outline where the note was before it, filled as
+    // it is undone
+    const [mine, outlined] = its.reduce<[number, number]>(
+      ([best, amount], { step }) => {
+        const one = saidOf(step) * madeOf(step) * whole;
+        return one > amount ? [step, one] : [best, amount];
+      },
+      [-1, 0],
+    );
+    const unmade = its
+      .filter(({ step }) => step === mine)
+      .reduce((sum, { change, step }) => sum + change * madeOf(step), 0);
+    const reached = new Set(its.map(({ step }) => step));
+    const back = Math.max(0, ...shifting.map((amount, step) => (reached.has(step) ? 0 : amount)));
     // as the roll's own notes where they come from the ideas, then as tall as loud
     const box = sheet.rect(written, { ms: gave.ms, msEnd: gave.msEnd, velocity }, shown);
     const both = alike(note);
@@ -247,24 +271,28 @@ export function paintRests(
     const xa = Math.min(box.x, ...aside.map(({ r }) => r.x));
     const xb = Math.max(box.x + box.w, ...aside.map(({ r }) => r.x + r.w));
     if (!sheet.seen(xa - 14, xb)) continue;
-    const shifted = outlined > 0.01 && Math.abs(note.mapped - gave.velocity) > SAME && note.note !== null;
+    const shifted = outlined > 0.01 && Math.abs(unmade) > SAME && note.note !== null;
     placed.push({
       note,
       box: papered ? null : box,
       colour: sheet.mix(rollColour(sheet, note), lookOf(sheet, note, note.base).colour, apart),
-      alpha: lerp(frame.boxed(note), reached.has(note.id) ? 1 : standing, shown) * whole,
-      was: shifted ? sheet.rect(written, { ...gave, velocity: note.mapped }, shown) : null,
+      alpha: lerp(frame.boxed(note), lerp(1, BACK, back), shown) * whole,
+      was: shifted ? sheet.rect(written, { ...gave, velocity: velocity - unmade }, shown) : null,
+      outlined,
       aside,
     });
   }
 
-  // the hulls round the shifts' notes, reaching to where the mapping had them, under the notes
+  // the hulls round the shifts' notes of each correction whose reason is said, reaching to where
+  // they were before it, under the notes
   const hung: Hung[] = [];
   const things: ThingAt[] = [];
-  if (said.shifts * whole > 0.01) {
-    const at = new Map(placed.map((one) => [one.note.id, one]));
+  const at = new Map(placed.map((one) => [one.note.id, one]));
+  steps.forEach(({ shifts }, step) => {
+    const amount = saidOf(step) * whole;
+    if (amount <= 0.01) return;
     const hulls: ThingAt[] = [];
-    for (const { shift, notes } of corrected.shifts) {
+    for (const { shift, notes } of shifts) {
       const rects = notes.flatMap(({ key }): Rect[] => {
         const one = at.get(key);
         if (!one?.box) return [];
@@ -276,16 +304,21 @@ export function paintRests(
       if (rects.length === 0) continue;
       const xa = Math.min(...rects.map((r) => r.x)) - HULL;
       const xb = Math.max(...rects.map((r) => r.x + r.w)) + HULL;
-      hung.push({ call: shift.call, rects, first: Math.min(...notes.map(({ sounded }) => sounded.ms)) });
+      hung.push({
+        call: shift.call,
+        step,
+        rects,
+        first: Math.min(...notes.map(({ sounded }) => sounded.ms)),
+      });
       if (!sheet.seen(xa, xb)) continue;
       const outline = hullOf(rects, sheet.gutter - HULL_REACH, sheet.width + HULL_REACH);
       const ys = outline.map((p) => p.y);
       const [ya, yb] = [Math.min(...ys), Math.max(...ys)];
       hulls.push({ thing: { kind: 'shift', id: shift.call }, x: xa, y: ya, w: xb - xa, h: yb - ya, outline });
     }
-    paintHulls(sheet, hulls, said.shifts * whole, frame.lit);
-    if (said.shifts * whole >= 0.5) things.push(...hulls);
-  }
+    paintHulls(sheet, hulls, amount, frame.lit);
+    if (amount >= 0.5) things.push(...hulls);
+  });
 
   // the loudest first, so that a soft note over a loud one stays visible, each edged in the ground
   const order = [...placed].sort((a, b) => (b.box?.h ?? 0) - (a.box?.h ?? 0));
@@ -304,7 +337,7 @@ export function paintRests(
   c.strokeStyle = palette.ink;
   c.lineWidth = 1;
   c.setLineDash([1.5, 2.5]);
-  for (const { was, box } of placed) {
+  for (const { was, box, outlined } of placed) {
     if (!was || !box || outlined <= 0.01) continue;
     c.globalAlpha = 0.75 * outlined;
     sheet.rounded(was.x + 0.5, was.y + 0.5, Math.max(1, was.w - 1), Math.max(1, was.h - 1), 2.5);

@@ -16,6 +16,7 @@ import { Audition, versionsOf } from './audition.ts';
 import { hearing } from './base-said.ts';
 import { branchChoice } from './branches.ts';
 import {
+  CORRECTED,
   endOf,
   FORK,
   IDEAS,
@@ -23,6 +24,7 @@ import {
   nearest,
   placesOf,
   stageAt,
+  stopNamed,
   STOPS,
   TURNS,
   WORDS_SHOWN,
@@ -444,6 +446,7 @@ function settled(next: number): void {
   // the page's own address with the stop's key: a bare #key would be read against the base, /hummed/
   const here = location.pathname + location.search;
   history.replaceState(null, '', next === IDEAS ? here : `${here}#${STOPS[next].key}`);
+  view.revealStep(STOPS[next].shows.the === 'corrected' ? next - CORRECTED : null);
   const marked = view.chosen;
   if (marked && transport.unlocked) void transport.bring(marked);
   else if (transport.fromLine) void transport.playOn(view.playheadMs);
@@ -479,7 +482,7 @@ track.go(IDEAS, false);
 
 /** Go to the stop the page's address names, if it names one. */
 function goToHash(glide: boolean): void {
-  const named = STOPS.findIndex(({ key }) => key === decodeURIComponent(location.hash.slice(1)));
+  const named = stopNamed(decodeURIComponent(location.hash.slice(1)));
   if (named >= 0 && named !== track.stop) track.go(named, glide);
 }
 window.addEventListener('hashchange', () => {

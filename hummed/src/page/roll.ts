@@ -116,7 +116,9 @@ export class RollView {
   laid: () => void = () => undefined;
   /** What the reconstruction rests on, once built. */
   #base: Base | null = null;
-  /** The shift whose hull is emphasized at Corrections, by its call; which version of a shift is heard. */
+  /** The correction whose shifts are to be scrolled into view once there is a base to find them in. */
+  #revealing: number | null = null;
+  /** The shift whose hull is emphasized at its correction's stop, by its call; which version of a shift is heard. */
   #shift: string | null = null;
   #heard: Hearing | null = null;
   /** The corrections' texts, drawn over the notes they changed or over the roll. */
@@ -264,10 +266,11 @@ export class RollView {
   /** What the reconstruction rests on (base.ts), for the stops after the ideas. */
   set base(base: Base) {
     this.#base = base;
+    if (this.#revealing !== null) this.revealStep(this.#revealing);
     this.draw();
   }
 
-  /** The shift whose hull is emphasized at Corrections, by its call; null for none. */
+  /** The shift whose hull is emphasized at its correction's stop, by its call; null for none. */
   set shift(call: string | null) {
     if (call === this.#shift) return;
     this.#shift = call;
@@ -417,6 +420,31 @@ export class RollView {
     const from = gutter + span.from * ppt - scroll;
     const to = gutter + span.to * ppt - scroll;
     if (from >= gutter + 20 && to <= width - 20) return;
+    const lead = Math.max(40, Math.min(view * 0.25, (view - (to - from)) / 2));
+    this.#scroller.scrollLeft = Math.max(0, scroll + from - gutter - lead);
+    this.draw();
+  }
+
+  /**
+   * Scrolls the nearest of a correction's shifts into view (`step`, its place among them; null for
+   * none), where none is in view and nothing plays: at its stop, what it did is to be seen. Until
+   * what the reconstruction rests on is there, it waits for it.
+   */
+  revealStep(step: number | null): void {
+    this.#revealing = this.#base || step === null ? null : step;
+    const shifts = step === null ? [] : (this.#base?.corrected.steps[step]?.shifts ?? []);
+    if (shifts.length === 0 || this.#playhead.playing) return;
+    const { gutter, width, view, ppt } = this.#sheet;
+    const scroll = this.#scroller.scrollLeft;
+    const spans = shifts.map(({ notes }) => [
+      gutter + Math.min(...notes.map(({ sounded }) => sounded.ms)) * ppt - scroll,
+      gutter + Math.max(...notes.map(({ sounded }) => sounded.msEnd)) * ppt - scroll,
+    ]);
+    if (spans.some(([from, to]) => to > gutter + 20 && from < width - 20)) return;
+    const middle = (gutter + width) / 2;
+    const [from, to] = spans.reduce((best, one) =>
+      Math.abs((one[0] + one[1]) / 2 - middle) < Math.abs((best[0] + best[1]) / 2 - middle) ? one : best,
+    );
     const lead = Math.max(40, Math.min(view * 0.25, (view - (to - from)) / 2));
     this.#scroller.scrollLeft = Math.max(0, scroll + from - gutter - lead);
     this.draw();
@@ -785,7 +813,16 @@ export class RollView {
       STOPS[right.stop].shows.the === 'copy'
         ? this.#paper.paint(on, { data, base, pedals: this.#pedals, now, frame })
         : paintRests(sheet, base, frame, this.#pedals, data.signature);
-    const texts = paintShiftTexts(sheet, drawn.hung, this.#texts, rests.said.shifts, this.#shift);
+    // each correction's shifts' texts, as much as its reason is said
+    const texts = rests.said.steps.flatMap((amount, step) =>
+      paintShiftTexts(
+        sheet,
+        drawn.hung.filter((one) => one.step === step),
+        this.#texts,
+        amount,
+        this.#shift,
+      ),
+    );
     for (const [caption, amount] of this.#captions(base, rests.said, on?.copy.longer ?? null))
       paintCaption(sheet, this.#texts.lettering, caption, amount, this.#over);
     return { rects: drawn.rects, things: [...drawn.things, ...texts] };
@@ -798,12 +835,14 @@ export class RollView {
    */
   #captions(base: Base, said: Rests['said'], longer: { ms: Ms; mm: number } | null): [Caption, number][] {
     const { palette } = this.#sheet;
-    const { mappings } = base.corrected;
     const { choice, preferred } = base.readings;
     const text = (call: string | undefined): Remark | undefined =>
       call === undefined ? undefined : this.#texts.said.get(call);
     const all: [Caption, number][] = [];
-    if (said.mapping > 0.01) {
+    // the mapping's, as much as its correction's reason is said
+    for (const [step, { mappings }] of base.corrected.steps.entries()) {
+      const amount = said.steps[step] ?? 0;
+      if (mappings.length === 0 || amount <= 0.01) continue;
       const mapping = text(mappings[0]?.call);
       all.push([
         {
@@ -814,7 +853,7 @@ export class RollView {
               `as read → as mapped: ${points.map(([from, to]) => `${from} → ${to}`).join(', ')}`,
           ),
         },
-        said.mapping,
+        amount,
       ]);
     }
     if (said.choice > 0.01) {

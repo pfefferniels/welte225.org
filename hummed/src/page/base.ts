@@ -8,6 +8,7 @@ import { mapped } from './layers/corrections.ts';
 import type { Difference, LayerNote, Layers, Mapping, Reading, Shift, TravelPoint } from './layers/types.ts';
 import type { LevelNote } from './levels.ts';
 import type { Press } from './piece.ts';
+import type { Remark } from './remarks.ts';
 import type { Sounded } from './rendering.ts';
 import { spell, stepOf, type Spelled } from './staff.ts';
 import type { RollData, RollNote } from './types.ts';
@@ -15,10 +16,18 @@ import type { RollData, RollNote } from './types.ts';
 /** A note as written, with its staff position. */
 export type Written = Spelled & { readonly step: number };
 
-/** What the Corrections stop shows of the shifts, besides the roll's notes. */
+/** What the corrections' stops show of the corrections, besides the roll's notes. */
 export interface Corrected {
-  /** Each shift with the notes it reaches, which the stop draws a hull round. */
+  /** Each shift with the notes it reaches, which its stop draws a hull round. */
   readonly shifts: readonly Hulled[];
+  /**
+   * The corrections a stop each, in the order of their stops (fader.ts, `STEPS`), as the calls of
+   * their steps name them. A mapping no step names goes with the last, which is undone last; a
+   * shift none names with the first, which is made last.
+   */
+  readonly steps: readonly Step[];
+  /** What the shifts that reach a note change, by its key, each with its correction's place among them. */
+  readonly changes: ReadonlyMap<string, readonly Change[]>;
   /**
    * Each shift's own stretch, by its call: its notes with those struck from the chord before it to
    * the chord after, in the order they are struck.
@@ -31,6 +40,31 @@ export interface Corrected {
   readonly without: ReadonlyMap<string, ReadonlyMap<string, number>>;
   /** The mappings that reach every note, which the stop's caption speaks of. */
   readonly mappings: readonly Mapping[];
+}
+
+/**
+ * The calls of each correction's step (`steps`, by the ids of their texts), as the corrections'
+ * texts (`said`, by the calls they name) have them; none for a step without a text.
+ */
+export function callsOfSteps(
+  steps: readonly { readonly step: string }[],
+  said: ReadonlyMap<string, Remark>,
+): string[][] {
+  const texts = [...new Set(said.values())];
+  return steps.map(({ step }) => [...(texts.find(({ id }) => id === step)?.calls ?? [])]);
+}
+
+/** A correction with a stop of its own: its mappings, and its shifts with the notes they reach. */
+export interface Step {
+  readonly mappings: readonly Mapping[];
+  readonly shifts: readonly Hulled[];
+}
+
+/** A shift's change of a note's velocity: by its call, and its correction's place among them. */
+export interface Change {
+  readonly call: string;
+  readonly change: number;
+  readonly step: number;
 }
 
 /** A shift with the level's notes it reaches, in the score's order. */
@@ -210,7 +244,16 @@ const wholePiece = (mappings: readonly Mapping[]): Mapping[] =>
   mappings.filter(({ reach }) => reach.kind === 'piece');
 
 /** What the two stops show, from the roll and its layers; `dateAt` maps a roll time to a score date. */
-export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks): Base {
+/**
+ * What the stops after the ideas show. `steps` are the calls of each correction's step, in the order
+ * of their stops.
+ */
+export function baseOf(
+  roll: RollData,
+  layers: Layers,
+  dateAt: (ms: Ms) => Ticks,
+  steps: readonly (readonly string[])[],
+): Base {
   const played = new Map(roll.notes.map((note) => [note.id, note]));
   const graces = new Map(roll.graces.map((grace) => [grace.id, grace]));
   // the roll's notes as the preferred take plays them, at their corrected length and loudness
@@ -285,7 +328,7 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
   }
 
   return {
-    corrected: correctedFrom(notes, layers),
+    corrected: correctedFrom(notes, layers, steps),
     readings: {
       takes: layers.takes.length,
       preferred,
@@ -386,14 +429,39 @@ export function basedPresses(
   return based.map(({ press }) => press).sort((a, b) => a.ms - b.ms);
 }
 
-/** What the Corrections stop shows of the shifts over the roll's notes (`notes`), as the layers correct them. */
-function correctedFrom(notes: readonly LevelNote[], { notes: layers, corrections }: Layers): Corrected {
+/**
+ * What the corrections' stops show of the corrections over the roll's notes (`notes`), as the layers
+ * correct them; `steps` are the calls of each correction's step, in the order of their stops.
+ */
+function correctedFrom(
+  notes: readonly LevelNote[],
+  { notes: layers, corrections }: Layers,
+  steps: readonly (readonly string[])[],
+): Corrected {
   const shifts = hulledOf(corrections.shifts, new Map(notes.map((note) => [note.key, note])));
   const layered = new Map(layers.map((layer) => [layer.id, layer]));
   const dates = datesOf(notes);
   const struck = [...notes].sort((a, b) => a.sounded.ms - b.sounded.ms);
+  const count = Math.max(1, steps.length);
+  const placeOf = (call: string, otherwise: number): number => {
+    const named = steps.findIndex((calls) => calls.includes(call));
+    return named < 0 ? otherwise : named;
+  };
+  const mappings = wholePiece(corrections.mappings);
+  const changes = new Map<string, Change[]>();
+  for (const { shift, notes: its } of shifts)
+    for (const { key } of its)
+      changes.set(key, [
+        ...(changes.get(key) ?? []),
+        { call: shift.call, change: shift.change, step: placeOf(shift.call, 0) },
+      ]);
   return {
     shifts,
+    steps: Array.from({ length: count }, (_, step) => ({
+      mappings: mappings.filter(({ call }) => placeOf(call, count - 1) === step),
+      shifts: shifts.filter(({ shift }) => placeOf(shift.call, 0) === step),
+    })),
+    changes,
     around: new Map(
       shifts.map((hull) => {
         const [from, to] = stretchOf(dates, hull);
@@ -411,28 +479,41 @@ function correctedFrom(notes: readonly LevelNote[], { notes: layers, corrections
         ),
       ]),
     ),
-    mappings: wholePiece(corrections.mappings),
+    mappings,
   };
 }
 
-/** The corrections in figures, for the Corrections stop's caption. */
-export interface CorrectionsSaid {
+/** A correction in figures, for its stop's caption: its mappings' points, and what its shifts change. */
+export interface CorrectionSaid {
   /** Each mapping's points, as [the roll's velocity, what it becomes]. */
   readonly mappings: readonly {
     readonly call: string;
     readonly points: readonly (readonly [number, number])[];
   }[];
-  /** How many shifts there are, and how many notes they change. */
+  /** Its shifts, how many notes they change, by how much, ascending, and from where to where. */
   readonly shifts: number;
   readonly shifted: number;
+  readonly changes: readonly number[];
+  readonly from: Ticks | null;
+  readonly to: Ticks | null;
 }
 
-export const correctionsSaid = ({ corrections, notes }: Layers): CorrectionsSaid => ({
-  mappings: corrections.mappings.map(({ call, points }) => ({ call, points })),
-  shifts: corrections.shifts.length,
-  shifted: notes.filter(({ velocity }) => velocity && Math.abs(velocity.mapped - velocity.corrected) > 1e-6)
-    .length,
-});
+/** A correction (its step's `calls`) in figures. */
+export function correctionSaid({ corrections, notes }: Layers, calls: readonly string[]): CorrectionSaid {
+  const shifts = corrections.shifts.filter(({ call }) => calls.includes(call));
+  const reached = notes.filter((note) => shifts.some(({ call }) => note.calls.includes(call)));
+  const dates = reached.flatMap(({ date }) => (date === null ? [] : [date]));
+  return {
+    mappings: corrections.mappings
+      .filter(({ call }) => calls.includes(call))
+      .map(({ call, points }) => ({ call, points })),
+    shifts: shifts.length,
+    shifted: reached.length,
+    changes: [...new Set(shifts.map(({ change }) => change))].sort((a, b) => a - b),
+    from: dates.length > 0 ? Math.min(...dates) : null,
+    to: dates.length > 0 ? Math.max(...dates) : null,
+  };
+}
 
 /** How the takes' readings agree, for the Base Text stop's caption. */
 export interface ReadingsSaid {

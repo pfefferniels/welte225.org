@@ -1,4 +1,4 @@
-// The corrections' texts at the Corrections stop, laid out as the ideas' words are at rest (words.ts):
+// The corrections' texts at their stops, laid out as the ideas' words are at rest (words.ts):
 // each over its shift's hull, whole where it is free, else cut against its neighbours or moved by
 // whole lines (geometry.ts, `placeWords`), the widest hulls' first; where nothing fits it waits to be
 // pointed at. A text stands again only a view's width on from where it stood: zoomed out, each once.

@@ -9,7 +9,7 @@ import {
   baseIdle,
   correctedNote,
   correctedShift,
-  correctionsIdle,
+  correctionIdle,
   hearing,
   listed,
   named,
@@ -21,7 +21,8 @@ import {
 import {
   baseOf,
   basedPresses,
-  correctionsSaid,
+  callsOfSteps,
+  correctionSaid,
   heardOf,
   hulledOf,
   innermost,
@@ -30,6 +31,7 @@ import {
   type BasedPress,
   type Hulled,
 } from '../src/page/base.ts';
+import { STEPS } from '../src/page/fader.ts';
 import { mapped } from '../src/page/layers/corrections.ts';
 import { layersOf } from '../src/page/layers/layers.ts';
 import { rollsFrom } from '../src/page/layers/read.ts';
@@ -53,7 +55,9 @@ const described = assemble({
 });
 const { roll } = described;
 const layers = layersOf({ msm, mei, work });
-const base = baseOf(roll, layers, described.laid.dateAt);
+const steps = callsOfSteps(STEPS, described.corrections);
+const base = baseOf(roll, layers, described.laid.dateAt, steps);
+const ALL = layers.corrections.shifts.map(({ call }) => call);
 const layerOf = new Map(layers.notes.map((note) => [note.id, note]));
 const layerAt = (id: string): LayerNote => {
   const found = layerOf.get(id);
@@ -122,7 +126,35 @@ describe('the corrections', () => {
         shifted++;
       }
     }
-    assert.equal(shifted, correctionsSaid(layers).shifted);
+    assert.equal(shifted, correctionSaid(layers, ALL).shifted);
+  });
+  it('are each made at a stop of its own: the mapping at the last, the shifts in groups, each as its text names them', () => {
+    const { steps: made } = corrected;
+    assert.equal(made.length, STEPS.length);
+    // every mapping and every shift at one stop, as its step names it
+    const at = (call: string): number[] =>
+      steps.flatMap((calls, step) => (calls.includes(call) ? [step] : []));
+    for (const { call } of [...layers.corrections.mappings, ...layers.corrections.shifts])
+      assert.equal(at(call).length, 1, call);
+    assert.deepEqual(
+      made.map(({ mappings, shifts }) => [mappings.length, shifts.length]),
+      [
+        [0, 2],
+        [0, 1],
+        [0, 30],
+        [1, 0],
+      ],
+    );
+    made.forEach(({ shifts }, step) => {
+      for (const { shift } of shifts) assert.ok(steps[step].includes(shift.call));
+    });
+    // each note's changes, each with its stop; made one after the other, they come to its loudness
+    for (const read of base.readings.notes) {
+      const its = corrected.changes.get(read.id) ?? [];
+      for (const { call, step } of its) assert.deepEqual(at(call), [step]);
+      const sum = its.reduce((total, { change }) => total + change, read.mapped);
+      assert.ok(Math.abs(sum - read.gave.velocity) < 1e-3, read.id);
+    }
   });
   it('name the mappings that reach every note', () => {
     assert.deepEqual(
@@ -462,8 +494,8 @@ describe('the takes’ readings', () => {
 
 describe('the captions', () => {
   const bars = described.roll.bars;
-  it('count the corrections and the readings', () => {
-    assert.deepEqual(correctionsSaid(layers), {
+  it('count each correction and the readings', () => {
+    assert.deepEqual(correctionSaid(layers, steps[3]), {
       mappings: [
         {
           call: layers.corrections.mappings[0].call,
@@ -473,9 +505,22 @@ describe('the captions', () => {
           ],
         },
       ],
-      shifts: 33,
-      shifted: 83,
+      shifts: 0,
+      shifted: 0,
+      changes: [],
+      from: null,
+      to: null,
     });
+    const [recording, parallel, belowPp] = steps.map((calls) => correctionSaid(layers, calls));
+    assert.deepEqual(
+      [recording, parallel, belowPp].map(({ shifts, shifted, changes }) => [shifts, shifted, changes]),
+      [
+        [2, 8, [-6]],
+        [1, 1, [-4]],
+        [30, 74, [-10, -6, -4, -2]],
+      ],
+    );
+    assert.equal(correctionSaid(layers, ALL).shifted, 83);
     assert.deepEqual(readingsSaid(layers), {
       played: 463,
       agree: 174,
@@ -489,12 +534,26 @@ describe('the captions', () => {
     assert.deepEqual(names, ['R4', 'R1.1']);
     assert.deepEqual(takeNames(layers, null), ['the preferred take', 'the other take']);
   });
-  it('sum up the corrections, linking the mapping; the choice of take goes with the base text and the emulation', () => {
-    const said = correctionsIdle(layers);
-    assert.match(said.where, /every loudness mapped \(35 → 20, 54 → 46\), 83 notes shifted in 33 places/);
+  it('sum up each correction, linking the mapping and a few shifts; the choice of take goes with the base text and the emulation', () => {
+    const said = steps.map((calls, step) => correctionIdle(layers, calls, { bars, first: step === 0 }));
     assert.deepEqual(
-      said.buttons.map(({ label, href }) => [label, href]),
-      [['The mapping', `https://mpmdesk.welte225.org/#${layers.corrections.mappings[0].call}`]],
+      said.map(({ where }) => where),
+      [
+        '8 notes shifted in 2 places after the mapping, by −6 (bar 6, beat 3.5 to bar 7, beat 1.5). With it every correction is made: the roll as the performance is fitted to it.',
+        '1 note shifted after the mapping, by −4 (bar 28, beat 3.5).',
+        '74 notes shifted in 30 places after the mapping, by −2 to −10.',
+        'Every loudness mapped (35 → 20, 54 → 46), before any shift.',
+      ],
+    );
+    const link = (call: string): string => `https://mpmdesk.welte225.org/#${call}`;
+    assert.deepEqual(
+      said.map(({ buttons }) => buttons.map(({ label, href }) => [label, href])),
+      [
+        steps[0].map((call) => ['Velocity −6', link(call)]),
+        steps[1].map((call) => ['Velocity −4', link(call)]),
+        [],
+        [['The mapping', link(layers.corrections.mappings[0].call)]],
+      ],
     );
     const choice = [
       ['The choice of take', `https://mpmdesk.welte225.org/#${layers.corrections.choice?.call}`],
@@ -664,12 +723,15 @@ describe('the captions', () => {
     );
     const textOf = (call: string): Remark | undefined => texts.get(call);
 
-    const idle = correctionsIdle(layers, textOf);
+    const idle = correctionIdle(layers, steps[3], { textOf });
     assert.deepEqual(
       [idle.said, idle.draft, idle.where],
-      ['Neuskalierung: Erweiterung unterhalb der pp-Schwelle', true, correctionsIdle(layers).where],
+      ['Neuskalierung: Erweiterung unterhalb der pp-Schwelle', true, correctionIdle(layers, steps[3]).where],
     );
-    assert.deepEqual([correctionsIdle(layers).said, correctionsIdle(layers).draft], ['', false]);
+    assert.deepEqual(
+      [correctionIdle(layers, steps[3]).said, correctionIdle(layers, steps[3]).draft],
+      ['', false],
+    );
     const takes = readingsIdle(layers, names, textOf);
     assert.deepEqual([takes.said, takes.draft], ['R4 als letzte, dynamisch differenziertere Fassung', false]);
 
