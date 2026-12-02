@@ -130,7 +130,11 @@ tiles from their IIIF image servers (Stanford's, Roll Desk's), only for the stre
 unlit, and each stop's own drawing there is along the way from one stop to the next, and past the
 ideas how far each step of the chain is undone and how much of its reason is shown, `Rests`) and
 `playedAt` (what is played from the line at each place). `track.ts` draws it and knows nothing of what the stops
-show.
+show. The ideas and the corrections are regions of the track rather than rows of stops (`region`):
+each is named over a bracket as long as the stretch where the thumb is nearest one of its stops, and
+a click on the name goes to its first; its stops have no tick, and the name of the one the thumb is
+nearest shows under it only while it slides. What is played from the line, where it is not the
+piece as Grünfeld plays it, is said at the panel's top right.
 
 On the way from Ideas the roll shows how the piece is played: up to `GIVING_WAY` the ideas' words
 are drawn as large and heavy as the piece is exaggerated (×1.9: 1.15 times as large and thickened by

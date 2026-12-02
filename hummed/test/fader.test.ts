@@ -116,6 +116,11 @@ describe('the fader’s table', () => {
     );
     assert.equal(IDEAS, 1);
     assert.equal(CORRECTED, 2);
+    // the ideas and the corrections are regions of the track, their stops places in them
+    assert.deepEqual(
+      STOPS.flatMap(({ key, region }) => (region === true ? [key] : [])),
+      ['ideas', ...STEPS.map(({ key }) => key)],
+    );
     assert.equal(new Set(STOPS.map(({ key }) => key)).size, STOPS.length);
     for (const { key } of STOPS) assert.match(key, /^[a-z][a-z0-9-]*$/);
     // the address names a stop by its key, and the corrections by their group's name: every one made

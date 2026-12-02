@@ -50,6 +50,12 @@ export interface Stop {
   readonly label: string;
   /** The group it stands in on the track; '' for one without a name. */
   readonly group: string;
+  /**
+   * Whether its group is a region of the track rather than a row of stops: the ideas, along whose
+   * way the piece comes to be played as it is, and the corrections, made one after the other. Its
+   * stops are places in it, named only while the thumb slides by.
+   */
+  readonly region?: boolean;
   readonly shows: Shows;
   /** After the fork: the branch it ends, the upper 0. */
   readonly branch?: number;
@@ -76,12 +82,13 @@ export const STEPS: readonly { readonly key: string; readonly label: string; rea
 
 export const STOPS: readonly Stop[] = [
   { key: 'inner-voice', label: 'Inner voice', group: 'Inner voice', shows: { the: 'inner' } },
-  { key: 'ideas', label: 'Ideas', group: 'Ideas', shows: { the: 'ideas' } },
+  { key: 'ideas', label: 'Ideas', group: 'Ideas', shows: { the: 'ideas' }, region: true },
   ...STEPS.map(({ key, label, step }): Stop => ({
     key,
     label,
     group: CORRECTIONS,
     shows: { the: 'corrected', step },
+    region: true,
   })),
   { key: 'base-text', label: 'Base Text', group: RESTS_ON, shows: { the: 'base' } },
   { key: 'emulation', label: 'Emulation', group: RESTS_ON, shows: { the: 'emulated' } },
