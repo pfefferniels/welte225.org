@@ -59,7 +59,7 @@ const copyOf = (siglum: string): Copy & { scan: Scan } => {
 };
 /** Bar 5 begins here: the upbeat and four bars of four quarters. */
 const BAR_5 = 720 + 4 * 2880;
-const [R4, R1] = [0, 1];
+const [R4, R11] = [0, 1];
 
 describe('the file the page fetches', () => {
   it('is what the published files give (npm run layers writes it)', () => {
@@ -80,12 +80,12 @@ describe('the file the page fetches', () => {
 });
 
 describe('the takes', () => {
-  it('are the emulations of R4 and r1, R4 preferred', () => {
+  it('are the emulations of R4 and R1.1, R4 preferred', () => {
     assert.deepEqual(
       layers.takes.map((take) => [siglumOf(take.version), take.preferred]),
       [
         ['R4', true],
-        ['r1', false],
+        ['R1.1', false],
       ],
     );
     for (const take of layers.takes) {
@@ -162,7 +162,7 @@ describe('every note with its readings', () => {
   });
   it('says which reading the base text has, and why', () => {
     const count = (choice: string): number => layers.notes.filter((n) => n.choice === choice).length;
-    assert.deepEqual([count('agree'), count('preferred'), count('only'), count('none')], [175, 288, 0, 26]);
+    assert.deepEqual([count('agree'), count('preferred'), count('only'), count('none')], [174, 289, 0, 26]);
     for (const n of layers.notes) {
       const played = n.readings.filter((reading) => reading !== null);
       if (n.choice === 'none') {
@@ -178,7 +178,7 @@ describe('every note with its readings', () => {
     }
     // the emulations' rounding, a millisecond or two, is no difference of reading
     const sameHole = layers.notes.filter((n) => n.base !== null && !n.differs.includes('hole'));
-    assert.ok(sameHole.some((n) => n.readings[R4]?.ms !== n.readings[R1]?.ms));
+    assert.ok(sameHole.some((n) => n.readings[R4]?.ms !== n.readings[R11]?.ms));
     for (const n of sameHole)
       assert.ok(!n.differs.includes('onset') && !n.differs.includes('duration'), n.id);
   });
@@ -312,9 +312,22 @@ describe('the corrections', () => {
     assert.equal(mapped(mapping.points, 54), 46);
     // on beyond the outermost points
     assert.ok(Math.abs(mapped(mapping.points, 73) - 72) < 1e-9);
-    // the published reconstruction corrects no pedal, and nothing but the velocities of the whole piece
+    // the published reconstruction corrects the velocities of the whole piece, and of the pedals the
+    // una corda alone: R1.1's press let up by degrees, and the two it is let up through gone
     const modify = work.provenance.filter((call) => call.name === 'Modify');
-    assert.ok(!work.provenance.some((call) => call.name === 'CorrectPedal'));
+    assert.deepEqual(
+      work.provenance
+        .filter((call) => call.name === 'CorrectPedal')
+        .map(({ options }) => [
+          (options as { readonly pedal?: string }).pedal,
+          'travel' in options ? 'line' : 'remove',
+        ]),
+      [
+        ['soft-0', 'line'],
+        ['soft-48960', 'remove'],
+        ['soft-49680', 'remove'],
+      ],
+    );
     for (const call of modify)
       assert.deepEqual(
         [call.options.aspect, call.options.scope, 'pedalIDs' in call.options],
@@ -776,8 +789,8 @@ describe('the roll under a take', () => {
 
 describe('what the takes name that their version no longer has', () => {
   const taken = readTakes(mei);
-  it('is six notes and six pedal holes of R4’s take, and five holes of the soft pedal of r1’s', () => {
-    const [r4, r1] = rolls.takes;
+  it('is six notes and six pedal holes of R4’s take, and nothing of R1.1’s', () => {
+    const [r4, r11] = rolls.takes;
     const kinds = (take: Rolls['takes'][number]): string[] =>
       take.replaced.map(({ symbol }) => symbolOf.get(symbol)?.type ?? symbolOf.get(symbol)?.kind ?? 'gone');
     assert.deepEqual(
@@ -789,16 +802,10 @@ describe('what the takes name that their version no longer has', () => {
         'gone',
       ].sort(),
     );
-    assert.deepEqual(kinds(r1).sort(), [
-      'SoftPedalOff',
-      'SoftPedalOff',
-      'SoftPedalOn',
-      'SoftPedalOn',
-      'SoftPedalOn',
-    ]);
+    assert.deepEqual(kinds(r11), []);
     for (const [take, text, read] of [
       [r4, textAt(versionOf('R4')), taken[R4]],
-      [r1, textAt(versionOf('r1')), taken[R1]],
+      [r11, textAt(versionOf('R1.1')), taken[R11]],
     ] as const) {
       const ids = new Set(text.map((symbol) => symbol.id));
       const named = new Set(read.whens.flatMap((when) => when.symbols));
@@ -827,11 +834,6 @@ describe('what the takes name that their version no longer has', () => {
       assert.equal(siglumOf(symbolOf.get(by ?? '')?.inserted.version), 'R2');
       const reads = layers.notes.find((n) => n.readings[R4]?.symbol === symbol);
       assert.ok(reads && !reads.differs.includes('hole'), symbol);
-    }
-    // r1's five are R1.1's, the una corda let up by degrees: r1's text has nothing in their place
-    for (const { symbol, by } of r1.replaced) {
-      assert.equal(siglumOf(symbolOf.get(symbol)?.inserted.version), 'R1.1');
-      assert.equal(by, null);
     }
     // one hole of the sustain pedal the edition no longer has at all
     assert.deepEqual(

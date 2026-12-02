@@ -827,6 +827,48 @@
         ],
         "draft": true
       }
+    },
+    {
+      "id": "3d2b7c1e-5a0f-4c41-9a43-0f8e6f0d1c55",
+      "name": "Describe",
+      "options": {
+        "text": "Verschiebung nach R1.1: allmähliches Aufheben zum es in T. 10",
+        "about": {
+          "kind": "span",
+          "from": 46800,
+          "to": 57960,
+          "notes": []
+        },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": [
+          "05176e7e-c935-4842-b813-4c9e67f5caa4"
+        ],
+        "draft": true
+      }
+    },
+    {
+      "id": "8a6e2f90-1b4d-4e7a-bc35-6d2f3e9a7b14",
+      "name": "Describe",
+      "options": {
+        "text": "Wechselnde Stanzungen als allmähliches Aufheben der Verschiebung",
+        "about": {
+          "kind": "span",
+          "from": 48600,
+          "to": 49680,
+          "notes": []
+        },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": [
+          "f879a1ca-7a7f-4157-b4da-83764028aaf6",
+          "e6929c72-c11a-49dc-b87e-cb24edd8e951",
+          "28654064-d8e0-4c49-8d4e-755dece73fcf"
+        ],
+        "draft": true
+      }
     }
   ]
 }

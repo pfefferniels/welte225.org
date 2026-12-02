@@ -35,10 +35,10 @@
             </captureMode>
          </physDesc>
       </manifestation>
-      <manifestation xml:id="take-0e5f443d-0dd9-4810-9dbe-7f5007df490f">
+      <manifestation xml:id="take-755d411a-0ba4-4f59-90a7-f231be3e66ad">
          <physDesc>
             <captureMode>
-               <p>linked-rolls (based on midi2exp)Parameters:<list>
+               <p>linked-rolls (based on midi2exp), R1.1 played on the footing of the take of r1: its notes where and as long as that take has them, as loud as R1.1’s expression makes them by the same emulator, its pedals from R1.1’s holes by that take’s transport law. Parameters:<list>
                   <li>place-time-conversion: kinematic (acceleration: 0.1772 ft/s², speed: 9.85 ft/min)</li>
                   <li>welte_p=35</li>
                   <li>welte_f=90</li>
@@ -4799,11 +4799,11 @@
          <extData type="durationTicks">5033</extData>
       </when>
    </recording>
-   <recording source="#take-0e5f443d-0dd9-4810-9dbe-7f5007df490f">
-      <when absolute="26794ms" abstype="smil" corresp="https://welte225.org/symbol_c11999fe-36f4-48b9-9104-bcac8b087595 https://welte225.org/symbol_f92337d1-9462-4563-9418-a2d3a94e5dc8" type="soft">
-         <extData type="duration">77539ms</extData>
+   <recording source="#take-755d411a-0ba4-4f59-90a7-f231be3e66ad">
+      <when absolute="26794ms" abstype="smil" corresp="https://welte225.org/symbol_c11999fe-36f4-48b9-9104-bcac8b087595 https://welte225.org/symbol_5530b9bb-cdc1-46eb-907c-fdfd816b8e9c" type="soft">
+         <extData type="duration">81249ms</extData>
          <extData type="onsetTicks">26794</extData>
-         <extData type="durationTicks">77539</extData>
+         <extData type="durationTicks">81249</extData>
       </when>
       <when absolute="28618ms" abstype="smil" corresp="https://welte225.org/symbol_acfc087a-e169-4fac-be23-b2d2ea72cefa" data="#npk4lw6" type="match">
          <extData type="velocity">35</extData>
@@ -4872,7 +4872,7 @@
          <extData type="durationTicks">745</extData>
       </when>
       <when absolute="34217ms" abstype="smil" corresp="https://welte225.org/symbol_61ba1183-1e5a-4aa7-b915-dd419a48629d" data="#nv84jxp" type="match">
-         <extData type="velocity">50</extData>
+         <extData type="velocity">56</extData>
          <extData type="duration">776ms</extData>
          <extData type="onsetTicks">34217</extData>
          <extData type="durationTicks">776</extData>
@@ -4890,7 +4890,7 @@
          <extData type="durationTicks">2146</extData>
       </when>
       <when absolute="35185ms" abstype="smil" corresp="https://welte225.org/symbol_cc542baa-c130-42a1-a361-849826ff5fdd" data="#n162mama" type="match">
-         <extData type="velocity">60</extData>
+         <extData type="velocity">75</extData>
          <extData type="duration">2426ms</extData>
          <extData type="onsetTicks">35185</extData>
          <extData type="durationTicks">2426</extData>
@@ -4902,13 +4902,13 @@
          <extData type="durationTicks">4222</extData>
       </when>
       <when absolute="34816ms" abstype="smil" corresp="https://welte225.org/symbol_e75dcded-880b-4b55-8087-a3129a671942" data="#nh71je6" type="match">
-         <extData type="velocity">38</extData>
+         <extData type="velocity">41</extData>
          <extData type="duration">2252ms</extData>
          <extData type="onsetTicks">34816</extData>
          <extData type="durationTicks">2252</extData>
       </when>
       <when absolute="37621ms" abstype="smil" corresp="https://welte225.org/symbol_d38ade32-e5a9-4439-9afb-360cbb674609" data="#n1nv0ztz" type="match">
-         <extData type="velocity">47</extData>
+         <extData type="velocity">53</extData>
          <extData type="duration">475ms</extData>
          <extData type="onsetTicks">37621</extData>
          <extData type="durationTicks">475</extData>
@@ -4920,7 +4920,7 @@
          <extData type="durationTicks">672</extData>
       </when>
       <when absolute="38139ms" abstype="smil" corresp="https://welte225.org/symbol_e538ae06-f700-4e91-b8a7-957d1f3c5d9d" data="#n105patq" type="match">
-         <extData type="velocity">42</extData>
+         <extData type="velocity">48</extData>
          <extData type="duration">602ms</extData>
          <extData type="onsetTicks">38139</extData>
          <extData type="durationTicks">602</extData>
@@ -4932,7 +4932,7 @@
          <extData type="durationTicks">561</extData>
       </when>
       <when absolute="38752ms" abstype="smil" corresp="https://welte225.org/symbol_101aea36-9273-42b3-b735-5fdf3e79cc19" data="#n1i66osm" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">36</extData>
          <extData type="duration">557ms</extData>
          <extData type="onsetTicks">38752</extData>
          <extData type="durationTicks">557</extData>
@@ -5232,7 +5232,7 @@
          <extData type="durationTicks">5362</extData>
       </when>
       <when absolute="53293ms" abstype="smil" corresp="https://welte225.org/symbol_70a0ed5f-77f3-419f-ba5a-029dda34e97a" data="#n104mme9" type="match">
-         <extData type="velocity">55</extData>
+         <extData type="velocity">65</extData>
          <extData type="duration">1896ms</extData>
          <extData type="onsetTicks">53293</extData>
          <extData type="durationTicks">1896</extData>
@@ -5256,7 +5256,7 @@
          <extData type="durationTicks">3561</extData>
       </when>
       <when absolute="55111ms" abstype="smil" corresp="https://welte225.org/symbol_a43a931e-293f-4438-8931-f2f99f570732" data="#nt5mh08" type="match">
-         <extData type="velocity">37</extData>
+         <extData type="velocity">39</extData>
          <extData type="duration">568ms</extData>
          <extData type="onsetTicks">55111</extData>
          <extData type="durationTicks">568</extData>
@@ -5298,7 +5298,7 @@
          <extData type="durationTicks">1123</extData>
       </when>
       <when absolute="57229ms" abstype="smil" corresp="https://welte225.org/symbol_eae930db-42ae-4a4c-b307-3ae9f78ea7ab" data="#n1wnssb3" type="match">
-         <extData type="velocity">39</extData>
+         <extData type="velocity">36</extData>
          <extData type="duration">553ms</extData>
          <extData type="onsetTicks">57229</extData>
          <extData type="durationTicks">553</extData>

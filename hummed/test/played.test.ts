@@ -165,7 +165,8 @@ describe('the picture of what is played', () => {
       }
       // where the piano plays the piece, the MPM's pedalling whole; under a reduction as it is, none
       assert.equal(picture.pedals.sustain.length, part === 'piece' ? 1869 : 0, `${picture.elaboration}`);
-      assert.equal(picture.pedals.soft.length, part === 'piece' ? 23 : 0, `${picture.elaboration}`);
+      // the una corda let up by degrees in bar 9 is many small moves
+      assert.equal(picture.pedals.soft.length, part === 'piece' ? 63 : 0, `${picture.elaboration}`);
       // a move is where the tempo has its date: the pedals keep to the tempo clock
       const dates = picture.clock.map(([date]) => date);
       const times = picture.clock.map(([, ms]) => ms);

@@ -281,9 +281,14 @@ describe('the published reconstruction’s instructions', () => {
       assert.ok(instruction.to >= instruction.from);
     }
   });
-  it('are corrections where they are of the source, a note’s velocity or a pedal’s line', () => {
+  it('are corrections where they are of the source, a note’s velocity, a pedal’s line or the reading of a stretch', () => {
     const corrections = published.provenance
-      .filter((call) => call.name === 'Modify' || call.name === 'CorrectPedal')
+      .filter(
+        (call) =>
+          call.name === 'Modify' ||
+          call.name === 'CorrectPedal' ||
+          (call.name === 'MakeChoice' && call.range),
+      )
       .map((call) => call.id);
     assert.ok(corrections.length > 0);
     for (const instruction of list)

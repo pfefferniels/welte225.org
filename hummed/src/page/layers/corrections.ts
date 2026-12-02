@@ -5,7 +5,7 @@
 // every shift, and only to the notes of the score, not to the grace notes, which have no date.
 import { isObject, number, string, strings, type Json } from '../../shared/parse.ts';
 import type { Ticks } from '../../shared/units.ts';
-import type { Corrections, Mapping, Reach, Shift } from './types.ts';
+import type { Corrections, Mapping, PedallingChoice, Reach, Shift } from './types.ts';
 
 /** A note of the score that the base text has a reading of. */
 export interface Read {
@@ -39,11 +39,16 @@ function reachOf(options: Json): Reach {
 const ofVelocities = (options: Json): boolean =>
   options['aspect'] === 'velocity' && options['scope'] === 'global' && !('pedalIDs' in options);
 
-/** The ids of a work file's corrections: its choice between the takes, and its `Modify` calls on the velocities. */
+/**
+ * The ids of a work file's corrections of the source: its choices between the takes, its
+ * corrections of the pedals' lines, and its `Modify` calls on the velocities.
+ */
 export const correctionsIn = (work: unknown): Set<string> =>
   new Set(
     callsOf(work).flatMap(({ id, name, options }) =>
-      name === 'MakeChoice' || (name === 'Modify' && ofVelocities(options)) ? [id] : [],
+      name === 'MakeChoice' || name === 'CorrectPedal' || (name === 'Modify' && ofVelocities(options))
+        ? [id]
+        : [],
     ),
   );
 
@@ -73,6 +78,18 @@ function choiceOf(work: unknown): Corrections['choice'] {
   return null;
 }
 
+/** The work file's choices of the pedalling over a stretch: a `MakeChoice` with a range and a take for it. */
+function pedallingOf(work: unknown): PedallingChoice[] {
+  return callsOf(work).flatMap(({ id, name, options }) => {
+    const [from, to, take] = [number(options['from']), number(options['to']), string(options['pedalling'])];
+    if (name !== 'MakeChoice' || from === null || to === null || take === null) return [];
+    const named = (strings(options['pedals']) ?? ['sustain', 'soft']).filter(
+      (kind): kind is 'sustain' | 'soft' => kind === 'sustain' || kind === 'soft',
+    );
+    return [{ call: id, from, to, take: take.replace(/^#/, ''), pedals: named }];
+  });
+}
+
 /** The index of the take the reconstruction prefers: the one its choice names, else the first. */
 export const preferredAmong = (takes: readonly { readonly id: string }[], work: unknown): number =>
   Math.max(
@@ -100,7 +117,7 @@ export function readCorrections(work: unknown, notes: readonly Read[]): Correcti
     if (points) mappings.push({ call: id, points, reach, notes: reached });
     else shifts.push({ call: id, change: number(options['change']) ?? 0, reach, notes: reached });
   }
-  return { choice: choiceOf(work), mappings, shifts };
+  return { choice: choiceOf(work), pedalling: pedallingOf(work), mappings, shifts };
 }
 
 /** A velocity on its way through the corrections. */

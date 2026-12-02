@@ -38,11 +38,18 @@ export function copyIdle(copy: PaperCopy, failed: boolean): Said {
   const lacks = copy.holes
     .filter((hole) => hole.lacking)
     .map((hole) => inWords(hole.symbol.type ?? 'a hole'));
+  const since = copy.since?.siglum ?? null;
+  const parted = [
+    counts.came > 0 && since && against
+      ? ` Yellow: the ${counts.came} that came since ${since}, which ${against} has not.`
+      : '',
+    counts.went > 0 && since && against
+      ? ` Blue: the ${counts.went} of ${since}’s that ${against} has not.`
+      : '',
+  ].join('');
   const marked =
     shows === stands
-      ? counts.came > 0 && against
-        ? ` Yellow: the ${counts.came} that ${against} had not.`
-        : ''
+      ? parted
       : [
           counts.came > 0 ? ` Yellow: ${counts.came} that are not ${stands}’s.` : '',
           counts.went > 0 && against ? ` Blue: ${counts.went} that are gone by ${against}.` : '',

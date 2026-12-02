@@ -40,37 +40,39 @@ const lineOf = (siglum: string): string[] => {
 };
 
 describe('the copies', () => {
-  it('are St2, showing R4, and Wi1, showing R1.1 for r1', () => {
+  it('are St2, showing R4, and Wi1, showing R1.1, each held against the other from r1 on', () => {
     assert.deepEqual(
-      paper.copies.map(({ copy, shows, for: stands, against }) => [
+      paper.copies.map(({ copy, shows, for: stands, against, since }) => [
         copy.siglum,
         shows.siglum,
         stands.siglum,
         against?.siglum,
+        since?.siglum,
       ]),
       [
-        ['St2', 'R4', 'R4', 'r1'],
-        ['Wi1', 'R1.1', 'r1', 'R4'],
+        ['St2', 'R4', 'R4', 'R1.1', 'r1'],
+        ['Wi1', 'R1.1', 'R1.1', 'R4', 'r1'],
       ],
     );
+    // St2: what came since r1, and four holes of r1’s that R1.1 deleted (two of them the una corda’s)
     assert.deepEqual(st2.counts, {
       holes: 953,
       carried: 953,
       of: 953,
       came: 303,
-      went: 0,
+      went: 4,
       lacking: 0,
       edits: 0,
     });
-    // Wi1 shows R1.1: nine edits from r1, 712 of its 716 holes, twelve that are not r1's
+    // Wi1: R1.1’s twelve, and the 66 of r1’s that R4 has not
     assert.deepEqual(wi1.counts, {
       holes: 724,
-      carried: 712,
-      of: 716,
+      carried: 724,
+      of: 724,
       came: 12,
       went: 66,
-      lacking: 4,
-      edits: 9,
+      lacking: 0,
+      edits: 0,
     });
   });
   it('each stand for a take’s version, the preferred take’s on the upper branch', () => {
@@ -80,22 +82,17 @@ describe('the copies', () => {
     );
     for (const copy of paper.copies) assert.equal(layers.takes[copy.take].version, copy.for.id);
   });
-  it('mark came and went against the other copy’s version, and keep what Wi1 lacks as places', () => {
-    const [r1, r4] = [lineOf('r1'), lineOf('R4')];
-    for (const hole of st2.holes) {
-      assert.ok(isIn(hole.symbol, r4) && !hole.lacking);
-      assert.equal(hole.mark, isIn(hole.symbol, r1) ? null : 'came');
-    }
-    for (const hole of wi1.holes.filter((one) => !one.lacking)) {
-      const [mine, later] = [isIn(hole.symbol, r1), isIn(hole.symbol, r4)];
-      assert.equal(hole.mark, !mine ? 'came' : later ? null : 'went');
-    }
-    const lacking = wi1.holes.filter((hole) => hole.lacking);
-    assert.deepEqual(
-      lacking.map(({ symbol }) => symbol.type),
-      ['SlowCrescendoOff', 'SoftPedalOff', 'SustainPedalOff', 'SoftPedalOn'],
-    );
-    for (const hole of lacking) assert.ok(isIn(hole.symbol, r1) && hole.mark === null);
+  it('mark came and went against the other copy’s version: since their common version, or of it', () => {
+    const [r1, r11, r4] = [lineOf('r1'), lineOf('R1.1'), lineOf('R4')];
+    for (const [copy, mine, theirs] of [
+      [st2, r4, r11],
+      [wi1, r11, r4],
+    ] as const)
+      for (const hole of copy.holes) {
+        assert.ok(isIn(hole.symbol, mine) && !hole.lacking);
+        const mark = isIn(hole.symbol, theirs) ? null : isIn(hole.symbol, r1) ? 'went' : 'came';
+        assert.equal(hole.mark, mark, hole.symbol.id);
+      }
     // Wi1 is the only paper with the 59 holes R2 deleted
     const r2 = lineOf('R2');
     assert.equal(wi1.holes.filter((hole) => isIn(hole.symbol, r1) && !isIn(hole.symbol, r2)).length, 59);
@@ -175,16 +172,19 @@ describe('a copy’s captions', () => {
   it('say what paper it is, what is marked on it, and whose the scan is', () => {
     const upper = copyIdle(st2, false);
     assert.equal(upper.said, 'R4 · St2');
-    assert.equal(upper.where, 'St2 shows R4: 953 holes. Yellow: the 303 that r1 had not.');
+    assert.equal(
+      upper.where,
+      'St2 shows R4: 953 holes. Yellow: the 303 that came since r1, which R1.1 has not. Blue: the 4 of r1’s that R1.1 has not.',
+    );
     assert.deepEqual(
       upper.buttons.map(({ label, href }) => [label, href]),
       [['Scan: Stanford University Libraries', 'https://purl.stanford.edu/wv912mm2332']],
     );
     const lower = copyIdle(wi1, false);
-    assert.equal(lower.said, 'r1 · Wi1');
+    assert.equal(lower.said, 'R1.1 · Wi1');
     assert.equal(
       lower.where,
-      'No copy shows r1 itself: Wi1 shows R1.1, 9 edits on, with 712 of r1’s 716 holes. Yellow: 12 that are not r1’s. Blue: 66 that are gone by R4. Dashed: the 4 it lacks (slow crescendo off, soft pedal off, sustain pedal off, soft pedal on).',
+      'Wi1 shows R1.1: 724 holes. Yellow: the 12 that came since r1, which R4 has not. Blue: the 66 of r1’s that R4 has not.',
     );
     assert.match(lower.buttons[0].label, /^Scan: Collection Marc Widuch, via Roll Desk$/);
     assert.match(lower.buttons[0].href, /^https:\/\/welte225\.org\/[0-9a-f]{8}$/);
@@ -209,13 +209,10 @@ describe('a copy’s captions', () => {
     // beside a hole's own links the scan is credited to its keeper alone
     assert.equal(gone.buttons.at(-1)?.label, 'Scan: Collection Marc Widuch');
     assert.match(gone.buttons.at(-1)?.title ?? '', /^Collection Marc Widuch, via Roll Desk\. /);
-    // and of a hole Wi1 lacks, that the paper has none
-    const lacking = wi1.holes.find((hole) => hole.lacking);
-    assert.ok(lacking);
-    assert.match(
-      holeSaid(lacking, wi1, paper, bars, signature).where,
-      /deleted in R1\.1.*; Wi1 has no such hole\.$/,
-    );
+    // and of one of r1’s that R1.1 deleted, on St2, that R1.1 deleted it
+    const dropped = st2.holes.find((hole) => hole.mark === 'went');
+    assert.ok(dropped);
+    assert.match(holeSaid(dropped, st2, paper, bars, signature).where, /deleted in R1\.1/);
   });
   it('quote an edit’s motivation in the edition’s words where it has them', () => {
     const worded = wi1.holes

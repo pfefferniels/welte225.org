@@ -300,6 +300,24 @@ describe('the takes’ readings', () => {
       for (const press of pressed) assert.ok(press.msEnd > press.ms && press.ms > -5000);
     });
   });
+  it('has the base text’s pedals: R4’s, but for the una corda of bars 9 to 12, which is R1.1’s', () => {
+    const { presses, based, preferred } = base.readings;
+    const other = 1 - preferred;
+    const [choice] = layers.corrections.pedalling;
+    assert.deepEqual([choice.from, choice.to, choice.pedals], [46800, 57960, ['soft']]);
+    assert.equal(choice.take, layers.takes[other].id);
+    const of = (all: readonly { kind: string }[], kind: string): unknown[] =>
+      all.filter((p) => p.kind === kind);
+    // every sustain press as the preferred take reads it
+    assert.deepEqual(of(based, 'sustain'), of(presses[preferred], 'sustain'));
+    // the una corda: R1.1's four presses from the start to bar 12, let go at bar 9 and pressed twice
+    // more, and again from bar 10 on; none of R4's, and none of R1.1's after the stretch
+    const soft = of(based, 'soft');
+    const [r4, r11] = [of(presses[preferred], 'soft'), of(presses[other], 'soft')];
+    assert.deepEqual(soft, r11.slice(0, 4));
+    assert.ok(r4.every((press) => !soft.includes(press)));
+    assert.ok(r11.length > 4);
+  });
   it('has each played note once with a reading per take, and the rest as unplayed', () => {
     const { notes, unplayed, takes, preferred: first } = base.readings;
     const said = readingsSaid(layers);
@@ -370,15 +388,15 @@ describe('the captions', () => {
     });
     assert.deepEqual(readingsSaid(layers), {
       played: 463,
-      agree: 175,
-      differ: 288,
-      in: { hole: 2, onset: 2, duration: 2, velocity: 287 },
+      agree: 174,
+      differ: 289,
+      in: { hole: 2, onset: 2, duration: 2, velocity: 288 },
       unplayed: 26,
       doubles: 18,
     });
   });
   it('name the takes by the versions they emulate, or by preference', () => {
-    assert.deepEqual(names, ['R4', 'r1']);
+    assert.deepEqual(names, ['R4', 'R1.1']);
     assert.deepEqual(takeNames(layers, null), ['the preferred take', 'the other take']);
   });
   it('sum up the corrections, linking the mapping; the choice of take goes with the base text and the emulation', () => {
@@ -404,7 +422,7 @@ describe('the captions', () => {
     );
     assert.match(
       readingsIdle(layers, names).where,
-      /^As emulated, R4 and r1 read 463 notes: 175 alike, 288 otherwise /,
+      /^As emulated, R4 and R1\.1 read 463 notes: 174 alike, 289 otherwise /,
     );
   });
   it('say what was done to a note, linking each call', () => {
@@ -499,7 +517,7 @@ describe('the captions', () => {
     const idle = readingsIdle(layers, names);
     assert.equal(
       idle.where,
-      'As emulated, R4 and r1 read 463 notes: 175 alike, 288 otherwise (loudness 287, hole 2, onset 2, length 2); 26 the roll does not play.',
+      'As emulated, R4 and R1.1 read 463 notes: 174 alike, 289 otherwise (loudness 288, hole 2, onset 2, length 2); 26 the roll does not play.',
     );
     assert.match(
       readingsIdle(layers, takeNames(layers, null)).where,
@@ -512,20 +530,20 @@ describe('the captions', () => {
     const said = readNote(named(differing, bars), layerAt(differing.id), names);
     assert.match(
       said.where,
-      /R4 reads velocity \d+ \(taken\), r1 reads velocity \d+ \(set aside\)\. They differ in how loud/,
+      /R4 reads velocity \d+ \(taken\), R1\.1 reads velocity \d+ \(set aside\)\. They differ in how loud/,
     );
     assert.deepEqual(
       said.tip.map(([name]) => name),
-      ['R4', 'r1'],
+      ['R4', 'R1.1'],
     );
     const same = readNote(named(alike, bars), layerAt(alike.id), names);
-    assert.match(same.where, /: R4 and r1 read it alike, velocity \d+, \d+ ms long\.$/);
-    assert.deepEqual(same.tip[1], ['r1', 'the same']);
+    assert.match(same.where, /: R4 and R1\.1 read it alike, velocity \d+, \d+ ms long\.$/);
+    assert.deepEqual(same.tip[1], ['R1.1', 'the same']);
     assert.equal(readNote(named(alike, bars), layerAt(alike.id), names).buttons.length, 1);
     const holes = readNote(named(twoHoles, bars), layerAt(twoHoles.id), names).buttons;
     assert.deepEqual(
       holes.map(({ label }) => label),
-      ['The hole R4 reads', 'The hole r1 reads'],
+      ['The hole R4 reads', 'The hole R1.1 reads'],
     );
     for (const { href } of holes) assert.match(href, /^https:\/\/welte225\.org\/symbol_[0-9a-f]{8}$/);
   });

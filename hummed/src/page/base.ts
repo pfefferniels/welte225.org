@@ -186,6 +186,11 @@ export interface Readings {
   readonly unplayed: readonly Unplayed[];
   /** Each take's pedal presses, on the page's clock. */
   readonly presses: readonly (readonly Press[])[];
+  /**
+   * The base text's: the preferred take's, but where a choice of the pedalling takes another
+   * take's presses over a stretch of the score.
+   */
+  readonly based: readonly Press[];
 }
 
 /** What the stops after the ideas show. */
@@ -282,8 +287,55 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
       notes: read,
       unplayed,
       presses,
+      based: basedPresses(layers, presses, preferred),
     },
   };
+}
+
+/**
+ * The base text's pedal presses (`presses`, each take's on the page's clock): the preferred take's,
+ * and over a stretch whose pedalling a choice takes from another take, that take's presses of the
+ * pedals chosen, as MPM Desk's `MakeChoice` takes them. A press has no date in the score, so each
+ * take has the stretch where it plays its notes; the presses chosen are those sounding there, and
+ * the preferred take's go where they sound there too or with one chosen, a press read alike but
+ * released apart being one press.
+ */
+export function basedPresses(
+  { takes, notes, corrections }: Pick<Layers, 'takes' | 'notes' | 'corrections'>,
+  presses: readonly (readonly Press[])[],
+  preferred: number,
+): Press[] {
+  const sounds = (press: Press, [from, to]: readonly [Ms, Ms]): boolean =>
+    press.ms <= to && press.msEnd >= from;
+  let based = [...(presses[preferred] ?? [])];
+  for (const { from, to, take: id, pedals } of corrections.pedalling) {
+    const take = takes.findIndex((one) => one.id === id);
+    if (take < 0 || take === preferred) continue;
+    const stretchOf = (k: number): [Ms, Ms] | null => {
+      const ms = notes.flatMap(({ date, readings }) => {
+        const reading = readings[k];
+        return date !== null && date >= from && date <= to && reading ? [reading.ms - takes[k].zero] : [];
+      });
+      return ms.length > 0 ? [Math.min(...ms), Math.max(...ms)] : null;
+    };
+    const [theirs, ours] = [stretchOf(take), stretchOf(preferred)];
+    const about = (press: Press): boolean => pedals.includes(press.kind);
+    const taken = theirs
+      ? (presses[take] ?? []).filter((press) => about(press) && sounds(press, theirs))
+      : [];
+    based = [
+      ...based.filter(
+        (press) =>
+          !about(press) ||
+          !(
+            (ours !== null && sounds(press, ours)) ||
+            taken.some((one) => one.kind === press.kind && sounds(press, [one.ms, one.msEnd]))
+          ),
+      ),
+      ...taken,
+    ].sort((a, b) => a.ms - b.ms);
+  }
+  return based;
 }
 
 /** What the Corrections stop shows of the shifts over the roll's notes (`notes`), as the layers correct them. */

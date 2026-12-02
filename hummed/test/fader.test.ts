@@ -105,7 +105,7 @@ describe('the fader’s table', () => {
         ['Base Text', 'base-text', '', 'base', undefined],
         ['Emulation', 'emulation', '', 'emulated', undefined],
         ['R4 · St2', 'st2', 'On paper', 'copy', 0],
-        ['r1 · Wi1', 'wi1', 'On paper', 'copy', 1],
+        ['R1.1 · Wi1', 'wi1', 'On paper', 'copy', 1],
       ],
     );
     assert.equal(IDEAS, 1);
@@ -115,7 +115,7 @@ describe('the fader’s table', () => {
   it('keeps which copy stands on which branch as data: the version its paper shows, and the one it stands for', () => {
     assert.deepEqual(COPIES, [
       { copy: 'St2', shows: 'R4', for: 'R4' },
-      { copy: 'Wi1', shows: 'R1.1', for: 'r1' },
+      { copy: 'Wi1', shows: 'R1.1', for: 'R1.1' },
     ]);
     assert.deepEqual([FORK, END], [4, 5]);
     assert.deepEqual([endOf(0), endOf(1)], [5, 6]);

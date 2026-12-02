@@ -1,9 +1,9 @@
 // The copies of the roll at the ends of the fader's branches (the rolls are read in layers/): each
 // copy's holes on the page's clock, marked against the versions. A copy stands for the version a
-// take emulates: St2 shows R4 itself; no copy shows r1, so Wi1 (R1.1, nine edits on) stands for it,
-// with what is not r1's marked as came and what of r1 it lacks kept as places. Each copy is also
-// held against the other's version: on St2, what R4 has that r1 had not; on Wi1, what of r1 is gone
-// by R4.
+// take emulates, which it shows: St2 R4, Wi1 R1.1. (A copy that showed another version would have
+// what is not that version's marked as came, and what of it the paper lacks kept as places.) Each
+// copy is held against the other's version, from the last version the two share, r1: on St2, what
+// came since r1 that R1.1 has not, and what of r1 R1.1 has not; on Wi1, the same against R4.
 //
 // Holes lie at their millimetres along the roll; the preferred take's transport law
 // (layers/maps.ts) maps them onto the page's clock, so they line up with the notes they sound.
@@ -18,7 +18,8 @@ export type ScannedCopy = Copy & { readonly scan: Scan };
 
 /**
  * How a hole stands to the versions: `came`, the version the copy stands for (or the paper itself)
- * has it and the earlier text had not; `went`, it is the copy's version's and gone by the later one.
+ * has it and the version it is held against has not, the hole having come since the two parted;
+ * `went`, it is of the version they share, and the one held against no longer has it.
  */
 export type Mark = 'came' | 'went';
 
@@ -47,6 +48,12 @@ export interface PaperCopy {
   readonly for: Version;
   /** The version it is held against: the one the other copy stands for. */
   readonly against: Version | null;
+  /**
+   * The last version the one it stands for and the one it is held against share: what came since
+   * it is marked came, what of it the other no longer has went. The other itself where it is the
+   * earlier of the two.
+   */
+  readonly since: Version | null;
   /** The versions whose edits concern it: those the three descend from, and themselves. */
   readonly lines: ReadonlySet<string>;
   /** The index of the take that emulates the version it stands for; −1 where none does. */
@@ -115,8 +122,8 @@ export function paperOf(
     if (!found?.scan || !shows || !stands) return null;
     const copy = { ...found, scan: found.scan };
     const [shown, stood, held] = [shows, stands, against].map((v) => (v ? lineTo(rolls, v.id) : []));
-    // held against a later version, what it lacks went by then; against an earlier one, it came since
-    const later = against !== null && held.includes(stands.id);
+    // what the two lines share: a hole of it the other has not went, one since then came
+    const since = against === null ? null : (stood.findLast((id) => held.includes(id)) ?? null);
 
     // the score note the take reads from each hole
     const take = layers.takes.findIndex(({ version }) => version === stands.id);
@@ -145,7 +152,15 @@ export function paperOf(
         mm,
         date: (note === undefined ? undefined : dated.get(note)) ?? dateAt(msAt(symbol.from)),
         pitch: symbol.pitch ?? 0,
-        mark: lacking ? null : !mine ? 'came' : theirs ? null : later ? 'went' : 'came',
+        mark: lacking
+          ? null
+          : !mine
+            ? 'came'
+            : theirs
+              ? null
+              : held.includes(symbol.inserted.version)
+                ? 'went'
+                : 'came',
         lacking,
       };
     };
@@ -175,6 +190,7 @@ export function paperOf(
       shows,
       for: stands,
       against,
+      since: since === null ? null : (rolls.versions.find(({ id }) => id === since) ?? null),
       lines: new Set([...shown, ...stood, ...held]),
       take,
       holes,
