@@ -1,11 +1,20 @@
 // What the reconstruction changed in what the roll was read as, before anything was fitted: the
-// work file's choice between the takes, and its `Modify` calls on the velocities, each of which
-// either maps them onto another scale (it states `points`) or shifts some by a `change`. They are
-// read as the site's reader applies them (shared/transcription.ts, `withCorrections`): every mapping before
-// every shift, and only to the notes of the score, not to the grace notes, which have no date.
+// work file's choices between the takes, its corrections of the presses, and its `Modify` calls on
+// the velocities, each of which either maps them onto another scale (it states `points`) or shifts
+// some by a `change`. They are read as the site's reader applies them (shared/transcription.ts,
+// `withCorrections`): every mapping before every shift, and only to the notes of the score, not to
+// the grace notes, which have no date.
 import { isObject, number, string, strings, type Json } from '../../shared/parse.ts';
 import type { Ticks } from '../../shared/units.ts';
-import type { Corrections, Mapping, PedallingChoice, Reach, Shift } from './types.ts';
+import type {
+  Corrections,
+  Mapping,
+  PedalCorrection,
+  PedallingChoice,
+  Reach,
+  Shift,
+  TravelPoint,
+} from './types.ts';
 
 /** A note of the score that the base text has a reading of. */
 export interface Read {
@@ -90,6 +99,33 @@ function pedallingOf(work: unknown): PedallingChoice[] {
   });
 }
 
+/** A line as the work file has it: the pedal's positions from where the press goes down; null if none is. */
+function travelOf(value: unknown): TravelPoint[] | null {
+  if (!Array.isArray(value)) return null;
+  const points = (value as readonly unknown[]).flatMap((point) => {
+    if (!isObject(point)) return [];
+    const [ms, position] = [number(point['ms']), number(point['position'])];
+    return ms !== null && position !== null ? [{ ms, position }] : [];
+  });
+  return points.length === value.length && points.length > 0 ? points : null;
+}
+
+/** The work file's corrections of the presses (`CorrectPedal`), in its order. */
+function pedalCorrectionsOf(work: unknown): PedalCorrection[] {
+  return callsOf(work).flatMap(({ id: call, name, options }): PedalCorrection[] => {
+    const pedal = string(options['pedal']);
+    if (name !== 'CorrectPedal' || pedal === null) return [];
+    if (options['remove'] === true) return [{ call, pedal, kind: 'removed' }];
+    const travel = travelOf(options['travel']);
+    if (travel === null) return [];
+    const [type, onset] = [string(options['type']), number(options['onsetMs'])];
+    if (onset === null) return [{ call, pedal, kind: 'redrawn', travel }];
+    if (type !== 'sustain' && type !== 'soft') return [];
+    const take = string(options['source'])?.replace(/^#/, '') ?? null;
+    return [{ call, pedal, kind: 'added', type, onset, take, travel }];
+  });
+}
+
 /** The index of the take the reconstruction prefers: the one its choice names, else the first. */
 export const preferredAmong = (takes: readonly { readonly id: string }[], work: unknown): number =>
   Math.max(
@@ -117,7 +153,13 @@ export function readCorrections(work: unknown, notes: readonly Read[]): Correcti
     if (points) mappings.push({ call: id, points, reach, notes: reached });
     else shifts.push({ call: id, change: number(options['change']) ?? 0, reach, notes: reached });
   }
-  return { choice: choiceOf(work), pedalling: pedallingOf(work), mappings, shifts };
+  return {
+    choice: choiceOf(work),
+    pedalling: pedallingOf(work),
+    pedals: pedalCorrectionsOf(work),
+    mappings,
+    shifts,
+  };
 }
 
 /** A velocity on its way through the corrections. */

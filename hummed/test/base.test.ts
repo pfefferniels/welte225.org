@@ -20,12 +20,14 @@ import {
 } from '../src/page/base-said.ts';
 import {
   baseOf,
+  basedPresses,
   correctionsSaid,
   heardOf,
   hulledOf,
   innermost,
   readingsSaid,
   shiftedNotes,
+  type BasedPress,
   type Hulled,
 } from '../src/page/base.ts';
 import { mapped } from '../src/page/layers/corrections.ts';
@@ -300,23 +302,111 @@ describe('the takes’ readings', () => {
       for (const press of pressed) assert.ok(press.msEnd > press.ms && press.ms > -5000);
     });
   });
-  it('has the base text’s pedals: R4’s, but for the una corda of bars 9 to 12, which is R1.1’s', () => {
+  it('has the base text’s pedals: R4’s, but for the una corda of bars 9 to 12, which is R1.1’s, its quick changes read as one lift', () => {
     const { presses, based, preferred } = base.readings;
     const other = 1 - preferred;
     const [choice] = layers.corrections.pedalling;
     assert.deepEqual([choice.from, choice.to, choice.pedals], [46800, 57960, ['soft']]);
     assert.equal(choice.take, layers.takes[other].id);
-    const of = (all: readonly { kind: string }[], kind: string): unknown[] =>
-      all.filter((p) => p.kind === kind);
+    assert.deepEqual(
+      layers.corrections.pedals.map(({ pedal, kind }) => `${kind} ${pedal}`),
+      ['redrawn soft-0', 'removed soft-48960', 'removed soft-49680'],
+    );
+    const of = (all: readonly BasedPress[], kind: string): BasedPress[] => all.filter((p) => p.kind === kind);
     // every sustain press as the preferred take reads it
     assert.deepEqual(of(based, 'sustain'), of(presses[preferred], 'sustain'));
-    // the una corda: R1.1's four presses from the start to bar 12, let go at bar 9 and pressed twice
-    // more, and again from bar 10 on; none of R4's, and none of R1.1's after the stretch
+    // the una corda: R1.1's, from the start to bar 12; let go at bar 9 and pressed twice more, which
+    // is one lift, down until the e′ and up by the c″; then again from bar 10 on. None of R4's.
     const soft = of(based, 'soft');
     const [r4, r11] = [of(presses[preferred], 'soft'), of(presses[other], 'soft')];
-    assert.deepEqual(soft, r11.slice(0, 4));
+    const [lift, again] = soft;
+    assert.deepEqual(again, r11[3]);
     assert.ok(r4.every((press) => !soft.includes(press)));
-    assert.ok(r11.length > 4);
+    assert.equal(lift.ms, r11[0].ms);
+    const travel = lift.travel ?? [];
+    assert.deepEqual(
+      travel.map(({ ms, position }) => [Math.round(ms), position]),
+      [
+        [Math.round(r11[0].ms), 1],
+        [Math.round(r11[0].msEnd), 1],
+        [Math.round(r11[1].ms), 0.67],
+        [Math.round(r11[2].ms), 0.33],
+        [Math.round(r11[2].msEnd), 0],
+      ],
+    );
+    assert.equal(lift.msEnd, travel.at(-1)?.ms);
+    assert.ok(!soft.includes(r11[1]) && !soft.includes(r11[2]));
+    assert.equal(soft.filter(({ ms }) => ms < r11[4].ms).length, 2);
+  });
+  it('corrects a press by the name MPM Desk gives it: the first note any take strikes from where it goes down', () => {
+    const reading = (ms: number) => ({ ms, duration: 100, velocity: 50, symbol: '' });
+    const fixture = {
+      takes: [
+        { id: 'a', zero: 1000 },
+        { id: 'b', zero: 1200 },
+      ],
+      // take b strikes the note of date 1440 at 1950 on its clock, before take a strikes 720
+      notes: [
+        { date: 0, readings: [reading(1000), reading(1200)] },
+        { date: 720, readings: [reading(2000), reading(1700)] },
+        { date: 1440, readings: [reading(3000), reading(1950)] },
+      ],
+      corrections: {
+        pedalling: [],
+        pedals: [
+          { call: 'x', pedal: 'sustain-1440', kind: 'removed' },
+          {
+            call: 'y',
+            pedal: 'soft-0',
+            kind: 'redrawn',
+            travel: [
+              { ms: 0, position: 1 },
+              { ms: 500, position: 0 },
+            ],
+          },
+          {
+            call: 'z',
+            pedal: 'pedal-new',
+            kind: 'added',
+            type: 'sustain',
+            onset: 3500,
+            take: 'b',
+            travel: [
+              { ms: 0, position: 0.5 },
+              { ms: 300, position: 0 },
+            ],
+          },
+        ],
+      },
+    } as unknown as Parameters<typeof basedPresses>[0];
+    const presses = [
+      [
+        // goes down at 1920 on take a's clock, before take a strikes 720 and take b 1440
+        { kind: 'sustain' as const, ms: 920, msEnd: 1500 },
+        { kind: 'soft' as const, ms: -100, msEnd: 2000 },
+      ],
+      [],
+    ];
+    assert.deepEqual(basedPresses(fixture, presses, 0), [
+      {
+        kind: 'soft',
+        ms: -100,
+        msEnd: 400,
+        travel: [
+          { ms: -100, position: 1 },
+          { ms: 400, position: 0 },
+        ],
+      },
+      {
+        kind: 'sustain',
+        ms: 2300,
+        msEnd: 2600,
+        travel: [
+          { ms: 2300, position: 0.5 },
+          { ms: 2600, position: 0 },
+        ],
+      },
+    ]);
   });
   it('has each played note once with a reading per take, and the rest as unplayed', () => {
     const { notes, unplayed, takes, preferred: first } = base.readings;

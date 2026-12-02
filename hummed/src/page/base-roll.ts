@@ -9,12 +9,11 @@
 // dashed, in the other copy's colour, where that take has it. The pedals come apart the same way.
 // What is said over the notes, the reasons, base-reasons.ts draws.
 import type { Hearing } from './audition.ts';
-import type { Base, Read, ReadNote } from './base.ts';
+import type { Base, BasedPress, Read, ReadNote } from './base.ts';
 import type { Rests } from './fader.ts';
 import { clamp, HULL, HULL_REACH, hullOf, lerp, type Point, type Rect } from './geometry.ts';
 import { soft } from './marks.ts';
 import { paintBox, type Drawn } from './notes.ts';
-import type { Press } from './piece.ts';
 import type { ThingAt } from './pointer.ts';
 import { PEDAL, type NoteRect, type PedalRows, type Sheet } from './sheet.ts';
 import type { Signature } from './staff.ts';
@@ -103,9 +102,13 @@ const between = (a: NoteRect, b: NoteRect, t: number): NoteRect =>
           ink: lerp(a.ink, b.ink, t),
         };
 
-/** Pedal presses in the pedal rows: a colour, a band of the row's height (0 top to 1 bottom), filled or dashed. */
+/**
+ * Pedal presses in the pedal rows: a colour, a band of the row's height (0 top to 1 bottom), filled
+ * or dashed. A press a correction redraws is as deep as the pedal is down along its line, straight
+ * from point to point, as the curve fitted to it goes.
+ */
 interface Pressed {
-  readonly presses: readonly Press[];
+  readonly presses: readonly BasedPress[];
   readonly colour: string;
   readonly alpha: number;
   readonly from: number;
@@ -133,6 +136,15 @@ function paintPresses(sheet: Sheet, pedals: PedalRows, sets: readonly Pressed[])
         const [xa, xb] = [sheet.x(press.ms), sheet.x(press.msEnd)];
         if (!sheet.seen(xa, xb)) continue;
         c.globalAlpha = alpha * (dashed ? 0.45 : 1);
+        if (press.travel && !dashed) {
+          c.beginPath();
+          c.moveTo(xa, y + h);
+          for (const { ms, position } of press.travel) c.lineTo(sheet.x(ms), y + h - position * h);
+          c.lineTo(xb, y + h);
+          c.closePath();
+          c.fill();
+          continue;
+        }
         c.fillRect(xa, y, Math.max(1, xb - xa), h);
         if (!dashed) continue;
         c.globalAlpha = alpha;

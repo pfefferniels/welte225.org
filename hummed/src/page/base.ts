@@ -5,7 +5,7 @@
 // counts the stops' captions give.
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
 import { mapped } from './layers/corrections.ts';
-import type { Difference, LayerNote, Layers, Mapping, Reading, Shift } from './layers/types.ts';
+import type { Difference, LayerNote, Layers, Mapping, Reading, Shift, TravelPoint } from './layers/types.ts';
 import type { LevelNote } from './levels.ts';
 import type { Press } from './piece.ts';
 import type { Sounded } from './rendering.ts';
@@ -188,9 +188,15 @@ export interface Readings {
   readonly presses: readonly (readonly Press[])[];
   /**
    * The base text's: the preferred take's, but where a choice of the pedalling takes another
-   * take's presses over a stretch of the score.
+   * take's presses over a stretch of the score; and as the corrections of the presses leave them.
    */
-  readonly based: readonly Press[];
+  readonly based: readonly BasedPress[];
+}
+
+/** A press of the base text, and where a correction redraws it, the line it goes along. */
+export interface BasedPress extends Press {
+  /** The pedal's positions (1 down, 0 up) on the page's clock, from where it goes down to its release. */
+  readonly travel?: readonly TravelPoint[];
 }
 
 /** What the stops after the ideas show. */
@@ -292,22 +298,29 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
   };
 }
 
+/** A press as it stands in the base text, and the take it is read from. */
+interface Taken {
+  readonly press: BasedPress;
+  readonly take: number;
+}
+
 /**
  * The base text's pedal presses (`presses`, each take's on the page's clock): the preferred take's,
  * and over a stretch whose pedalling a choice takes from another take, that take's presses of the
- * pedals chosen, as MPM Desk's `MakeChoice` takes them. A press has no date in the score, so each
- * take has the stretch where it plays its notes; the presses chosen are those sounding there, and
- * the preferred take's go where they sound there too or with one chosen, a press read alike but
- * released apart being one press.
+ * pedals chosen, as MPM Desk's `MakeChoice` takes them; then as its `CorrectPedal` calls correct
+ * them. A press has no date in the score, so each take has the stretch where it plays its notes;
+ * the presses chosen are those sounding there, and the preferred take's go where they sound there
+ * too or with one chosen, a press read alike but released apart being one press.
  */
 export function basedPresses(
   { takes, notes, corrections }: Pick<Layers, 'takes' | 'notes' | 'corrections'>,
   presses: readonly (readonly Press[])[],
   preferred: number,
-): Press[] {
+): BasedPress[] {
   const sounds = (press: Press, [from, to]: readonly [Ms, Ms]): boolean =>
     press.ms <= to && press.msEnd >= from;
-  let based = [...(presses[preferred] ?? [])];
+  const of = (take: number): Taken[] => (presses[take] ?? []).map((press) => ({ press, take }));
+  let based = of(preferred);
   for (const { from, to, take: id, pedals } of corrections.pedalling) {
     const take = takes.findIndex((one) => one.id === id);
     if (take < 0 || take === preferred) continue;
@@ -320,22 +333,57 @@ export function basedPresses(
     };
     const [theirs, ours] = [stretchOf(take), stretchOf(preferred)];
     const about = (press: Press): boolean => pedals.includes(press.kind);
-    const taken = theirs
-      ? (presses[take] ?? []).filter((press) => about(press) && sounds(press, theirs))
-      : [];
+    const taken = theirs ? of(take).filter(({ press }) => about(press) && sounds(press, theirs)) : [];
     based = [
       ...based.filter(
-        (press) =>
+        ({ press }) =>
           !about(press) ||
           !(
             (ours !== null && sounds(press, ours)) ||
-            taken.some((one) => one.kind === press.kind && sounds(press, [one.ms, one.msEnd]))
+            taken.some(
+              (one) => one.press.kind === press.kind && sounds(press, [one.press.ms, one.press.msEnd]),
+            )
           ),
       ),
       ...taken,
-    ].sort((a, b) => a.ms - b.ms);
+    ];
   }
-  return based;
+
+  // MPM Desk names a press by its pedal and the date of the first note struck from where it goes
+  // down, by any take, each on its own clock
+  const struck = notes
+    .flatMap(({ date, readings }) =>
+      date === null ? [] : readings.flatMap((reading) => (reading ? [{ ms: reading.ms, date }] : [])),
+    )
+    .sort((a, b) => a.ms - b.ms);
+  const nameOf = ({ press, take }: Taken): string | null => {
+    const first = struck.find(({ ms }) => ms >= press.ms + takes[take].zero);
+    return first ? `${press.kind}-${first.date}` : null;
+  };
+  /** A press along a line from where it goes down, released where the line comes to rest. */
+  const along = (kind: Press['kind'], ms: Ms, travel: readonly TravelPoint[]): BasedPress => ({
+    kind,
+    ms,
+    msEnd: ms + (travel.at(-1)?.ms ?? 0),
+    travel: travel.map((point) => ({ ms: ms + point.ms, position: point.position })),
+  });
+  for (const correction of corrections.pedals) {
+    if (correction.kind === 'added') {
+      const named = takes.findIndex((one) => one.id === correction.take);
+      const take = named < 0 ? preferred : named;
+      const ms = correction.onset - (takes[take]?.zero ?? 0);
+      based = [...based, { press: along(correction.type, ms, correction.travel), take }];
+      continue;
+    }
+    based = based.flatMap((one) =>
+      nameOf(one) !== correction.pedal
+        ? [one]
+        : correction.kind === 'removed'
+          ? []
+          : [{ ...one, press: along(one.press.kind, one.press.ms, correction.travel) }],
+    );
+  }
+  return based.map(({ press }) => press).sort((a, b) => a.ms - b.ms);
 }
 
 /** What the Corrections stop shows of the shifts over the roll's notes (`notes`), as the layers correct them. */
