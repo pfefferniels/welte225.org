@@ -218,7 +218,7 @@ export function baseOf(roll: RollData, layers: Layers, dateAt: (ms: Ms) => Ticks
       alter,
       pitch,
       step,
-      hand: note.part === 1 ? 1 : 2,
+      harmonies: false,
       sounded: note.played,
     };
   });

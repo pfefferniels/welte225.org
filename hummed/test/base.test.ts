@@ -60,7 +60,7 @@ const layerAt = (id: string): LayerNote => {
 };
 const preferred = layers.takes.findIndex((take) => take.preferred);
 const names = takeNames(layers, rollsFrom(JSON.parse(file('hummed/data/rolls.json'))));
-/** A note for made-up cases: middle C, in the left hand where its key says so, struck at its date. */
+/** A note for made-up cases: middle C, struck at its date. */
 const levelNote = (key: string, date: number): LevelNote => ({
   key,
   id: key,
@@ -69,7 +69,7 @@ const levelNote = (key: string, date: number): LevelNote => ({
   alter: 0,
   pitch: 60,
   step: 28,
-  hand: key.startsWith('l') ? 2 : 1,
+  harmonies: false,
   sounded: { ms: date, msEnd: date + 100, velocity: 40 },
 });
 const shift = (call: string, notes: string[]): Shift => ({

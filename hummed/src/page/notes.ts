@@ -197,7 +197,7 @@ export function paintNotes(
     if (alpha <= 0.01) continue;
     const r = sheet.rect(note, sounded(note));
     if (!sheet.seen(r.x - 14, r.x + r.w)) continue;
-    paintBox(sheet, note, r, note.part === 1 ? palette.right : palette.left, alpha, signature);
+    paintBox(sheet, note, r, palette.note, alpha, signature);
     if (alpha >= POINTED_FROM) rects.push({ note, ...r });
   }
   c.globalAlpha = 1;

@@ -26,8 +26,8 @@ export interface Palette {
   readonly muted: string;
   readonly faint: string;
   readonly rule: string;
-  readonly right: string;
-  readonly left: string;
+  /** The roll's notes, of either hand: colour is left to tell the takes apart. */
+  readonly note: string;
   readonly grace: string;
   /** The piano's notes under the hummed voice, and the humming. */
   readonly piano: string;
@@ -91,8 +91,7 @@ export class Sheet {
       muted: get('--muted', '#5b6270'),
       faint: get('--faint', '#8a909c'),
       rule: get('--rule', '#e5e7eb'),
-      right: get('--right', '#1f4e8c'),
-      left: get('--left', '#a3232f'),
+      note: get('--note', '#1f4e8c'),
       grace: get('--grace', '#6b3fa0'),
       piano: get('--piano', '#344860'),
       hum: get('--hum', '#b81c2c'),

@@ -741,7 +741,7 @@ export class RollView {
         sheet,
         inner.between,
         { left: 0, right: stage.voice, move: 1, voiced: 1, whole: stage.voice },
-        (note) => ('hand' in note ? 0 : free(note.ms, note.msEnd)),
+        (note) => ('sounded' in note ? 0 : free(note.ms, note.msEnd)),
         data.signature,
         { sounding: inner.sounding, now },
       );

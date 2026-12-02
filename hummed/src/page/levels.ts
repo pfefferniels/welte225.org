@@ -34,8 +34,8 @@ export interface LevelNote extends Spelled {
   readonly id: string | null;
   readonly date: Ticks;
   readonly step: number;
-  /** Whose it is: the right hand's (1), the left's (2), or the piano's under the voice (0). */
-  readonly hand: 0 | 1 | 2;
+  /** Whether it is the harmonies', the piano's under the voice, rather than the piece's. */
+  readonly harmonies: boolean;
   readonly sounded: Sounded;
 }
 
@@ -106,8 +106,6 @@ function columns(clock: PictureClock): { readonly dates: Ticks[]; readonly ms: M
   return { dates, ms };
 }
 
-/** A note of a reduction that is not the harmonies' is the right hand's from middle C up. */
-const MIDDLE_C: Midi = 60;
 /** Notes that are none of the score's are the same from level to level where they are written this close. */
 const GRACE: Ticks = 30;
 
@@ -153,11 +151,10 @@ export function layLevel(
     const its = note.id === undefined ? undefined : written.get(note.id);
     if (its) {
       const { letter, alter, pitch, step } = its;
-      return { ...common, letter, alter, pitch, step, hand: its.part === 1 ? 1 : 2 };
+      return { ...common, letter, alter, pitch, step, harmonies: false };
     }
     const spelled = spell(note.pitch, ground.signature);
-    const hand = note.part === 'harmonies' ? 0 : note.pitch >= MIDDLE_C ? 1 : 2;
-    return { ...common, ...spelled, step: stepOf(spelled), hand };
+    return { ...common, ...spelled, step: stepOf(spelled), harmonies: note.part === 'harmonies' };
   });
   notes.sort((a, b) => b.sounded.velocity - a.sounded.velocity);
 
