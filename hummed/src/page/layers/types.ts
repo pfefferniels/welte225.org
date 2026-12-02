@@ -134,6 +134,30 @@ export interface PedallingChoice {
   readonly pedals: readonly ('sustain' | 'soft')[];
 }
 
+/** A pedal's position along a press: 1 down, 0 up, from where the press goes down on. */
+export interface TravelPoint {
+  readonly ms: Ms;
+  readonly position: number;
+}
+
+/**
+ * A correction of a press of the base text (`CorrectPedal`): its line redrawn, the press removed,
+ * or one the roll lacks added. The press is named as MPM Desk names it, by its pedal and the date
+ * of the first note any take strikes from where it goes down (`soft-48960`).
+ */
+export type PedalCorrection = { readonly call: string; readonly pedal: string } & (
+  | { readonly kind: 'redrawn'; readonly travel: readonly TravelPoint[] }
+  | { readonly kind: 'removed' }
+  | {
+      readonly kind: 'added';
+      readonly type: 'sustain' | 'soft';
+      /** Where it goes down, on the clock of the take named, or else the preferred one's. */
+      readonly onset: Ms;
+      readonly take: string | null;
+      readonly travel: readonly TravelPoint[];
+    }
+);
+
 /** What the reconstruction changed in the velocities the roll was read with, before anything was fitted. */
 export interface Corrections {
   /** The choice between the takes: the call, and the take it prefers. */
@@ -143,6 +167,8 @@ export interface Corrections {
    * presses of the pedals named sound there in the base text.
    */
   readonly pedalling: readonly PedallingChoice[];
+  /** The corrections of the base text's presses, in the order they apply, after the choices. */
+  readonly pedals: readonly PedalCorrection[];
   /** Every mapping applies before every shift, whatever order the calls come in. */
   readonly mappings: readonly Mapping[];
   readonly shifts: readonly Shift[];

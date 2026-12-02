@@ -159,10 +159,13 @@ take reads it; the takes' pedals come apart the same way. Out of the fork the em
 readings of the branch's take turn into the holes of its version, as long as the holes and as tall as
 one another, while the paper comes and the emulation's text says why a key sounds longer than its
 hole (by the tracker bar's width, `paper.ts`, `longer`) and that the expression holes say how loud.
-The work file corrects no timing, so there is no step for it. Of the pedals the Corrections stop draws
-the preferred take's presses as they were read, from Corrections on; the work file chooses R1.1's una
-corda for bars 9 to 12 and draws its press there let up by degrees (`MakeChoice` over a range,
-`CorrectPedal`), which the ideas' pedal rows show as the MPM moves the pedal.
+The work file corrects no timing, so there is no step for it. Of the pedals Corrections and Base Text
+draw the base text's presses (`base.ts`, `basedPresses`): the preferred take's, but R1.1's una corda
+for bars 9 to 12 (`MakeChoice` over a range), its quick changes there read as one press let up by
+degrees (`CorrectPedal`, the press named as MPM Desk names it). A redrawn press is as deep as the
+pedal is down along its line, straight from point to point as the curve fitted to it goes; on the
+way to Emulation it gives way to the takes' presses as they were read. The ideas' pedal rows show
+the pedals as the MPM moves them.
 
 A shift pointed at a moment is heard (`audition.ts`): its stretch played twice on the sampled grand as
 the roll played it, with its sustain pedal, first without the shift and then with it, its notes
