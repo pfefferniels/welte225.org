@@ -62,7 +62,7 @@ const BUTTONED = 3;
 /**
  * What a correction comes to at its stop (its step's `calls`), headed by its text: every loudness
  * mapped, or so many notes shifted after the mapping, by how much, and for a few shifts where. At
- * the first of them (`first`), every correction is made. A shift's button has the call's label where
+ * the first of them (`first`), every modification is made. A shift's button has the call's label where
  * the page has one (`labelOf`).
  */
 export function correctionIdle(
@@ -101,7 +101,7 @@ export function correctionIdle(
     said: text?.text ?? '',
     draft: text?.draft === true,
     where: first
-      ? `${done} With it every correction is made: the roll as the performance is fitted to it.`
+      ? `${done} With it every modification is made: the roll as the performance is fitted to it.`
       : done,
     buttons: [
       ...mappings.map(({ call }) => callButton('', 'The mapping', call)),
@@ -285,7 +285,7 @@ export function baseIdle(layers: Layers, names: readonly string[], textOf: TextO
   return {
     said: text?.text ?? '',
     draft: text?.draft === true,
-    where: `The roll as it was read, before any correction: ${plural(played.length, 'note')} as ${names[preferred] ?? 'the preferred take'} reads them${alone}.`,
+    where: `The roll as it was read, before any modification: ${plural(played.length, 'note')} as ${names[preferred] ?? 'the preferred take'} reads them${alone}.`,
     buttons: choice ? [callButton('', CHOICE, choice.call)] : [],
     tip: [],
   };

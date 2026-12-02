@@ -539,7 +539,7 @@ describe('the captions', () => {
     assert.deepEqual(
       said.map(({ where }) => where),
       [
-        '8 notes shifted in 2 places after the mapping, by −6 (bar 6, beat 3.5 to bar 7, beat 1.5). With it every correction is made: the roll as the performance is fitted to it.',
+        '8 notes shifted in 2 places after the mapping, by −6 (bar 6, beat 3.5 to bar 7, beat 1.5). With it every modification is made: the roll as the performance is fitted to it.',
         '1 note shifted after the mapping, by −4 (bar 28, beat 3.5).',
         '74 notes shifted in 30 places after the mapping, by −2 to −10.',
         'Every loudness mapped (35 → 20, 54 → 46), before any shift.',
@@ -567,7 +567,7 @@ describe('the captions', () => {
   it('say what the base text is: the roll as read, each note as the preferred take reads it', () => {
     assert.equal(
       baseIdle(layers, names).where,
-      'The roll as it was read, before any correction: 463 notes as R4 reads them.',
+      'The roll as it was read, before any modification: 463 notes as R4 reads them.',
     );
     assert.match(
       readingsIdle(layers, names).where,

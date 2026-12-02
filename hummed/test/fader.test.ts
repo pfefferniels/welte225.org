@@ -104,10 +104,10 @@ describe('the fader’s table', () => {
       [
         ['Inner voice', 'inner-voice', 'Inner voice', 'inner', undefined],
         ['Ideas', 'ideas', 'Ideas', 'ideas', undefined],
-        ['1913 recording', 'recording', 'Corrections', 'corrected', undefined],
-        ['Parallel passage', 'parallel', 'Corrections', 'corrected', undefined],
-        ['Below pp', 'below-pp', 'Corrections', 'corrected', undefined],
-        ['Rescaling', 'rescaling', 'Corrections', 'corrected', undefined],
+        ['1913 recording', 'recording', 'Modifications', 'corrected', undefined],
+        ['Parallel passage', 'parallel', 'Modifications', 'corrected', undefined],
+        ['Below pp', 'below-pp', 'Modifications', 'corrected', undefined],
+        ['Rescaling', 'rescaling', 'Modifications', 'corrected', undefined],
         ['Base Text', 'base-text', '', 'base', undefined],
         ['Emulation', 'emulation', '', 'emulated', undefined],
         ['R4 · St2', 'st2', 'On paper', 'copy', 0],
@@ -123,8 +123,10 @@ describe('the fader’s table', () => {
     );
     assert.equal(new Set(STOPS.map(({ key }) => key)).size, STOPS.length);
     for (const { key } of STOPS) assert.match(key, /^[a-z][a-z0-9-]*$/);
-    // the address names a stop by its key, and the corrections by their group's name: every one made
-    assert.deepEqual(['corrections', 'below-pp', 'base-text', 'nowhere'].map(stopNamed), [
+    // the address names a stop by its key, and the corrections by their region's name, or the one it
+    // had: every one made
+    assert.deepEqual(['modifications', 'corrections', 'below-pp', 'base-text', 'nowhere'].map(stopNamed), [
+      CORRECTED,
       CORRECTED,
       CORRECTED + 2,
       CORRECTED + STEPS.length,

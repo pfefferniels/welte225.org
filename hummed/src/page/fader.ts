@@ -63,7 +63,7 @@ export interface Stop {
 
 /** What the reconstruction rests on goes without saying: its group has no name. */
 const RESTS_ON = '';
-const CORRECTIONS = 'Corrections';
+const MODIFICATIONS = 'Modifications';
 const ON_PAPER = 'On paper';
 
 /**
@@ -86,7 +86,7 @@ export const STOPS: readonly Stop[] = [
   ...STEPS.map(({ key, label, step }): Stop => ({
     key,
     label,
-    group: CORRECTIONS,
+    group: MODIFICATIONS,
     shows: { the: 'corrected', step },
     region: true,
   })),
@@ -113,11 +113,13 @@ export const IDEAS = STOPS.findIndex(({ shows }) => shows.the === 'ideas');
 export const CORRECTED = STOPS.findIndex(({ shows }) => shows.the === 'corrected');
 
 /**
- * The stop a name in the page's address names: a stop's key, or the corrections' group's name for
- * the first of them, where every one is made; −1 for none.
+ * The stop a name in the page's address names: a stop's key, or the name of the corrections' region
+ * (Modifications, once Corrections) for the first of them, where every one is made; −1 for none.
  */
 export const stopNamed = (name: string): number =>
-  name === CORRECTIONS.toLowerCase() ? CORRECTED : STOPS.findIndex(({ key }) => key === name);
+  name === MODIFICATIONS.toLowerCase() || name === 'corrections'
+    ? CORRECTED
+    : STOPS.findIndex(({ key }) => key === name);
 /** The stop at the end of a branch. */
 export const endOf = (branch: number): number =>
   STOPS.findIndex((stop, index) => index > FORK && stop.branch === branch);

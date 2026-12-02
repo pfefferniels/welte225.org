@@ -30,8 +30,8 @@ cd .. && python3 -m http.server 8000   # http://localhost:8000/
 
 `/?silent` starts no worker and makes no sound (the page keeps time on its own thread), which is
 enough for work on the drawing. A stop of the fader is named in the address: `/#inner-voice`,
-`/#recording`, `/#parallel`, `/#below-pp`, `/#rescaling` (the corrections; `/#corrections` is the
-first of them, where every one is made), `/#base-text`, `/#emulation`, `/#st2`, `/#wi1` (the ideas,
+`/#recording`, `/#parallel`, `/#below-pp`, `/#rescaling` (the modifications; `/#modifications`, or
+`/#corrections` as it was called, is the first of them, where every one is made), `/#base-text`, `/#emulation`, `/#st2`, `/#wi1` (the ideas,
 where the page opens, need none).
 
 ### npm scripts
@@ -149,8 +149,9 @@ From the corrections on everything is drawn on the piano roll, every note in its
 as its velocity rather than on the roll's loudness scale, which draws every note softer than pp alike
 (`sheet.ts`, `rect`), and each way to the next stop undoes one step of what the reconstruction did
 with the roll, while the reason for it is written over the roll (`base-roll.ts`, `base-reasons.ts`);
-a little either side of each stop (`STILL`) nothing changes. The corrections are a group of stops on
-the track, one for each (`fader.ts`, `STEPS`), as the texts of `data/corrections.json` group the work
+a little either side of each stop (`STILL`) nothing changes. The corrections are a region of the
+track named Modifications, as none of them mends a misreading of the roll, with a stop for each
+(`fader.ts`, `STEPS`), as the texts of `data/corrections.json` group the work
 file's calls: the shifts after Grünfeld's recording of 1913, the one after the parallel passage, the
 shifts below the softest the roll can say, the mapping. Coming from the base text, the further left
 the thumb, the more of them are made: at the mapping's stop only it, at the first stop every one, as
@@ -170,7 +171,7 @@ take reads it; the takes' pedals come apart the same way. Out of the fork the em
 readings of the branch's take turn into the holes of its version, as long as the holes and as tall as
 one another, while the paper comes and the emulation's text says why a key sounds longer than its
 hole (by the tracker bar's width, `paper.ts`, `longer`) and that the expression holes say how loud.
-The work file corrects no timing, so there is no step for it. Of the pedals Corrections and Base Text
+The work file corrects no timing, so there is no step for it. Of the pedals Modifications and Base Text
 draw the base text's presses (`base.ts`, `basedPresses`): the preferred take's, but R1.1's una corda
 for bars 9 to 12 (`MakeChoice` over a range), its quick changes there read as one press let up by
 degrees (`CorrectPedal`, the press named as MPM Desk names it). A redrawn press is as deep as the
@@ -188,7 +189,7 @@ own text heads the panel of its stop).
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Inner voice          | the voice alone, as it sounds                                                                                                                                                               | the accompaniment (`reduction/harmonies.mei`) with the melody sung over it two octaves down: the elaboration table's point `INNER`                                                                        |
 | Ideas                | the ideas' words over their passages, as large as the piece is exaggerated, over the inner voice's sound, faint; an idea's notes when it is pointed at or chosen                            | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to the corrections |
-| Corrections (four)   | the roll's notes with the corrections made as far as the stop's, its shifts' notes in hulls under their texts, dotted where they were before; or the mapping's text; the base text's pedals | the piece as Grünfeld plays it                                                                                                                                                                            |
+| Modifications (four) | the roll's notes with the corrections made as far as the stop's, its shifts' notes in hulls under their texts, dotted where they were before; or the mapping's text; the base text's pedals | the piece as Grünfeld plays it                                                                                                                                                                            |
 | Base Text            | the roll's notes as they were read, before any correction                                                                                                                                   | the same                                                                                                                                                                                                  |
 | Emulation            | each take's reading of each note in the colour of its copy, grey where they read it alike; each take's pedals                                                                               | the same                                                                                                                                                                                                  |
 | R4 · St2, R1.1 · Wi1 | after the fork, a branch per take: the scan of the copy its version is on, with the holes marked that the two takes' versions do not share                                                  | the same                                                                                                                                                                                                  |
