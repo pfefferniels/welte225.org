@@ -30,8 +30,9 @@ cd .. && python3 -m http.server 8000   # http://localhost:8000/
 
 `/?silent` starts no worker and makes no sound (the page keeps time on its own thread), which is
 enough for work on the drawing. A stop of the fader is named in the address: `/#inner-voice`,
-`/#corrections`, `/#base-text`, `/#emulation`, `/#st2`, `/#wi1` (the ideas, where the page opens, need
-none).
+`/#recording`, `/#parallel`, `/#below-pp`, `/#rescaling` (the modifications; `/#modifications`, or
+`/#corrections` as it was called, is the first of them, where every one is made), `/#base-text`, `/#emulation`, `/#st2`, `/#wi1` (the ideas,
+where the page opens, need none).
 
 ### npm scripts
 
@@ -119,7 +120,7 @@ so that one stretch's error is not carried into the next.
 
 The stops past the ideas need more (`under.ts`). `layers/layers.ts` makes the takes' readings and the
 corrections of the texts already loaded, in idle time; `data/rolls.json` is fetched when the fader
-first goes past Corrections, for the versions' sigla and the copies' holes; the copies' scans come in
+first goes past the corrections, for the versions' sigla and the copies' holes; the copies' scans come in
 tiles from their IIIF image servers (Stanford's, Roll Desk's), only for the stretch in view
 (`scans.ts`). Nothing is waited for: a stop shows what there is.
 
@@ -129,7 +130,11 @@ tiles from their IIIF image servers (Stanford's, Roll Desk's), only for the stre
 unlit, and each stop's own drawing there is along the way from one stop to the next, and past the
 ideas how far each step of the chain is undone and how much of its reason is shown, `Rests`) and
 `playedAt` (what is played from the line at each place). `track.ts` draws it and knows nothing of what the stops
-show.
+show. The ideas and the corrections are regions of the track rather than rows of stops (`region`):
+each is named over a bracket as long as the stretch where the thumb is nearest one of its stops, and
+a click on the name goes to its first; its stops have no tick, and the name of the one the thumb is
+nearest shows under it only while it slides. What is played from the line, where it is not the
+piece as Grünfeld plays it, is said at the panel's top right.
 
 On the way from Ideas the roll shows how the piece is played: up to `GIVING_WAY` the ideas' words
 are drawn as large and heavy as the piece is exaggerated (×1.9: 1.15 times as large and thickened by
@@ -140,18 +145,25 @@ moving from where the MPM renders them to where they were played. Around `GIVING
 slowly; only once they are gone do the corrections come, close to their stop. For two hundredths of
 the track before it (`ALONE`) nothing of the ideas shows.
 
-From Corrections on everything is drawn on the piano roll, every note in its staff row, as tall as its
-velocity rather than on the roll's loudness scale, which draws every note softer than pp alike
+From the corrections on everything is drawn on the piano roll, every note in its staff row, as tall
+as its velocity rather than on the roll's loudness scale, which draws every note softer than pp alike
 (`sheet.ts`, `rect`), and each way to the next stop undoes one step of what the reconstruction did
 with the roll, while the reason for it is written over the roll (`base-roll.ts`, `base-reasons.ts`);
-a little either side of each stop (`STILL`) nothing changes. Corrections shows the notes as the
-performance is fitted to them, the notes no shift reaches standing back, each shift's notes in a hull
-under its text, laid out as the ideas' words are at rest (`base-words.ts`): where hulls crowd a text
-is cut or left out, and a text stands again only a view's width on from where it stood. A shifted note
-has a dotted outline where the mapping had it. On the way to Base Text the shifts are undone first,
-each note growing back into its outline; then their texts go, the mapping's text comes over the roll
-with its points, and the mapping is undone, every note shrinking or growing to as loud as it was
-read. On the way to Emulation the choice of take is undone under the choice's text and the copies'
+a little either side of each stop (`STILL`) nothing changes. The corrections are a region of the
+track named Modifications, as none of them mends a misreading of the roll, with a stop for each
+(`fader.ts`, `STEPS`), as the texts of `data/corrections.json` group the work
+file's calls: the shifts after Grünfeld's recording of 1913, the one after the parallel passage, the
+shifts below the softest the roll can say, the mapping. Coming from the base text, the further left
+the thumb, the more of them are made: at the mapping's stop only it, at the first stop every one, as
+the performance is fitted to the roll. A correction's stop shows its reason: a shift's notes in a hull
+under its text, laid out as the ideas' words are at rest (`base-words.ts`; where hulls crowd a text is
+cut or left out, and a text stands again only a view's width on from where it stood), each with a
+dotted outline where it was before the shift, the notes no shift of it reaches standing back; or the
+mapping's text over the roll with its points. Arriving there, the roll scrolls to the nearest of its
+shifts where none is in view (`roll.ts`, `revealStep`). On the way to the next stop it is undone
+under its reason, each note growing back into its outline, or, the mapping, every note shrinking or
+growing to as loud as it was read; then its reason goes and the next one's comes. On the way to
+Emulation the choice of take is undone under the choice's text and the copies'
 colours (each copy has its take's colour, as MPM Desk has them): a note the takes read alike turns
 grey, one they read otherwise the colour of the copy whose take the base text follows, and the reading
 set aside comes out of it, dashed, in the other copy's colour, as long, as late and as loud as that
@@ -159,7 +171,7 @@ take reads it; the takes' pedals come apart the same way. Out of the fork the em
 readings of the branch's take turn into the holes of its version, as long as the holes and as tall as
 one another, while the paper comes and the emulation's text says why a key sounds longer than its
 hole (by the tracker bar's width, `paper.ts`, `longer`) and that the expression holes say how loud.
-The work file corrects no timing, so there is no step for it. Of the pedals Corrections and Base Text
+The work file corrects no timing, so there is no step for it. Of the pedals Modifications and Base Text
 draw the base text's presses (`base.ts`, `basedPresses`): the preferred take's, but R1.1's una corda
 for bars 9 to 12 (`MakeChoice` over a range), its quick changes there read as one press let up by
 degrees (`CorrectPedal`, the press named as MPM Desk names it). A redrawn press is as deep as the
@@ -170,17 +182,17 @@ the pedals as the MPM moves them.
 A shift pointed at a moment is heard (`audition.ts`): its stretch played twice on the sampled grand as
 the roll played it, with its sustain pedal, first without the shift and then with it, its notes
 outlined and as loud as each sounds. It stops when the pointer leaves, the fader moves or the piece
-plays. The shift pointed at has its text in full, and heads the stop's panel with it (the mapping's
-text heads the panel itself).
+plays. The shift pointed at has its text in full, and heads the stop's panel with it (a correction's
+own text heads the panel of its stop).
 
-| Stop                 | The roll shows                                                                                                                                                   | Played from the line                                                                                                                                                                                  |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Inner voice          | the voice alone, as it sounds                                                                                                                                    | the accompaniment (`reduction/harmonies.mei`) with the melody sung over it two octaves down: the elaboration table's point `INNER`                                                                    |
-| Ideas                | the ideas' words over their passages, as large as the piece is exaggerated, over the inner voice's sound, faint; an idea's notes when it is pointed at or chosen | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to Corrections |
-| Corrections          | the roll's notes as the corrections leave them, the shifts' notes in hulls under their texts, dotted where the mapping had them; the preferred take's pedals     | the piece as Grünfeld plays it                                                                                                                                                                        |
-| Base Text            | the roll's notes as they were read, before any correction                                                                                                        | the same                                                                                                                                                                                              |
-| Emulation            | each take's reading of each note in the colour of its copy, grey where they read it alike; each take's pedals                                                    | the same                                                                                                                                                                                              |
-| R4 · St2, R1.1 · Wi1 | after the fork, a branch per take: the scan of the copy its version is on, with the holes marked that the two takes' versions do not share                       | the same                                                                                                                                                                                              |
+| Stop                 | The roll shows                                                                                                                                                                              | Played from the line                                                                                                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inner voice          | the voice alone, as it sounds                                                                                                                                                               | the accompaniment (`reduction/harmonies.mei`) with the melody sung over it two octaves down: the elaboration table's point `INNER`                                                                        |
+| Ideas                | the ideas' words over their passages, as large as the piece is exaggerated, over the inner voice's sound, faint; an idea's notes when it is pointed at or chosen                            | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to the corrections |
+| Modifications (four) | the roll's notes with the corrections made as far as the stop's, its shifts' notes in hulls under their texts, dotted where they were before; or the mapping's text; the base text's pedals | the piece as Grünfeld plays it                                                                                                                                                                            |
+| Base Text            | the roll's notes as they were read, before any correction                                                                                                                                   | the same                                                                                                                                                                                                  |
+| Emulation            | each take's reading of each note in the colour of its copy, grey where they read it alike; each take's pedals                                                                               | the same                                                                                                                                                                                                  |
+| R4 · St2, R1.1 · Wi1 | after the fork, a branch per take: the scan of the copy its version is on, with the holes marked that the two takes' versions do not share                                                  | the same                                                                                                                                                                                                  |
 
 An idea's passage, chosen or pointed at, is played as the table's point `SIXTEENTHS` has it (the piece
 with its melody struck again on every sixteenth), everything as exaggerated as the fader has the piece

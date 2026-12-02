@@ -1,7 +1,7 @@
 // What the stops past the ideas show, as the page comes to have it, what is said there, and what is
 // heard of a shift of the corrections. The layers (layers/) are made of the texts the page has, when
 // it is idle or the fader leaves the ideas, whichever comes first; the rolls' file is fetched when
-// the fader first goes past Corrections, for the names of the takes' versions and for the copies'
+// the fader first goes past the corrections, for the names of the takes' versions and for the copies'
 // paper (paper.ts). Nothing is waited for: a stop shows what there is.
 import { fetched } from '../shared/files.ts';
 import type { Ms } from '../shared/units.ts';
@@ -10,7 +10,7 @@ import {
   baseIdle,
   correctedNote,
   correctedShift,
-  correctionsIdle,
+  correctionIdle,
   named,
   namedGrace,
   readingsIdle,
@@ -19,8 +19,17 @@ import {
   unplayedNote,
   type TextOf,
 } from './base-said.ts';
-import { baseOf, heardOf, innermost, shiftedNotes, type Base, type Hulled, type Struck } from './base.ts';
-import { COPIES, STOPS, type Shows } from './fader.ts';
+import {
+  baseOf,
+  callsOfSteps,
+  heardOf,
+  innermost,
+  shiftedNotes,
+  type Base,
+  type Hulled,
+  type Struck,
+} from './base.ts';
+import { COPIES, CORRECTED, STEPS, STOPS, type Shows } from './fader.ts';
 import { layersOf } from './layers/layers.ts';
 import { rollsFrom } from './layers/read.ts';
 import type { LayerNote, Layers, Rolls } from './layers/types.ts';
@@ -55,6 +64,8 @@ export class Under {
   #texts: { readonly msm: string; readonly mei: string; readonly work: unknown } | null = null;
   #layers: { readonly all: Layers; readonly notes: ReadonlyMap<string, LayerNote> } | null = null;
   #base: Base | null = null;
+  /** The calls of each correction's step, in the order of their stops. */
+  #steps: readonly (readonly string[])[] = [];
   #rolls: Rolls | null = null;
   /** The copies' paper, and each copy's holes by their symbols' ids. */
   #paper: { readonly all: Paper; readonly holes: readonly ReadonlyMap<string, Hole>[] } | null = null;
@@ -84,6 +95,7 @@ export class Under {
     texts: { readonly msm: string; readonly mei: string; readonly work: unknown },
   ): void {
     this.#described = described;
+    this.#steps = callsOfSteps(STEPS, described.corrections);
     this.#texts = texts;
     const make = (): void => {
       this.#wantLayers();
@@ -104,7 +116,7 @@ export class Under {
     try {
       const all = layersOf(this.#texts);
       this.#layers = { all, notes: new Map(all.notes.map((note) => [note.id, note])) };
-      this.#base = baseOf(d.roll, all, d.laid.dateAt);
+      this.#base = baseOf(d.roll, all, d.laid.dateAt, this.#steps);
       this.#view.base = this.#base;
       this.#wantPaper();
     } catch (error) {
@@ -172,13 +184,20 @@ export class Under {
     return heardOf(hull.shift, around, layers.notes, layers.all.corrections.shifts);
   }
 
+  /** The hulls a correction's stop draws: its shifts'. None at any other stop. */
+  #hullsAt(stop: number): readonly Hulled[] | null {
+    return STOPS[stop].shows.the === 'corrected'
+      ? (this.#base?.corrected.steps[stop - CORRECTED]?.shifts ?? null)
+      : null;
+  }
+
   /**
-   * The shift spoken of with what is pointed at, by its call: at Corrections, a hull or its text,
-   * or the innermost round a note.
+   * The shift spoken of with what is pointed at, by its call: at a correction's stop, a hull or its
+   * text, or the innermost of its hulls round a note.
    */
   shiftOf(stop: number, pointed: Pointed | null): string | null {
-    const hulls = this.#base?.corrected.shifts;
-    if (!pointed || !hulls || STOPS[stop].shows.the !== 'corrected') return null;
+    const hulls = this.#hullsAt(stop);
+    if (!pointed || !hulls) return null;
     if (isThing(pointed)) return pointed.kind === 'shift' ? pointed.id : null;
     return innermost(hulls, pointed.id)?.shift.call ?? null;
   }
@@ -218,7 +237,12 @@ export class Under {
     const names = takeNames(layers.all, this.#rolls);
     if (!pointed)
       return shows.the === 'corrected'
-        ? correctionsIdle(layers.all, this.#textOf)
+        ? correctionIdle(layers.all, this.#steps[stop - CORRECTED] ?? [], {
+            bars,
+            first: stop === CORRECTED,
+            textOf: this.#textOf,
+            labelOf: this.#labelOf,
+          })
         : shows.the === 'base'
           ? baseIdle(layers.all, names, this.#textOf)
           : readingsIdle(layers.all, names, this.#textOf);
@@ -227,8 +251,9 @@ export class Under {
       if (!layer) return null;
       if (shows.the !== 'corrected') return readNote(named(pointed, bars), layer, names);
       const said = correctedNote(named(pointed, bars), layer, layers.all, bars, this.#labelOf);
-      // a note a shift changes: the tip speaks of the shift
-      const hull = this.#base && innermost(this.#base.corrected.shifts, pointed.id);
+      // a note a shift of the stop's correction changes: the tip speaks of the shift
+      const hulls = this.#hullsAt(stop);
+      const hull = hulls && innermost(hulls, pointed.id);
       const shift = hull && this.#shiftSaid(hull, pointed.id);
       return shift
         ? { ...said, head: shift.head ?? { name: shift.said, at: shift.at ?? '' }, tip: shift.tip }

@@ -2,6 +2,10 @@
 // it, and a thumb to drag. It knows where its stops stand and what they are called, not what the
 // page shows at them; it reports where the thumb is as it moves, and where it comes to rest.
 //
+// A group can be a region rather than a row of stops: its name stands over a bracket as long as the
+// stretch where the thumb is nearest one of its stops, and a click on it goes to the first; its stops
+// have no tick, and the name of the one the thumb is nearest shows under it only while it slides.
+//
 // Where stops have branches, the track forks after its last stop in a line: the upper branch goes
 // straight on, the lower leaves by a short kink, and each ends in a stop. The thumb is on one branch
 // at a time, chosen by clicking a stop's name, by the pointer's height when dragged past the fork,
@@ -15,6 +19,8 @@ export interface TrackStop {
   readonly group: string;
   /** After the fork: the branch it ends, the upper 0. */
   readonly branch?: number;
+  /** Whether its group is a region, and it a place in it rather than a stop to be seen. */
+  readonly region?: boolean;
 }
 
 export interface TrackListeners {
@@ -53,6 +59,10 @@ const GLIDE_PER_TRACK = 520;
 const TICK = 3.2;
 const THUMB = 7.5;
 const NAME_GAP = 4;
+/** How long the name of a stop in a region stays under the thumb once it has stopped sliding. */
+const LINGER = 900;
+/** How far a region's bracket keeps from where the next one's begins. */
+const INSET = 3;
 
 function make<K extends keyof SVGElementTagNameMap>(
   name: K,
@@ -82,6 +92,9 @@ export class Track {
   #width = 0;
   #frame = 0;
   #dragging = false;
+  /** When the thumb last slid (dragged, gliding or stepped), and the repaint that hides its region's name after. */
+  #slid = -Infinity;
+  #hiding = 0;
   /** Where the pointer wants the thumb while it crosses from one branch to the other. */
   #wanted: number | null = null;
   #fill: SVGPathElement | null = null;
@@ -230,6 +243,7 @@ export class Track {
       const lasts = far === 0 ? 0 : GLIDE + GLIDE_PER_TRACK * far;
       const frame = (now: number): void => {
         const t = lasts === 0 ? 1 : Math.min(1, (now - start) / lasts);
+        this.#slide();
         this.#set(from + (end - from) * ease(t));
         if (t < 1) this.#frame = requestAnimationFrame(frame);
         else if (k + 1 < legs.length) {
@@ -264,6 +278,18 @@ export class Track {
     this.#listeners.onMove(this.#at, this.#branch);
   }
 
+  /** The thumb slides: a region's stop has its name under it until a little after it stops. */
+  #slide(): void {
+    this.#slid = performance.now();
+    clearTimeout(this.#hiding);
+    this.#hiding = window.setTimeout(() => {
+      this.#paint();
+    }, LINGER + 30);
+  }
+  get #sliding(): boolean {
+    return this.#dragging || performance.now() - this.#slid < LINGER;
+  }
+
   #rest(): void {
     const stop = this.stop;
     const place = this.#stops[stop].branch === undefined ? stop : this.#last;
@@ -275,11 +301,13 @@ export class Track {
     cancelAnimationFrame(this.#frame);
     this.#wanted = null;
     // rounded, so that steps reach a stop exactly
+    this.#slide();
     this.#set(Math.round((this.#at + by) * 100) / 100);
     this.#listeners.onSettle(this.stop);
   }
 
   #drag(event: PointerEvent): void {
+    this.#slide();
     const box = this.#svg.getBoundingClientRect();
     const share = clamp((event.clientX - box.left - PAD) / (this.#width - 2 * PAD), 0, 1);
     const next = this.#places.findIndex((place) => place >= share);
@@ -318,6 +346,7 @@ export class Track {
       // a branch's length in a glide
       const far = ((now - before) / GLIDE) * (this.#last - this.#fork);
       before = now;
+      this.#slide();
       if (back) {
         this.#set(Math.max(this.#fork, this.#at - far));
         if (this.#at <= this.#fork) {
@@ -338,6 +367,16 @@ export class Track {
     this.#frame = requestAnimationFrame(frame);
   }
 
+  /**
+   * Where a region of the stops from `first` to `last` reaches along the line: from where the thumb
+   * comes to be nearest the first to where it is no longer nearest the last, a little short of either.
+   */
+  #reach(first: number, last: number): [number, number] {
+    const from = first === 0 ? 0 : first - 1 + (this.#turns[first - 1] ?? 0.5);
+    const to = last >= this.#trunk - 1 ? last : last + (this.#turns[last] ?? 0.5);
+    return [this.#x(from) + (first === 0 ? 0 : INSET), this.#x(to) - (to === last ? 0 : INSET)];
+  }
+
   /** Build the line, its stops and their names, as wide as the element. */
   #build(): void {
     const svg = this.#svg;
@@ -347,27 +386,35 @@ export class Track {
     const [fork, last] = [this.#x(Math.min(this.#fork, this.#last)), this.#x(this.#last)];
     // each named group's name over its stops, bracketed where it has more than one, unless it is a
     // single stop of that name (a single stop's other name stands centred over it); cut short where
-    // it would reach the next group's
+    // it would reach the next group's. A region's is over where the thumb is nearest its stops.
     let first = 0;
     for (let i = 0; i < this.#trunk; i++) {
       const stop = this.#stops[i];
       if (i + 1 < this.#trunk && this.#stops[i + 1].group === stop.group) continue;
-      const [xa, xb] = [this.#x(first), this.#x(i)];
+      const region = stop.region === true && stop.group !== '';
+      const [xa, xb] = region ? this.#reach(first, i) : [this.#x(first), this.#x(i)];
       const next = (i + 1 < this.#trunk ? this.#x(i + 1) : this.#width) - xa - APART;
-      const alone = i === first && first > 0;
-      const room = alone ? 2 * Math.min(xa - this.#x(i - 1) - APART, next) : next;
-      if (i > first && stop.group !== '')
+      const alone = i === first && first > 0 && !region;
+      const room = region ? xb - xa : alone ? 2 * Math.min(xa - this.#x(i - 1) - APART, next) : next;
+      if ((i > first || region) && stop.group !== '')
         make('path', svg, { class: 'bracket', d: `M${xa} ${BRACKET + 4}V${BRACKET}H${xb}V${BRACKET + 4}` });
-      if ((i > first || stop.group !== stop.label) && stop.group !== '') {
+      if ((i > first || region || stop.group !== stop.label) && stop.group !== '') {
         const name = make('text', svg, {
-          class: 'group',
-          x: first === 0 ? xa - NAME_GAP : xa,
+          class: region ? 'group region' : 'group',
+          x: first === 0 && !region ? xa - NAME_GAP : xa,
           y: BRACKET - 5,
           ...(alone && { 'text-anchor': 'middle' }),
         });
         name.textContent = stop.group;
         for (let cut = stop.group.length - 1; cut > 0 && name.getComputedTextLength() > room; cut--)
           name.textContent = `${stop.group.slice(0, cut).trimEnd()}…`;
+        const to = first;
+        if (region)
+          name.addEventListener('pointerdown', (event) => {
+            event.stopPropagation();
+            svg.focus({ preventScroll: true });
+            this.go(to);
+          });
       }
       first = i + 1;
     }
@@ -383,11 +430,13 @@ export class Track {
       const x = end ? last : this.#x(i);
       const y = end && stop.branch !== 0 ? LINE + DROP : LINE;
       // a branch's end is told by its branch, which the page may colour
+      // a place in a region has none
       const tick = make('circle', svg, {
         class: end ? `tick end-${stop.branch ?? 0}` : 'tick',
         cx: x,
         cy: y,
         r: TICK,
+        ...(stop.region === true && { display: 'none' }),
       });
       // a branch's end has its name on its own side; the fork's ends at the fork, clear of the kink
       const side = i === 0 ? 'start' : end || i === this.#fork || i === this.#trunk - 1 ? 'end' : 'middle';
@@ -410,9 +459,11 @@ export class Track {
       const from = side === 'start' ? x - NAME_GAP : side === 'end' ? x + NAME_GAP - wide : x - wide / 2;
       return { stop: i, tick, name, wide, from };
     });
-    // a name that would touch the next one moves left, as far as it still stands over its stop
+    // a name that would touch the next one moves left, as far as it still stands over its stop; a
+    // region's, which stand alone under the thumb, stay where they are
     for (let i = this.#trunk - 2; i > 0; i--) {
       const [mark, next] = [this.#marks[i], this.#marks[i + 1]];
+      if (this.#stops[i].region === true || this.#stops[i + 1].region === true) continue;
       const short = mark.from + mark.wide + NEAR - next.from;
       if (short <= 0) continue;
       const aside = Math.min(short + 0.5, mark.wide / 2 - 8);
@@ -436,9 +487,13 @@ export class Track {
     this.#rails.forEach((rail, k) => {
       rail.classList.toggle('off', k > 0 && k - 1 !== this.#branch);
     });
-    // the names in the line that have room: the nearest stop's first, then the ends', then outwards
+    // the names in the line that have room: the nearest stop's first, then the ends', then outwards;
+    // of a region's, only the nearest's, and only while the thumb slides
     const taken: (readonly [number, number])[] = [];
-    const line = this.#marks.filter(({ stop }) => stop < this.#trunk);
+    const sliding = this.#sliding;
+    const line = this.#marks.filter(
+      ({ stop }) => stop < this.#trunk && (this.#stops[stop].region !== true || (stop === near && sliding)),
+    );
     const rank = (i: number): number =>
       i === near ? -2 : i === 0 || i === this.#trunk - 1 ? -1 : Math.abs(i - Math.min(near, this.#trunk));
     const shown = new Set<number>();

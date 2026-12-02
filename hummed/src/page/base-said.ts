@@ -1,11 +1,11 @@
-// What is said at the Corrections, Base Text and Emulation stops: what the corrections come to, what
+// What is said at the corrections', Base Text and Emulation stops: what a correction comes to, what
 // was done to a note and what a shift did, and which version of a shift's stretch is heard; which
 // take the base text follows; how far the takes' emulations agree, and how each reads a note. A
 // correction's text, where it has one, heads what is said of it. A call's button opens MPM Desk at
 // it, a hole's opens the hole on the site.
 import type { Ticks } from '../shared/units.ts';
 import type { Version } from './audition.ts';
-import { correctionsSaid, readingsSaid, type ShiftedNote } from './base.ts';
+import { correctionSaid, readingsSaid, type ShiftedNote } from './base.ts';
 import { clamp } from './geometry.ts';
 import type { Difference, LayerNote, Layers, Reach, Reading, Rolls, Shift } from './layers/types.ts';
 import { where, type Bar } from './piece.ts';
@@ -56,19 +56,61 @@ const reachOf = (reach: Reach, bars: readonly Bar[]): string =>
         ? where(bars, reach.from)
         : `${where(bars, reach.from)} to ${where(bars, reach.to)}`;
 
-/** What the corrections come to, headed by the mapping's text. */
-export function correctionsIdle(layers: Layers, textOf: TextOf = untold): Said {
-  const { mappings, shifts, shifted } = correctionsSaid(layers);
-  const mapped =
+/** The most shifts a correction's stop has a button for each of; for more, their hulls have them. */
+const BUTTONED = 3;
+
+/**
+ * What a correction comes to at its stop (its step's `calls`), headed by its text: every loudness
+ * mapped, or so many notes shifted after the mapping, by how much, and for a few shifts where. At
+ * the first of them (`first`), every modification is made. A shift's button has the call's label where
+ * the page has one (`labelOf`).
+ */
+export function correctionIdle(
+  layers: Layers,
+  calls: readonly string[],
+  {
+    bars = [],
+    first = false,
+    textOf = untold,
+    labelOf = () => undefined,
+  }: {
+    readonly bars?: readonly Bar[];
+    readonly first?: boolean;
+    readonly textOf?: TextOf;
+    readonly labelOf?: (call: string) => string | undefined;
+  } = {},
+): Said {
+  const { mappings, shifts, shifted, changes, from, to } = correctionSaid(layers, calls);
+  const text = calls.map(textOf).find((one) => one !== undefined);
+  const its = layers.corrections.shifts.filter(({ call }) => calls.includes(call));
+  const by =
+    changes.length === 0
+      ? ''
+      : changes.length === 1
+        ? ` by ${signed(changes[0])}`
+        : ` by ${signed(changes.at(-1) ?? 0)} to ${signed(changes[0])}`;
+  const place =
+    its.length <= BUTTONED && from !== null && to !== null && bars.length > 0
+      ? ` (${from === to ? where(bars, from) : `${where(bars, from)} to ${where(bars, to)}`})`
+      : '';
+  const done =
     mappings.length > 0
-      ? `every loudness mapped (${mappings.map((m) => pointsOf(m.points)).join('; ')})`
-      : 'no loudness mapped';
-  const text = mappings.map(({ call }) => textOf(call)).find((one) => one !== undefined);
+      ? `Every loudness mapped (${mappings.map((m) => pointsOf(m.points)).join('; ')}), before any shift.`
+      : `${plural(shifted, 'note')} shifted${shifts > 1 ? ` in ${plural(shifts, 'place')}` : ''} after the mapping,${by}${place}.`;
   return {
     said: text?.text ?? '',
     draft: text?.draft === true,
-    where: `The roll as it was read and corrected: ${mapped}, ${plural(shifted, 'note')} shifted in ${plural(shifts, 'place')}.`,
-    buttons: mappings.map(({ call }) => callButton('', 'The mapping', call)),
+    where: first
+      ? `${done} With it every modification is made: the roll as the performance is fitted to it.`
+      : done,
+    buttons: [
+      ...mappings.map(({ call }) => callButton('', 'The mapping', call)),
+      ...(its.length <= BUTTONED
+        ? its.map(({ call, change, reach }) =>
+            callButton('', labelOf(call) ?? `Velocity ${signed(change)}`, call, reachOf(reach, bars)),
+          )
+        : []),
+    ],
     tip: [],
   };
 }
@@ -243,7 +285,7 @@ export function baseIdle(layers: Layers, names: readonly string[], textOf: TextO
   return {
     said: text?.text ?? '',
     draft: text?.draft === true,
-    where: `The roll as it was read, before any correction: ${plural(played.length, 'note')} as ${names[preferred] ?? 'the preferred take'} reads them${alone}.`,
+    where: `The roll as it was read, before any modification: ${plural(played.length, 'note')} as ${names[preferred] ?? 'the preferred take'} reads them${alone}.`,
     buttons: choice ? [callButton('', CHOICE, choice.call)] : [],
     tip: [],
   };
