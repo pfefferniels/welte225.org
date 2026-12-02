@@ -27,7 +27,7 @@
       "id": "f94a3eb4-d6f6-4f17-9f8e-b4167454c79d",
       "name": "AlignSource",
       "options": {
-        "source": "#take-0e5f443d-0dd9-4810-9dbe-7f5007df490f",
+        "source": "#take-755d411a-0ba4-4f59-90a7-f231be3e66ad",
         "midi": "",
         "model": "v4",
         "minConfidence": 0,
@@ -48,6 +48,74 @@
       "name": "MakeChoice",
       "options": {
         "prefer": "#take-c9050e75-97a8-4862-9533-0f4b1439802b"
+      }
+    },
+    {
+      "id": "05176e7e-c935-4842-b813-4c9e67f5caa4",
+      "name": "MakeChoice",
+      "options": {
+        "scope": "global",
+        "from": 46800,
+        "to": 57960,
+        "velocity": "#take-c9050e75-97a8-4862-9533-0f4b1439802b",
+        "timing": "#take-c9050e75-97a8-4862-9533-0f4b1439802b",
+        "pedalling": "#take-755d411a-0ba4-4f59-90a7-f231be3e66ad",
+        "pedals": [
+          "soft"
+        ]
+      },
+      "range": {
+        "from": 46800,
+        "to": 57960
+      }
+    },
+    {
+      "id": "f879a1ca-7a7f-4157-b4da-83764028aaf6",
+      "name": "CorrectPedal",
+      "options": {
+        "pedal": "soft-0",
+        "travel": [
+          {
+            "ms": 0,
+            "position": 1
+          },
+          {
+            "ms": 81249,
+            "position": 1
+          },
+          {
+            "ms": 81782,
+            "position": 0.67
+          },
+          {
+            "ms": 82342,
+            "position": 0.33
+          },
+          {
+            "ms": 82717,
+            "position": 0
+          }
+        ]
+      },
+      "range": {
+        "from": 0,
+        "to": 49649.577436776155
+      }
+    },
+    {
+      "id": "e6929c72-c11a-49dc-b87e-cb24edd8e951",
+      "name": "CorrectPedal",
+      "options": {
+        "pedal": "soft-48960",
+        "remove": true
+      }
+    },
+    {
+      "id": "28654064-d8e0-4c49-8d4e-755dece73fcf",
+      "name": "CorrectPedal",
+      "options": {
+        "pedal": "soft-49680",
+        "remove": true
       }
     },
     {
@@ -10004,38 +10072,54 @@
       "id": "fdee86c3-5d22-4271-b2fc-df408b0cfb38",
       "name": "InsertPedal",
       "options": {
-        "pedal": "soft-0",
+        "pedal": "soft-0"
+      },
+      "elements": [
+        "soft-0_down",
+        "soft-0_up",
+        "soft-0_rest"
+      ],
+      "range": {
+        "from": 0,
+        "to": 49649.577436776155
+      }
+    },
+    {
+      "id": "5b7d7c88-fc1b-49f3-9e13-82b848b5c603",
+      "name": "InsertPedal",
+      "options": {
+        "pedal": "soft-51120",
         "guides": {
           "dataType": "Map",
           "value": [
             [
-              -100,
+              50734.4762,
               0
             ],
             [
-              100,
+              50934.4762,
               1
             ],
             [
-              46367.1025,
+              57824.9673,
               1
             ],
             [
-              53367.1025,
+              58024.9673,
               0
             ]
           ]
         }
       },
       "elements": [
-        "soft-0_down",
-        "soft-0_held",
-        "soft-0_up",
-        "soft-0_rest"
+        "soft-51120_down",
+        "soft-51120_held",
+        "soft-51120_up",
+        "soft-51120_rest"
       ],
       "range": {
-        "from": -100,
-        "to": 53367.1025
+        "from": 50734.4762,
+        "to": 58024.9673
       }
     },
     {

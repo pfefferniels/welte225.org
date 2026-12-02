@@ -338,19 +338,25 @@ export function paintRests(
   }
   c.setLineDash([]);
 
-  // the preferred take's pedals as the roll's, coming apart into each take's in its copy's colour
+  // the base text's pedals as the roll's, giving way to each take's in its copy's colour
   const { preferred } = readings;
-  paintPresses(
-    sheet,
-    pedals,
-    readings.presses.map((presses, take): Pressed =>
+  paintPresses(sheet, pedals, [
+    {
+      presses: readings.based,
+      colour: palette.muted,
+      alpha: 0.8 * shown * whole * (1 - apart),
+      from: 0,
+      to: 1,
+      dashed: false,
+    },
+    ...readings.presses.map((presses, take): Pressed =>
       take === preferred
         ? {
             presses,
-            colour: sheet.mix(palette.muted, copyColour(sheet, take), apart),
-            alpha: 0.8 * shown * whole,
+            colour: copyColour(sheet, take),
+            alpha: 0.8 * apart * whole,
             from: 0,
-            to: lerp(1, 0.45, apart),
+            to: 0.45,
             dashed: false,
           }
         : {
@@ -362,7 +368,7 @@ export function paintRests(
             dashed: true,
           },
     ),
-  );
+  ]);
   c.globalAlpha = 1;
 
   // pointed at by the note's box, or with its readings apart, by all of them, once the stops have

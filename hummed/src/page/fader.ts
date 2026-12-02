@@ -20,12 +20,12 @@ export interface CopyNamed {
 }
 
 /**
- * The copies after the fork, the upper branch's first. St2 shows R4, the preferred take's version.
- * No copy shows r1, the other take's: Wi1 shows R1.1, nine edits from it, the nearest there is.
+ * The copies after the fork, the upper branch's first, each showing the version a take emulates:
+ * St2 shows R4, the preferred take's, and Wi1 R1.1, the other take's.
  */
 export const COPIES: readonly CopyNamed[] = [
   { copy: 'St2', shows: 'R4', for: 'R4' },
-  { copy: 'Wi1', shows: 'R1.1', for: 'r1' },
+  { copy: 'Wi1', shows: 'R1.1', for: 'R1.1' },
 ];
 
 /**

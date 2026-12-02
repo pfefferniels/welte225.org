@@ -486,13 +486,14 @@ describe('the corrections’ texts', () => {
       { id: 'local', name: 'Modify', options: { scope: 'local', aspect: 'velocity', change: -6 } },
       { id: 'pedal', name: 'Modify', options: { scope: 'global', aspect: 'velocity', pedalIDs: ['p'] } },
       { id: 'tempo', name: 'InsertTempo', options: {} },
+      { id: 'line', name: 'CorrectPedal', options: { pedal: 'soft-0', remove: true } },
     ],
   };
 
-  it('are of the work file’s corrections: its choice of take and its global changes of the velocities', () => {
-    assert.deepEqual([...correctionsIn(calls)], ['choice', 'mapping', 'shift']);
-    // the real one: the choice, the mapping and the 33 shifts
-    assert.equal(corrections.size, 35);
+  it('are of the work file’s corrections: its choices of take, its pedals’ lines and its global changes of the velocities', () => {
+    assert.deepEqual([...correctionsIn(calls)], ['choice', 'mapping', 'shift', 'line']);
+    // the real one: the two choices, the mapping, the 33 shifts and the soft pedal's three corrections
+    assert.equal(corrections.size, 39);
   });
   it('are the remarks every call of which is a correction; the rest are ideas', () => {
     const work = {

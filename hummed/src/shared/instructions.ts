@@ -105,6 +105,19 @@ function describe(
       const what = aspect.charAt(0).toUpperCase() + aspect.slice(1);
       return { kind: 'correction', label: change === null ? what : `${what} ${signed(change)}` };
     }
+    case 'MakeChoice': {
+      // a choice over a stretch of the score; the choice of the whole piece is about no place
+      if (number(options['from']) === null) return null;
+      const pedals = Array.isArray(options['pedals'])
+        ? options['pedals'].flatMap((p) => string(p) ?? [])
+        : [];
+      const pedalling = string(options['pedalling']);
+      const only = pedals.length === 1 && pedalling !== null && pedalling !== string(options['timing']);
+      return {
+        kind: 'correction',
+        label: only ? `${PEDALS[pedals[0]] ?? 'Pedal'} pedalling chosen` : 'Reading chosen',
+      };
+    }
     case 'CorrectPedal': {
       // a correction of the source: a press's line redrawn, or a press added the roll lacks, or one
       // removed it has wrongly
@@ -147,7 +160,7 @@ function describe(
       return { kind: 'pedal', label: `${pedal} ${direction}${how}` };
     }
     default:
-      // choices, mappings and stylizations of the whole: they hold everywhere, or nowhere in particular
+      // mappings and stylizations of the whole: they hold everywhere, or nowhere in particular
       return null;
   }
 }

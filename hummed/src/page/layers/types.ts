@@ -124,10 +124,25 @@ export interface Shift {
   readonly notes: readonly string[];
 }
 
+/** A choice of the pedalling over a stretch of the score. */
+export interface PedallingChoice {
+  readonly call: string;
+  readonly from: Ticks;
+  readonly to: Ticks;
+  /** The take whose presses are taken, by its id. */
+  readonly take: string;
+  readonly pedals: readonly ('sustain' | 'soft')[];
+}
+
 /** What the reconstruction changed in the velocities the roll was read with, before anything was fitted. */
 export interface Corrections {
   /** The choice between the takes: the call, and the take it prefers. */
   readonly choice: { readonly call: string; readonly prefer: string } | null;
+  /**
+   * Choices of the pedalling over a stretch of the score (both ends inclusive): the take whose
+   * presses of the pedals named sound there in the base text.
+   */
+  readonly pedalling: readonly PedallingChoice[];
   /** Every mapping applies before every shift, whatever order the calls come in. */
   readonly mappings: readonly Mapping[];
   readonly shifts: readonly Shift[];
