@@ -539,21 +539,21 @@ describe('a level laid on the roll', () => {
     // and middle C; the voice's C3 is drawn two octaves up, where the piano has the melody: C5,
     // where its picture is too
     assert.deepEqual(
-      level.notes.map(({ hand, step, id }) => [hand, step, id]),
-      [30, 32, 28].map((step) => [0, step, null]),
+      level.notes.map(({ harmonies, step, id }) => [harmonies, step, id]),
+      [30, 32, 28].map((step) => [true, step, null]),
     );
     assert.deepEqual([level.voice[0].pitch, level.voice[0].step], [48, 35]);
     assert.equal(pitchRows(ground.signature, VOICE_DRAWN_UP).rowOf(48), 35);
     assert.equal(new Set([...level.notes, ...level.voice].map(({ key }) => key)).size, 4);
   });
-  it('has the piece where the roll has it: every note of the score, at its position, in its hand', () => {
+  it('has the piece where the roll has it: every note of the score, at its position', () => {
     const level = layLevel(pictureAt(PIECE), ground);
     const byId = new Map(level.notes.flatMap((note) => (note.id === null ? [] : [[note.id, note] as const])));
     const apart: number[] = [];
     for (const note of described.roll.notes) {
       const laid = byId.get(note.id);
       assert.ok(laid, note.id);
-      assert.deepEqual([laid.step, laid.hand], [note.step, note.part], note.id);
+      assert.deepEqual([laid.step, laid.harmonies], [note.step, false], note.id);
       apart.push(Math.abs(laid.sounded.ms - note.mpm.ms));
     }
     // the level is the MPM a little exaggerated (×1.1): within some ms of the MPM as it is
@@ -575,7 +575,7 @@ describe('a level laid on the roll', () => {
     assert.ok(near.length > 0.98 * level.notes.length);
     const far = level.notes.map((note) => Math.abs(note.sounded.ms - ground.msAt(note.date)));
     assert.ok(median(far) < 150, `${median(far)}`);
-    assert.ok(level.notes.every(({ hand, id }) => hand === 0 && id === null));
+    assert.ok(level.notes.every(({ harmonies, id }) => harmonies && id === null));
     assert.ok(level.voice.length > 20);
     for (let k = 1; k < level.voice.length; k++) assert.ok(level.voice[k].ms >= level.voice[k - 1].ms);
   });

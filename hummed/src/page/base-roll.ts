@@ -86,9 +86,9 @@ export const lookOf = (sheet: Sheet, note: ReadNote, take: number): Look => {
 export const readingRect = (sheet: Sheet, note: ReadNote, read: Read): NoteRect =>
   sheet.rect(note.written, read, 1);
 
-/** The colour a note is drawn in as the roll's: by its hand, a grace note's its own. */
-const handColour = (sheet: Sheet, note: ReadNote): string =>
-  !note.note ? sheet.palette.grace : note.note.part === 1 ? sheet.palette.right : sheet.palette.left;
+/** The colour a note is drawn in as the roll's, whatever its hand; a grace note's its own. */
+const rollColour = (sheet: Sheet, note: ReadNote): string =>
+  note.note ? sheet.palette.note : sheet.palette.grace;
 
 const between = (a: NoteRect, b: NoteRect, t: number): NoteRect =>
   t <= 0
@@ -239,7 +239,7 @@ export function paintRests(
     placed.push({
       note,
       box: papered ? null : box,
-      colour: sheet.mix(handColour(sheet, note), lookOf(sheet, note, note.base).colour, apart),
+      colour: sheet.mix(rollColour(sheet, note), lookOf(sheet, note, note.base).colour, apart),
       alpha: lerp(frame.boxed(note), reached.has(note.id) ? 1 : standing, shown) * whole,
       was: shifted ? sheet.rect(written, { ...gave, velocity: note.mapped }, shown) : null,
       aside,

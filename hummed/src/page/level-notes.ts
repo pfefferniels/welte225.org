@@ -105,11 +105,11 @@ function paintPiano(
         sounded: mixed(a.sounded, b.sounded, amounts.move),
         alpha: amounts.whole * strength(b),
       });
-  const inks = [palette.piano, palette.right, palette.left] as const;
   for (const { note, sounded, alpha } of drawn) {
     if (alpha <= 0.01) continue;
     const r = sheet.rect(note, sounded);
-    if (sheet.seen(r.x - 14, r.x + r.w)) paintBox(sheet, note, r, inks[note.hand], alpha, signature);
+    const ink = note.harmonies ? palette.piano : palette.note;
+    if (sheet.seen(r.x - 14, r.x + r.w)) paintBox(sheet, note, r, ink, alpha, signature);
   }
 }
 
