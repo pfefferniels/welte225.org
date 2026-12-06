@@ -167,6 +167,33 @@ describe('a press traced along its line', () => {
   });
 });
 
+describe('a choice over a stretch', () => {
+  const stretch = { from: 46800, to: 57960 };
+  const label = (options: Record<string, unknown>) =>
+    readInstructions({
+      provenance: [{ id: 'choice', name: 'MakeChoice', options: { ...stretch, ...options }, range: stretch }],
+    })[0]?.label;
+
+  it('of one pedal’s pedalling, names the pedal', () => {
+    assert.equal(label({ prefer: '#a', aspect: 'pedalling', pedals: ['soft'] }), 'Soft pedalling chosen');
+    assert.equal(
+      label({ timing: '#b', velocity: '#b', pedalling: '#a', pedals: ['soft'] }),
+      'Soft pedalling chosen',
+    );
+  });
+  it('of one aspect, names it', () => {
+    assert.equal(label({ prefer: '#a', aspect: 'velocity' }), 'Velocity chosen');
+    assert.equal(label({ prefer: '#a', aspect: 'timing' }), 'Timing chosen');
+    assert.equal(
+      label({ prefer: '#a', aspect: 'pedalling', pedals: ['sustain', 'soft'] }),
+      'Pedalling chosen',
+    );
+  });
+  it('of the reading, says so', () => {
+    assert.equal(label({ prefer: '#a' }), 'Reading chosen');
+  });
+});
+
 describe('the instructions of which one holds at a time', () => {
   const tempo = (id: string, from: number, to: number, bpm: number) => ({
     id,

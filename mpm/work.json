@@ -57,9 +57,8 @@
         "scope": "global",
         "from": 46800,
         "to": 57960,
-        "velocity": "#take-c9050e75-97a8-4862-9533-0f4b1439802b",
-        "timing": "#take-c9050e75-97a8-4862-9533-0f4b1439802b",
-        "pedalling": "#take-755d411a-0ba4-4f59-90a7-f231be3e66ad",
+        "prefer": "#take-755d411a-0ba4-4f59-90a7-f231be3e66ad",
+        "aspect": "pedalling",
         "pedals": [
           "soft"
         ]

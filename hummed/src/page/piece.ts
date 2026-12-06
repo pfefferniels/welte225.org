@@ -61,7 +61,7 @@ export interface Piece {
 export interface WorkFile {
   readonly provenance: readonly (Correction & {
     readonly id?: string;
-    readonly options: { readonly prefer?: string };
+    readonly options: { readonly prefer?: string; readonly aspect?: string };
   })[];
 }
 
@@ -151,7 +151,11 @@ function unwritten(
 
 /** The piece, from the reconstruction's published texts. */
 export function readPiece(msm: string, mei: string, work: WorkFile): Piece {
-  const prefer = work.provenance.find((call) => call.name === 'MakeChoice')?.options.prefer;
+  // the take the notes are read from: not one only the velocity or the pedalling is taken from
+  const prefer = work.provenance.find(
+    (call) =>
+      call.name === 'MakeChoice' && call.options.aspect !== 'velocity' && call.options.aspect !== 'pedalling',
+  )?.options.prefer;
   const roll = withCorrections(readRoll(mei, msm, prefer), work.provenance);
   const written = writtenIn(msm);
 

@@ -78,19 +78,34 @@ export function mapped(points: readonly (readonly [number, number])[], value: nu
   return y0 + ((value - x0) * (y1 - y0)) / (x1 - x0);
 }
 
+/**
+ * Whether a `MakeChoice` takes a take's velocity or pedalling alone (`aspect`), which says nothing
+ * of which take's notes are read.
+ */
+export const takesNoReading = (options: Json): boolean =>
+  options['aspect'] === 'velocity' || options['aspect'] === 'pedalling';
+
 /** The work file's `MakeChoice`: the take preferred where the takes differ. */
 function choiceOf(work: unknown): Corrections['choice'] {
   for (const { id, name, options } of callsOf(work)) {
     const prefer = string(options['prefer']);
-    if (name === 'MakeChoice' && prefer !== null) return { call: id, prefer: prefer.replace(/^#/, '') };
+    if (name === 'MakeChoice' && prefer !== null && !takesNoReading(options))
+      return { call: id, prefer: prefer.replace(/^#/, '') };
   }
   return null;
 }
 
+/**
+ * The take a `MakeChoice` takes the pedalling from: the one it names for the pedalling, or the one
+ * it prefers where it takes the pedalling alone.
+ */
+const pedallingTake = (options: Json): string | null =>
+  options['aspect'] === 'pedalling' ? string(options['prefer']) : string(options['pedalling']);
+
 /** The work file's choices of the pedalling over a stretch: a `MakeChoice` with a range and a take for it. */
 function pedallingOf(work: unknown): PedallingChoice[] {
   return callsOf(work).flatMap(({ id, name, options }) => {
-    const [from, to, take] = [number(options['from']), number(options['to']), string(options['pedalling'])];
+    const [from, to, take] = [number(options['from']), number(options['to']), pedallingTake(options)];
     if (name !== 'MakeChoice' || from === null || to === null || take === null) return [];
     const named = (strings(options['pedals']) ?? ['sustain', 'soft']).filter(
       (kind): kind is 'sustain' | 'soft' => kind === 'sustain' || kind === 'soft',

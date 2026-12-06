@@ -10,9 +10,12 @@ import { ROOT } from '../tools/node-support.ts';
 function loadRoll(): Roll {
   const file = (name: string): string => readFileSync(join(ROOT, '../mpm', name), 'utf8');
   const work = JSON.parse(file('work.json')) as {
-    provenance: { name: string; options: { prefer?: string } }[];
+    provenance: { name: string; options: { prefer?: string; aspect?: string } }[];
   };
-  const prefer = work.provenance.find((p) => p.name === 'MakeChoice')?.options.prefer;
+  // the take the notes are read from: not one only the velocity or the pedalling is taken from
+  const prefer = work.provenance.find(
+    (p) => p.name === 'MakeChoice' && p.options.aspect !== 'velocity' && p.options.aspect !== 'pedalling',
+  )?.options.prefer;
   return readRoll(file('transcription.mei'), file('score.msm'), prefer);
 }
 

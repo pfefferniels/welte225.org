@@ -111,11 +111,19 @@ function describe(
       const pedals = Array.isArray(options['pedals'])
         ? options['pedals'].flatMap((p) => string(p) ?? [])
         : [];
+      // a choice of one of the three (`aspect`) says which, a choice of a take per aspect whether
+      // its pedalling is another take's
+      const aspect = string(options['aspect']);
       const pedalling = string(options['pedalling']);
-      const only = pedals.length === 1 && pedalling !== null && pedalling !== string(options['timing']);
+      const only =
+        pedals.length === 1 &&
+        (aspect === null
+          ? pedalling !== null && pedalling !== string(options['timing'])
+          : aspect === 'pedalling');
+      const what = aspect === null ? 'Reading' : aspect.charAt(0).toUpperCase() + aspect.slice(1);
       return {
         kind: 'correction',
-        label: only ? `${PEDALS[pedals[0]] ?? 'Pedal'} pedalling chosen` : 'Reading chosen',
+        label: only ? `${PEDALS[pedals[0]] ?? 'Pedal'} pedalling chosen` : `${what} chosen`,
       };
     }
     case 'CorrectPedal': {
