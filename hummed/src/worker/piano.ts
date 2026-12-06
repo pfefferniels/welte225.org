@@ -8,6 +8,7 @@ import type { Shape } from '../shared/shape.ts';
 import { PAD_MS } from '../shared/units.ts';
 import { imprecise } from './imprecision.ts';
 import { atTempo, pianoFactors } from './levels.ts';
+import { strikesInOrder } from './repeats.ts';
 
 /**
  * What the piano plays from: the piece's score (MSM) and MPM, as it is or struck again (repeats.ts),
@@ -47,11 +48,14 @@ export function pianoMpm(mpm: string, shape: Shape): string {
   return atTempo(factors ? exaggerateMpm(mpm, { factors }).mpm : mpm, shape.tempo);
 }
 
-/** A score performed with an MPM in a shape, struck as inexactly, its strays put right (`repair`). */
+/**
+ * A score performed with an MPM in a shape, struck as inexactly, its strays put right (`repair`),
+ * the strikes of a note struck again (repeats.ts) one after the other.
+ */
 function performedPart(msm: string, mpm: string, shape: Shape, expandOrnaments: boolean): Performance {
   const performance = readPerformance(imprecise(performMsmToData({ msm, mpm }, { expandOrnaments }), shape));
   repair(performance.notes);
-  return performance;
+  return { ...performance, notes: strikesInOrder(performance.notes) };
 }
 
 /**

@@ -1,16 +1,19 @@
 // The piece and the reductions struck again on a grid, the MPM that rolls the chords struck again,
-// and the melody the voice sings: the piece's top voice.
+// how the strikes of a note sound as one key, and the melody the voice sings: the piece's top voice.
 import { Msm } from 'espressivo';
+import type { Note } from '../hummer/performance.ts';
 import type { Reduction, ReductionEvent } from '../reduction/types.ts';
-import type { Ticks } from '../shared/units.ts';
+import type { Ms, Ticks } from '../shared/units.ts';
 import { isGrace } from './harmonies.ts';
 import { notesOf, restruck } from './msm.ts';
 
 /**
  * A score with every note struck again on the grid of `unit` while it sounds: at its own date, then
- * at every multiple of `unit` after it, each strike lasting to the next or to the note's end. Grace
- * notes, notes no longer than `unit` and notes whose id `only` turns down stay as they are. The
- * first strike keeps the note's id; the others are `<id>-r<k>`.
+ * at every multiple of `unit` after it. Grace notes, notes no longer than `unit` and notes whose id
+ * `only` turns down stay as they are. The first strike keeps the note's id and its whole length, so
+ * that what the MPM does to the note as a whole, an articulation above all, is done to the note
+ * and not to a sixteenth of it; the others are `<id>-r<k>`, each lasting to the next or to the
+ * note's end. Performed, `strikesInOrder` lets each strike sound only until the next.
  */
 export function gridRepeat(text: string, unit: Ticks, only: (id: string) => boolean = () => true): string {
   return restruck(text, (n) => {
@@ -21,10 +24,55 @@ export function gridRepeat(text: string, unit: Ticks, only: (id: string) => bool
     return at.map((date, k) => ({
       id: k === 0 ? n.id : `${n.id}-r${k}`,
       date,
-      duration: (at.at(k + 1) ?? end) - date,
+      duration: k === 0 ? n.duration : (at.at(k + 1) ?? end) - date,
       pitch: n.pitch,
     }));
   });
+}
+
+/** A strike again: the note's id and which strike it is. */
+const AGAIN = /^(.*)-r(\d+)$/;
+
+/**
+ * The least time a strike sounds before the next strike of its key, or before its note ends:
+ * faster than this a key is not struck again but trembles.
+ */
+export const SHORTEST_STRIKE: Ms = 60;
+
+/**
+ * The strikes of each note struck again (`gridRepeat`), performed, as one key pressed again and
+ * again: each sounds until the next is pressed, the last until the note ends, which is where its
+ * first strike ends, performed as long as the whole note with what the MPM does to it. A strike
+ * that comes sooner than `SHORTEST_STRIKE` after the one before it (a roll moves a strike, not its
+ * note's other strikes, and exaggerated it moves one past the next), or later than that before its
+ * note ends (an articulation that shortens the note ends it before its last strikes), is left out.
+ * The ends are set in place; returned are the notes left.
+ */
+export function strikesInOrder(notes: readonly Note[]): Note[] {
+  const strikes = new Map<string, { readonly k: number; readonly note: Note }[]>();
+  for (const note of notes) {
+    const again = AGAIN.exec(note.id);
+    const id = again ? again[1] : note.id;
+    const list = strikes.get(id) ?? [];
+    list.push({ k: again ? Number(again[2]) : 0, note });
+    strikes.set(id, list);
+  }
+  const left = new Set<Note>();
+  for (const list of strikes.values()) {
+    const first = list.find(({ k }) => k === 0)?.note;
+    if (list.length < 2 || !first) continue;
+    const end = first.endMs;
+    const kept = [first];
+    for (const { note } of list.filter(({ k }) => k > 0).sort((a, b) => a.k - b.k)) {
+      const before = kept[kept.length - 1];
+      if (note.onMs - before.onMs < SHORTEST_STRIKE || end - note.onMs < SHORTEST_STRIKE) left.add(note);
+      else kept.push(note);
+    }
+    kept.forEach((note, i) => {
+      note.endMs = kept.at(i + 1)?.onMs ?? end;
+    });
+  }
+  return notes.filter((note) => !left.has(note));
 }
 
 /** A chord's roll as the MPM has it: the spread over its notes, and the velocities across them. */

@@ -4,9 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { MELODY_OCTAVES } from '../src/shared/shape.ts';
-import { melodyLine, topVoiceIds } from '../src/worker/repeats.ts';
-import { loadMaterials, loadReduction, loadScore, ROOT } from '../tools/node-support.ts';
+import type { Note } from '../src/hummer/performance.ts';
+import { ELABORATION, MELODY_OCTAVES, shapeAt } from '../src/shared/shape.ts';
+import { performedParts } from '../src/worker/piano.ts';
+import { melodyLine, SHORTEST_STRIKE, strikesInOrder, topVoiceIds } from '../src/worker/repeats.ts';
+import { loadMaterials, loadPianoScore, loadReduction, loadScore, ROOT } from '../tools/node-support.ts';
 
 const ids = JSON.parse(readFileSync(join(ROOT, 'data/melody.json'), 'utf8')) as string[];
 
@@ -58,6 +60,116 @@ describe('the piece struck again', () => {
     );
     assert.ok(again.length > 300);
     assert.ok(again.every((id) => ids.includes(id)));
+  });
+
+  it('keeps a note whole in its first strike, so that its articulation is the whole note’s', () => {
+    const tags = (msm: string): Map<string, string> =>
+      new Map([...msm.matchAll(/<note\b[^>]*xml:id="([^"]+)"[^>]*>/g)].map((m) => [m[1], m[0]]));
+    const length = (tag: string | undefined): number => Number(/\sduration="([^"]+)"/.exec(tag ?? '')?.[1]);
+    const date = (tag: string | undefined): number => Number(/\sdate="([^"]+)"/.exec(tag ?? '')?.[1]);
+    const written = tags(piece.msm);
+    const struck = tags(loadMaterials().piece('piece on sixteenths').msm);
+    // the b♭′ of bar 19 that a finger holds over (fingerpedal-3): as long as written, and struck
+    // again once, a sixteenth from its end
+    assert.equal(length(struck.get('nel8wtc')), length(written.get('nel8wtc')));
+    assert.equal(length(struck.get('nel8wtc')), 360);
+    assert.equal(date(struck.get('nel8wtc-r1')), 52740);
+    assert.equal(length(struck.get('nel8wtc-r1')), 180);
+    for (const [id, tag] of struck)
+      if (!/-r\d+$/.test(id)) assert.equal(length(tag), length(written.get(id)), id);
+  });
+});
+
+describe('a note struck again, performed', () => {
+  /** A strike: the note's id (and which strike it is), when it is struck and let go. */
+  const strike = (id: string, onMs: number, endMs: number): Note => ({
+    id,
+    pitch: 72,
+    date: 0,
+    duration: 0,
+    velocity: 40,
+    ornamented: false,
+    onMs,
+    endMs,
+  });
+  const times = (notes: readonly Note[]): [string, number, number][] =>
+    notes.map(({ id, onMs, endMs }) => [id, onMs, endMs]);
+
+  it('is one key struck again and again, until the note ends where it ends as a whole', () => {
+    // held over by an articulation: its first strike, the whole note, ends late; so does its last
+    const legato = [strike('n', 0, 700), strike('n-r1', 250, 500)];
+    assert.deepEqual(times(strikesInOrder(legato)), [
+      ['n', 0, 250],
+      ['n-r1', 250, 700],
+    ]);
+    // shortened by an articulation: what the note no longer reaches is not struck
+    const short = [strike('n', 0, 330), strike('n-r1', 250, 500), strike('n-r2', 500, 750)];
+    assert.deepEqual(times(strikesInOrder(short)), [
+      ['n', 0, 250],
+      ['n-r1', 250, 330],
+    ]);
+    // a note struck once, and a note whose id merely looks like a strike's, stay as they are
+    const alone = [strike('m', 0, 400), strike('m-rend2', 500, 900)];
+    assert.deepEqual(times(strikesInOrder(alone)), times(alone));
+  });
+
+  it('is struck no sooner than the strike before it, nor so close that it trembles', () => {
+    // rolled late, the note's own strike comes after its first strike again, which is left out
+    const rolled = [strike('n', 300, 1000), strike('n-r1', 250, 500), strike('n-r2', 500, 750)];
+    assert.deepEqual(times(strikesInOrder(rolled)), [
+      ['n', 300, 500],
+      ['n-r2', 500, 1000],
+    ]);
+    // a roll on a date struck again moves its strike right up to the next, which is left out
+    const close = [strike('n', 0, 750), strike('n-r1', 490, 500), strike('n-r2', 500, 750)];
+    assert.deepEqual(times(strikesInOrder(close)), [
+      ['n', 0, 490],
+      ['n-r1', 490, 750],
+    ]);
+  });
+
+  describe('in the piece on sixteenths, as Grünfeld plays it', () => {
+    const at = ELABORATION.points[ELABORATION.piano.plays.indexOf('piece on sixteenths')];
+    const notes = performedParts(loadPianoScore(at), shapeAt(at)).piece().notes;
+    const strikesOf = (id: string): Note[] =>
+      notes.filter((n) => n.id === id || n.id.startsWith(`${id}-r`)).sort((a, b) => a.onMs - b.onMs);
+
+    it('holds the melody of bar 10 over as its Überlegato has it, from the last strike of each note', () => {
+      // the c‴ is still down when the f″ after it is struck
+      const c = strikesOf('n10g2bbj-rend2');
+      const [f] = strikesOf('nv84jxp-rend2');
+      assert.equal(c.length, 2);
+      assert.ok(c[0].endMs === c[1].onMs);
+      assert.ok(c[1].endMs > f.onMs + 50, `${c[1].endMs - f.onMs} ms`);
+    });
+
+    it('strikes the f′ of the last chord no longer than its articulation lets it sound', () => {
+      // a half note on every sixteenth would be eight strikes; shortened to 0.74 of it, six
+      const f = strikesOf('n1ennzqw');
+      assert.equal(f.length, 6);
+      for (let k = 0; k + 1 < f.length; k++) assert.equal(f[k].endMs, f[k + 1].onMs);
+    });
+
+    it('strikes a key again only after the strike before it has sounded, and lets each sound', () => {
+      const strikes = new Map<string, Note[]>();
+      for (const n of notes) {
+        const id = n.id.replace(/-r\d+$/, '');
+        strikes.set(id, [...(strikes.get(id) ?? []), n]);
+      }
+      const which = (n: Note): number => Number(/-r(\d+)$/.exec(n.id)?.[1] ?? 0);
+      let struck = 0;
+      for (const list of strikes.values()) {
+        if (list.length < 2) continue;
+        struck++;
+        list.sort((a, b) => which(a) - which(b));
+        list.forEach((n, k) => {
+          assert.ok(n.endMs - n.onMs >= SHORTEST_STRIKE, `${n.id}: ${n.endMs - n.onMs} ms`);
+          const next = list.at(k + 1);
+          if (next) assert.equal(n.endMs, next.onMs, n.id);
+        });
+      }
+      assert.ok(struck > 150, String(struck));
+    });
   });
 
   it('rolls a chord struck again between the chords rolled before and after it', () => {
