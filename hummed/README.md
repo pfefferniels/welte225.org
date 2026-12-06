@@ -201,6 +201,11 @@ played there, the idea's own instructions `BRING` (×1.25) further on top (`main
 passage is played: espressivo exaggerates whole dimensions, not single instructions, and playing only
 the passage is what keeps it to the idea. An idea that wrote articulations is the one exception: how
 its notes end is heard only against what comes next, so `context.ts` adds the chord after the passage.
+A note struck again is one key pressed again and again (`worker/repeats.ts`): its first strike is the
+whole note as the MPM performs it, so that an articulation lengthens or shortens the note and not its
+first sixteenth, and each strike sounds until the next, the last until the note ends there. A strike
+the shortened note no longer reaches is not struck, nor one that a roll has moved past the next or
+within `SHORTEST_STRIKE` of the one before.
 
 The elaboration table (`shared/shape.ts`, set by ear) gives at points from 0 to 1 what the piano plays
 and the voice follows, and how loud, fast, exaggerated and inexact each is; the page plays three of
