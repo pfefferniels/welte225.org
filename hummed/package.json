@@ -22,7 +22,6 @@
     "voices": "node tools/voices.ts",
     "figure": "node tools/elaboration-figure.ts",
     "melody": "node tools/melody.ts",
-    "remarks": "node tools/remarks.ts",
     "layers": "node tools/layers.ts"
   },
   "dependencies": {

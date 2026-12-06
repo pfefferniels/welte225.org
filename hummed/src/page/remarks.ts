@@ -1,7 +1,8 @@
 // The ideas as remarks: what was said of the playing, each about a place in the score, with the
-// calls of the reconstruction that came of it. In a work file a remark is a step of its own, MPM
-// Desk's `Describe`, which changes nothing and names its calls. A remark that names corrections
-// alone is no idea but what is said of them: the corrections' texts.
+// calls of the reconstruction it is about. In the work file a remark is a step of its own, MPM
+// Desk's `Describe`, which changes nothing and names its calls: those its steps resolved to, which
+// it owns, and those made by hand it points to. A remark that names corrections alone is no idea
+// but what is said of them: the corrections' texts.
 import { attribute, isObject, strings } from '../shared/parse.ts';
 import type { Ticks } from '../shared/units.ts';
 
@@ -21,7 +22,7 @@ export interface Remark {
   readonly id: string;
   readonly text: string;
   readonly about: About;
-  /** The ids of the calls that came of it. */
+  /** The ids of the calls it is about: those its steps resolved to, then those made by hand it points to. */
   readonly calls: readonly string[];
   /** Whether its text is a draft that is not yet reviewed. */
   readonly draft: boolean;
@@ -38,7 +39,10 @@ export interface DescribeStep {
     readonly model: string | null;
     readonly date: string | null;
     readonly steps: readonly { readonly name: string; readonly options: unknown }[];
+    /** The calls its steps resolved to, which it owns. */
     readonly calls: readonly string[];
+    /** The calls made by hand it is about, which it does not own. */
+    readonly pointsTo?: readonly string[];
     /** Set where the text was written for the calls and is not yet reviewed. */
     readonly draft?: boolean;
   };
@@ -47,8 +51,8 @@ export interface DescribeStep {
 const KINDS: readonly string[] = ['piece', 'span', 'notes', 'box', 'arrow'] satisfies readonly AboutKind[];
 
 /**
- * The remarks of a work file, or of data/remarks.json: its `Describe` steps in order, leaving out
- * those that say nothing or are of no place.
+ * The remarks of a work file: its `Describe` steps in order, leaving out those that say nothing or
+ * are of no place.
  */
 export function readRemarks(work: unknown): Remark[] {
   const steps = isObject(work) && Array.isArray(work['provenance']) ? (work['provenance'] as unknown[]) : [];
@@ -67,7 +71,7 @@ export function readRemarks(work: unknown): Remark[] {
         id: step['id'],
         text: options['text'],
         about: { kind: kind as AboutKind, from, to, notes: strings(about['notes']) ?? [] },
-        calls: strings(options['calls']) ?? [],
+        calls: [...new Set([...(strings(options['calls']) ?? []), ...(strings(options['pointsTo']) ?? [])])],
         draft: options['draft'] === true,
       },
     ];
@@ -81,23 +85,16 @@ export interface Remarked {
 }
 
 /**
- * The work file's remarks, the ideas apart from the corrections' texts (those every call of which
- * is one of `corrections`); until it has any, the ideas of data/remarks.json and the corrections'
- * texts of data/corrections.json (`carried`).
+ * The work file's remarks: the ideas, and apart from them the corrections' texts, those every call
+ * of which is one of `corrections`.
  */
-export function remarksOf(
-  work: unknown,
-  carried: { readonly ideas: unknown; readonly corrections: unknown },
-  corrections: ReadonlySet<string>,
-): Remarked {
+export function remarksOf(work: unknown, corrections: ReadonlySet<string>): Remarked {
   const correcting = ({ calls }: Remark): boolean =>
     calls.length > 0 && calls.every((call) => corrections.has(call));
-  const own = readRemarks(work);
-  const [ideas, said] =
-    own.length > 0 ? [own, own] : [readRemarks(carried.ideas), readRemarks(carried.corrections)];
+  const remarks = readRemarks(work);
   return {
-    ideas: ideas.filter((remark) => !correcting(remark)),
-    corrections: said.filter(correcting),
+    ideas: remarks.filter((remark) => !correcting(remark)),
+    corrections: remarks.filter(correcting),
   };
 }
 

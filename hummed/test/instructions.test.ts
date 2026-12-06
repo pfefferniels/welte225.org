@@ -237,8 +237,11 @@ describe('the published reconstruction’s instructions', () => {
   );
   const list = readInstructions(published, (id) => elements.get(id));
 
-  it('are all of its calls that have a range, but those fitted again later', () => {
-    const ranged = published.provenance.filter((call) => call.range !== undefined);
+  it('are all of its calls that have a range, but those fitted again later and the remarks', () => {
+    // a remark has the range of its place, and writes nothing
+    const ranged = published.provenance.filter(
+      (call) => call.range !== undefined && call.name !== 'Describe',
+    );
     assert.ok(ranged.length > 400);
     // the last of a name to write an element is the one the MPM has it from
     const writer = new Map<string, number>();

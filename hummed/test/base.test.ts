@@ -37,7 +37,7 @@ import { layersOf } from '../src/page/layers/layers.ts';
 import { rollsFrom } from '../src/page/layers/read.ts';
 import type { LayerNote, Shift } from '../src/page/layers/types.ts';
 import type { LevelNote } from '../src/page/levels.ts';
-import { readRemarks, type DescribeStep, type Remark } from '../src/page/remarks.ts';
+import { readRemarks, type Remark } from '../src/page/remarks.ts';
 import { nameOf } from '../src/page/staff.ts';
 import { ROOT } from '../tools/node-support.ts';
 
@@ -50,8 +50,6 @@ const described = assemble({
   mei,
   mpm: file('mpm/performance.mpm'),
   work,
-  remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
-  corrections: JSON.parse(file('hummed/data/corrections.json')) as { provenance: DescribeStep[] },
 });
 const { roll } = described;
 const layers = layersOf({ msm, mei, work });

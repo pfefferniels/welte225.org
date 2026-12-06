@@ -32,7 +32,7 @@ export const COPIES: readonly CopyNamed[] = [
 /**
  * What a stop shows of its own: the inner voice (its voice alone); the ideas (their words, and the
  * notes of the idea that is lit); the roll with the corrections made as far as one of them, its
- * `step` (the id of the text that describes it in data/corrections.json and names its calls); the
+ * `step` (the id of the text in the work file that describes it and points to its calls); the
  * roll as it was read, the base text; every take's emulation of its version, coloured by the copy it
  * stands for; a copy's paper under the holes of its version.
  */
@@ -71,7 +71,7 @@ const ON_PAPER = 'On paper';
  * left the thumb, the more of them are made: the mapping first, which every shift is made after,
  * then the shifts below the softest the roll can say, then the one after the parallel passage, and
  * the one after Grünfeld's recording of 1913, with which every correction is made, as the
- * performance is fitted to the roll. Each is the step of data/corrections.json with its id.
+ * performance is fitted to the roll. Each is the work file's `Describe` step with its id.
  */
 export const STEPS: readonly { readonly key: string; readonly label: string; readonly step: string }[] = [
   { key: 'recording', label: '1913 recording', step: 'f1985597-6fca-4e22-91c3-cfcc123163c4' },
