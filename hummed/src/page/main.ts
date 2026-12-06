@@ -532,6 +532,7 @@ async function load(): Promise<void> {
     msAt: described.laid.msAt,
     notes: described.roll.notes,
     signature: described.roll.signature,
+    spelledAt: described.roll.spelledAt,
   };
   pictures.ground = ground;
   lines.given(ground, described.piece.end);

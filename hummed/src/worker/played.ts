@@ -113,9 +113,23 @@ export function tempoClock(mpm: string, first: Ticks, last: Ticks, dates: Iterab
   return clock;
 }
 
-/** Where each note of a score is written, by its id, and the last date any of them sounds on. */
-function written(msm: string): { readonly dates: ReadonlyMap<string, Ticks>; readonly end: Ticks } {
+/** A note's spelling, as an MSM note carries it. */
+interface Spelling {
+  readonly letter: string;
+  readonly alter: number;
+}
+
+/**
+ * Where each note of a score is written, by its id, how it is spelled where the score says, and
+ * the last date any of them sounds on.
+ */
+function written(msm: string): {
+  readonly dates: ReadonlyMap<string, Ticks>;
+  readonly spellings: ReadonlyMap<string, Spelling>;
+  readonly end: Ticks;
+} {
   const dates = new Map<string, Ticks>();
+  const spellings = new Map<string, Spelling>();
   let end = 0;
   for (const [tag] of msm.matchAll(/<note\b[^>]*>/g)) {
     const id = attribute(tag, 'xml:id');
@@ -123,9 +137,12 @@ function written(msm: string): { readonly dates: ReadonlyMap<string, Ticks>; rea
     const duration = Number(attribute(tag, 'duration') ?? NaN);
     if (!Number.isFinite(date + duration)) continue;
     if (id) dates.set(id, date);
+    const letter = attribute(tag, 'pitchname');
+    const alter = Number(attribute(tag, 'accidentals') ?? NaN);
+    if (id && letter !== null && Number.isFinite(alter)) spellings.set(id, { letter, alter });
     end = Math.max(end, date + duration);
   }
-  return { dates, end };
+  return { dates, spellings, end };
 }
 
 /**
@@ -151,7 +168,7 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
     .map((part) => ({ part, performance: performed[part]() }));
   const again = /^(.*)-r(\d+)$/;
   const piano = sounding.flatMap(({ part, performance }): PictureNote[] => {
-    const where = written(part === 'piece' ? played.msm : played.harmonies).dates;
+    const { dates: where, spellings } = written(part === 'piece' ? played.msm : played.harmonies);
     return performance.notes.map((n): PictureNote => {
       const struck = again.exec(n.id);
       const id = score.dates.has(n.id) ? n.id : struck && score.dates.has(struck[1]) ? struck[1] : undefined;
@@ -165,6 +182,7 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
         // as the piano strikes it (piano.ts)
         velocity: Math.max(1, n.velocity),
         part,
+        ...spellings.get(n.id),
       };
     });
   });

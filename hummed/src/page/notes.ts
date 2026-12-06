@@ -204,8 +204,16 @@ export function paintNotes(
   return rects;
 }
 
-/** The grace notes as triangles where they were played. */
-export function paintGraces(sheet: Sheet, graces: readonly Grace[], light: Light): void {
+/**
+ * The grace notes as triangles where they were played, each with an accidental where it departs
+ * from the key, as a note does.
+ */
+export function paintGraces(
+  sheet: Sheet,
+  graces: readonly Grace[],
+  light: Light,
+  signature: Signature,
+): void {
   const { c, palette, width } = sheet;
   for (const grace of graces) {
     const x = sheet.x(grace.ms);
@@ -221,6 +229,11 @@ export function paintGraces(sheet: Sheet, graces: readonly Grace[], light: Light
     c.lineTo(x, y + size * 0.7);
     c.closePath();
     c.fill();
+    if (grace.alter !== (signature.get(grace.letter) ?? 0)) {
+      c.strokeStyle = palette.grace;
+      c.lineWidth = 1;
+      accidental(c, grace.alter, x - 2, y, sheet.rows.rowH);
+    }
   }
   c.globalAlpha = 1;
 }

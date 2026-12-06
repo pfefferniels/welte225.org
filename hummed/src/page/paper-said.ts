@@ -6,7 +6,8 @@ import type { Hole, Paper, PaperCopy } from './paper.ts';
 import { where, type Bar } from './piece.ts';
 import { plural, type Button, type Said } from './said.ts';
 import { creditOf, entityIri } from './scans.ts';
-import { nameOf, spell, type Signature } from './staff.ts';
+import { nameOf } from './staff.ts';
+import type { RollData } from './types.ts';
 
 /** A button that opens something of the edition on the site. */
 const siteButton = (label: string, href: string): Button => ({
@@ -82,11 +83,12 @@ export function holeSaid(
   copy: PaperCopy,
   paper: Paper,
   bars: readonly Bar[],
-  signature: Signature,
+  spelledAt: RollData['spelledAt'],
 ): Said {
   const { symbol, track } = hole;
+  // a hole is named as the score spells its key where it sounds
   const name = hole.key
-    ? nameOf(spell(hole.pitch, signature))
+    ? nameOf(spelledAt(hole.pitch, hole.ms))
     : `${inWords(symbol.type ?? 'expression')}${symbol.scope ? ` (${symbol.scope})` : ''}`;
   const place = where(bars, hole.date);
   const came =

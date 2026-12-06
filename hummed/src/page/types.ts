@@ -1,10 +1,10 @@
 // What the roll is made of: the notes as played and as rendered, the remarks with the notes they
 // are about, and what the pointer finds on it.
-import type { Ms, Ticks } from '../shared/units.ts';
+import type { Midi, Ms, Ticks } from '../shared/units.ts';
 import type { Bar, Grace, PieceNote, Press } from './piece.ts';
 import type { Remark } from './remarks.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
-import type { Signature } from './staff.ts';
+import type { Signature, Spelled } from './staff.ts';
 
 /** A note of the roll: as it was played, and as the MPM renders it on the recording's clock. */
 export interface RollNote extends PieceNote {
@@ -33,6 +33,11 @@ export interface RollData {
   readonly moves: readonly { readonly kind: PedalKind; readonly ms: Ms; readonly value: number }[];
   readonly bars: readonly Bar[];
   readonly signature: Signature;
+  /**
+   * How a key the score does not spell is written at a time of the recording's clock: as the score
+   * spells that key nearest to it, else in the key (staff.ts: `spellerOf`).
+   */
+  readonly spelledAt: (pitch: Midi, ms: Ms) => Spelled;
   /** When the tempo has a score position, on the recording's clock. */
   readonly msAt: (date: Ticks) => Ms;
   /** How long the roll is. */

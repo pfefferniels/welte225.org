@@ -22,6 +22,12 @@ export interface PictureNote {
   readonly off: Ms;
   readonly velocity: number;
   readonly part: 'piece' | 'harmonies';
+  /**
+   * How the score it was performed from spells it, where that score does: its letter, and its
+   * alteration in semitones. A reduction's notes are spelled; a grace note an ornament plays is not.
+   */
+  readonly letter?: string;
+  readonly alter?: number;
 }
 
 /** A note of the line the voice hums at a setting. */

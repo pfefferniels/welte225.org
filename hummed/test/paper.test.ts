@@ -168,7 +168,7 @@ describe('a copy’s band on the sheet', () => {
 
 describe('a copy’s captions', () => {
   const { bars } = described.piece;
-  const { signature } = described.roll;
+  const { spelledAt } = described.roll;
   it('say what paper it is, what is marked on it, and whose the scan is', () => {
     const upper = copyIdle(st2, false);
     assert.equal(upper.said, 'R4 · St2');
@@ -193,7 +193,7 @@ describe('a copy’s captions', () => {
   it('say of a hole which versions inserted and deleted it, linking its symbol and edits', () => {
     const came = st2.holes.find((hole) => hole.mark === 'came' && hole.key);
     assert.ok(came);
-    const said = holeSaid(came, st2, paper, bars, signature);
+    const said = holeSaid(came, st2, paper, bars, spelledAt);
     assert.match(said.where, /^track \d+, bar \d+.*: inserted in (R2|r3|R4)( \(.+\))?\.$/);
     assert.deepEqual(
       said.buttons.map(({ label }) => label.replace(/R2|r3|R4/, 'X')),
@@ -204,7 +204,7 @@ describe('a copy’s captions', () => {
     // one of r1's, gone by R4: on Wi1 it names the version that deleted it
     const went = wi1.holes.find((hole) => hole.mark === 'went');
     assert.ok(went);
-    const gone = holeSaid(went, wi1, paper, bars, signature);
+    const gone = holeSaid(went, wi1, paper, bars, spelledAt);
     assert.match(gone.where, /: of r1’s text from the first, deleted in (R2|r3|R4)( \(.+\))?\.$/);
     // beside a hole's own links the scan is credited to its keeper alone
     assert.equal(gone.buttons.at(-1)?.label, 'Scan: Collection Marc Widuch');
@@ -212,14 +212,24 @@ describe('a copy’s captions', () => {
     // and of one of r1’s that R1.1 deleted, on St2, that R1.1 deleted it
     const dropped = st2.holes.find((hole) => hole.mark === 'went');
     assert.ok(dropped);
-    assert.match(holeSaid(dropped, st2, paper, bars, signature).where, /deleted in R1\.1/);
+    assert.match(holeSaid(dropped, st2, paper, bars, spelledAt).where, /deleted in R1\.1/);
   });
   it('quote an edit’s motivation in the edition’s words where it has them', () => {
     const worded = wi1.holes
-      .map((hole) => holeSaid(hole, wi1, paper, bars, signature).where)
+      .map((hole) => holeSaid(hole, wi1, paper, bars, spelledAt).where)
       .filter((sentence) => sentence.includes('‘'));
     assert.ok(worded.length > 0);
     assert.ok(worded.some((sentence) => /\(‘[^’]+’\)/.test(sentence)));
+  });
+  it('name a hole’s key as the score spells it there: the sharps of an F major piece are no flats', () => {
+    const names = new Set(
+      [st2, wi1].flatMap((copy) =>
+        copy.holes
+          .filter((hole) => hole.key)
+          .map((hole) => holeSaid(hole, copy, paper, bars, spelledAt).said.replace(/\d+$/, '')),
+      ),
+    );
+    assert.deepEqual([...names].filter((name) => name.length > 1).sort(), ['A♭', 'B♭', 'C♯', 'E♭', 'F♯']);
   });
   it('credit a scan to its keeper, Stanford’s by the object its image service names', () => {
     assert.deepEqual(creditOf(st2.copy), {

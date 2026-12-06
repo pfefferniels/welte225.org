@@ -14,8 +14,8 @@ import { MELODY_OCTAVES } from '../shared/shape.ts';
 import type { Midi, Ms, Ticks } from '../shared/units.ts';
 import { along, clamp } from './geometry.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
-import { spell, stepOf, type Signature, type Spelled } from './staff.ts';
-import type { Marked, RollNote } from './types.ts';
+import { isLetter, spell, stepOf, writes, type Signature, type Spelled } from './staff.ts';
+import type { Marked, RollData, RollNote } from './types.ts';
 
 /**
  * How far over its sound the voice is drawn, in semitones: where the piano plays the melody it
@@ -87,11 +87,15 @@ export interface Level {
   readonly headAt: (tick: Ticks) => Ms;
 }
 
-/** What of the roll a level is laid on: its clock, its notes as they are written, its key. */
+/**
+ * What of the roll a level is laid on: its clock, its notes as they are written, its key, and how
+ * it writes a key the score does not spell.
+ */
 export interface Ground {
   readonly msAt: (date: Ticks) => Ms;
   readonly notes: readonly RollNote[];
   readonly signature: Signature;
+  readonly spelledAt: RollData['spelledAt'];
 }
 
 /** A clock's two columns, as far as time goes on from one point to the next. */
@@ -147,13 +151,19 @@ export function layLevel(
           : `${note.id}+${note.again}`,
     );
     const common = { key, id: note.id ?? null, date: note.date, sounded };
-    // a note the roll plays is written as the roll has it; the others are spelled in the key
+    // a note the roll plays is written as the roll has it; another as the score it was performed
+    // from spells it (the harmonies), and one that is spelled nowhere (a grace note an ornament
+    // plays) as the roll spells that key nearest to it
     const its = note.id === undefined ? undefined : written.get(note.id);
     if (its) {
       const { letter, alter, pitch, step } = its;
       return { ...common, letter, alter, pitch, step, harmonies: false };
     }
-    const spelled = spell(note.pitch, ground.signature);
+    const own =
+      note.letter !== undefined && isLetter(note.letter) && note.alter !== undefined
+        ? { letter: note.letter, alter: note.alter, pitch: note.pitch }
+        : null;
+    const spelled = own && writes(own) ? own : ground.spelledAt(note.pitch, sounded.ms);
     return { ...common, ...spelled, step: stepOf(spelled), harmonies: note.part === 'harmonies' };
   });
   notes.sort((a, b) => b.sounded.velocity - a.sounded.velocity);

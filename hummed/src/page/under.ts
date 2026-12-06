@@ -232,7 +232,7 @@ export class Under {
       if (!pointed) return copyIdle(copy, this.#view.scanFailed(stop));
       const hole =
         isThing(pointed) && pointed.kind === 'hole' ? this.#paper.holes[branch].get(pointed.id) : undefined;
-      return hole ? holeSaid(hole, copy, this.#paper.all, bars, d.roll.signature) : null;
+      return hole ? holeSaid(hole, copy, this.#paper.all, bars, d.roll.spelledAt) : null;
     }
     const names = takeNames(layers.all, this.#rolls);
     if (!pointed)

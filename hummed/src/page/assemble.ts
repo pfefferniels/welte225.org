@@ -17,6 +17,7 @@ import {
   type Written,
 } from './remarks.ts';
 import { lay, perform, type Laid } from './rendering.ts';
+import { spellerOf } from './staff.ts';
 import type { Marked, RollData, RollNote } from './types.ts';
 
 export interface Texts {
@@ -114,6 +115,13 @@ export function assemble({ msm, mei, mpm, work, remarks, corrections }: Texts): 
       moves: laid.pedals,
       bars: piece.bars,
       signature: piece.signature,
+      spelledAt: spellerOf(
+        [
+          ...notes.map((note) => ({ ...note, ms: note.played.ms })),
+          ...piece.graces.map((grace) => ({ ...grace, ms: grace.ms })),
+        ],
+        piece.signature,
+      ),
       msAt: laid.msAt,
       total,
     },

@@ -41,7 +41,7 @@ import { BRING, elaborationOf, SIXTEENTHS } from '../src/page/local.ts';
 import type { DescribeStep } from '../src/page/remarks.ts';
 import { median } from '../src/shared/math.ts';
 import type { Picture } from '../src/shared/played.ts';
-import { pianoPlays, voiceDb } from '../src/shared/shape.ts';
+import { ELABORATION, pianoPlays, voiceDb } from '../src/shared/shape.ts';
 import { pictureOf, pictureTexts } from '../src/worker/played.ts';
 import { loadReduction, ROOT } from '../tools/node-support.ts';
 
@@ -61,6 +61,7 @@ const ground: Ground = {
   msAt: described.laid.msAt,
   notes: described.roll.notes,
   signature: described.roll.signature,
+  spelledAt: described.roll.spelledAt,
 };
 const texts = pictureTexts(
   {
@@ -628,7 +629,8 @@ describe('a level laid on the roll', () => {
       ],
     );
     for (const move of level.pedals) assert.ok(Math.abs(move.ms - ground.msAt(move.date)) < 1e-6);
-    // a reduction's notes are the piano's own, spelled in the key, each at its position: E4, G4
+    // a reduction's notes are the piano's own, spelled as the score spells them (here no picture
+    // spells its own, and these white keys are none the key alters), each at its position: E4, G4
     // and middle C; the voice's C3 is drawn two octaves up, where the piano has the melody: C5,
     // where its picture is too
     assert.deepEqual(
@@ -653,6 +655,24 @@ describe('a level laid on the roll', () => {
     assert.ok(median(apart) < 8, `median ${median(apart)}`);
     assert.ok(apart.filter((ms) => ms < 40).length > 0.95 * apart.length);
     assert.equal(new Set(level.notes.map(({ key }) => key)).size, level.notes.length);
+  });
+  it('writes every note of every setting as a score spells it: F major’s sharps stay sharps', () => {
+    for (const point of ELABORATION.points) {
+      const level = layLevel(pictureAt(point), ground);
+      for (const note of level.notes) {
+        // every black key the piece plays is B♭, E♭ or A♭ by the key, or C♯ or F♯ as written
+        if (![1, 3, 6, 8, 10].includes(note.pitch % 12)) continue;
+        const name = `${note.letter}${note.alter}`;
+        assert.ok(['b-1', 'e-1', 'a-1', 'c1', 'f1'].includes(name), `${point}: ${note.key} as ${name}`);
+      }
+    }
+    // a grace note an ornament plays, which no score spells: the C sharp before bar 6, and again
+    // at the repeat, as the transcription writes it beside the roll's own
+    const ornaments = layLevel(pictureAt(PIECE), ground).notes.filter(
+      (note) => note.id === null && !note.harmonies && note.pitch % 12 === 1,
+    );
+    assert.equal(ornaments.length, 2);
+    for (const grace of ornaments) assert.deepEqual([grace.letter, grace.alter, grace.step], ['c', 1, 21]);
   });
   it('keeps the bars where they are, whatever tempo a setting goes at', () => {
     const picture = pictureAt(ACCOMPANIMENT);

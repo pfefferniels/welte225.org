@@ -676,7 +676,7 @@ export class RollView {
       played && light.levelStretch
         ? paintLevelPedals(sheet, played.between, played, this.#pedals, light.levelStretch)
         : 0;
-    paintGraces(sheet, data.graces, light);
+    paintGraces(sheet, data.graces, light, data.signature);
     c.save();
     c.beginPath();
     c.rect(0, sheet.top - 4, sheet.width, sheet.height - sheet.top + 4);
