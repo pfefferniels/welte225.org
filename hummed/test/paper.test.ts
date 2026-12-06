@@ -11,7 +11,6 @@ import { layersOf } from '../src/page/layers/layers.ts';
 import { isIn, lineTo, rollsFrom } from '../src/page/layers/read.ts';
 import { copyIdle, holeSaid } from '../src/page/paper-said.ts';
 import { paperOf } from '../src/page/paper.ts';
-import type { DescribeStep } from '../src/page/remarks.ts';
 import { creditOf } from '../src/page/scans.ts';
 import { ROOT } from '../tools/node-support.ts';
 
@@ -24,8 +23,6 @@ const described = assemble({
   mei,
   mpm: file('mpm/performance.mpm'),
   work,
-  remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
-  corrections: null,
 });
 const layers = layersOf({ msm, mei, work });
 const rolls = rollsFrom(JSON.parse(file('hummed/data/rolls.json')));

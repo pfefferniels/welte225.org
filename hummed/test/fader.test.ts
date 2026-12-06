@@ -38,7 +38,7 @@ import {
 } from '../src/page/levels.ts';
 import { pitchRows } from '../src/page/level-voice.ts';
 import { BRING, elaborationOf, SIXTEENTHS } from '../src/page/local.ts';
-import type { DescribeStep } from '../src/page/remarks.ts';
+import { readRemarks } from '../src/page/remarks.ts';
 import { median } from '../src/shared/math.ts';
 import type { Picture } from '../src/shared/played.ts';
 import { ELABORATION, pianoPlays, voiceDb } from '../src/shared/shape.ts';
@@ -54,8 +54,6 @@ const described = assemble({
   mei: file('mpm/transcription.mei'),
   mpm,
   work: JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] },
-  remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
-  corrections: null,
 });
 const ground: Ground = {
   msAt: described.laid.msAt,
@@ -135,9 +133,8 @@ describe('the fader’s table', () => {
     ]);
   });
   it('has a stop for each correction as the corrections’ texts group them, every correction of the work file at one', () => {
-    const texts = (JSON.parse(file('hummed/data/corrections.json')) as { provenance: DescribeStep[] })
-      .provenance;
-    const calls = STEPS.map(({ step }) => texts.find(({ id }) => id === step)?.options.calls ?? []);
+    const texts = readRemarks(JSON.parse(file('mpm/work.json')));
+    const calls = STEPS.map(({ step }) => texts.find(({ id }) => id === step)?.calls ?? []);
     assert.ok(calls.every((one) => one.length > 0));
     const work = JSON.parse(file('mpm/work.json')) as {
       provenance: { id: string; name: string; options: Record<string, unknown> }[];

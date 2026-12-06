@@ -499,15 +499,7 @@ async function load(): Promise<void> {
     fetchedText('../mpm/work.json'),
   ]);
   const work = JSON.parse(workJson) as unknown;
-  // the remarks are the work file's; until it has any, the ideas carried over from the segments and
-  // the corrections' texts
-  const hasRemarks = /"name"\s*:\s*"Describe"/.test(workJson);
-  const [remarks, corrections] = hasRemarks
-    ? [null, null]
-    : (await Promise.all([fetchedText('data/remarks.json'), fetchedText('data/corrections.json')])).map(
-        (text) => JSON.parse(text) as unknown,
-      );
-  described = assemble({ msm, mei, mpm, work, remarks, corrections });
+  described = assemble({ msm, mei, mpm, work });
   beneath.given(described, { msm, mei, work });
   performable({ msm, mpm });
 

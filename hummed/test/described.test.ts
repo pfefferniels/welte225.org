@@ -1,6 +1,5 @@
 // The roll's material, from the files the site publishes: the piece as the roll shows it, the MPM's
-// rendering laid on the recording's clock, the remarks carried over from the segments, and the
-// corrections' texts.
+// rendering laid on the recording's clock, the work file's remarks, and the corrections' texts.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,7 +19,6 @@ import {
 } from '../src/page/remarks.ts';
 import { governing, lay, perform, placeTempos } from '../src/page/rendering.ts';
 import { stretch, where } from '../src/page/piece.ts';
-import { carryOver, CarryError } from '../src/page/segments.ts';
 import { stepOf } from '../src/page/staff.ts';
 import type { RollNote } from '../src/page/types.ts';
 import { median } from '../src/shared/math.ts';
@@ -32,9 +30,9 @@ const msm = file('mpm/score.msm');
 const mei = file('mpm/transcription.mei');
 const mpm = file('mpm/performance.mpm');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] };
-const remarksFile = JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] };
-const correctionsFile = JSON.parse(file('hummed/data/corrections.json')) as { provenance: DescribeStep[] };
-const described = assemble({ msm, mei, mpm, work, remarks: remarksFile, corrections: correctionsFile });
+/** The work file's remarks as it holds them. */
+const describing = work.provenance.filter((call) => call.name === 'Describe') as unknown as DescribeStep[];
+const described = assemble({ msm, mei, mpm, work });
 /** How far the rendering's onsets lie from the recording's, in the middle, in ms. */
 const onsetDifference = (notes: readonly RollNote[]): number =>
   median(notes.map((note) => Math.abs(note.played.ms - note.mpm.ms)));
@@ -169,20 +167,20 @@ describe('the rendering laid on the recording’s clock', () => {
   });
 });
 
-describe('the remarks carried over from the segments', () => {
-  const remarks = readRemarks(remarksFile);
+describe('the ideas of the work file', () => {
+  const remarks = remarksOf(work, correctionsIn(work)).ideas;
   const calls = new Map(work.provenance.map((call) => [call.id, call]));
   const scoreIds = new Set([...msm.matchAll(/<note\b[^>]*\sxml:id="([^"]*)"/g)].map((m) => m[1]));
 
   it('are 109, each with its words and its place', () => {
-    assert.equal(remarksFile.provenance.length, 109);
+    assert.equal(describing.length, 116);
     assert.equal(remarks.length, 109);
     assert.equal(new Set(remarks.map((remark) => remark.id)).size, 109);
-    for (const step of remarksFile.provenance) {
-      assert.equal(step.name, 'Describe');
+    // said of what was made by hand: none was turned into steps, and none owns a call
+    for (const step of describing) {
       assert.deepEqual(
-        [step.options.model, step.options.date, step.options.steps],
-        [null, null, []],
+        [step.options.model, step.options.date, step.options.steps, step.options.calls],
+        [null, null, [], []],
         step.id,
       );
     }
@@ -195,7 +193,11 @@ describe('the remarks carried over from the segments', () => {
     assert.equal(kinds.filter((kind) => kind === 'arrow').length, 35);
     assert.equal(kinds.filter((kind) => kind === 'notes').length, 3);
   });
-  it('name calls of today’s work file, and every one of them', () => {
+  it('stand after every call, as MPM Desk writes remarks', () => {
+    const first = work.provenance.findIndex((call) => call.name === 'Describe');
+    assert.equal(first, work.provenance.length - describing.length);
+  });
+  it('point to calls of the work file, and every one of them', () => {
     for (const remark of remarks) {
       assert.ok(remark.calls.length > 0, remark.text);
       assert.equal(new Set(remark.calls).size, remark.calls.length, remark.text);
@@ -274,103 +276,6 @@ describe('the remarks carried over from the segments', () => {
   });
 });
 
-describe('carrying segments over', () => {
-  const then = {
-    segments: [
-      { id: 's1', note: 'Hinspielen zur 1' },
-      { id: 's2', note: 'Pedal' },
-    ],
-    provenance: [
-      { id: 'choice', name: 'MakeChoice' },
-      { id: 'tempo', name: 'InsertTempo', segment: 's1' },
-      { id: 'curve', name: 'InsertDynamics', segment: 's1' },
-      { id: 'down', name: 'InsertPedal', options: { pedal: 'sustain-720' }, segment: 's2' },
-      { id: 'up', name: 'InsertPedal', options: { pedal: 'sustain-720' }, segment: 's2' },
-    ],
-  };
-  const today = {
-    provenance: [
-      { id: 'choice', name: 'MakeChoice' },
-      { id: 'curve', name: 'InsertDynamics' },
-      { id: 'press', name: 'InsertPedal', options: { pedal: 'sustain-720' } },
-      { id: 'tempo', name: 'InsertTempo' },
-    ],
-  };
-  const placed = [
-    { id: 's1', scope: { kind: 'arrow', ids: ['a', 'b'], from: 0, to: 1440 } },
-    { id: 's2', scope: { kind: 'span', ids: ['a', 'b', 'c'], from: 720, to: 2880 } },
-  ];
-
-  it('makes a remark of each: its id, its note, its place, and today’s calls in today’s order', () => {
-    assert.deepEqual(carryOver(then, today, placed), [
-      {
-        id: 's1',
-        name: 'Describe',
-        options: {
-          text: 'Hinspielen zur 1',
-          about: { kind: 'arrow', from: 0, to: 1440, notes: ['a', 'b'] },
-          model: null,
-          date: null,
-          steps: [],
-          calls: ['curve', 'tempo'],
-        },
-      },
-      {
-        id: 's2',
-        name: 'Describe',
-        options: {
-          text: 'Pedal',
-          // a passage names no notes; both halves of the press are today's one call
-          about: { kind: 'span', from: 720, to: 2880, notes: [] },
-          model: null,
-          date: null,
-          steps: [],
-          calls: ['press'],
-        },
-      },
-    ]);
-  });
-  it('is read back as the page reads a work file', () => {
-    const steps = carryOver(then, today, placed);
-    const read = readRemarks({ provenance: [...today.provenance, ...steps] });
-    assert.deepEqual(
-      read.map((remark) => [remark.id, remark.text, remark.about.kind, remark.calls]),
-      [
-        ['s1', 'Hinspielen zur 1', 'arrow', ['curve', 'tempo']],
-        ['s2', 'Pedal', 'span', ['press']],
-      ],
-    );
-  });
-  it('fails where a call cannot be found, or a pedal’s press is not one call today', () => {
-    const without = { provenance: today.provenance.filter((call) => call.id !== 'tempo') };
-    assert.throws(() => carryOver(then, without, placed), CarryError);
-    assert.throws(() => carryOver(then, without, placed), /tempo.*InsertTempo.*s1/);
-    const none = { provenance: today.provenance.filter((call) => call.id !== 'press') };
-    assert.throws(() => carryOver(then, none, placed), /0 calls there are of its press sustain-720/);
-    const two = {
-      provenance: [
-        ...today.provenance,
-        { id: 'again', name: 'InsertPedal', options: { pedal: 'sustain-720' } },
-      ],
-    };
-    assert.throws(() => carryOver(then, two, placed), /2 calls there are of its press/);
-  });
-  it('fails where a segment has no calls, no place, or a place of no kind', () => {
-    const idle = { ...then, segments: [...then.segments, { id: 's3', note: 'nichts' }] };
-    assert.throws(() => carryOver(idle, today, placed), /s3 was given no place/);
-    const there = [...placed, { id: 's3', scope: { kind: 'span', ids: [], from: 0, to: 720 } }];
-    assert.throws(() => carryOver(idle, today, there), /s3 \("nichts"\) has no calls/);
-    assert.throws(() => carryOver(then, today, [...placed, there[2]]), /s3, which is no segment/);
-    const odd = [placed[0], { id: 's2', scope: { ...placed[1].scope, kind: 'piece' } }];
-    assert.throws(() => carryOver(then, today, odd), /placed as "piece"/);
-    const stray = {
-      ...then,
-      provenance: [...then.provenance, { id: 'x', name: 'InsertTempo', segment: 's9' }],
-    };
-    assert.throws(() => carryOver(stray, today, placed), /a segment that is not there, s9/);
-  });
-});
-
 describe('remarks in a work file', () => {
   const step = (id: string, about: unknown, calls: string[] = [], text = 'steady'): unknown => ({
     id,
@@ -414,21 +319,28 @@ describe('remarks in a work file', () => {
     assert.deepEqual(readRemarks(null), []);
     assert.deepEqual(readRemarks({ provenance: 'x' }), []);
   });
-  it('take the page’s remarks from the work file where it has any', () => {
-    const own = assemble({
-      msm,
-      mei,
-      mpm,
-      work: { provenance: [...work.provenance, file.provenance[4]] },
-      remarks: remarksFile,
-      corrections: correctionsFile,
+  it('are about the calls they own, then those made by hand they point to, each once', () => {
+    const [pointing] = readRemarks({
+      provenance: [
+        {
+          id: 'p',
+          name: 'Describe',
+          options: {
+            text: 'drawn steady',
+            about: { kind: 'span', from: 0, to: 720, notes: [] },
+            calls: ['c1'],
+            pointsTo: ['c3', 'c1', 4],
+          },
+        },
+      ],
     });
+    assert.deepEqual(pointing.calls, ['c1', 'c3']);
     assert.deepEqual(
-      own.marked.map((marked) => marked.remark.id),
-      ['r2'],
+      writtenBy(pointing, callsOf(file), elementNames('<mpm><tempo xml:id="tempo_0"/></mpm>')),
+      {
+        ids: ['tempo_0'],
+      },
     );
-    // and the corrections' texts with them: it has none
-    assert.equal(own.corrections.size, 0);
   });
   it('wrote what the MPM has of their calls’ elements', () => {
     const names = elementNames(
@@ -506,11 +418,7 @@ describe('the corrections’ texts', () => {
         step('none', []),
       ],
     };
-    const { ideas, corrections: said } = remarksOf(
-      work,
-      { ideas: null, corrections: null },
-      correctionsIn(work),
-    );
+    const { ideas, corrections: said } = remarksOf(work, correctionsIn(work));
     assert.deepEqual(
       said.map(({ id }) => id),
       ['all', 'choice'],
@@ -519,20 +427,6 @@ describe('the corrections’ texts', () => {
       ideas.map(({ id }) => id),
       ['mixed', 'local', 'none'],
     );
-  });
-  it('are the work file’s where it has remarks, else data/corrections.json’s, each file giving only its own', () => {
-    const carried = {
-      ideas: { provenance: [step('idea', ['tempo']), step('stray', ['shift'])] },
-      corrections: { provenance: [step('text', ['shift']), step('misplaced', ['tempo'])] },
-    };
-    const none = remarksOf(calls, carried, correctionsIn(calls));
-    assert.deepEqual(
-      [none.ideas.map(({ id }) => id), none.corrections.map(({ id }) => id)],
-      [['idea'], ['text']],
-    );
-    const own = { provenance: [...calls.provenance, step('mine', ['mapping'])] };
-    const mine = remarksOf(own, carried, correctionsIn(own));
-    assert.deepEqual([mine.ideas.map(({ id }) => id), mine.corrections.map(({ id }) => id)], [[], ['mine']]);
   });
   it('are drafts where they say so, and only there', () => {
     const read = readRemarks({
@@ -562,16 +456,18 @@ describe('the corrections’ texts', () => {
       ],
     );
   });
-  it('in data/corrections.json name corrections of today’s work file, and are read as their texts', () => {
-    for (const { id, options } of correctionsFile.provenance) {
-      assert.ok(options.calls.length > 0, id);
-      for (const call of options.calls) assert.ok(corrections.has(call), `${id}: ${call}`);
+  it('in the work file point to its corrections, and are read as their texts', () => {
+    const texts = remarksOf(work, corrections).corrections;
+    assert.equal(texts.length, 7);
+    for (const { id, calls } of texts) {
+      assert.ok(calls.length > 0, id);
+      for (const call of calls) assert.ok(corrections.has(call), `${id}: ${call}`);
     }
-    const named = correctionsFile.provenance.flatMap(({ options }) => options.calls);
+    const named = texts.flatMap(({ calls }) => calls);
     assert.deepEqual([...described.corrections.keys()].sort(), [...new Set(named)].sort());
     // none of them is an idea, and none of the ideas names a correction
     const ideas = new Set(described.marked.map(({ remark }) => remark.id));
-    for (const { id } of correctionsFile.provenance) assert.ok(!ideas.has(id), id);
+    for (const { id } of texts) assert.ok(!ideas.has(id), id);
     assert.equal(described.marked.length, 109);
   });
 });

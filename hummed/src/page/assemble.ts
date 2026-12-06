@@ -27,9 +27,6 @@ export interface Texts {
   readonly mpm: string;
   /** ../mpm/work.json, parsed. */
   readonly work: unknown;
-  /** data/remarks.json and data/corrections.json, parsed: read where the work file has no remarks. */
-  readonly remarks: unknown;
-  readonly corrections: unknown;
 }
 
 export interface Described {
@@ -80,7 +77,7 @@ function mark(
   return { remark, own, ends, heard, around };
 }
 
-export function assemble({ msm, mei, mpm, work, remarks, corrections }: Texts): Described {
+export function assemble({ msm, mei, mpm, work }: Texts): Described {
   const piece = readPiece(msm, mei, work as WorkFile);
   const laid = lay(
     perform(msm, mpm),
@@ -101,7 +98,7 @@ export function assemble({ msm, mei, mpm, work, remarks, corrections }: Texts): 
     ...piece.presses.map((press) => press.msEnd),
   );
 
-  const { ideas, corrections: said } = remarksOf(work, { ideas: remarks, corrections }, correctionsIn(work));
+  const { ideas, corrections: said } = remarksOf(work, correctionsIn(work));
   const calls = callsOf(work);
   const names = elementNames(mpm);
   const written = new Map(ideas.map((remark) => [remark.id, writtenBy(remark, calls, names)]));

@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { DOMParser } from '@xmldom/xmldom';
 import { assemble } from '../src/page/assemble.ts';
-import type { DescribeStep } from '../src/page/remarks.ts';
 import { aside, within } from '../src/page/aside.ts';
 import { panelBeside } from '../src/page/places.ts';
 import { remarkSaid, rendered } from '../src/page/said.ts';
@@ -182,8 +181,6 @@ describe('the chosen idea’s panel line', () => {
     mei: file('mpm/transcription.mei'),
     mpm,
     work,
-    remarks: JSON.parse(file('hummed/data/remarks.json')) as { provenance: DescribeStep[] },
-    corrections: null,
   });
   const elements = mpmElements(new DOMParser().parseFromString(mpm, 'application/xml'));
   // each call read by itself, as main.ts does
