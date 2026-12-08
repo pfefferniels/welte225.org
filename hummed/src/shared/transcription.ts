@@ -1,6 +1,7 @@
 // The transcription read as a roll, as MPM Desk's alignment has it: the recorded notes
 // (../mpm/transcription.mei) with the score positions of the notes they play (../mpm/score.msm),
-// its pedalling, chords and bars, and the reconstruction's corrections of it.
+// its pedalling, chords and bars, and the reconstruction's choices between its takes and its
+// corrections of it.
 import { groupBy } from './math.ts';
 import { attribute, extData } from './parse.ts';
 import { QUARTER, type Midi, type Seconds, type Ticks } from './units.ts';
@@ -148,7 +149,10 @@ function chordsOf(notes: readonly RollNote[]): Chord[] {
     .sort((a, b) => a.date - b.date);
 }
 
-/** A call of the reconstruction (MPM Desk's work.json); `Modify` calls correct the recording. */
+/**
+ * A call of the reconstruction (MPM Desk's work.json); `MakeChoice` calls choose between the takes,
+ * `Modify` calls correct the recording.
+ */
 export interface Correction {
   readonly name: string;
   readonly options: {
@@ -160,7 +164,129 @@ export interface Correction {
     readonly pedalIDs?: readonly string[];
     readonly points?: readonly (readonly [number, number])[];
     readonly change?: number;
+    /** The take a choice prefers; or, naming none, the take of each aspect (`velocity`, `timing`). */
+    readonly prefer?: string;
+    readonly velocity?: unknown;
+    readonly timing?: unknown;
   };
+}
+
+/** What of a take's reading of a note a choice takes: how loud, or when and how long. */
+type Aspect = 'velocity' | 'timing';
+
+/** The takes a note's velocity and its timing are taken from, by id; null where no choice says. */
+export interface Taken {
+  readonly velocity: string | null;
+  readonly timing: string | null;
+}
+
+/** A take as a choice or a recording names it, without the `#`. */
+const bare = (take: unknown): string | undefined =>
+  typeof take === 'string' ? take.replace(/^#/, '') : undefined;
+
+/** Whether a choice is about a stretch of the score or some of its notes, not the whole piece. */
+const isScoped = ({ from, noteIDs }: Correction['options']): boolean =>
+  from !== undefined || noteIDs !== undefined;
+
+/** The take a choice takes each aspect from, where it takes it at all; the pedalling is not read here. */
+function takesOf(options: Correction['options']): Readonly<Partial<Record<Aspect, string | undefined>>> {
+  const prefer = bare(options.prefer);
+  if (prefer === undefined) return { velocity: bare(options.velocity), timing: bare(options.timing) };
+  if (options.aspect === undefined) return { velocity: prefer, timing: prefer };
+  if (options.aspect === 'velocity') return { velocity: prefer };
+  return options.aspect === 'timing' ? { timing: prefer } : {};
+}
+
+/**
+ * The order MPM Desk's `MakeChoice` calls run in: those about a stretch or some notes before those
+ * of the whole piece, and of each, a choice of one aspect before one of all of them; of the whole
+ * piece, a choice of the velocity or the pedalling before one of the timing.
+ */
+function precedence(options: Correction['options']): number {
+  const { aspect } = options;
+  if (isScoped(options)) return aspect === undefined ? 1 : 0;
+  if (aspect === 'velocity' || aspect === 'pedalling') return 2;
+  return aspect === 'timing' ? 3 : 4;
+}
+
+/** The reconstruction's choices of take, in the order they run. */
+const choicesIn = (calls: readonly Correction[]) =>
+  calls
+    .filter(({ name }) => name === 'MakeChoice')
+    .map(({ options }) => ({ options, takes: takesOf(options) }))
+    .sort((a, b) => precedence(a.options) - precedence(b.options));
+
+/**
+ * The reconstruction's choice of the timing of the whole piece, which says the take the whole piece
+ * is read from; undefined where it makes none.
+ */
+export const wholeChoice = <Call extends Correction>(calls: readonly Call[]): Call | undefined =>
+  calls
+    .filter(({ name, options }) => name === 'MakeChoice' && !isScoped(options))
+    .sort((a, b) => precedence(a.options) - precedence(b.options))
+    .find(({ options }) => takesOf(options).timing !== undefined);
+
+/** The take the reconstruction reads the whole piece from; undefined where no choice names one. */
+export const wholeTake = (calls: readonly Correction[]): string | undefined => {
+  const choice = wholeChoice(calls);
+  return choice && takesOf(choice.options).timing;
+};
+
+/**
+ * Which take a note's velocity and its timing are taken from, as MPM Desk's `MakeChoice` calls take
+ * them: a choice reaches the notes it names, else those dated within its stretch (both ends
+ * inclusive), else every note; it takes the velocity, the timing, or with no `aspect` both, from the
+ * take it prefers. Of the choices that reach a note, the first to run whose take plays it decides
+ * each aspect; `reads` says whether a take plays the note. A grace note, which the score gives no
+ * date, is reached by the choices of the whole piece alone (MPM Desk reaches it by its principal
+ * too). Where no choice of the velocity decides, the note is as loud as the take of its timing has it.
+ */
+export function chooserOf(
+  calls: readonly Correction[],
+): (note: { readonly id: string; readonly date: Ticks | null }, reads: (take: string) => boolean) => Taken {
+  const choices = choicesIn(calls);
+  const reaches = ({ noteIDs, from, to }: Correction['options'], id: string, date: Ticks | null): boolean =>
+    noteIDs
+      ? noteIDs.includes(id)
+      : from !== undefined && to !== undefined
+        ? date !== null && date >= from && date <= to
+        : true;
+  return ({ id, date }, reads) => {
+    const first = (aspect: Aspect): string | null =>
+      choices
+        .filter(({ options }) => reaches(options, id, date))
+        .map(({ takes }) => takes[aspect])
+        .find((take) => take !== undefined && reads(take)) ?? null;
+    const timing = first('timing');
+    return { velocity: first('velocity') ?? timing, timing };
+  };
+}
+
+/**
+ * The roll as the reconstruction's choices of take read it: as the take of the whole piece plays it,
+ * but where a choice over a stretch or of some notes takes a note's velocity or its timing from
+ * another take, as that one does. Each take's times run from its own first note.
+ */
+export function readChosen(mei: string, msm: string, calls: readonly Correction[]): Roll {
+  const sources = [...mei.matchAll(/<recording\b([^>]*)>/g)].map(([, tag]) => attribute(tag, 'source') ?? '');
+  const whole = wholeTake(calls);
+  const own = sources.find((source) => bare(source) === whole) ?? sources.at(0);
+  const roll = readRoll(mei, msm, own);
+  const others = new Map(
+    sources
+      .filter((source) => source !== own)
+      .map((source) => [bare(source), new Map(readRoll(mei, msm, source).notes.map((n) => [n.id, n]))]),
+  );
+  const choose = chooserOf(calls);
+  const notes = roll.notes.map((note): RollNote => {
+    const theirs = (take: string | null): RollNote | undefined =>
+      take === null || take === bare(own) ? note : others.get(take)?.get(note.id);
+    const { velocity, timing } = choose(note, (take) => theirs(take) !== undefined);
+    const timed = theirs(timing) ?? note;
+    return { ...timed, velocity: (theirs(velocity) ?? timed).velocity };
+  });
+  notes.sort((a, b) => a.onset - b.onset);
+  return { ...roll, notes, chords: chordsOf(notes) };
 }
 
 /**

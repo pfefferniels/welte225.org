@@ -57,8 +57,9 @@ export interface Take {
 
 /**
  * Which reading of a note the base text has, and why: `agree`, every take reads it alike;
- * `preferred`, the takes differ (`LayerNote.differs`) and the preferred take's is taken; `only`,
- * one take alone plays it; `none`, no take does.
+ * `preferred`, the takes differ (`LayerNote.differs`) and the preferred take's is taken, but where a
+ * choice of take over a stretch or of some notes takes another's; `only`, one take alone plays it;
+ * `none`, no take does.
  */
 export type Choice = 'agree' | 'preferred' | 'only' | 'none';
 
@@ -77,8 +78,17 @@ export interface LayerNote {
   readonly choice: Choice;
   /** In what the takes' readings differ; empty where they agree or fewer than two play it. */
   readonly differs: readonly Difference[];
-  /** The take whose reading the base text has, as its place in `Layers.takes`; null where none plays it. */
+  /**
+   * The take whose reading the base text has, as its place in `Layers.takes`: the preferred one's,
+   * but where a choice of take over a stretch or of some notes takes another's timing; null where
+   * none plays it.
+   */
   readonly base: number | null;
+  /**
+   * The take whose velocity the base text has: `base`, but where a choice of take takes another's
+   * velocity; null where none plays it.
+   */
+  readonly velocityFrom: number | null;
   /**
    * For a note no take plays: the note of the same key on the same date that one does (the score
    * writes the key twice).

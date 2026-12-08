@@ -23,7 +23,7 @@ import {
 } from '../src/page/layers/scan.ts';
 import { EDITION_BASE, readTakes } from '../src/page/layers/takes.ts';
 import type { Copy, LayerNote, RollSymbol, Rolls, Scan } from '../src/page/layers/types.ts';
-import { readRoll, withCorrections, type Correction } from '../src/shared/transcription.ts';
+import { readChosen, readRoll, withCorrections, type Correction } from '../src/shared/transcription.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
@@ -170,10 +170,10 @@ describe('every note with its readings', () => {
         assert.deepEqual([n.base, n.velocity, n.calls], [null, null, []]);
         continue;
       }
-      // both takes play every note either plays, and the base text has the preferred take's
+      // both takes play every note either plays, and the base text is as loud as the take it takes
+      // the velocity from reads it
       assert.equal(played.length, 2, n.id);
-      assert.equal(n.base, R4);
-      assert.equal(n.velocity?.read, n.readings[R4]?.velocity);
+      assert.equal(n.velocity?.read, n.readings[n.velocityFrom ?? -1]?.velocity);
       assert.equal(n.choice === 'agree', n.differs.length === 0, n.id);
     }
     // the emulations' rounding, a millisecond or two, is no difference of reading
@@ -181,6 +181,34 @@ describe('every note with its readings', () => {
     assert.ok(sameHole.some((n) => n.readings[R4]?.ms !== n.readings[R11]?.ms));
     for (const n of sameHole)
       assert.ok(!n.differs.includes('onset') && !n.differs.includes('duration'), n.id);
+  });
+  it('takes the preferred take’s reading, but R1.1’s velocity or timing where a choice of some notes or a stretch does', () => {
+    // the velocity of some notes of bar 2, of two named notes and of bars 3 and 4, and the timing of one
+    // note, which R1.1 punches otherwise; a choice of R4's timing of one note changes nothing
+    const loud = (n: LayerNote): boolean =>
+      n.date !== null &&
+      ((n.date >= 3960 && n.date <= 4320) ||
+        (n.date >= 6480 && n.date <= 10800) ||
+        ['n1nv0ztz', 'n105patq'].includes(n.id));
+    for (const n of layers.notes) {
+      if (n.base === null) continue;
+      assert.equal(n.velocityFrom, loud(n) ? R11 : R4, n.id);
+      assert.equal(n.base, n.id === 'n1w4q0p7' ? R11 : R4, n.id);
+    }
+    assert.equal(layers.notes.filter((n) => n.velocityFrom === R11).length, 39);
+    assert.equal(
+      layers.notes.filter((n) => n.velocityFrom === R11 && n.differs.includes('velocity')).length,
+      33,
+    );
+    const timed = note('n1w4q0p7');
+    assert.deepEqual(timed.differs, ['hole', 'onset', 'duration']);
+    assert.deepEqual(
+      [timed.readings[R4]?.ms, timed.readings[R11]?.ms, timed.velocity?.read],
+      [119015, 119132, 35],
+    );
+    // a choice of R4's timing of a note in a stretch whose velocity is R1.1's
+    const both = note('nh1xkvc');
+    assert.deepEqual([both.base, both.velocityFrom, both.velocity?.read], [R4, R11, 35]);
   });
   it('agrees with the transcription where a note of the score names its reading', () => {
     const stated = [...mei.matchAll(/<note\b[^>]*\sxml:id="([^"]+)"[^>]*\scorresp="([^"]+)"/g)];
@@ -190,7 +218,8 @@ describe('every note with its readings', () => {
       const n = noteOf.get(id);
       // the written-out repeat's notes name themselves, and a tied note has no hole of its own
       if (!n || !corresp.startsWith(EDITION_BASE) || n.base === null) continue;
-      assert.equal(n.readings[n.base]?.symbol, corresp.slice(EDITION_BASE.length), id);
+      // it names the hole the preferred take reads
+      assert.equal(n.readings[R4]?.symbol, corresp.slice(EDITION_BASE.length), id);
       compared++;
     }
     assert.equal(compared, 335);
@@ -298,20 +327,17 @@ describe('the written-out repeat', () => {
 
 describe('the corrections', () => {
   const { corrections } = layers;
-  it('are a mapping of the velocities, 35 to 20 and 54 to 46, and 33 shifts', () => {
-    assert.equal(corrections.mappings.length, 1);
-    const [mapping] = corrections.mappings;
-    assert.deepEqual(mapping.points, [
+  it('are 37 shifts of the velocities, and no mapping', () => {
+    assert.equal(corrections.mappings.length, 0);
+    assert.equal(corrections.shifts.length, 37);
+    // a mapping would go through its points, and on beyond the outermost
+    const points = [
       [35, 20],
       [54, 46],
-    ]);
-    assert.deepEqual(mapping.reach, { kind: 'piece' });
-    assert.equal(mapping.notes.length, 450);
-    assert.equal(corrections.shifts.length, 33);
-    assert.equal(mapped(mapping.points, 35), 20);
-    assert.equal(mapped(mapping.points, 54), 46);
-    // on beyond the outermost points
-    assert.ok(Math.abs(mapped(mapping.points, 73) - 72) < 1e-9);
+    ] as const;
+    assert.equal(mapped(points, 35), 20);
+    assert.equal(mapped(points, 54), 46);
+    assert.ok(Math.abs(mapped(points, 73) - 72) < 1e-9);
     // the published reconstruction corrects the velocities of the whole piece, and of the pedals the
     // una corda alone: R1.1's press let up by degrees, and the two it is let up through gone
     const modify = work.provenance.filter((call) => call.name === 'Modify');
@@ -334,20 +360,24 @@ describe('the corrections', () => {
         ['velocity', 'global', false],
       );
     const calls = modify.map((call) => call.id);
-    assert.deepEqual([mapping.call, ...corrections.shifts.map((shift) => shift.call)], calls);
+    assert.deepEqual(
+      corrections.shifts.map((shift) => shift.call),
+      calls,
+    );
   });
-  it('leave every note as loud as the site’s reader has it', () => {
-    const corrected = withCorrections(readRoll(mei, msm, `#${layers.takes[R4].id}`), work.provenance);
+  it('leave every note as loud as the site’s reader has it, played when it plays it', () => {
+    const corrected = withCorrections(readChosen(mei, msm, work.provenance), work.provenance);
     assert.equal(corrected.notes.length, 450);
     for (const played of corrected.notes) {
-      const velocity = note(played.id).velocity;
-      assert.ok(velocity);
+      const { velocity, base, readings } = note(played.id);
+      assert.ok(velocity && base !== null);
       assert.ok(Math.abs(velocity.corrected - played.velocity) < 1e-4, played.id);
-      assert.ok(Math.abs(velocity.mapped - (20 + ((velocity.read - 35) * 26) / 19)) < 1e-4, played.id);
+      assert.equal(velocity.mapped, velocity.read, played.id);
+      const at = (readings[base]?.ms ?? NaN) - layers.takes[base].zero;
+      assert.ok(Math.abs(at - played.onset * 1000) < 1e-6, played.id);
     }
   });
-  it('name for each note the calls that reached it, the mapping first', () => {
-    const [mapping] = corrections.mappings;
+  it('name for each note the calls that reached it, in the order they apply', () => {
     for (const n of layers.notes) {
       if (n.date === null || n.base === null) {
         // a grace note stays as the roll was read
@@ -356,10 +386,9 @@ describe('the corrections', () => {
           assert.deepEqual([n.velocity.mapped, n.velocity.corrected], [n.velocity.read, n.velocity.read]);
         continue;
       }
-      assert.equal(n.calls[0], mapping.call);
       const shifts = corrections.shifts.filter((shift) => shift.notes.includes(n.id));
       assert.deepEqual(
-        n.calls.slice(1),
+        n.calls,
         shifts.map((shift) => shift.call),
       );
       const sum = shifts.reduce((total, shift) => total + shift.change, 0);
@@ -367,27 +396,33 @@ describe('the corrections', () => {
         Math.abs((n.velocity?.corrected ?? NaN) - Math.max(0, (n.velocity?.mapped ?? NaN) + sum)) < 1e-3,
       );
     }
-    assert.equal(layers.notes.filter((n) => n.calls.length > 1).length, 83);
+    assert.equal(layers.notes.filter((n) => n.calls.length > 0).length, 87);
+    assert.equal(layers.notes.filter((n) => n.calls.length > 1).length, 12);
   });
   it('reach, with a shift that names its notes, those notes alone', () => {
     const named = corrections.shifts.filter((shift) => shift.reach.kind === 'named');
     assert.deepEqual(
       named.map((shift) => [shift.notes, shift.change]),
       [
-        [['ntu78d0'], -6],
-        [['nh71je6'], -4],
         [['n1rj5zce-rend2'], -4],
         [['negi5d2'], -2],
+        [['naq8f7d'], -4],
+        [['n1hdo2gg'], -2],
+        [['n43bpi4'], -1],
+        [['n1v81yp6'], -2],
+        [['n1rj5zce'], -1],
+        [['n116bigf'], -1],
       ],
     );
-    // the chord on the third beat of bar 2: two of its notes are shifted, each by its own call, the top is not
-    const chord = layers.notes.filter((n) => n.date === 4320 && n.base !== null);
+    // a B♭ of bar 4 and of its repeat, each shifted by a call of its own, the repeat by more
     assert.deepEqual(
-      chord.map((n) => [n.id, n.velocity?.read, n.velocity?.mapped, n.velocity?.corrected, n.calls.length]),
+      ['n1rj5zce', 'n1rj5zce-rend2'].map((id) => {
+        const { velocity, calls } = note(id);
+        return [velocity?.read, velocity?.corrected, calls.length];
+      }),
       [
-        ['nh71je6', 35, 20, 16, 2],
-        ['ntu78d0', 35, 20, 14, 2],
-        ['n162mama', 42, 29.5789, 29.5789, 1],
+        [35, 34, 1],
+        [36, 32, 1],
       ],
     );
     // a shift over a stretch reaches every note read in it, both ends included

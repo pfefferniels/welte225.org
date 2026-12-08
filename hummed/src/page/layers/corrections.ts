@@ -5,6 +5,7 @@
 // `withCorrections`): every mapping before every shift, and only to the notes of the score, not to
 // the grace notes, which have no date.
 import { isObject, number, string, strings, type Json } from '../../shared/parse.ts';
+import { chooserOf, wholeChoice, wholeTake } from '../../shared/transcription.ts';
 import type { Ticks } from '../../shared/units.ts';
 import type {
   Corrections,
@@ -61,6 +62,19 @@ export const correctionsIn = (work: unknown): Set<string> =>
     ),
   );
 
+/**
+ * A work file's corrections of the velocities, by their ids: whether each maps them onto another
+ * scale (it states `points`) or shifts some.
+ */
+export const velocitiesIn = (work: unknown): Map<string, 'mapping' | 'shift'> =>
+  new Map(
+    callsOf(work).flatMap(({ id, name, options }): [string, 'mapping' | 'shift'][] =>
+      name === 'Modify' && ofVelocities(options)
+        ? [[id, Array.isArray(options['points']) ? 'mapping' : 'shift']]
+        : [],
+    ),
+  );
+
 const reaches = (reach: Reach, note: Read): boolean =>
   reach.kind === 'named'
     ? reach.ids.includes(note.id)
@@ -79,20 +93,13 @@ export function mapped(points: readonly (readonly [number, number])[], value: nu
 }
 
 /**
- * Whether a `MakeChoice` takes a take's velocity or pedalling alone (`aspect`), which says nothing
- * of which take's notes are read.
+ * The work file's `MakeChoice` of the whole piece: the take preferred where the takes differ, but
+ * where a choice over a stretch or of some notes takes another's (shared/transcription.ts).
  */
-export const takesNoReading = (options: Json): boolean =>
-  options['aspect'] === 'velocity' || options['aspect'] === 'pedalling';
-
-/** The work file's `MakeChoice`: the take preferred where the takes differ. */
 function choiceOf(work: unknown): Corrections['choice'] {
-  for (const { id, name, options } of callsOf(work)) {
-    const prefer = string(options['prefer']);
-    if (name === 'MakeChoice' && prefer !== null && !takesNoReading(options))
-      return { call: id, prefer: prefer.replace(/^#/, '') };
-  }
-  return null;
+  const choice = wholeChoice(callsOf(work));
+  const prefer = choice && wholeTake([choice]);
+  return choice && prefer !== undefined ? { call: choice.id, prefer } : null;
 }
 
 /**
@@ -139,6 +146,39 @@ function pedalCorrectionsOf(work: unknown): PedalCorrection[] {
     const take = string(options['source'])?.replace(/^#/, '') ?? null;
     return [{ call, pedal, kind: 'added', type, onset, take, travel }];
   });
+}
+
+/** Which takes the base text takes a note's reading and its velocity from, by their places. */
+export interface Taking {
+  readonly timing: number;
+  readonly velocity: number;
+}
+
+/**
+ * Which takes the base text takes a note from, by their places in `takes`: as the work file's
+ * choices of take take its timing and its velocity (shared/transcription.ts), else the reading of
+ * the take preferred, else of the first that plays it; and its velocity where no choice takes it,
+ * from the take its timing is from. Null where no take plays the note.
+ */
+export function takingOf(
+  work: unknown,
+  takes: readonly { readonly id: string }[],
+  preferred: number,
+): (
+  note: { readonly id: string; readonly date: Ticks | null },
+  readings: readonly unknown[],
+) => Taking | null {
+  const choose = chooserOf(callsOf(work));
+  const placeOf = (take: string): number => takes.findIndex(({ id }) => id === take);
+  return (note, readings) => {
+    const plays = (take: number): boolean =>
+      take >= 0 && readings[take] !== null && readings[take] !== undefined;
+    const fallback = plays(preferred) ? preferred : readings.findIndex((_, take) => plays(take));
+    if (fallback < 0) return null;
+    const taken = choose(note, (take) => plays(placeOf(take)));
+    const timing = taken.timing === null ? fallback : placeOf(taken.timing);
+    return { timing, velocity: taken.velocity === null ? timing : placeOf(taken.velocity) };
+  };
 }
 
 /** The index of the take the reconstruction prefers: the one its choice names, else the first. */

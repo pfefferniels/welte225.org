@@ -232,11 +232,11 @@ describe('the chosen idea’s panel line', () => {
         assert.equal(title, `https://welte225.org/mpm/${id.slice(0, 8)}: open in MPM Desk`);
       }
     }
-    const first = described.marked.find(({ remark }) => remark.text.startsWith('der Harmonie'));
+    const first = described.marked.find(({ remark }) => remark.text === 'Nachhören');
     assert.ok(first);
     assert.deepEqual(
       remarkSaid(first, bars, instructions).buttons.map(({ under, label }) => `${under}: ${label}`),
-      ['Tempo: 76 → 48 bpm', 'Dynamics: 27 → 32', 'Accents: new-pattern × 8.3', 'Pedal: Sustain down'],
+      ['Tempo: 76 → 48 bpm', 'Dynamics: 40 → 75', 'Accents: new-pattern × 6.7', 'Pedal: Sustain down'],
     );
   });
 });

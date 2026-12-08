@@ -20,6 +20,7 @@ import {
   placesOf,
   stageAt,
   STEPS,
+  stepsOf,
   stopNamed,
   STOPS,
   TURNS,
@@ -103,10 +104,35 @@ describe('the fader’s table', () => {
       [
         ['Inner voice', 'inner-voice', 'Inner voice', 'inner', undefined],
         ['Ideas', 'ideas', 'Ideas', 'ideas', undefined],
-        ['1913 recording', 'recording', 'Modifications', 'corrected', undefined],
-        ['Parallel passage', 'parallel', 'Modifications', 'corrected', undefined],
-        ['Below pp', 'below-pp', 'Modifications', 'corrected', undefined],
-        ['Rescaling', 'rescaling', 'Modifications', 'corrected', undefined],
+        // a stop for each correction's text, named by its words, in the order of the work file
+        [
+          'Differenzierung unterhalb der pp-Schwelle',
+          'differenzierung-unterhalb-der-pp-schwelle',
+          'Modifications',
+          'corrected',
+          undefined,
+        ],
+        [
+          'Differenzierung basierend auf akustischer Aufnahme (1913)',
+          'differenzierung-basierend-auf-akustischer-aufnahme-1913',
+          'Modifications',
+          'corrected',
+          undefined,
+        ],
+        [
+          'Angleichung an die Parallelstelle',
+          'angleichung-an-die-parallelstelle',
+          'Modifications',
+          'corrected',
+          undefined,
+        ],
+        [
+          'Differenzierung innerhalb des Akkords wie in R4',
+          'differenzierung-innerhalb-des-akkords-wie-in-r4',
+          'Modifications',
+          'corrected',
+          undefined,
+        ],
         ['Base Text', 'base-text', '', 'base', undefined],
         ['Emulation', 'emulation', '', 'emulated', undefined],
         ['R4 · St2', 'st2', 'On paper', 'copy', 0],
@@ -122,15 +148,32 @@ describe('the fader’s table', () => {
     );
     assert.equal(new Set(STOPS.map(({ key }) => key)).size, STOPS.length);
     for (const { key } of STOPS) assert.match(key, /^[a-z][a-z0-9-]*$/);
-    // the address names a stop by its key, and the corrections by their region's name, or the one it
-    // had: every one made
-    assert.deepEqual(['modifications', 'corrections', 'below-pp', 'base-text', 'nowhere'].map(stopNamed), [
-      CORRECTED,
-      CORRECTED,
-      CORRECTED + 2,
-      CORRECTED + STEPS.length,
-      -1,
-    ]);
+    // the address names a stop by its key, or by the name it had while it stood, and the corrections
+    // by their region's name, or the one it had: every one made
+    assert.deepEqual(
+      [
+        'modifications',
+        'corrections',
+        'angleichung-an-die-parallelstelle',
+        'below-pp',
+        'recording',
+        'parallel',
+        'rescaling',
+        'base-text',
+        'nowhere',
+      ].map(stopNamed),
+      [
+        CORRECTED,
+        CORRECTED,
+        CORRECTED + 2,
+        CORRECTED,
+        CORRECTED + 1,
+        CORRECTED + 2,
+        -1,
+        CORRECTED + STEPS.length,
+        -1,
+      ],
+    );
   });
   it('has a stop for each correction as the corrections’ texts group them, every correction of the work file at one', () => {
     const texts = readRemarks(JSON.parse(file('mpm/work.json')));
@@ -142,9 +185,49 @@ describe('the fader’s table', () => {
     const corrections = work.provenance.filter(
       ({ name, options }) => name === 'Modify' && options['aspect'] === 'velocity',
     );
-    assert.equal(corrections.length, 34);
+    assert.equal(corrections.length, 37);
     for (const { id } of corrections) assert.equal(calls.filter((one) => one.includes(id)).length, 1, id);
     assert.equal(calls.flat().length, corrections.length);
+  });
+  it('takes its corrections’ stops from a work file: a text each that names a change of the velocities, the mapping’s last', () => {
+    const change = (id: string, options: Record<string, unknown>): unknown => ({
+      id,
+      name: 'Modify',
+      options: { aspect: 'velocity', scope: 'global', ...options },
+    });
+    const text = (id: string, words: string, calls: string[]): unknown => ({
+      id,
+      name: 'Describe',
+      options: { text: words, about: { kind: 'piece', from: 0, to: 0, notes: [] }, steps: [], calls },
+    });
+    const made = stepsOf({
+      provenance: [
+        change('m', {
+          points: [
+            [35, 20],
+            [54, 46],
+          ],
+        }),
+        change('a', { change: -2 }),
+        change('b', { change: -1 }),
+        { id: 'c', name: 'MakeChoice', options: { prefer: '#take' } },
+        text('t-m', 'Neuskalierung', ['m']),
+        text('t-a', ' Größer über Äste ', ['a']),
+        text('t-c', 'R4', ['c']),
+        text('t-b', 'Größer über Äste', ['b']),
+        text('t-1913', '(1913)', ['a', 'b']),
+      ],
+    });
+    // keys of its words, else of the text's id where they begin with no letter or are taken
+    assert.deepEqual(
+      made.map(({ key, label, step }) => [key, label, step]),
+      [
+        ['groesser-ueber-aeste', 'Größer über Äste', 't-a'],
+        ['step-t-b', 'Größer über Äste', 't-b'],
+        ['step-t-1913', '(1913)', 't-1913'],
+        ['neuskalierung', 'Neuskalierung', 't-m'],
+      ],
+    );
   });
   it('keeps which copy stands on which branch as data: the version its paper shows, and the one it stands for', () => {
     assert.deepEqual(COPIES, [

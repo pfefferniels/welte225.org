@@ -172,30 +172,44 @@ describe('the ideas of the work file', () => {
   const calls = new Map(work.provenance.map((call) => [call.id, call]));
   const scoreIds = new Set([...msm.matchAll(/<note\b[^>]*\sxml:id="([^"]*)"/g)].map((m) => m[1]));
 
-  it('are 109, each with its words and its place', () => {
-    assert.equal(describing.length, 116);
-    assert.equal(remarks.length, 109);
-    assert.equal(new Set(remarks.map((remark) => remark.id)).size, 109);
-    // said of what was made by hand: none was turned into steps, and none owns a call
+  it('are 112, each with its words and its place', () => {
+    assert.equal(describing.length, 120);
+    assert.equal(remarks.length, 112);
+    assert.equal(new Set(remarks.map((remark) => remark.id)).size, 112);
+    // said of what was made by hand, but one, turned into a step of its own, whose call it owns
+    const owning = describing.filter((step) => step.options.calls.length > 0);
+    assert.deepEqual(
+      owning.map(({ options }) => [
+        options.text,
+        options.steps.map(({ name }) => name),
+        options.calls.length,
+      ]),
+      [['Finger früh lösen', ['InsertArticulation'], 1]],
+    );
     for (const step of describing) {
-      assert.deepEqual(
-        [step.options.model, step.options.date, step.options.steps, step.options.calls],
-        [null, null, [], []],
-        step.id,
-      );
+      if (owning.includes(step)) continue;
+      assert.deepEqual([step.options.model, step.options.steps, step.options.calls], [null, [], []], step.id);
     }
     for (const { text, about } of remarks) {
       assert.ok(text.trim().length > 0);
       assert.ok(about.from >= 0 && about.to > about.from && about.to <= described.piece.end, text);
     }
     const kinds = remarks.map((remark) => remark.about.kind);
-    assert.equal(kinds.filter((kind) => kind === 'span').length, 71);
+    assert.equal(kinds.filter((kind) => kind === 'span').length, 73);
     assert.equal(kinds.filter((kind) => kind === 'arrow').length, 35);
-    assert.equal(kinds.filter((kind) => kind === 'notes').length, 3);
+    assert.equal(kinds.filter((kind) => kind === 'notes').length, 4);
   });
-  it('stand after every call, as MPM Desk writes remarks', () => {
+  it('stand after every call, as MPM Desk writes remarks, each with the calls it owns right after it', () => {
     const first = work.provenance.findIndex((call) => call.name === 'Describe');
-    assert.equal(first, work.provenance.length - describing.length);
+    const owned = describing.flatMap((step) => step.options.calls);
+    assert.equal(first, work.provenance.length - describing.length - owned.length);
+    for (const step of describing) {
+      const at = work.provenance.findIndex((call) => call.id === step.id);
+      assert.deepEqual(
+        work.provenance.slice(at + 1, at + 1 + step.options.calls.length).map((call) => call.id),
+        step.options.calls,
+      );
+    }
   });
   it('point to calls of the work file, and every one of them', () => {
     for (const remark of remarks) {
@@ -205,7 +219,7 @@ describe('the ideas of the work file', () => {
     }
     // a press of a pedal is one call today, where it was two; four presses are of two remarks
     const named = remarks.flatMap((remark) => remark.calls);
-    assert.equal(new Set(named).size, 402);
+    assert.equal(new Set(named).size, 403);
     const twice = [...new Set(named)].filter((id) => named.filter((other) => other === id).length > 1);
     assert.deepEqual(
       twice.map((id) => calls.get(id)?.name),
@@ -221,7 +235,7 @@ describe('the ideas of the work file', () => {
     }
   });
   it('are on the roll, each with notes it is about, an arrow between two of them', () => {
-    assert.equal(described.marked.length, 109);
+    assert.equal(described.marked.length, 112);
     for (const marked of described.marked) {
       assert.ok(marked.own.length > 0, marked.remark.text);
       if (marked.remark.about.kind !== 'arrow') continue;
@@ -404,8 +418,8 @@ describe('the corrections’ texts', () => {
 
   it('are of the work file’s corrections: its choices of take, its pedals’ lines and its global changes of the velocities', () => {
     assert.deepEqual([...correctionsIn(calls)], ['choice', 'mapping', 'shift', 'line']);
-    // the real one: the two choices, the mapping, the 33 shifts and the soft pedal's three corrections
-    assert.equal(corrections.size, 39);
+    // the real one: the seven choices, the 37 shifts and the soft pedal's three corrections
+    assert.equal(corrections.size, 47);
   });
   it('are the remarks every call of which is a correction; the rest are ideas', () => {
     const work = {
@@ -458,7 +472,7 @@ describe('the corrections’ texts', () => {
   });
   it('in the work file point to its corrections, and are read as their texts', () => {
     const texts = remarksOf(work, corrections).corrections;
-    assert.equal(texts.length, 7);
+    assert.equal(texts.length, 8);
     for (const { id, calls } of texts) {
       assert.ok(calls.length > 0, id);
       for (const call of calls) assert.ok(corrections.has(call), `${id}: ${call}`);
@@ -468,6 +482,6 @@ describe('the corrections’ texts', () => {
     // none of them is an idea, and none of the ideas names a correction
     const ideas = new Set(described.marked.map(({ remark }) => remark.id));
     for (const { id } of texts) assert.ok(!ideas.has(id), id);
-    assert.equal(described.marked.length, 109);
+    assert.equal(described.marked.length, 112);
   });
 });

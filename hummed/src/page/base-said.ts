@@ -56,12 +56,17 @@ const reachOf = (reach: Reach, bars: readonly Bar[]): string =>
         ? where(bars, reach.from)
         : `${where(bars, reach.from)} to ${where(bars, reach.to)}`;
 
+/** Whether the reconstruction maps every note's loudness, which every shift is made after. */
+const afterMapping = ({ corrections }: Layers): boolean =>
+  corrections.mappings.some(({ reach }) => reach.kind === 'piece');
+
 /** The most shifts a correction's stop has a button for each of; for more, their hulls have them. */
 const BUTTONED = 3;
 
 /**
  * What a correction comes to at its stop (its step's `calls`), headed by its text: every loudness
- * mapped, or so many notes shifted after the mapping, by how much, and for a few shifts where. At
+ * mapped, or so many notes shifted (after the mapping, where the reconstruction has one), by how
+ * much, and for a few shifts where. At
  * the first of them (`first`), every modification is made. A shift's button has the call's label where
  * the page has one (`labelOf`).
  */
@@ -96,7 +101,7 @@ export function correctionIdle(
   const done =
     mappings.length > 0
       ? `Every loudness mapped (${mappings.map((m) => pointsOf(m.points)).join('; ')}), before any shift.`
-      : `${plural(shifted, 'note')} shifted${shifts > 1 ? ` in ${plural(shifts, 'place')}` : ''} after the mapping,${by}${place}.`;
+      : `${plural(shifted, 'note')} shifted${shifts > 1 ? ` in ${plural(shifts, 'place')}` : ''}${afterMapping(layers) ? ' after the mapping,' : ''}${by}${place}.`;
   return {
     said: text?.text ?? '',
     draft: text?.draft === true,
@@ -149,10 +154,11 @@ export function correctedNote(
   const through = its.reduce((sum, { change }) => sum + change, 0);
   const shifted =
     its.length > 0 ? `shifted by ${signed(through)} to ${figure(velocity.corrected)}` : 'not shifted';
+  const mapping = afterMapping(layers);
   return {
     said: name,
     at: place,
-    where: `${place}: read at velocity ${figure(velocity.read)}, mapped to ${figure(velocity.mapped)}, ${shifted}.`,
+    where: `${place}: read at velocity ${figure(velocity.read)}, ${mapping ? `mapped to ${figure(velocity.mapped)}, ` : ''}${shifted}.`,
     buttons: [
       ...mappings
         .filter(({ call }) => layer.calls.includes(call))
@@ -168,7 +174,7 @@ export function correctedNote(
     ],
     tip: [
       ['read', `velocity ${figure(velocity.read)}`],
-      ['mapped', `to ${figure(velocity.mapped)}`],
+      ...(mapping ? [['mapped', `to ${figure(velocity.mapped)}`] as const] : []),
       ['shifted', its.length > 0 ? `by ${signed(through)}, to ${figure(velocity.corrected)}` : 'not at all'],
     ],
   };
@@ -187,7 +193,8 @@ export function listed(count: number, at: number, most = LISTED): { from: number
 /**
  * What a shift did, of its hull, under its text or else its call's label (`labelOf`, where the page
  * has one): where its notes are, and in the tip, under the label, each one's velocity as read,
- * mapped and corrected, the one `pointed` at (by its key) marked.
+ * mapped (where the reconstruction has a mapping, `mapped`) and corrected, the one `pointed` at
+ * (by its key) marked.
  */
 export function correctedShift(
   { call, change, reach }: Shift,
@@ -197,10 +204,12 @@ export function correctedShift(
     labelOf = () => undefined,
     textOf = untold,
     pointed = null,
+    mapped: mapping = false,
   }: {
     readonly labelOf?: (call: string) => string | undefined;
     readonly textOf?: TextOf;
     readonly pointed?: string | null;
+    readonly mapped?: boolean;
   } = {},
 ): Said {
   const dates = notes.map(({ note }) => note.date);
@@ -218,7 +227,7 @@ export function correctedShift(
   );
   const row = ({ note, read, mapped, corrected, besides }: ShiftedNote): readonly [string, string] => [
     nameOf(note),
-    `${figure(read)} → ${figure(mapped)} → ${figure(corrected)}` +
+    `${figure(read)} → ${mapping ? `${figure(mapped)} → ` : ''}${figure(corrected)}` +
       (besides !== 0 ? `, also ${signed(besides)} by another` : '') +
       (note.key === pointed ? '  ◂' : ''),
   ];
@@ -227,10 +236,10 @@ export function correctedShift(
     draft: text?.draft === true,
     at: `${count} · ${span}`,
     head: { name: label, at: `${count} · ${span}` },
-    where: `${count} ${first === last ? 'at' : 'from'} ${span}: shifted by ${signed(change)} after the mapping${too}.`,
+    where: `${count} ${first === last ? 'at' : 'from'} ${span}: shifted by ${signed(change)}${mapping ? ' after the mapping' : ''}${too}.`,
     buttons: [callButton(CORRECTIONS_ROW, label, call, reachOf(reach, bars))],
     tip: [
-      ['velocity', 'read → mapped → corrected'],
+      ['velocity', mapping ? 'read → mapped → corrected' : 'read → corrected'],
       ...(from > 0 ? [['', `… ${from} before`] as const] : []),
       ...notes.slice(from, to).map(row),
       ...(to < notes.length ? [['', `… ${notes.length - to} more`] as const] : []),
@@ -266,6 +275,25 @@ const COUNTED: Readonly<Record<Difference, string>> = {
 };
 
 /**
+ * Where choices of take over a stretch or of some notes take another take's loudness or timing of
+ * notes the preferred take plays: how many notes, from which take; empty where none do.
+ */
+function chosenFrom(layers: Layers, names: readonly string[], preferred: number): string {
+  const chosen = layers.takes.flatMap((_, take) => {
+    if (take === preferred) return [];
+    const of = (aspect: 'base' | 'velocityFrom'): number =>
+      layers.notes.filter((note) => note.readings[preferred] !== null && note[aspect] === take).length;
+    const [loud, timed] = [of('velocityFrom'), of('base')];
+    const what = [
+      ...(loud > 0 ? [`the loudness of ${plural(loud, 'note')}`] : []),
+      ...(timed > 0 ? [`the onset and length of ${plural(timed, 'note')}`] : []),
+    ];
+    return what.length > 0 ? [`${what.join(' and ')} as ${names[take] ?? 'the other take'} reads them`] : [];
+  });
+  return chosen.length > 0 ? `, but ${chosen.join(', and ')}` : '';
+}
+
+/**
  * The base text, shortly: the roll as it was read, before any correction, each note as the take the
  * choice prefers reads it, or the one that alone plays it. Headed by the text of the choice of take.
  */
@@ -275,7 +303,7 @@ export function baseIdle(layers: Layers, names: readonly string[], textOf: TextO
     layers.takes.findIndex((take) => take.preferred),
   );
   const played = layers.notes.filter(({ base }) => base !== null);
-  const others = played.filter(({ base }) => base !== preferred).length;
+  const others = played.filter(({ readings }) => readings[preferred] === null).length;
   const { choice } = layers.corrections;
   const text = choice ? textOf(choice.call) : undefined;
   const alone =
@@ -285,7 +313,7 @@ export function baseIdle(layers: Layers, names: readonly string[], textOf: TextO
   return {
     said: text?.text ?? '',
     draft: text?.draft === true,
-    where: `The roll as it was read, before any modification: ${plural(played.length, 'note')} as ${names[preferred] ?? 'the preferred take'} reads them${alone}.`,
+    where: `The roll as it was read, before any modification: ${plural(played.length, 'note')} as ${names[preferred] ?? 'the preferred take'} reads them${alone}${chosenFrom(layers, names, preferred)}.`,
     buttons: choice ? [callButton('', CHOICE, choice.call)] : [],
     tip: [],
   };
@@ -319,8 +347,19 @@ export function readNote({ name, place }: Named, layer: LayerNote, names: readon
   const read = layer.readings.flatMap((reading, take) => (reading ? [{ reading, take }] : []));
   // where the takes read a note alike, none of the readings is set aside
   const alike = read.length > 1 && layer.differs.length === 0;
+  // where a choice takes a note's velocity from one take and its time from another, each says which
   const standing = (take: number): string =>
-    read.length < 2 ? 'alone' : take === layer.base ? 'taken' : 'set aside';
+    read.length < 2
+      ? 'alone'
+      : layer.base === layer.velocityFrom
+        ? take === layer.base
+          ? 'taken'
+          : 'set aside'
+        : take === layer.velocityFrom
+          ? 'its loudness taken'
+          : take === layer.base
+            ? 'its onset and length taken'
+            : 'set aside';
   const heard = ({ velocity, duration }: Reading): string =>
     `velocity ${figure(velocity)}, ${Math.round(duration)} ms long`;
   const each = read

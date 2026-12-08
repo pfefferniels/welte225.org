@@ -115,7 +115,7 @@ describe('the picture of what is played', () => {
       }
     }
     // every voice struck again on every eighth, but where an articulation lets a note sound no longer
-    assert.equal(pictures.get(0.57)?.piano.length, 1090);
+    assert.equal(pictures.get(0.57)?.piano.length, 1088);
     assert.equal(pictures.get(0.86)?.piano.length, 484);
   });
 

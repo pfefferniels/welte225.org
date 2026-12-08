@@ -106,6 +106,9 @@ function fakePiano() {
 }
 
 const near = (a: number, b: number, within = 1e-9): boolean => Math.abs(a - b) < within;
+/** At a time, or a hair after where rounding would put it before (passage-lane.ts), never before. */
+const atOrJustAfter = (value: number | undefined, time: number): boolean =>
+  value !== undefined && value >= time && near(value, time);
 
 describe('a passage in a rendering', () => {
   const plan = planOf('e090');
@@ -155,7 +158,11 @@ describe('a passage as it sounds', () => {
     assert.equal(sources[0]?.when, 10);
     assert.ok(near(sources[0]?.offset ?? NaN, stretch.begin + LEAD_SAMPLES / SAMPLE_RATE));
     // and the piano from the same place, at the same moment
-    assert.deepEqual(played, [{ t: stretch.begin, when: 10 }]);
+    assert.deepEqual(
+      played.map(({ when }) => when),
+      [10],
+    );
+    assert.ok(atOrJustAfter(played[0]?.t, stretch.begin));
     assert.ok(near(lane.position(10), stretch.begin));
     assert.ok(near(lane.at(stretch.to), 10 + stretch.to - stretch.begin));
   });
@@ -185,7 +192,7 @@ describe('a passage as it sounds', () => {
     const lane = laneOf(graph, rendering, stretch, mixed, piano, 10);
     const end = lane.at(stretch.to);
     for (; now.time < end + 1; now.time += 0.05) lane.schedule(now.time, 2);
-    assert.equal(handed[0]?.from, stretch.begin);
+    assert.ok(atOrJustAfter(handed[0]?.from, stretch.begin));
     // up to the end, and the few ms a lane hands over beyond what is heard (at nothing by then)
     const furthest = Math.max(...handed.map((h) => h.until));
     assert.ok(furthest >= stretch.to && furthest <= stretch.to + 0.021, `${furthest - stretch.to}`);
@@ -199,7 +206,11 @@ describe('a passage as it sounds', () => {
     const lane = laneOf(graph, rendering, stretch, mixed, piano, 20.06, t);
     lane.schedule(now.time, 2);
     assert.ok(near(sources[0]?.offset ?? NaN, t + LEAD_SAMPLES / SAMPLE_RATE));
-    assert.deepEqual(played, [{ t, when: 20.06 }]);
+    assert.deepEqual(
+      played.map(({ when }) => when),
+      [20.06],
+    );
+    assert.ok(atOrJustAfter(played[0]?.t, t));
     assert.equal(lane.weight.at(20.06), 0);
     assert.equal(lane.weight.at(20.06 + 0.02), 1);
     assert.ok(near(lane.weight.end ?? NaN, 20.06 + stretch.to - t));

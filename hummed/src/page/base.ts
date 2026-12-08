@@ -195,8 +195,9 @@ export interface ReadNote {
   readonly mapped: number;
   /** Each take's reading in take order; null where a take does not play it. */
   readonly readings: readonly (Read | null)[];
-  /** The take whose reading the base text has. */
+  /** The take whose reading the base text has, and the take whose velocity (`LayerNote`). */
   readonly base: number;
+  readonly velocityFrom: number;
   readonly differs: readonly Difference[];
 }
 
@@ -297,14 +298,25 @@ export function baseOf(
     );
   const read: ReadNote[] = [];
   const unplayed: Unplayed[] = [];
-  for (const { id, date, pitch, readings, base, differs, double, velocity, calls } of layers.notes) {
+  for (const {
+    id,
+    date,
+    pitch,
+    readings,
+    base,
+    velocityFrom,
+    differs,
+    double,
+    velocity,
+    calls,
+  } of layers.notes) {
     const note = played.get(id) ?? null;
     const grace = graces.get(id);
     const twin = double === null ? undefined : played.get(double);
     const spelled = spell(pitch, roll.signature);
     const written: Written = note ?? grace ?? twin ?? { ...spelled, step: stepOf(spelled) };
     const first = base === null ? null : onPage(base, readings[base]);
-    if (base === null || !first) {
+    if (base === null || velocityFrom === null || !first) {
       if (date !== null) unplayed.push({ id, written, date, ms: roll.msAt(date), double });
       continue;
     }
@@ -312,7 +324,7 @@ export function baseOf(
     const gave = note?.played ?? {
       ms: first.ms,
       msEnd: first.msEnd,
-      velocity: corrected ? velocity.corrected : onTheScale(first.velocity),
+      velocity: corrected ? velocity.corrected : onTheScale(velocity?.read ?? first.velocity),
     };
     read.push({
       id,
@@ -323,6 +335,7 @@ export function baseOf(
       mapped: corrected ? velocity.mapped : gave.velocity,
       readings: readings.map((reading, take) => onPage(take, reading)),
       base,
+      velocityFrom,
       differs,
     });
   }

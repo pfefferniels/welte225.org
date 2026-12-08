@@ -35,8 +35,9 @@ export interface DescribeStep {
   readonly options: {
     readonly text: string;
     readonly about: About;
-    /** Who turned the words into calls, and when; null where the calls were made by hand. */
+    /** Who turned the words into calls; null where the calls were made by hand. */
     readonly model: string | null;
+    /** When the remark was made (ISO 8601); null where the file does not say. */
     readonly date: string | null;
     readonly steps: readonly { readonly name: string; readonly options: unknown }[];
     /** The calls its steps resolved to, which it owns. */

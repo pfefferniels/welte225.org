@@ -238,12 +238,13 @@ export function paintRests(
   const placed: Placed[] = [];
   for (const note of readings.notes) {
     const taken = note.readings[note.base];
-    if (!taken) continue;
+    const loud = note.readings[note.velocityFrom];
+    if (!taken || !loud) continue;
     const { gave, written } = note;
     const its = changes.get(note.id) ?? [];
     // as loud as the mappings and the shifts as far as they are made leave it
     const made = its.reduce((sum, { change, step }) => sum + change * madeOf(step), 0);
-    const velocity = before?.get(note.id) ?? lerp(taken.velocity, note.mapped, mapped) + made;
+    const velocity = before?.get(note.id) ?? lerp(loud.velocity, note.mapped, mapped) + made;
     // where its correction's reason is said, a dotted outline where the note was before it, filled as
     // it is undone
     const [mine, outlined] = its.reduce<[number, number]>(

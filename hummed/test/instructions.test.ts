@@ -192,6 +192,16 @@ describe('a choice over a stretch', () => {
   it('of the reading, says so', () => {
     assert.equal(label({ prefer: '#a' }), 'Reading chosen');
   });
+  it('of some notes, is one too; the choice of the whole piece is about no place', () => {
+    const of = (options: Record<string, unknown>) =>
+      readInstructions({
+        provenance: [{ id: 'choice', name: 'MakeChoice', options, range: { from: 5760, to: 6120 } }],
+      }).map(({ label }) => label);
+    assert.deepEqual(of({ noteIDs: ['n1nv0ztz', 'n105patq'], prefer: '#a', aspect: 'velocity' }), [
+      'Velocity chosen',
+    ]);
+    assert.deepEqual(of({ prefer: '#a' }), []);
+  });
 });
 
 describe('the instructions of which one holds at a time', () => {

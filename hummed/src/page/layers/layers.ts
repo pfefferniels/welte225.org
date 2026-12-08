@@ -1,5 +1,5 @@
 // The layers made of the texts the page has already fetched: every note of the score with each
-// take's reading of it, the choice between them and what the corrections make of its velocity; the
+// take's reading of it, the choices between them and what the corrections make of its velocity; the
 // takes with their pedals; the corrections. Making them takes some ten milliseconds, so the page
 // makes them itself and no file holds them. The MPM is not read: these layers are what it was
 // fitted to.
@@ -7,7 +7,7 @@ import { fixed } from '../../shared/math.ts';
 import { attribute } from '../../shared/parse.ts';
 import type { Midi, Ms, Ticks } from '../../shared/units.ts';
 import { readPiece, type WorkFile } from '../piece.ts';
-import { correctorOf, preferredAmong, readCorrections } from './corrections.ts';
+import { correctorOf, preferredAmong, readCorrections, takingOf } from './corrections.ts';
 import { LayersError } from './read.ts';
 import { readTakes, type TakeRead, type When } from './takes.ts';
 import type { Choice, Difference, LayerNote, Layers, PedalReading, Reading, Take } from './types.ts';
@@ -67,14 +67,9 @@ export function layersOf({ msm, mei, work }: Texts): Layers {
     (take) => new Map(take.whens.flatMap((w) => (w.note === null ? [] : [[w.note, w]]))),
   );
   const readingsOf = (id: string): (Reading | null)[] => playing.map((whens) => readingOf(whens.get(id)));
-  /** The take whose reading the base text has: the preferred one, or the first that plays the note. */
-  const baseOf = (readings: readonly (Reading | null)[]): number | null => {
-    if (readings[preferred]) return preferred;
-    const other = readings.findIndex((reading) => reading !== null);
-    return other < 0 ? null : other;
-  };
+  const taking = takingOf(work, read, preferred);
 
-  const base = written.filter(({ id }) => baseOf(readingsOf(id)) !== null);
+  const base = written.filter((note) => taking(note, readingsOf(note.id)) !== null);
   const corrections = readCorrections(work, base);
   const correct = correctorOf(corrections);
   /** The notes the base text reads, by where they are written and on which key. */
@@ -92,10 +87,10 @@ export function layersOf({ msm, mei, work }: Texts): Layers {
           : differs.length > 0
             ? 'preferred'
             : 'agree';
-    const from = baseOf(readings);
-    const taken = from === null ? null : readings[from];
+    const from = taking({ id, date }, readings);
+    const loud = from === null ? null : readings[from.velocity];
     // a grace note stays as the roll was read: the corrections reach only the notes of the score
-    const through = taken && date !== null ? correct(id, taken.velocity) : null;
+    const through = loud && date !== null ? correct(id, loud.velocity) : null;
     return {
       id,
       date,
@@ -103,12 +98,13 @@ export function layersOf({ msm, mei, work }: Texts): Layers {
       readings,
       choice,
       differs,
-      base: from,
+      base: from?.timing ?? null,
+      velocityFrom: from?.velocity ?? null,
       double: played === 0 && date !== null ? (sounding.get(`${date} ${pitch}`) ?? null) : null,
-      velocity: taken && {
-        read: taken.velocity,
-        mapped: fixed(through?.mapped ?? taken.velocity, 4),
-        corrected: fixed(through?.corrected ?? taken.velocity, 4),
+      velocity: loud && {
+        read: loud.velocity,
+        mapped: fixed(through?.mapped ?? loud.velocity, 4),
+        corrected: fixed(through?.corrected ?? loud.velocity, 4),
       },
       calls: through?.calls ?? [],
     };

@@ -5,10 +5,13 @@
 // of take, the emulation; then it forks into a branch for each take, each ending at the copy of the
 // roll its version is on (paper.ts). The track drawn of it (track.ts) knows nothing of what the
 // stops show.
+import work from '../../../mpm/work.json' with { type: 'json' };
 import { EMPHASIS, type Emphasis } from '../shared/emphasis.ts';
 import { voiceElaboration } from '../shared/mix.ts';
 import { ELABORATION, voiceDb } from '../shared/shape.ts';
 import { clamp, smoothstep } from './geometry.ts';
+import { correctionsIn, velocitiesIn } from './layers/corrections.ts';
+import { remarksOf } from './remarks.ts';
 
 /**
  * A copy of the roll at the end of a branch: its siglum, the version its paper shows, and the
@@ -66,19 +69,59 @@ const RESTS_ON = '';
 const MODIFICATIONS = 'Modifications';
 const ON_PAPER = 'On paper';
 
+/** A correction's stop: its name in the address, its label, and the id of its text in the work file. */
+export interface StepNamed {
+  readonly key: string;
+  readonly label: string;
+  readonly step: string;
+}
+
+/** A stop's name in the address, of its label: lower case, ASCII, words joined by hyphens. */
+const keyOf = (label: string): string =>
+  label
+    .toLowerCase()
+    .replace(/ß/g, 'ss')
+    .replace(/[äöü]/g, (vowel) => `${vowel.normalize('NFD')[0]}e`)
+    .normalize('NFD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
 /**
- * The corrections, a stop each, the one made last first. Coming from the base text, the further
- * left the thumb, the more of them are made: the mapping first, which every shift is made after,
- * then the shifts below the softest the roll can say, then the one after the parallel passage, and
- * the one after Grünfeld's recording of 1913, with which every correction is made, as the
- * performance is fitted to the roll. Each is the work file's `Describe` step with its id.
+ * The corrections of a work file, a stop each: every one of its corrections' texts (remarks.ts) that
+ * names a correction of the velocities, labelled with its words, in the order the file has them; one
+ * that names a mapping last, as the mapping is made before every shift. Coming from the base text,
+ * the further left the thumb, the more of them are made, the one of the last stop first. A name
+ * that would not do in the address, or that another stop has, is the stop's text's id instead.
  */
-export const STEPS: readonly { readonly key: string; readonly label: string; readonly step: string }[] = [
-  { key: 'recording', label: '1913 recording', step: 'f1985597-6fca-4e22-91c3-cfcc123163c4' },
-  { key: 'parallel', label: 'Parallel passage', step: '035af18b-7d98-479f-b5a4-ee6a0740c9a2' },
-  { key: 'below-pp', label: 'Below pp', step: '87782f88-8087-47a7-a6ed-5d62a6239a13' },
-  { key: 'rescaling', label: 'Rescaling', step: '0269e652-579f-4a69-9b37-658483c21b41' },
-];
+export function stepsOf(file: unknown): StepNamed[] {
+  const velocities = velocitiesIn(file);
+  const texts = remarksOf(file, correctionsIn(file)).corrections.filter(({ calls }) =>
+    calls.some((call) => velocities.has(call)),
+  );
+  const maps = ({ calls }: { calls: readonly string[] }): boolean =>
+    calls.some((call) => velocities.get(call) === 'mapping');
+  const keys = new Set<string>();
+  return [...texts.filter((text) => !maps(text)), ...texts.filter(maps)].map(({ id, text }) => {
+    const named = keyOf(text);
+    const key = /^[a-z]/.test(named) && !keys.has(named) ? named : `step-${keyOf(id)}`;
+    keys.add(key);
+    return { key, label: text.trim(), step: id };
+  });
+}
+
+/** The corrections of the reconstruction as published, a stop each. */
+export const STEPS: readonly StepNamed[] = stepsOf(work);
+
+/**
+ * The names the corrections' stops had in the address while they were written here by hand, each
+ * with the id of its text: an address with one still names its stop, as long as the text is there.
+ */
+const FORMER: Readonly<Record<string, string>> = {
+  recording: 'f1985597-6fca-4e22-91c3-cfcc123163c4',
+  parallel: '035af18b-7d98-479f-b5a4-ee6a0740c9a2',
+  'below-pp': '87782f88-8087-47a7-a6ed-5d62a6239a13',
+  rescaling: '0269e652-579f-4a69-9b37-658483c21b41',
+};
 
 export const STOPS: readonly Stop[] = [
   { key: 'inner-voice', label: 'Inner voice', group: 'Inner voice', shows: { the: 'inner' } },
@@ -113,13 +156,16 @@ export const IDEAS = STOPS.findIndex(({ shows }) => shows.the === 'ideas');
 export const CORRECTED = STOPS.findIndex(({ shows }) => shows.the === 'corrected');
 
 /**
- * The stop a name in the page's address names: a stop's key, or the name of the corrections' region
- * (Modifications, once Corrections) for the first of them, where every one is made; −1 for none.
+ * The stop a name in the page's address names: a stop's key, a name a correction's stop had
+ * (`FORMER`), or the name of the corrections' region (Modifications, once Corrections) for the
+ * first of them, where every one is made; −1 for none.
  */
-export const stopNamed = (name: string): number =>
-  name === MODIFICATIONS.toLowerCase() || name === 'corrections'
-    ? CORRECTED
-    : STOPS.findIndex(({ key }) => key === name);
+export const stopNamed = (name: string): number => {
+  if (name === MODIFICATIONS.toLowerCase() || name === 'corrections') return CORRECTED;
+  const named = STOPS.findIndex(({ key }) => key === name);
+  if (named !== -1 || !Object.hasOwn(FORMER, name)) return named;
+  return STOPS.findIndex(({ shows }) => shows.the === 'corrected' && shows.step === FORMER[name]);
+};
 /** The stop at the end of a branch. */
 export const endOf = (branch: number): number =>
   STOPS.findIndex((stop, index) => index > FORK && stop.branch === branch);

@@ -1,9 +1,16 @@
 // The piece as the roll shows it: the notes of the score the roll plays, each as written
-// (../mpm/score.msm) and as recorded (../mpm/transcription.mei, read by shared/transcription.ts with the work
-// file's corrections); the grace notes, which only the recording has; the pedals; the bars.
+// (../mpm/score.msm) and as recorded (../mpm/transcription.mei, read by shared/transcription.ts
+// with the work file's choices of take and its corrections); the grace notes, which only the
+// recording has; the pedals; the bars.
 import { attribute } from '../shared/parse.ts';
 import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
-import { readRoll, withCorrections, type Correction, type Roll } from '../shared/transcription.ts';
+import {
+  readChosen,
+  wholeTake,
+  withCorrections,
+  type Correction,
+  type Roll,
+} from '../shared/transcription.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 import { isLetter, signatureOf, stepOf, type Signature, type Spelled } from './staff.ts';
 
@@ -59,10 +66,7 @@ export interface Piece {
 
 /** The work file, as far as the piece is read from it. */
 export interface WorkFile {
-  readonly provenance: readonly (Correction & {
-    readonly id?: string;
-    readonly options: { readonly prefer?: string; readonly aspect?: string };
-  })[];
+  readonly provenance: readonly (Correction & { readonly id?: string })[];
 }
 
 /** How each note of the score is written: its letter and accidentals, and the part it is in. */
@@ -129,11 +133,12 @@ function gracesIn(mei: string): Map<string, Spelled> {
 /** The notes the take recorded that the score does not have: when, and how loud. */
 function unwritten(
   mei: string,
-  source: string | undefined,
+  take: string | undefined,
   roll: Roll,
 ): { id: string; ms: Ms; velocity: number }[] {
   const recordings = [...mei.matchAll(/<recording\b([^>]*)>([\s\S]*?)<\/recording>/g)];
-  const recording = recordings.find((r) => attribute(r[1], 'source') === source) ?? recordings.at(0);
+  const recording =
+    recordings.find((r) => attribute(r[1], 'source')?.replace(/^#/, '') === take) ?? recordings.at(0);
   if (!recording) return [];
   const whens = [...recording[2].matchAll(/<when\b([^>]*)>([\s\S]*?)<\/when>/g)].flatMap(([, tag, body]) => {
     const id = attribute(tag, 'data')?.replace(/^#/, '');
@@ -151,12 +156,9 @@ function unwritten(
 
 /** The piece, from the reconstruction's published texts. */
 export function readPiece(msm: string, mei: string, work: WorkFile): Piece {
-  // the take the notes are read from: not one only the velocity or the pedalling is taken from
-  const prefer = work.provenance.find(
-    (call) =>
-      call.name === 'MakeChoice' && call.options.aspect !== 'velocity' && call.options.aspect !== 'pedalling',
-  )?.options.prefer;
-  const roll = withCorrections(readRoll(mei, msm, prefer), work.provenance);
+  // the take the whole piece is read from, which the grace notes are read from too
+  const take = wholeTake(work.provenance);
+  const roll = withCorrections(readChosen(mei, msm, work.provenance), work.provenance);
   const written = writtenIn(msm);
 
   const notes = roll.notes
@@ -180,7 +182,7 @@ export function readPiece(msm: string, mei: string, work: WorkFile): Piece {
   const signature = signatureOf(notes);
 
   const spellings = gracesIn(mei);
-  const graces = unwritten(mei, prefer, roll).flatMap(({ id, ms, velocity }): Grace[] => {
+  const graces = unwritten(mei, take, roll).flatMap(({ id, ms, velocity }): Grace[] => {
     // the repeat's notes are the first time's, written once
     const spelled = spellings.get(id.replace(/-rend2$/, ''));
     if (!spelled) return [];

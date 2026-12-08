@@ -171,6 +171,7 @@ export class Under {
       labelOf: this.#labelOf,
       textOf: this.#textOf,
       pointed,
+      mapped: layers.all.corrections.mappings.some(({ reach }) => reach.kind === 'piece'),
     });
   }
 

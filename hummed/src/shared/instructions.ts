@@ -106,8 +106,9 @@ function describe(
       return { kind: 'correction', label: change === null ? what : `${what} ${signed(change)}` };
     }
     case 'MakeChoice': {
-      // a choice over a stretch of the score; the choice of the whole piece is about no place
-      if (number(options['from']) === null) return null;
+      // a choice over a stretch of the score or of some of its notes; the choice of the whole piece
+      // is about no place
+      if (number(options['from']) === null && !Array.isArray(options['noteIDs'])) return null;
       const pedals = Array.isArray(options['pedals'])
         ? options['pedals'].flatMap((p) => string(p) ?? [])
         : [];
