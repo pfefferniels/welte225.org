@@ -11,7 +11,6 @@ import {
   fitted,
   HULL,
   hullOf,
-  limited,
   loudness,
   loudnessScale,
   MARGIN,
@@ -27,6 +26,7 @@ import {
   STAFF_STEP,
   standing,
   tallness,
+  TALLEST,
   zoomAbout,
   type Placed,
   type Words,
@@ -54,37 +54,35 @@ describe('smoothstep', () => {
 describe('loudness', () => {
   const velocities = Array.from({ length: 100 }, (_, i) => 20 + i * 0.4);
   const scale = loudnessScale(velocities);
-  it('makes the median one row tall and the 98th percentile three', () => {
-    assert.ok(Math.abs(tallness(scale, scale.level) - 1) < 1e-9);
+  it('lies two rows over the median at the 98th percentile', () => {
+    assert.ok(Math.abs(loudness(scale, scale.level)) < 1e-9);
     const loudest = [...velocities].sort((a, b) => a - b)[98];
-    assert.ok(Math.abs(tallness(scale, loudest) - 3) < 1e-9);
+    assert.ok(Math.abs(loudness(scale, loudest) - 2) < 1e-9);
   });
   it('is logarithmic: the same rows for every doubling', () => {
     const step = loudness(scale, 40) - loudness(scale, 20);
     assert.ok(Math.abs(loudness(scale, 80) - loudness(scale, 40) - step) < 1e-9);
     assert.ok(Math.abs(step - scale.perOctave) < 1e-9);
   });
+  it('draws a note at the median one note tall, and at velocity 127 the tallest', () => {
+    assert.ok(Math.abs(tallness(scale, scale.level) - 1) < 1e-9);
+    assert.ok(Math.abs(tallness(scale, 127) - TALLEST) < 1e-9);
+    const step = tallness(scale, 80) - tallness(scale, 40);
+    assert.ok(Math.abs(tallness(scale, 120) - tallness(scale, 60) - step) < 1e-9);
+  });
   it('keeps notes visible however soft and bounded however loud', () => {
     assert.equal(tallness(scale, 0.001), 0.3);
-    assert.ok(tallness(scale, 1e6) < 4.5 && tallness(scale, 1e6) > 4.4);
+    assert.equal(tallness(scale, 1e6), TALLEST);
     assert.equal(solidity(scale, 0.001), 0.3);
     assert.equal(solidity(scale, 1e6), 1);
     assert.ok(solidity(scale, 50) > solidity(scale, 25));
   });
-  it('gives way beyond the 98th percentile: smoothly, ever louder ever taller, never past the ceiling', () => {
-    for (const height of [0.3, 1, 2, 3]) assert.equal(limited(height), height);
-    const slope = (limited(3 + 1e-6) - limited(3)) / 1e-6;
-    assert.ok(Math.abs(slope - 1) < 1e-4);
-    const heights = [3.5, 4, 5, 6, 9, 20, 100].map(limited);
+  it('draws a roll played within a narrow range exaggerated without a note too tall, louder ever taller', () => {
+    // Grünfeld's velocities lie between 23 and 75, half of them within a few of 37
+    const narrow = loudnessScale(Array.from({ length: 100 }, (_, i) => (i < 98 ? 30 + i * 0.2 : 75)));
+    const heights = [37, 50, 63, 80, 100, 127].map((velocity) => tallness(narrow, velocity));
     heights.forEach((height, k) => {
-      assert.ok(height < 4.5);
-      if (k > 0) assert.ok(height > heights[k - 1]);
-    });
-    // the roll exaggerated, an idea brought out on top: up to velocity 127 at a scale this steep
-    const steep = { level: 37, perOctave: 4.6 };
-    const loud = [63, 80, 100, 127].map((velocity) => tallness(steep, velocity));
-    loud.forEach((height, k) => {
-      assert.ok(height < 4.5 && (k === 0 || height > loud[k - 1]));
+      assert.ok(height <= TALLEST && (k === 0 || height > heights[k - 1]));
     });
   });
   it('copes with a single velocity throughout', () => {
