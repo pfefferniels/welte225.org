@@ -10723,15 +10723,12 @@
       "id": "047fa902-3259-4497-a972-23e89ca1ea65",
       "name": "Describe",
       "options": {
-        "text": "Richtung",
+        "text": "verzögern",
         "about": {
-          "kind": "arrow",
-          "from": 2520,
-          "to": 3960,
-          "notes": [
-            "nrbga5m",
-            "n10g2bbj"
-          ]
+          "kind": "span",
+          "from": 2160,
+          "to": 5760,
+          "notes": []
         },
         "model": null,
         "date": null,
@@ -10741,37 +10738,12 @@
           "cbf5caab-5392-4a67-9839-ecb425493dab",
           "0abf2a20-d740-47ae-9e7a-ff79fc4740df",
           "1ae57fe3-7cca-4170-ad24-9ec24d2447a9",
-          "f3b540f3-4197-4d0d-b23e-4ac3e785801b",
-          "3489ea66-aa3a-42c9-b74a-14b2a36df57d"
+          "182b412f-fe92-4a94-8229-85b292b1b65b"
         ]
       },
       "range": {
         "from": 2160,
         "to": 4320
-      }
-    },
-    {
-      "id": "3603c14a-8b03-4583-b77d-6a728834b342",
-      "name": "Describe",
-      "options": {
-        "text": "Intensivieren",
-        "about": {
-          "kind": "span",
-          "from": 3600,
-          "to": 4320,
-          "notes": []
-        },
-        "model": null,
-        "date": null,
-        "steps": [],
-        "calls": [],
-        "pointsTo": [
-          "182b412f-fe92-4a94-8229-85b292b1b65b"
-        ]
-      },
-      "range": {
-        "from": 4320,
-        "to": null
       }
     },
     {
@@ -11062,7 +11034,7 @@
         "about": {
           "kind": "arrow",
           "from": 14040,
-          "to": 15840,
+          "to": 16920,
           "notes": [
             "n115d2p7",
             "n104mme9"
@@ -13896,19 +13868,23 @@
       "id": "r-92a2513f",
       "name": "Describe",
       "options": {
-        "text": "Richtung",
+        "text": "zum melodischen Höhepunkt",
         "about": {
-          "kind": "span",
+          "kind": "arrow",
           "from": 2520,
           "to": 4320,
-          "notes": []
+          "notes": [
+            "nrbga5m",
+            "nv84jxp"
+          ]
         },
         "model": null,
         "date": "2026-12-07T08:59:38.494Z",
         "steps": [],
         "calls": [],
         "pointsTo": [
-          "31f0d619-bbb2-4a40-82c7-84a170e7069b"
+          "31f0d619-bbb2-4a40-82c7-84a170e7069b",
+          "3489ea66-aa3a-42c9-b74a-14b2a36df57d"
         ]
       },
       "range": {
@@ -14008,7 +13984,7 @@
       "id": "r-c2edde16",
       "name": "Describe",
       "options": {
-        "text": "inegal",
+        "text": "Inegalité",
         "about": {
           "kind": "span",
           "from": 2160,
@@ -14021,7 +13997,8 @@
         "calls": [],
         "pointsTo": [
           "2d9876ba-3393-4b5c-ad88-e2de6b8072d3",
-          "a1e4a439-d675-4ea8-91cc-24602165423d"
+          "a1e4a439-d675-4ea8-91cc-24602165423d",
+          "f3b540f3-4197-4d0d-b23e-4ac3e785801b"
         ]
       },
       "range": {
