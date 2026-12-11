@@ -34,7 +34,7 @@ import { wantMusicFont } from './glyphs.ts';
 import { RollInput } from './input.ts';
 import { standingTo, voicedOf, type Ground } from './levels.ts';
 import { LineLevels } from './line-levels.ts';
-import { BRING, Local, SIXTEENTHS } from './local.ts';
+import { heldBack, Local, SIXTEENTHS } from './local.ts';
 import { Panels } from './panels.ts';
 import { putCredits } from './paper-said.ts';
 import { createPassagePlayer, type PassagePlayer } from './passage.ts';
@@ -161,14 +161,16 @@ const audition = new Audition({
 });
 
 /**
- * How an idea's passage is brought out: everything as exaggerated as the fader has the piece
- * played, the instructions the idea wrote `BRING` further.
+ * How an idea's passage is brought out, by contrast: what the instructions the idea wrote govern as
+ * exaggerated as the fader has the piece played, everything else held back the more the further that
+ * is, to nothing at ×1.9 (`heldBack`); with no instructions written, everything as exaggerated. Where
+ * nothing is exaggerated, nothing is brought out.
  */
 function emphasisOf(marked: Marked): Emphasis | undefined {
   const ids = described?.written.get(marked.remark.id)?.ids ?? [];
   const base = view.stage.played.factor;
-  if (ids.length === 0 && base <= 1) return undefined;
-  return { ids, factor: ids.length > 0 ? BRING : 1, attenuation: 1, base };
+  if (base <= 1) return undefined;
+  return { ids, attenuation: heldBack(base), base };
 }
 
 /** The chosen idea's passage as it is to be drawn now, at the ideas. */

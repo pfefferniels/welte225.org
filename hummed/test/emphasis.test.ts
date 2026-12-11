@@ -13,64 +13,63 @@ const TEMPI = ['tempo_2160', 'tempo_2880'];
 
 describe('an emphasis', () => {
   it('is kept within its bounds, each instruction named once', () => {
-    assert.deepEqual(emphasisOf({ ids: ['a', 'b', 'a'], factor: 5, attenuation: 0 }), {
+    assert.deepEqual(EMPHASIS, { attenuation: [0, 1], base: [1, 1.9] });
+    assert.deepEqual(emphasisOf({ ids: ['a', 'b', 'a'], attenuation: -1, base: 4 }), {
       ids: ['a', 'b'],
-      factor: EMPHASIS.factor[1],
-      attenuation: EMPHASIS.attenuation[0],
-    });
-    assert.deepEqual(emphasisOf({ ids: ['a'], factor: 0.5, attenuation: 0.5 }), {
-      ids: ['a'],
-      factor: 1,
-      attenuation: 0.5,
-    });
-    // what is no number leaves things as they are
-    assert.deepEqual(emphasisOf({ ids: ['a'], factor: NaN, attenuation: 0.5 })?.factor, 1);
-    assert.deepEqual(emphasisOf({ ids: ['a'], factor: 1.5, attenuation: NaN })?.attenuation, 1);
-    assert.deepEqual(EMPHASIS, { factor: [1, 1.9], attenuation: [0.05, 1], base: [1, 1.9] });
-    // everything exaggerated first, within its own bounds; none said where it is as it is
-    assert.deepEqual(emphasisOf({ ids: ['a'], factor: 1.5, attenuation: 1, base: 4 }), {
-      ids: ['a'],
-      factor: 1.5,
-      attenuation: 1,
+      attenuation: 0,
       base: 1.9,
     });
-    assert.deepEqual(emphasisOf({ ids: ['a'], factor: 1.5, attenuation: 1, base: 0.5 }), {
+    assert.deepEqual(emphasisOf({ ids: ['a'], attenuation: 3, base: 1.5 }), {
       ids: ['a'],
-      factor: 1.5,
       attenuation: 1,
+      base: 1.5,
+    });
+    // what is no number leaves things as they are; none said where it is as it is
+    assert.deepEqual(emphasisOf({ ids: ['a'], attenuation: NaN, base: 1.5 })?.attenuation, 1);
+    assert.deepEqual(emphasisOf({ ids: ['a'], attenuation: 0.5, base: NaN }), {
+      ids: ['a'],
+      attenuation: 0.5,
+    });
+    assert.deepEqual(emphasisOf({ ids: ['a'], attenuation: 0.5, base: 0.5 }), {
+      ids: ['a'],
+      attenuation: 0.5,
     });
   });
 
   it('is none where it would change nothing', () => {
     assert.equal(emphasisOf(undefined), undefined);
-    assert.equal(emphasisOf({ ids: [], factor: 1.8, attenuation: 0.3 }), undefined);
-    assert.equal(emphasisOf({ ids: ['a'], factor: 1, attenuation: 1 }), undefined);
-    assert.equal(emphasisOf({ ids: ['a'], factor: 0.2, attenuation: 3 }), undefined);
-    assert.equal(emphasisOf({ ids: ['a'], factor: 1, attenuation: 1, base: 1 }), undefined);
-    // everything exaggerated is something, with nothing named or nothing named that changes anything
-    assert.deepEqual(emphasisOf({ ids: [], factor: 1.8, attenuation: 0.3, base: 1.4 }), {
+    assert.equal(emphasisOf({ ids: [], attenuation: 0.3 }), undefined);
+    assert.equal(emphasisOf({ ids: ['a'], attenuation: 1 }), undefined);
+    assert.equal(emphasisOf({ ids: ['a'], attenuation: 3 }), undefined);
+    assert.equal(emphasisOf({ ids: ['a'], attenuation: 1, base: 1 }), undefined);
+    // everything exaggerated is something; with nothing named, nothing is held back
+    assert.deepEqual(emphasisOf({ ids: [], attenuation: 0.3, base: 1.4 }), {
       ids: [],
-      factor: 1,
       attenuation: 1,
       base: 1.4,
     });
-    assert.deepEqual(emphasisOf({ ids: ['a'], factor: 1, attenuation: 1, base: 1.4 })?.ids, []);
+    // and what is named exaggerated, with nothing held back, is something too
+    assert.deepEqual(emphasisOf({ ids: ['a'], attenuation: 1, base: 1.4 }), {
+      ids: ['a'],
+      attenuation: 1,
+      base: 1.4,
+    });
   });
 
   it('is told from another by what it does, whatever the order of its ids', () => {
-    const one: Emphasis = { ids: ['b', 'a'], factor: 1.8, attenuation: 0.3 };
+    const one: Emphasis = { ids: ['b', 'a'], attenuation: 0.3 };
     assert.equal(emphasisKey(one), emphasisKey({ ...one, ids: ['a', 'b', 'a'] }));
-    assert.equal(emphasisKey({ ...one, factor: 7 }), emphasisKey({ ...one, factor: 1.9 }));
-    assert.notEqual(emphasisKey(one), emphasisKey({ ...one, factor: 1.7 }));
+    assert.equal(emphasisKey({ ...one, attenuation: -2 }), emphasisKey({ ...one, attenuation: 0 }));
     assert.notEqual(emphasisKey(one), emphasisKey({ ...one, attenuation: 0.4 }));
     assert.notEqual(emphasisKey(one), emphasisKey({ ...one, ids: ['a'] }));
     assert.notEqual(emphasisKey(one), emphasisKey({ ...one, base: 1.4 }));
     assert.equal(emphasisKey(one), emphasisKey({ ...one, base: 1 }));
+    assert.equal(emphasisKey({ ...one, base: 7 }), emphasisKey({ ...one, base: 1.9 }));
   });
 });
 
 describe('a setting with instructions brought out', () => {
-  const emphasis: Emphasis = { ids: TEMPI, factor: 1.8, attenuation: 0.3 };
+  const emphasis: Emphasis = { ids: TEMPI, attenuation: 0.3, base: 1.8 };
 
   it('is keyed apart from the setting as it is', () => {
     assert.equal(settingKey({ elaboration: 0.65 }), '0.65');
@@ -79,7 +78,7 @@ describe('a setting with instructions brought out', () => {
     assert.ok(!sameSetting({ elaboration: 0.65, emphasis }, { elaboration: 0.65 }));
     assert.ok(sameSetting({ elaboration: 1, emphasis }, { elaboration: 1, emphasis: { ...emphasis } }));
     assert.ok(
-      !sameSetting({ elaboration: 1, emphasis }, { elaboration: 1, emphasis: { ...emphasis, factor: 1.5 } }),
+      !sameSetting({ elaboration: 1, emphasis }, { elaboration: 1, emphasis: { ...emphasis, base: 1.5 } }),
     );
     assert.ok(!sameSetting({ elaboration: 1, emphasis }, { elaboration: 0.95, emphasis }));
   });
@@ -100,22 +99,31 @@ describe('the MPM with instructions brought out', () => {
     /\stransition\.to=/.test(tag)
       ? Math.abs(Math.log(number(tag, 'transition.to') / number(tag, 'volume')))
       : 0;
-  /** How far apart the tempi are that the instructions begin at. */
-  const spread = (tempi: readonly string[]): number => {
-    const logs = tempi.map((tag) => Math.log(number(tag, 'bpm')));
+  /** How far apart the values are, logarithmically. */
+  const spreadOf = (values: readonly number[]): number => {
+    const logs = values.map(Math.log);
     const mean = logs.reduce((sum, x) => sum + x, 0) / logs.length;
     return Math.sqrt(logs.reduce((sum, x) => sum + (x - mean) ** 2, 0) / logs.length);
   };
+  /** How far apart the tempi are that the instructions begin at. */
+  const spread = (tempi: readonly string[]): number => spreadOf(tempi.map((tag) => number(tag, 'bpm')));
+  /** Every tempo the instructions begin and arrive at, and every loudness. */
+  const levels = (text: string, name: string, level: string): number[] =>
+    tags(text, name).flatMap((tag) =>
+      [number(tag, level), number(tag, 'transition.to')].filter(Number.isFinite),
+    );
+  /** How far a rubato bends its beat. */
+  const bend = (tag: string): number => Math.abs(Math.log(number(tag, 'intensity')));
 
   it('is the MPM itself where nothing is exaggerated and nothing held back', () => {
     assert.equal(emphasised(mpm, undefined), mpm);
-    assert.equal(emphasised(mpm, { ids: TEMPI, factor: 1, attenuation: 1 }), mpm);
-    assert.equal(emphasised(mpm, { ids: [], factor: 1.8, attenuation: 0.3 }), mpm);
-    assert.deepEqual(bringOut(mpm, { ids: TEMPI, factor: 1, attenuation: 1 }).spared, []);
+    assert.equal(emphasised(mpm, { ids: TEMPI, attenuation: 1 }), mpm);
+    assert.equal(emphasised(mpm, { ids: [], attenuation: 0.3 }), mpm);
+    assert.deepEqual(bringOut(mpm, { ids: TEMPI, attenuation: 1 }).spared, []);
   });
 
-  it('exaggerates the dimensions of the instructions named, but for their shapes', () => {
-    const out = bringOut(mpm, { ids: TEMPI, factor: 1.8, attenuation: 0.35 });
+  it('exaggerates the dimensions of the instructions named as far as everything, but for their shapes', () => {
+    const out = bringOut(mpm, { ids: TEMPI, attenuation: 1, base: 1.8 });
     assert.deepEqual(out.present, TEMPI);
     assert.deepEqual(out.spared, ['tempo', 'tempoShape']);
     const before = tags(mpm, 'tempo');
@@ -127,34 +135,58 @@ describe('the MPM with instructions brought out', () => {
       assert.equal(number(after[i], 'date'), number(tag, 'date'));
       assert.equal(number(after[i], 'meanTempoAt'), number(tag, 'meanTempoAt'));
     });
+    // and nothing else is exaggerated
+    assert.deepEqual(tags(out.mpm, 'dynamics'), tags(canonicalMpm(mpm), 'dynamics'));
+    assert.deepEqual(tags(out.mpm, 'rubato'), tags(canonicalMpm(mpm), 'rubato'));
   });
 
-  it('damps every other dimension', () => {
-    const out = bringOut(mpm, { ids: TEMPI, factor: 1.8, attenuation: 0.35 });
+  it('holds back every other dimension, toward one tempo and one loudness', () => {
+    const out = bringOut(mpm, { ids: TEMPI, attenuation: 0.35 });
+    assert.deepEqual(tags(out.mpm, 'tempo'), tags(canonicalMpm(mpm), 'tempo'));
     const before = tags(mpm, 'dynamics');
     const after = tags(out.mpm, 'dynamics');
     assert.ok(before.some((tag) => swing(tag) > 0));
-    // each crescendo and diminuendo goes 0.35 as far
+    // each crescendo and diminuendo goes 0.35 as far, and the loudnesses are 0.35 as far apart
     before.forEach((tag, i) => {
-      assert.ok(Math.abs(swing(after[i]) - 0.35 * swing(tag)) < 1e-9, tag);
+      assert.ok(Math.abs(swing(after[i]) - 0.35 * swing(tag)) < 1e-6, tag);
     });
-    // and each rubato bends its beat less
-    const bend = (tag: string): number => Math.abs(Math.log(number(tag, 'intensity')));
+    const apart =
+      spreadOf(levels(out.mpm, 'dynamics', 'volume')) / spreadOf(levels(mpm, 'dynamics', 'volume'));
+    assert.ok(Math.abs(apart - 0.35) < 0.01, `${apart}`);
+    // and each rubato bends its beat 0.35 as far
     const rubati = tags(mpm, 'rubato');
     assert.ok(rubati.length > 0);
     tags(out.mpm, 'rubato').forEach((tag, i) => {
-      assert.ok(bend(tag) <= bend(rubati[i]) + 1e-12, tag);
+      assert.ok(Math.abs(bend(tag) - 0.35 * bend(rubati[i])) < 1e-3, tag);
     });
   });
 
-  it('holds the rest back without exaggerating at ×1', () => {
-    const out = bringOut(mpm, { ids: TEMPI, factor: 1, attenuation: 0.35 });
-    assert.deepEqual(tags(out.mpm, 'tempo'), tags(canonicalMpm(mpm), 'tempo'));
-    assert.notDeepEqual(tags(out.mpm, 'dynamics'), tags(canonicalMpm(mpm), 'dynamics'));
+  it('holds back to nothing: an inégalité exaggerated on one tempo and one loudness', () => {
+    const ids = ['rubato_28800', 'rubato_29520'];
+    const out = bringOut(mpm, { ids, attenuation: 0, base: 1.9 });
+    assert.deepEqual(out.present, ids);
+    assert.deepEqual(out.spared, ['rubato']);
+    // the rubati as far again as everything is exaggerated
+    const rubati = tags(mpm, 'rubato');
+    tags(out.mpm, 'rubato').forEach((tag, i) => {
+      assert.ok(Math.abs(bend(tag) - 1.9 * bend(rubati[i])) < 1e-3, tag);
+    });
+    // every tempo and every loudness within half a percent of one
+    for (const [name, level] of [
+      ['tempo', 'bpm'],
+      ['dynamics', 'volume'],
+    ]) {
+      const values = levels(out.mpm, name, level);
+      assert.ok(values.length > 50);
+      assert.ok(
+        Math.max(...values) / Math.min(...values) < 1.005,
+        `${name}: ${Math.min(...values)} to ${Math.max(...values)}`,
+      );
+    }
   });
 
   it('stays as it is where it has none of the instructions, or espressivo refuses one', () => {
-    const asked = { factor: 1.8, attenuation: 0.3 };
+    const asked = { attenuation: 0.3 };
     assert.equal(emphasised(mpm, { ...asked, ids: ['tempo_of_another_mpm'] }), mpm);
     // of those it has and those it has not, the ones it has are brought out
     const some = bringOut(mpm, { ...asked, ids: ['tempo_of_another_mpm', 'tempo_2160'] });
@@ -168,36 +200,24 @@ describe('the MPM with instructions brought out', () => {
     assert.deepEqual(refused.present, []);
   });
 
-  it('exaggerates everything by a base, and what is named as far again on top of it', () => {
-    // everything: the tempi as far apart again, each crescendo and diminuendo as far again
-    const all = bringOut(mpm, { ids: [], factor: 1, attenuation: 1, base: 1.4 });
+  it('exaggerates everything by a base where nothing is named', () => {
+    // the tempi as far apart again, each crescendo and diminuendo as far again
+    const all = bringOut(mpm, { ids: [], attenuation: 1, base: 1.4 });
     assert.deepEqual(all.present, []);
     assert.ok(Math.abs(spread(tags(all.mpm, 'tempo')) / spread(tags(mpm, 'tempo')) - 1.4) < 0.05);
     const before = tags(mpm, 'dynamics');
     tags(all.mpm, 'dynamics').forEach((tag, i) => {
       assert.ok(Math.abs(swing(tag) - 1.4 * swing(before[i])) < 1e-6, tag);
     });
-    // the tempi brought out on top: 1.5 as far as everything, the dynamics as everything is
-    const on = bringOut(mpm, { ids: TEMPI, factor: 1.5, attenuation: 1, base: 1.4 });
-    assert.deepEqual(on.present, TEMPI);
-    const tempi = spread(tags(on.mpm, 'tempo')) / spread(tags(mpm, 'tempo'));
-    assert.ok(Math.abs(tempi - 1.4 * 1.5) < 0.08, `${tempi}`);
-    tags(on.mpm, 'dynamics').forEach((tag, i) => {
-      assert.ok(Math.abs(swing(tag) - 1.4 * swing(before[i])) < 1e-6, tag);
-    });
     // what espressivo refuses to bring out is left out, and everything is as exaggerated
-    const refused = bringOut(mpm, {
-      ids: ['accentuation_new-pattern_0'],
-      factor: 1.5,
-      attenuation: 1,
-      base: 1.4,
-    });
+    const refused = bringOut(mpm, { ids: ['accentuation_new-pattern_0'], attenuation: 0.2, base: 1.4 });
     assert.equal(refused.mpm, all.mpm);
   });
 
   it('is the same beyond the bounds as at them', () => {
-    const beyond = emphasised(mpm, { ids: TEMPI, factor: 5, attenuation: 0 });
-    assert.equal(beyond, emphasised(mpm, { ids: TEMPI, factor: 1.9, attenuation: 0.05 }));
-    assert.notEqual(beyond, emphasised(mpm, { ids: TEMPI, factor: 1.8, attenuation: 0.05 }));
+    const beyond = emphasised(mpm, { ids: TEMPI, attenuation: -1, base: 5 });
+    assert.equal(beyond, emphasised(mpm, { ids: TEMPI, attenuation: 0, base: 1.9 }));
+    assert.notEqual(beyond, emphasised(mpm, { ids: TEMPI, attenuation: 0.05, base: 1.9 }));
+    assert.notEqual(beyond, emphasised(mpm, { ids: TEMPI, attenuation: 0, base: 1.8 }));
   });
 });

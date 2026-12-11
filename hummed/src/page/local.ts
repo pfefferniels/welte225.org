@@ -1,10 +1,12 @@
 // An idea's passage as it is played and shown: the piece with its notes struck again in sixteenths,
-// everything as exaggerated as the fader has the piece played (the emphasis `base`), the
-// instructions the idea wrote `BRING` further on top, and the voice humming as loud as the fader
-// has it. The roll shows the player's picture of that over the passage and what is played around it
-// (pictures.ts, levels.ts); as the passage is heard, the voice as it sounded takes the place of the
-// voice guessed from its line. Where the fader has moved on since, that voice is laid on the new
+// what the instructions the idea wrote govern as exaggerated as the fader has the piece played (the
+// emphasis `base`), everything else held back the more the further that is (`heldBack`), and the
+// voice humming as loud as the fader has it. The roll shows the player's picture of that over the
+// passage and what is played around it (pictures.ts, levels.ts); as the passage is heard, the voice
+// as it sounded takes the place of the voice guessed from its line. Where the fader has moved on since, that voice is laid on the new
 // level as a guess until the passage is heard again.
+import { EMPHASIS } from '../shared/emphasis.ts';
+import { clip } from '../shared/math.ts';
 import { ELABORATION, pianoPlays, type Plays } from '../shared/shape.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { Sung, type Laid } from './level-voice.ts';
@@ -21,10 +23,15 @@ export const elaborationOf = (plays: Plays): number =>
 /** An idea's passage is played as written, its notes struck again in sixteenths. */
 export const SIXTEENTHS = elaborationOf('piece on sixteenths');
 /**
- * The bring-out factor: how much further than everything an idea's instructions are exaggerated
- * (×1.9 at the ideas makes ×2.38).
+ * How much is left of what an idea's instructions do not govern, where the piece is played
+ * exaggerated by `factor`: all of it at ×1, less and less to nothing at ×1.9. The instructions
+ * themselves are as exaggerated as everything is, so they stand out the more the further the fader is
+ * toward the ideas: there, an idea of the rubato is heard on one tempo.
  */
-export const BRING = 1.25;
+export function heldBack(factor: number): number {
+  const [least, most] = EMPHASIS.base;
+  return Math.round(clip((most - factor) / (most - least), 0, 1) * 1000) / 1000;
+}
 
 /** How many passages' voices are kept as they sounded (each some 0.2 MB, and its picture). */
 const VOICES_KEPT = 4;

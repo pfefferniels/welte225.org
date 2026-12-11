@@ -226,7 +226,7 @@ function play(player: PassagePlayer, request: PassageRequest): Heard {
   return heard;
 }
 
-const EMPHASIS: Emphasis = { ids: ['tempo_2160', 'tempo_2880'], factor: 1.5, attenuation: 0.35 };
+const EMPHASIS: Emphasis = { ids: ['tempo_2160', 'tempo_2880'], attenuation: 0.35, base: 1.5 };
 /** Two passages, brought out: neither is rendered ahead, so the workers render them. */
 const A: PassageRequest = { from: 2160, to: 4320, elaboration: 1, emphasis: EMPHASIS };
 const B: PassageRequest = { from: 4320, to: 5760, elaboration: 1, emphasis: EMPHASIS };
@@ -467,7 +467,7 @@ describe('the passage player', () => {
         answers.push(`${name}: ${notes.size}`);
         return notes;
       });
-    const strength = (factor: number): Emphasis => ({ ...EMPHASIS, factor });
+    const strength = (base: number): Emphasis => ({ ...EMPHASIS, base });
     const plain = ask('as it is');
     const failing = ask('1.2', strength(1.2)).catch((error: unknown) => {
       answers.push(`1.2: ${String(error)}`);
@@ -492,13 +492,13 @@ describe('the passage player', () => {
     await settle();
     // then the one asked for last
     assert.equal(requests().length, 2);
-    assert.equal(requests()[1].emphasis?.factor, 1.4);
+    assert.equal(requests()[1].emphasis?.base, 1.4);
     answer(requests()[1], 4);
     await settle();
-    assert.equal(requests()[2].emphasis?.factor, 1.3);
+    assert.equal(requests()[2].emphasis?.base, 1.3);
     answer(requests()[2], 3);
     await settle();
-    assert.equal(requests()[3].emphasis?.factor, 1.2);
+    assert.equal(requests()[3].emphasis?.base, 1.2);
     performer.says({ type: 'notes-failed', id: requests()[3].id, message: 'no score' });
     await settle();
     await failing;
@@ -513,7 +513,7 @@ describe('the passage player', () => {
 
   it('has what is played at a setting pictured for the latest asker first, and keeps the pictures', async () => {
     const player = createPassagePlayer();
-    const strength = (factor: number): Emphasis => ({ ...EMPHASIS, factor });
+    const strength = (base: number): Emphasis => ({ ...EMPHASIS, base });
     /** A picture as a worker might answer: known by its setting and one note. */
     const made = (elaboration: number, pitch: number): Picture => ({
       elaboration,
@@ -635,7 +635,7 @@ describe('the passage player', () => {
     const { voice } = told[0];
     assert.equal(voice.key, passageKey(A));
     assert.notEqual(voice.key, passageKey(B));
-    assert.notEqual(voice.key, passageKey({ ...A, emphasis: { ...EMPHASIS, factor: 1.6 } }));
+    assert.notEqual(voice.key, passageKey({ ...A, emphasis: { ...EMPHASIS, base: 1.6 } }));
     // the melodic range, in its rows
     assert.deepEqual([voice.rows, voice.fmin, voice.fmax], [360, 40, 1500]);
     assert.equal(voice.columns, end - first);

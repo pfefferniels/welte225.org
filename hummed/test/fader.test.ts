@@ -38,7 +38,7 @@ import {
   type Ground,
 } from '../src/page/levels.ts';
 import { pitchRows } from '../src/page/level-voice.ts';
-import { BRING, elaborationOf, SIXTEENTHS } from '../src/page/local.ts';
+import { elaborationOf, heldBack, SIXTEENTHS } from '../src/page/local.ts';
 import { readRemarks } from '../src/page/remarks.ts';
 import { median } from '../src/shared/math.ts';
 import type { Picture } from '../src/shared/played.ts';
@@ -646,9 +646,21 @@ describe('what the roll shows along the fader, and what is played', () => {
 });
 
 describe('an idea’s passage', () => {
-  it('is played struck again in sixteenths, its own instructions a quarter as far again as everything', () => {
+  it('is played struck again in sixteenths', () => {
     assert.equal(pianoPlays(SIXTEENTHS), 'piece on sixteenths');
-    assert.equal(BRING, 1.25);
+  });
+  it('is brought out by contrast: the rest held back to nothing at the ideas, all of it left at ×1', () => {
+    assert.equal(heldBack(stageAt(IDEAS).played.factor), 0);
+    assert.equal(heldBack(1.45), 0.5);
+    assert.equal(heldBack(1), 1);
+    // less and less held back on the way from the ideas
+    let before = -1;
+    for (let gone = 0; gone <= GIVING_WAY; gone += 0.05) {
+      const left = heldBack(stageAt(IDEAS + gone).played.factor);
+      assert.ok(left >= before && left <= 1, `at ${gone}`);
+      before = left;
+    }
+    assert.ok(before > 0.9);
   });
   it('has its voice’s line drawn as strongly as the fader has the voice hum', () => {
     assert.ok(ACCOMPANIMENT < SIXTEENTHS && SIXTEENTHS < PIECE);
@@ -818,8 +830,8 @@ describe('an idea brought out', () => {
     const plain = layLevel(picture, ground);
     const emphasis = {
       ids: described.written.get(marked.remark.id)?.ids ?? [],
-      factor: 1.9,
       attenuation: 0.35,
+      base: 1.9,
     };
     assert.ok(emphasis.ids.length > 0);
     const out = pictureOf(texts, ACCOMPANIMENT, emphasis);

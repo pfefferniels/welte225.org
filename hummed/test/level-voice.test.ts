@@ -22,7 +22,7 @@ import {
 } from '../src/page/level-voice.ts';
 import { ShownLevel } from '../src/page/level-shown.ts';
 import type { Level } from '../src/page/levels.ts';
-import { Local, nearest, SIXTEENTHS } from '../src/page/local.ts';
+import { heldBack, Local, nearest, SIXTEENTHS } from '../src/page/local.ts';
 import { passageKey, type Emphasis, type PassageVoice } from '../src/page/passage.ts';
 import type { Pictures } from '../src/page/pictures.ts';
 import { spell, stepOf, type Signature } from '../src/page/staff.ts';
@@ -467,7 +467,7 @@ describe('the level a voice is laid on', () => {
     around: [],
   } as unknown as Marked;
   /** The idea brought out on everything exaggerated as far as the fader has it. */
-  const strength = (base: number): Emphasis => ({ ids: ['tempo_720'], factor: 1.5, attenuation: 1, base });
+  const strength = (base: number): Emphasis => ({ ids: ['tempo_720'], attenuation: heldBack(base), base });
   /** A voice as the player tells of one: of the idea's passage in sixteenths, brought out so. */
   const voiceOf = (emphasis?: Emphasis): PassageVoice => ({
     key: passageKey({ from: 0, to: 2160, elaboration: SIXTEENTHS, emphasis }),

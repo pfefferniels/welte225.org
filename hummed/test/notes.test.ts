@@ -29,7 +29,7 @@ describe('the piece performed note by note', () => {
   });
 
   it('comes at other times with a tempo brought out, the same notes', () => {
-    const mpm = emphasised(score.mpm, { ids: ['tempo_2160', 'tempo_2880'], factor: 1.8, attenuation: 0.35 });
+    const mpm = emphasised(score.mpm, { ids: ['tempo_2160', 'tempo_2880'], attenuation: 0.35, base: 1.8 });
     const brought = new Map(performedNotes({ msm: score.msm, mpm }));
     assert.equal(brought.size, plain.length);
     sound([...brought]);
@@ -52,7 +52,7 @@ describe('the piece performed note by note', () => {
     ];
     const notes = performedNotes({
       msm: score.msm,
-      mpm: emphasised(score.mpm, { ids, factor: 1.9, attenuation: 0.05 }),
+      mpm: emphasised(score.mpm, { ids, attenuation: 0, base: 1.9 }),
     });
     assert.equal(notes.length, written.length);
     sound(notes);

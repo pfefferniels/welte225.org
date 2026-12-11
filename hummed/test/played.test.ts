@@ -188,8 +188,8 @@ describe('the picture of what is played', () => {
   it('is of the piano and the humming a worker prepares where instructions are brought out', () => {
     const emphasis: Emphasis = {
       ids: ['tempo_2160', 'tempo_2880', 'dynamics_2520'],
-      factor: 1.5,
       attenuation: 0.35,
+      base: 1.5,
     };
     for (const point of [0.14, 0.29, 0.86]) {
       const picture = pictureOf(texts, point, emphasis);
@@ -231,13 +231,10 @@ describe('the picture of what is played', () => {
   });
 
   it('takes an emphasis within its bounds, and none that changes nothing', () => {
-    const beyond = pictureOf(texts, 0.86, { ids: ['tempo_2160'], factor: 7, attenuation: 0.35 });
-    const at = pictureOf(texts, 0.9, { ids: ['tempo_2160'], factor: 1.9, attenuation: 0.35 });
+    const beyond = pictureOf(texts, 0.86, { ids: ['tempo_2160'], attenuation: 0.35, base: 7 });
+    const at = pictureOf(texts, 0.9, { ids: ['tempo_2160'], attenuation: 0.35, base: 1.9 });
     assert.deepEqual(beyond, at);
-    assert.deepEqual(
-      pictureOf(texts, 0.86, { ids: ['tempo_2160'], factor: 1, attenuation: 1 }),
-      pictures.get(0.86),
-    );
+    assert.deepEqual(pictureOf(texts, 0.86, { ids: ['tempo_2160'], attenuation: 1 }), pictures.get(0.86));
   });
 });
 
@@ -255,7 +252,7 @@ describe('the picture’s tempo clock', () => {
     for (const [elaboration, emphasis] of [
       [0.9, undefined],
       [0.3, undefined],
-      [0.9, { ids: ['tempo_2160'], factor: 1.9, attenuation: 0.35 }],
+      [0.9, { ids: ['tempo_2160'], attenuation: 0.35, base: 1.9 }],
     ] as const) {
       const picture = pictureOf(texts, elaboration, emphasis);
       const performed = pianoMpm(emphasised(mpm, emphasis), shapeOf({ elaboration }));

@@ -202,10 +202,13 @@ own text heads the panel of its stop).
 | R4 · St2, R1.1 · Wi1 | after the fork, a branch per take: the scan of the copy its version is on, with the holes marked that the two takes' versions do not share                                                  | the same                                                                                                                                                                                                  |
 
 An idea's passage, chosen or pointed at, is played as the table's point `SIXTEENTHS` has it (the piece
-with its melody struck again on every sixteenth), everything as exaggerated as the fader has the piece
-played there, the idea's own instructions `BRING` (×1.25) further on top (`main.ts`: `emphasisOf`;
-`shared/emphasis.ts`, `worker/emphasis.ts`), hummed over as loud as the fader has it. Only the
-passage is played: espressivo exaggerates whole dimensions, not single instructions, and playing only
+with its melody struck again on every sixteenth), brought out by contrast: what the idea's own
+instructions govern as exaggerated as the fader has the piece played there, everything else held back
+the more the further that is, to nothing at ×1.9 (`local.ts`: `heldBack`; `main.ts`: `emphasisOf`;
+`shared/emphasis.ts`, `worker/emphasis.ts`), and hummed over as loud as the fader has it. At Ideas an
+idea of the rubato is heard on one tempo and one loudness. What is held back is held back around the
+performance's own tempo and loudness (espressivo's `global` scope), and to a thousandth rather than
+nothing, as espressivo will not make a transition constant. Only the passage is played: espressivo exaggerates whole dimensions, not single instructions, and playing only
 the passage is what keeps it to the idea. An idea that wrote articulations is the one exception: how
 its notes end is heard only against what comes next, so `context.ts` adds the chord after the passage.
 A note struck again is one key pressed again and again (`worker/repeats.ts`): its first strike is the

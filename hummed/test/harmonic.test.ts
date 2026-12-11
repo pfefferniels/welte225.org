@@ -89,7 +89,7 @@ describe('the harmonic reductions', () => {
       ['sustain-1440_down', 'sustain-1440_held'],
       ['soft-0_down'],
     ]) {
-      const emphasis = { ids, factor: 1.5, attenuation: 0.35 };
+      const emphasis = { ids, attenuation: 0.35, base: 1.5 };
       const made = materials.withMpm(emphasised(mpm, emphasis));
       for (const elaboration of [0.15, 0.25]) {
         const setting = { elaboration, emphasis };

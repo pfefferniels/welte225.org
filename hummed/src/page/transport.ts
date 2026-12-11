@@ -275,7 +275,7 @@ export class Transport {
 
   /** What an idea's passage is played as: the idea, how it is brought out, how loudly hummed over. */
   #keyOf(marked: Marked): string {
-    const emphasis = this.#page.emphasisOf(marked) ?? { ids: [], factor: 1, attenuation: 1 };
+    const emphasis = this.#page.emphasisOf(marked) ?? { ids: [], attenuation: 1 };
     return `${marked.remark.id} ${emphasisKey(emphasis)} ${this.#page.view.stage.played.hum ?? ''}`;
   }
 

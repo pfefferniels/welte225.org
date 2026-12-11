@@ -521,7 +521,7 @@ export const playedKey = ({ elaboration, factor, hum }: Played): string =>
 
 /** The emphasis of what is played: everything exaggerated by its factor, nothing named; none at ×1. */
 export const exaggeration = ({ elaboration, factor }: Played): Emphasis | undefined =>
-  elaboration === PIECE && factor > 1 ? { ids: [], factor: 1, attenuation: 1, base: factor } : undefined;
+  elaboration === PIECE && factor > 1 ? { ids: [], attenuation: 1, base: factor } : undefined;
 
 /** What the roll shows at a place of the fader, and what is played from the line there. */
 export interface Stage {
