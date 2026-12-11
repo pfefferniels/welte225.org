@@ -4200,7 +4200,7 @@
       "id": "3229b4c1-7f81-4217-8130-4b81866c84c3",
       "name": "InsertDynamics",
       "options": {
-        "from": 15120,
+        "from": 15840,
         "to": 16920,
         "guides": {
           "dataType": "Map",
@@ -4214,11 +4214,11 @@
         "scope": "global"
       },
       "elements": [
-        "dynamics_15120",
+        "dynamics_15840",
         "dynamics_16920"
       ],
       "range": {
-        "from": 15120,
+        "from": 15840,
         "to": 16920
       }
     },
@@ -4935,15 +4935,15 @@
           "dataType": "Map",
           "value": []
         },
-        "from": 38520,
+        "from": 38160,
         "to": 38880
       },
       "elements": [
-        "dynamics_38520",
+        "dynamics_38160",
         "dynamics_38880"
       ],
       "range": {
-        "from": 38520,
+        "from": 38160,
         "to": 38880
       }
     },
@@ -6684,15 +6684,15 @@
             ]
           ]
         },
-        "from": 73440,
+        "from": 73080,
         "to": 75600
       },
       "elements": [
-        "dynamics_73440",
+        "dynamics_73080",
         "dynamics_75600"
       ],
       "range": {
-        "from": 73440,
+        "from": 73080,
         "to": 75600
       }
     },
@@ -9361,7 +9361,7 @@
       "name": "InsertDynamics",
       "options": {
         "from": 14040,
-        "to": 15120,
+        "to": 15840,
         "guides": {
           "dataType": "Map",
           "value": [
@@ -9379,11 +9379,11 @@
       },
       "elements": [
         "dynamics_14040",
-        "dynamics_15120"
+        "dynamics_15840"
       ],
       "range": {
         "from": 14040,
-        "to": 15120
+        "to": 15840
       }
     },
     {
@@ -9506,15 +9506,15 @@
           "value": []
         },
         "from": 37440,
-        "to": 38520
+        "to": 38160
       },
       "elements": [
         "dynamics_37440",
-        "dynamics_38520"
+        "dynamics_38160"
       ],
       "range": {
         "from": 37440,
-        "to": 38520
+        "to": 38160
       }
     },
     {
@@ -9650,15 +9650,36 @@
           ]
         },
         "from": 69840,
-        "to": 73440
+        "to": 72720
       },
       "elements": [
         "dynamics_69840",
-        "dynamics_73440"
+        "dynamics_72720"
       ],
       "range": {
         "from": 69840,
-        "to": 73440
+        "to": 72720
+      }
+    },
+    {
+      "id": "f0327744-9c8c-4d5e-89b7-9c596c6d6c84",
+      "name": "InsertDynamics",
+      "options": {
+        "scope": "global",
+        "guides": {
+          "dataType": "Map",
+          "value": []
+        },
+        "from": 72720,
+        "to": 73080
+      },
+      "elements": [
+        "dynamics_72720",
+        "dynamics_73080"
+      ],
+      "range": {
+        "from": 72720,
+        "to": 73080
       }
     },
     {
@@ -10377,6 +10398,51 @@
       }
     },
     {
+      "id": "4e130b33-3a56-4722-809d-de327fd200aa",
+      "name": "MakeChoice",
+      "options": {
+        "scope": "global",
+        "from": 15120,
+        "to": 15840,
+        "prefer": "#take-755d411a-0ba4-4f59-90a7-f231be3e66ad",
+        "aspect": "velocity"
+      },
+      "range": {
+        "from": 15120,
+        "to": 15840
+      }
+    },
+    {
+      "id": "ca715480-e03e-4024-aef4-f4dfdaca6067",
+      "name": "MakeChoice",
+      "options": {
+        "scope": "global",
+        "from": 38160,
+        "to": 38880,
+        "prefer": "#take-755d411a-0ba4-4f59-90a7-f231be3e66ad",
+        "aspect": "velocity"
+      },
+      "range": {
+        "from": 38160,
+        "to": 38880
+      }
+    },
+    {
+      "id": "a820465f-b2e8-44b7-9c6e-10452fa3f314",
+      "name": "MakeChoice",
+      "options": {
+        "scope": "global",
+        "from": 72720,
+        "to": 73080,
+        "prefer": "#take-755d411a-0ba4-4f59-90a7-f231be3e66ad",
+        "aspect": "velocity"
+      },
+      "range": {
+        "from": 72720,
+        "to": 73080
+      }
+    },
+    {
       "id": "a8f69fe1-619d-4996-82a5-dd87a094769f",
       "name": "MakeChoice",
       "options": {
@@ -10992,14 +11058,14 @@
       "id": "ee29477f-1b22-4ae8-8faf-1c0091772918",
       "name": "Describe",
       "options": {
-        "text": "Hinspielen auf c",
+        "text": "Hinspielen auf a″",
         "about": {
           "kind": "arrow",
           "from": 14040,
-          "to": 15480,
+          "to": 15840,
           "notes": [
             "n115d2p7",
-            "n18bx34c"
+            "n104mme9"
           ]
         },
         "model": null,
@@ -11012,21 +11078,21 @@
       },
       "range": {
         "from": 14040,
-        "to": 15120
+        "to": 15840
       }
     },
     {
       "id": "b1300a25-c157-4941-8afe-3969e84f881d",
       "name": "Describe",
       "options": {
-        "text": "„Aufweichen“: Decrescendo und Arpeggio zum a″",
+        "text": "„Aufweichen“: Arpeggio und Decrescendo ab dem a″",
         "about": {
           "kind": "arrow",
-          "from": 15120,
+          "from": 15840,
           "to": 16920,
           "notes": [
-            "n18bx34c",
-            "n104mme9"
+            "n104mme9",
+            "nt5mh08"
           ]
         },
         "model": null,
@@ -11039,7 +11105,7 @@
         ]
       },
       "range": {
-        "from": 15120,
+        "from": 15840,
         "to": 16920
       }
     },
@@ -11792,7 +11858,7 @@
         ]
       },
       "range": {
-        "from": 38520,
+        "from": 38160,
         "to": 40320
       }
     },
@@ -12915,7 +12981,7 @@
         "about": {
           "kind": "span",
           "from": 69840,
-          "to": 73440,
+          "to": 72720,
           "notes": []
         },
         "model": null,
@@ -12928,7 +12994,7 @@
       },
       "range": {
         "from": 69840,
-        "to": 73440
+        "to": 72720
       }
     },
     {
@@ -13047,10 +13113,10 @@
         "text": "hin zum Quartsextakkord",
         "about": {
           "kind": "arrow",
-          "from": 73440,
+          "from": 73080,
           "to": 76680,
           "notes": [
-            "n1kq1vgo",
+            "n8io0h4",
             "n1fo3s7x"
           ]
         },
@@ -13067,7 +13133,7 @@
         ]
       },
       "range": {
-        "from": 73440,
+        "from": 73080,
         "to": 76320
       }
     },
@@ -13872,6 +13938,41 @@
       "range": {
         "from": 10080,
         "to": 10080
+      }
+    },
+    {
+      "id": "ee265f9a-c99f-4798-8c65-2e0b7c4e2e57",
+      "name": "Describe",
+      "options": {
+        "text": "Anstieg zum Spitzenton nach R1.1 (vgl. Aufnahme 1913)",
+        "about": {
+          "kind": "notes",
+          "from": 3960,
+          "to": 73080,
+          "notes": [
+            "nv84jxp",
+            "n1nt4vth",
+            "n104mme9",
+            "n1nt4vth-rend2",
+            "n104mme9-rend2",
+            "n8io0h4"
+          ]
+        },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": [],
+        "pointsTo": [
+          "dd26cc87-ce1e-47f6-afd8-1562ac0dc5a6",
+          "4e130b33-3a56-4722-809d-de327fd200aa",
+          "ca715480-e03e-4024-aef4-f4dfdaca6067",
+          "a820465f-b2e8-44b7-9c6e-10452fa3f314"
+        ],
+        "draft": true
+      },
+      "range": {
+        "from": 3960,
+        "to": 73080
       }
     },
     {

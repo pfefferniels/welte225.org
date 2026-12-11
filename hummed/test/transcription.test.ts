@@ -50,7 +50,7 @@ describe('roll', () => {
     assert.deepEqual([taken?.onset, taken?.end, taken?.velocity], [90.514, 91.098, 35]);
     // the other notes stay as R4 reads them
     assert.equal(chosen.notes.length, roll.notes.length);
-    assert.equal(chosen.notes.filter((n) => JSON.stringify(n) !== JSON.stringify(of(roll, n.id))).length, 34);
+    assert.equal(chosen.notes.filter((n) => JSON.stringify(n) !== JSON.stringify(of(roll, n.id))).length, 46);
   });
 
   it('lets the narrowest choice decide each aspect, the first of them where several reach a note', () => {

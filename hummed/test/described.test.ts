@@ -173,7 +173,7 @@ describe('the ideas of the work file', () => {
   const scoreIds = new Set([...msm.matchAll(/<note\b[^>]*\sxml:id="([^"]*)"/g)].map((m) => m[1]));
 
   it('are 112, each with its words and its place', () => {
-    assert.equal(describing.length, 120);
+    assert.equal(describing.length, 121);
     assert.equal(remarks.length, 112);
     assert.equal(new Set(remarks.map((remark) => remark.id)).size, 112);
     // said of what was made by hand, but one, turned into a step of its own, whose call it owns
@@ -418,8 +418,8 @@ describe('the corrections’ texts', () => {
 
   it('are of the work file’s corrections: its choices of take, its pedals’ lines and its global changes of the velocities', () => {
     assert.deepEqual([...correctionsIn(calls)], ['choice', 'mapping', 'shift', 'line']);
-    // the real one: the seven choices, the 37 shifts and the soft pedal's three corrections
-    assert.equal(corrections.size, 47);
+    // the real one: the ten choices, the 37 shifts and the soft pedal's three corrections
+    assert.equal(corrections.size, 50);
   });
   it('are the remarks every call of which is a correction; the rest are ideas', () => {
     const work = {
@@ -472,7 +472,7 @@ describe('the corrections’ texts', () => {
   });
   it('in the work file point to its corrections, and are read as their texts', () => {
     const texts = remarksOf(work, corrections).corrections;
-    assert.equal(texts.length, 8);
+    assert.equal(texts.length, 9);
     for (const { id, calls } of texts) {
       assert.ok(calls.length > 0, id);
       for (const call of calls) assert.ok(corrections.has(call), `${id}: ${call}`);

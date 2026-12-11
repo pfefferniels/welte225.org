@@ -183,22 +183,26 @@ describe('every note with its readings', () => {
       assert.ok(!n.differs.includes('onset') && !n.differs.includes('duration'), n.id);
   });
   it('takes the preferred take’s reading, but R1.1’s velocity or timing where a choice of some notes or a stretch does', () => {
-    // the velocity of some notes of bar 2, of two named notes and of bars 3 and 4, and the timing of one
-    // note, which R1.1 punches otherwise; a choice of R4's timing of one note changes nothing
+    // the velocity of some notes of bar 2, of two named notes, of bars 3 and 4 and of the climbs of
+    // bars 6, 6′ and 18, and the timing of one note, which R1.1 punches otherwise; a choice of R4's
+    // timing of one note changes nothing
     const loud = (n: LayerNote): boolean =>
       n.date !== null &&
       ((n.date >= 3960 && n.date <= 4320) ||
         (n.date >= 6480 && n.date <= 10800) ||
+        (n.date >= 15120 && n.date <= 15840) ||
+        (n.date >= 38160 && n.date <= 38880) ||
+        (n.date >= 72720 && n.date <= 73080) ||
         ['n1nv0ztz', 'n105patq'].includes(n.id));
     for (const n of layers.notes) {
       if (n.base === null) continue;
       assert.equal(n.velocityFrom, loud(n) ? R11 : R4, n.id);
       assert.equal(n.base, n.id === 'n1w4q0p7' ? R11 : R4, n.id);
     }
-    assert.equal(layers.notes.filter((n) => n.velocityFrom === R11).length, 39);
+    assert.equal(layers.notes.filter((n) => n.velocityFrom === R11).length, 53);
     assert.equal(
       layers.notes.filter((n) => n.velocityFrom === R11 && n.differs.includes('velocity')).length,
-      33,
+      45,
     );
     const timed = note('n1w4q0p7');
     assert.deepEqual(timed.differs, ['hole', 'onset', 'duration']);

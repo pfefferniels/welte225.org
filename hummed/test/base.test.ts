@@ -587,7 +587,7 @@ describe('the captions', () => {
   it('say what the base text is: the roll as read, each note as the preferred take reads it, but where a choice takes the other’s', () => {
     assert.equal(
       baseIdle(layers, names).where,
-      'The roll as it was read, before any modification: 463 notes as R4 reads them, but the loudness of 39 notes and the onset and length of 1 note as R1.1 reads them.',
+      'The roll as it was read, before any modification: 463 notes as R4 reads them, but the loudness of 53 notes and the onset and length of 1 note as R1.1 reads them.',
     );
     assert.match(
       readingsIdle(layers, names).where,
