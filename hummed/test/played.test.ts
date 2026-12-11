@@ -52,7 +52,8 @@ function assertKeys(piano: readonly PictureNote[], keys: readonly Key[], what: s
   piano.forEach((note, k) => {
     const key = keys[k];
     assert.equal(note.pitch, key.pitch, `${what}, key ${k}`);
-    assert.equal(note.velocity, key.velocity, `${what}, key ${k}`);
+    // the plan was computed on another machine, which may round the last bit otherwise
+    assert.ok(Math.abs(note.velocity - key.velocity) < 1e-9, `${what}, key ${k} velocity`);
     // a plan's time is the performance's, in seconds, after the silence before the music
     assert.ok(Math.abs(note.on / 1000 + PAD_MS / 1000 - key.on) < 1e-9, `${what}, key ${k} on`);
     assert.ok(Math.abs(note.off / 1000 + PAD_MS / 1000 - key.off) < 1e-9, `${what}, key ${k} off`);
