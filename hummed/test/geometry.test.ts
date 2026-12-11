@@ -11,6 +11,7 @@ import {
   fitted,
   HULL,
   hullOf,
+  limited,
   loudness,
   loudnessScale,
   MARGIN,
@@ -65,10 +66,26 @@ describe('loudness', () => {
   });
   it('keeps notes visible however soft and bounded however loud', () => {
     assert.equal(tallness(scale, 0.001), 0.3);
-    assert.equal(tallness(scale, 1e6), 6);
+    assert.ok(tallness(scale, 1e6) < 4.5 && tallness(scale, 1e6) > 4.4);
     assert.equal(solidity(scale, 0.001), 0.3);
     assert.equal(solidity(scale, 1e6), 1);
     assert.ok(solidity(scale, 50) > solidity(scale, 25));
+  });
+  it('gives way beyond the 98th percentile: smoothly, ever louder ever taller, never past the ceiling', () => {
+    for (const height of [0.3, 1, 2, 3]) assert.equal(limited(height), height);
+    const slope = (limited(3 + 1e-6) - limited(3)) / 1e-6;
+    assert.ok(Math.abs(slope - 1) < 1e-4);
+    const heights = [3.5, 4, 5, 6, 9, 20, 100].map(limited);
+    heights.forEach((height, k) => {
+      assert.ok(height < 4.5);
+      if (k > 0) assert.ok(height > heights[k - 1]);
+    });
+    // the roll exaggerated, an idea brought out on top: up to velocity 127 at a scale this steep
+    const steep = { level: 37, perOctave: 4.6 };
+    const loud = [63, 80, 100, 127].map((velocity) => tallness(steep, velocity));
+    loud.forEach((height, k) => {
+      assert.ok(height < 4.5 && (k === 0 || height > loud[k - 1]));
+    });
   });
   it('copes with a single velocity throughout', () => {
     const flat = loudnessScale([30, 30, 30]);

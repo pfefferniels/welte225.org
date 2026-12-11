@@ -1,7 +1,7 @@
 // The canvas the roll is drawn on: its layout, zoom and scroll, the mapping from time, staff position
 // and velocity to pixels, and the page's colours. RollView sets it; every painter reads it.
 import type { Ms } from '../shared/units.ts';
-import { clamp, lerp, solidity, tallness, type LoudnessScale, type Rect, type Rows } from './geometry.ts';
+import { lerp, limited, solidity, tallness, type LoudnessScale, type Rect, type Rows } from './geometry.ts';
 import type { PedalKind, Sounded } from './rendering.ts';
 
 /** The height of a row of remarks about the whole piece, and of the ruler. */
@@ -13,8 +13,8 @@ export const PEDAL_ROW = PEDAL + 4;
 /** How far the roll scrolls past its end. */
 export const AFTER = 60;
 
-/** The least and the most a note's height in proportion to its velocity is, in notes at the scale's level. */
-const EVEN = [0.15, 4] as const;
+/** The least a note's height in proportion to its velocity is, in notes at the scale's level. */
+const LEAST_EVEN = 0.15;
 
 /** The pedal rows drawn, in order: each pedal's kind and its label. */
 export type PedalRows = readonly (readonly [PedalKind, string])[];
@@ -175,12 +175,15 @@ export class Sheet {
    * A note's box in its position's row: the louder, the taller and the more solid. Its height is as
    * the loudness scale has it, which tells the louder notes apart and draws the softer ones alike;
    * or, as far as `even` says, in proportion to its velocity, which tells the softer ones apart too.
+   * Either is limited alike (geometry.ts: `limited`), so that no note is drawn too tall.
    */
   rect(note: { readonly step: number }, sounded: Sounded, even = 0): NoteRect {
     const tall = tallness(this.scale, sounded.velocity);
     const h =
       this.rows.unit *
-      (even <= 0 ? tall : lerp(tall, clamp(sounded.velocity / this.scale.level, EVEN[0], EVEN[1]), even));
+      (even <= 0
+        ? tall
+        : lerp(tall, limited(Math.max(LEAST_EVEN, sounded.velocity / this.scale.level)), even));
     return {
       x: this.x(sounded.ms),
       y: this.y(note.step) - h / 2,
