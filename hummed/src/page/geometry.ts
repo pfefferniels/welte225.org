@@ -49,9 +49,30 @@ export function loudnessScale(velocities: readonly number[]): LoudnessScale {
 /** Rows a velocity lies above the scale's level (negative: below). */
 export const loudness = (scale: LoudnessScale, velocity: number): number =>
   scale.perOctave * Math.log2(Math.max(velocity, 1) / scale.level);
-/** A note's height, in units of a note at the level. */
+
+/**
+ * Where a note's height starts to give way, and what it gives way towards, in units of a note at the
+ * scale's level. Up to the knee, the 98th percentile of the roll as played, a height is drawn as it
+ * is; what lies beyond is compressed, as a limiter compresses peaks.
+ */
+const KNEE = 3;
+const CEILING = 4.5;
+
+/**
+ * A height limited: as it is up to `KNEE`, beyond it ever more gently towards `CEILING`, which it
+ * never reaches. The scale is the roll's, and a level that exaggerates the dynamics, an idea brought
+ * out on top, goes far beyond it; so a louder note is still taller than a softer one, but none is
+ * taller than the ceiling. Smooth at the knee, where it rises as steeply as the height does.
+ */
+export function limited(height: number): number {
+  if (height <= KNEE) return height;
+  const over = (height - KNEE) / (CEILING - KNEE);
+  return KNEE + ((CEILING - KNEE) * over) / (1 + over);
+}
+
+/** A note's height, in units of a note at the level: at least a little, at most as `limited` allows. */
 export const tallness = (scale: LoudnessScale, velocity: number): number =>
-  clamp(1 + loudness(scale, velocity), 0.3, 6);
+  limited(Math.max(0.3, 1 + loudness(scale, velocity)));
 /** A note's opacity: the louder, the more solid. */
 export const solidity = (scale: LoudnessScale, velocity: number): number =>
   clamp(0.7 + 0.15 * loudness(scale, velocity), 0.3, 1);
