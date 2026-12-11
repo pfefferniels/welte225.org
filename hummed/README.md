@@ -148,8 +148,8 @@ slowly; only once they are gone do the corrections come, close to their stop. Fo
 the track before it (`ALONE`) nothing of the ideas shows.
 
 From the corrections on everything is drawn on the piano roll, every note in its staff row, as tall
-as its velocity rather than on the roll's loudness scale, which draws every note softer than pp alike
-(`sheet.ts`, `rect`), and each way to the next stop undoes one step of what the reconstruction did
+as its velocity rather than logarithmically, which draws the softest notes alike (`sheet.ts`,
+`rect`; at most as tall as velocity 127 is drawn, `geometry.ts`, `tallness`), and each way to the next stop undoes one step of what the reconstruction did
 with the roll, while the reason for it is written over the roll (`base-roll.ts`, `base-reasons.ts`);
 a little either side of each stop (`STILL`) nothing changes. The corrections are a region of the
 track named Modifications, as none of them mends a misreading of the roll, with a stop for each
