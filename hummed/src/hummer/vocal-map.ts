@@ -49,7 +49,7 @@ const BREAK = { most: 90, share: 0.5 } as const;
  * Consonants that articulate a note as the piano's touch does: a detached note begins with a 'd',
  * the tongue closed up to `D_CLOSURE` before it and the lungs pushing behind it for `D_PRESS`; a
  * portato or a repeated note with an 'n', the tongue closed `N_CLOSURE`, the voice going on through
- * the nose. Only the tongue tip moves (articulators.ts).
+ * the nose, but not out of a rolled chord (`ROLL`). Only the tongue tip moves (articulators.ts).
  */
 const D_CLOSURE: Ms = 80;
 const D_PRESS: Ms = 50;
@@ -61,13 +61,13 @@ const STOP_LEAST: Ms = 30;
  * arpeggio stands for the singer's gliding pitch (Sprau 2023, p. 32 f.), the voice goes over to the new
  * note as the roll goes up, arriving with it, within the interval. But it hums to itself, not to be
  * heard: it keeps to the note before through the first `share` of the roll and through at least `hold`
- * of that note, and only then goes over. Where it strikes the note again (a pulse and an 'n'), it does
- * so there and seeks the pitch over the rest of the roll, as at the beginning of a new syllable: cercar
- * la nota, or to the same pitch vibrar la voce (p. 28), sinking a little on the 'n', whose closed
- * tongue all but silences the hum, and coming back up out of it: `dipPerS` semitones for each second
- * of the roll, at most `dipMost`, the slight undershoot that is the rule (p. 137; the whole tone Sprau
- * hears only with strong rubato is for an audience). A roll shorter than `least` is struck all but at
- * once.
+ * of that note, and only then goes over. Where it strikes the note again, it does so there with a
+ * pulse of breath alone, no 'n': the tongue keeps still and the mouth as it is, closed or open on its
+ * "a", and the voice seeks the pitch over the rest of the roll: cercar la nota, or to the same pitch
+ * vibrar la voce (p. 28), sinking a little and coming back up, the larynx's re-attack from below:
+ * `dipPerS` semitones for each second of the roll, at most `dipMost`, the slight undershoot that is
+ * the rule (p. 137; the whole tone Sprau hears only with strong rubato is for an audience). A roll
+ * shorter than `least` is struck all but at once.
  */
 const ROLL = { least: 25, share: 0.5, hold: 0.75, dipPerS: 1, dipMost: 0.5 } as const;
 
@@ -390,7 +390,7 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
           depth: fixed(depth, 2),
           durationMs: Math.round(dur),
         });
-        add({ tag: 'consonant', date: struck, sound: 'n', durationMs: N_CLOSURE });
+        if (!roll) add({ tag: 'consonant', date: struck, sound: 'n', durationMs: N_CLOSURE });
       } else if (gap < -SLUR_FROM && !roll) glideMs = Math.round(clip(-gap * 0.5, 30, 120));
     }
     add({

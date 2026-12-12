@@ -109,7 +109,16 @@ describe('the voice', () => {
     const stops = voice.events.filter(
       (e) => e.tag === 'articulation' && e.type === 'stop' && !e.breaks,
     ).length;
-    const pulses = voice.events.filter((e) => e.tag === 'articulation' && e.type === 'pulse').length;
+    // a pulse with an 'n', but out of a rolled chord the pulse alone
+    const rolled = voice.events.flatMap((e) =>
+      e.tag === 'pitch' && e.roll ? [e.note.onMs - e.roll.ms] : [],
+    );
+    const pulses = voice.events.filter(
+      (e) =>
+        e.tag === 'articulation' &&
+        e.type === 'pulse' &&
+        !rolled.some((b) => Math.abs(voice.clock.toMs(e.date) + e.durationMs - b) < 1),
+    ).length;
     assert.equal(consonants.filter((c) => c.sound === 'd').length, stops);
     assert.equal(consonants.filter((c) => c.sound === 'n').length, pulses);
     assert.ok(consonants.length >= 10);
@@ -206,20 +215,22 @@ describe('the voice', () => {
       const span = p.note.onMs - before.note.onMs;
       assert.ok(p.roll.ms <= 0.25 * span + 1, p.id);
     });
-    // struck again where the voice goes over, not at the roll's top: every 'n' where a note begins or
-    // the voice goes over to it, and a repeated note's where the voice goes over
+    // struck again where the voice goes over, not at the roll's top, and with a pulse of breath
+    // alone: every pulse ends where a note begins or the voice goes over to it, a repeated note's
+    // where the voice goes over, and no 'n' where it does
     const begins = pitches.map((p) => p.note.onMs - (p.roll?.ms ?? 0));
+    const pulses = voice.events.flatMap((e) =>
+      e.tag === 'articulation' && e.type === 'pulse' ? [voice.clock.toMs(e.date) + e.durationMs] : [],
+    );
     const ns = voice.events.flatMap((e) =>
       e.tag === 'consonant' && e.sound === 'n' ? [voice.clock.toMs(e.date)] : [],
     );
-    const at = (t: number): boolean => begins.some((b) => Math.abs(t - b) < 1);
-    assert.ok(ns.every(at));
+    const near = (ts: number[], b: number): boolean => ts.some((t) => Math.abs(t - b) < 1);
+    assert.ok(pulses.every((t) => near(begins, t)));
     pitches.forEach((p, i) => {
-      if (p.roll && p.roll.dipSt > 0)
-        assert.ok(
-          ns.some((t) => Math.abs(t - begins[i]) < 1),
-          p.id,
-        );
+      if (!p.roll) return;
+      assert.ok(!near(ns, begins[i]), p.id);
+      if (p.roll.dipSt > 0) assert.ok(near(pulses, begins[i]), p.id);
     });
   });
 

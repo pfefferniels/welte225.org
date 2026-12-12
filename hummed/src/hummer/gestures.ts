@@ -433,8 +433,8 @@ function pitchLine(
     let t = start;
     if (p.roll) {
       // from where the pitch is, as long as the voice goes over, so that the pitch is there with the
-      // note; to the same pitch a little down by two fifths of the way, about as the 'n' opens, and
-      // back up, slowing as it comes to the pitch
+      // note; to the same pitch a little down by two fifths of the way, as the breath comes back
+      // after its pulse, and back up, slowing as it comes to the pitch
       const last = f0.at(-1);
       const from = last ? last.value + (last.slope * (last.end - last.start)) / 1000 : p.st;
       const there = Math.min(next, t + p.on - p.roll.from);
