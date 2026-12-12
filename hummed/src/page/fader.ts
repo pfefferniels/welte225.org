@@ -214,14 +214,17 @@ interface Ramp {
  * them; how far each correction is undone, in the order of their stops (0 made, 1 undone: a shift's
  * notes grow back to as loud as they were before it, the mapping's every note shrinks or grows to
  * as loud as it was read) and the takes have come apart (each reading in the colour of the copy its
- * take stands for); and how much of each one's reason is shown meanwhile: each correction's (its
- * shifts' hulls and texts over their notes, or the mapping's caption), and the choice's with the
- * copies' colours.
+ * take stands for); out of the fork, how far the take of the branch stands alone (`alone`: only its
+ * readings, every one in its copy's colour, nothing of the other take's and nothing of the choice
+ * between them, which is made only where the branches meet); and how much of each one's reason is
+ * shown meanwhile: each correction's (its shifts' hulls and texts over their notes, or the mapping's
+ * caption), and the choice's with the copies' colours.
  */
 export interface Rests {
   readonly shown: number;
   readonly undone: readonly number[];
   readonly apart: number;
+  readonly alone: number;
   readonly said: {
     readonly steps: readonly number[];
     readonly choice: number;
@@ -233,6 +236,7 @@ interface RestsWay {
   readonly shown: Ramp;
   readonly undone: readonly Ramp[];
   readonly apart: Ramp;
+  readonly alone: Ramp;
   readonly said: { readonly steps: readonly Ramp[]; readonly choice: Ramp };
 }
 
@@ -265,6 +269,7 @@ const NOTHING_RESTS: RestsWay = {
   shown: held(0),
   undone: eachStep(() => held(0)),
   apart: held(0),
+  alone: held(0),
   said: { steps: eachStep(() => held(0)), choice: held(0) },
 };
 /** Every correction undone, and nothing said of any. */
@@ -389,6 +394,7 @@ function fromStep(step: number): Way {
             : { from: 0, to: 1, over: [STILL, last ? LAST_UNDONE : UNDONE] },
       ),
       apart: held(0),
+      alone: held(0),
       said: {
         steps: eachStep((other) =>
           other === step
@@ -415,6 +421,7 @@ const FROM_BASE: Way = {
     shown: held(1),
     undone: ALL_UNDONE.undone,
     apart: { from: 0, to: 1, over: [STILL + QUICK, 1 - STILL] },
+    alone: held(0),
     said: {
       steps: ALL_UNDONE.steps,
       choice: { from: 0, to: 1, over: [STILL, STILL + QUICK] },
@@ -422,9 +429,15 @@ const FROM_BASE: Way = {
   },
 };
 
+/** Where on the way out of the fork the take of the branch stands alone, and its copy is nearer. */
+const ALONE_OUT = STILL + 1.5 * QUICK;
+
 /**
- * Out of the fork along either branch: the emulation is undone. The choice's text goes, the readings
- * of the take followed become the holes of its version, as long as the holes and none louder than
+ * Out of the fork along either branch: the branches meet only at the fork, where the choice between
+ * the takes is made, so on a branch there is only its take. Once the thumb has left the fork a
+ * little, the choice's text goes, and with it the other take's readings and the colour of both; every
+ * reading of the branch's take is drawn whole in its copy's colour. Then the emulation is undone:
+ * those readings become the holes of its version, as long as the holes and none louder than
  * another, and the paper comes.
  */
 const FROM_EMULATION: Way = {
@@ -433,9 +446,10 @@ const FROM_EMULATION: Way = {
     shown: held(1),
     undone: ALL_UNDONE.undone,
     apart: held(1),
+    alone: { from: 0, to: 1, over: [STILL, ALONE_OUT] },
     said: {
       steps: ALL_UNDONE.steps,
-      choice: { from: 1, to: 0, over: [STILL, STILL + 1.5 * QUICK] },
+      choice: { from: 1, to: 0, over: [STILL, ALONE_OUT] },
     },
   },
 };
@@ -453,10 +467,13 @@ export const WAYS: readonly Way[] = [
 export const WORDS_SHOWN = 0.5;
 
 /**
- * For each way, how far along it a place is nearer the next stop: half way, and on the way from the
- * ideas where they are gone and the corrections begin to come.
+ * For each way, how far along it a place is nearer the next stop: half way; on the way from the
+ * ideas where they are gone and the corrections begin to come; out of the fork where the branch's
+ * take stands alone.
  */
-export const TURNS: readonly number[] = WAYS.map((way) => (way === FROM_IDEAS ? IDEAS_GONE : 0.5));
+export const TURNS: readonly number[] = WAYS.map((way) =>
+  way === FROM_IDEAS ? IDEAS_GONE : way === FROM_EMULATION ? ALONE_OUT : 0.5,
+);
 
 /** The stop a place is nearest, on the branch taken. */
 export const nearest = (at: number, branch = 0): number => {
@@ -560,6 +577,7 @@ export function stageAt(at: number, branch = 0): Stage {
       shown: along(way.rests.shown, gone),
       undone: way.rests.undone.map((ramp) => along(ramp, gone)),
       apart: along(way.rests.apart, gone),
+      alone: along(way.rests.alone, gone),
       said: {
         steps: way.rests.said.steps.map((ramp) => along(ramp, gone)),
         choice: along(way.rests.said.choice, gone),

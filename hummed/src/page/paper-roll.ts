@@ -1,6 +1,6 @@
 // A copy's paper on the roll (paper.ts, holes.ts, scans.ts): which copy the fader is at or heading
 // to, the paper's vertical layout and scroll as the roll is laid out, zoomed and scrolled, and its
-// drawing over what remains of the takes' emulations (base-roll.ts).
+// drawing over what remains of the emulation where the branches meet (base-roll.ts).
 import { paintRests, type Found, type Hung, type RestsFrame } from './base-roll.ts';
 import type { Base } from './base.ts';
 import { STOPS, type Stage } from './fader.ts';
@@ -152,6 +152,7 @@ export class PaperOnRoll {
     if (!paper || !on || !band) return readings;
     const drawn = paintCopy(sheet, band, paper, on.copy, {
       gone: on.gone,
+      alone: frame.rests.alone,
       base,
       scans: this.#scans,
       pointed: this.hole,

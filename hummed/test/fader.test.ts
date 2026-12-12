@@ -281,7 +281,10 @@ describe('the fader’s table', () => {
       assert.equal(nearest(stop + 0.49), stop);
       assert.equal(nearest(stop + 0.51), stop + 1);
     }
-    assert.equal(nearest(FORK + 0.4, 1), FORK);
+    // out of the fork, where the branch's take stands alone
+    assert.equal(nearest(FORK + TURNS[FORK] - 1e-3, 1), FORK);
+    assert.equal(nearest(FORK + TURNS[FORK] + 1e-3, 1), endOf(1));
+    assert.ok(stageAt(FORK + TURNS[FORK], 1).rests.alone === 1);
     assert.equal(nearest(FORK + 0.6, 0), endOf(0));
     assert.equal(nearest(FORK + 0.6, 1), endOf(1));
     assert.equal(nearest(99, 1), endOf(1));
@@ -297,31 +300,35 @@ const [BASE, EMULATED] = (['base', 'emulated'] as const).map((the) =>
 const CORRECTIONS = STEPS.map((_, step) => CORRECTED + step);
 const LAST = BASE - 1;
 /**
- * What the stops after the ideas show at a stage, as a list: shown, each correction undone, apart;
- * and the reasons of each correction and of the choice.
+ * What the stops after the ideas show at a stage, as a list: shown, each correction undone, apart,
+ * alone; and the reasons of each correction and of the choice.
  */
-const restsAt = ({ rests: { shown, undone, apart, said } }: Stage): number[] => [
+const restsAt = ({ rests: { shown, undone, apart, alone, said } }: Stage): number[] => [
   shown,
   ...undone,
   apart,
+  alone,
   ...said.steps,
   said.choice,
 ];
-/** The same as it is at a stop: shown, the corrections up to `undone` undone, apart; what is said. */
+/** The same as it is at a stop: shown, the corrections up to `undone` undone, apart, alone; what is said. */
 const restsOf = ({
   undone = 0,
   apart = 0,
+  alone = 0,
   said = -1,
   choice = 0,
 }: {
   undone?: number;
   apart?: number;
+  alone?: number;
   said?: number;
   choice?: number;
 }): number[] => [
   1,
   ...STEPS.map((_, step) => (step < undone ? 1 : 0)),
   apart,
+  alone,
   ...STEPS.map((_, step) => (step === said ? 1 : 0)),
   choice,
 ];
@@ -393,7 +400,7 @@ describe('what the roll shows along the fader, and what is played', () => {
     assert.deepEqual(restsAt(stageAt(BASE)), restsOf({ undone: all }));
     assert.deepEqual(restsAt(stageAt(EMULATED)), restsOf({ undone: all, apart: 1, choice: 1 }));
     for (const branch of [0, 1])
-      assert.deepEqual(restsAt(stageAt(END, branch)), restsOf({ undone: all, apart: 1 }));
+      assert.deepEqual(restsAt(stageAt(END, branch)), restsOf({ undone: all, apart: 1, alone: 1 }));
   });
   it('leads out of the fork to the copy of the branch taken, the readings becoming its holes as far as the way is gone', () => {
     for (const branch of [0, 1]) {
@@ -591,18 +598,25 @@ describe('what the roll shows along the fader, and what is played', () => {
     assert.equal(stageAt(BASE + 0.12).rests.said.choice, 1);
     assert.ok(stageAt(BASE + 0.5).rests.apart < 0.5 && stageAt(BASE + 0.6).rests.apart > 0.5);
   });
-  it('undoes the emulation out of the fork along either branch, the choice’s text going and no other said', () => {
+  it('has on either branch its take alone, the choice between them made only where they meet, and undoes the emulation', () => {
+    // nowhere before the fork does a take stand alone
+    for (let at = 0; at <= FORK; at += 0.05) assert.equal(stageAt(at).rests.alone, 0, `at ${at}`);
     for (const branch of [0, 1]) {
       let before = stageAt(FORK, branch);
+      assert.deepEqual([before.rests.alone, before.rests.said.choice], [0, 1]);
       for (let step = 1; step <= 100; step++) {
         const gone = step / 100;
         const stage = stageAt(FORK + gone, branch);
+        const { apart, alone, said } = stage.rests;
         assert.ok(stage.move >= before.move && stage.move - before.move < 0.04, `at ${gone}`);
-        assert.equal(stage.rests.apart, 1, `at ${gone}`);
-        assert.ok(stage.rests.said.choice <= before.rests.said.choice, `at ${gone}`);
+        assert.equal(apart, 1, `at ${gone}`);
+        // the take comes to stand alone as the choice's text goes
+        assert.ok(alone >= before.rests.alone && Math.abs(alone + said.choice - 1) < 1e-9, `at ${gone}`);
         before = stage;
       }
-      assert.equal(stageAt(FORK + 0.5, branch).rests.said.choice, 0);
+      // alone a little out of the fork, well before the readings have become the holes
+      assert.equal(stageAt(FORK + 0.2, branch).rests.alone, 1);
+      assert.ok(stageAt(FORK + 0.2, branch).move < 0.25);
     }
   });
   it('shows the pedals as each take reads them from the corrections on: no pedal is corrected', () => {

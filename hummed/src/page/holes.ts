@@ -2,11 +2,13 @@
 // over the copy's scan (scans.ts). Over the scan only outlines are drawn: holes marked came or went,
 // the hole pointed at, and dashed, holes the paper lacks. Where there is no scan the holes
 // themselves are drawn, notes dark and expression grey. Coming from the emulation, the readings of
-// the copy's take turn into its holes: as long as the holes, as tall as one another.
+// the copy's take, alone on its branch and each in its copy's colour, turn into its holes: as long as
+// the holes, as tall as one another; a reading no hole of the copy stands for fades as the paper
+// comes.
 //
 // The band fills the sheet's height until, zoomed in, a millimetre across would be drawn smaller
 // than one along; from there it keeps the paper's proportions and scrolls vertically.
-import { ASIDE, lookOf, readingRect } from './base-roll.ts';
+import { ASIDE, comeForward, copyColour, lookOf, readingRect } from './base-roll.ts';
 import type { Base } from './base.ts';
 import { clamp, lerp, type Rect } from './geometry.ts';
 import type { Track } from './layers/types.ts';
@@ -155,6 +157,8 @@ function paintTracks(sheet: Sheet, band: Band, amount: number): void {
 export interface CopyFrame {
   /** How far the fader has come from the emulation, 0 to 1. */
   readonly gone: number;
+  /** How far the copy's take stands alone, its readings each whole and in its copy's colour (`Rests`). */
+  readonly alone: number;
   /** The takes' readings, which turn into the holes. */
   readonly base: Base | null;
   readonly scans: Scans;
@@ -172,7 +176,7 @@ export function paintCopy(
   band: Band,
   paper: Paper,
   copy: PaperCopy,
-  { gone, base, scans, pointed, now }: CopyFrame,
+  { gone, alone, base, scans, pointed, now }: CopyFrame,
 ): { things: (Rect & { readonly thing: Thing })[]; papered: number } {
   const { c, palette, width } = sheet;
   const show = ease(gone);
@@ -192,15 +196,19 @@ export function paintCopy(
   const inkOf = (hole: Hole): readonly [string, number] =>
     hole.key ? [palette.ink, 0.85] : [palette.muted, 0.62];
 
-  // the readings of the copy's take move to their holes and become them
+  // the readings of the copy's take move to their holes and become them; one without a hole fades
   const moved = new Set<Hole>();
   if (gone < 1 && base && copy.take >= 0) {
+    const own = copyColour(sheet, copy.take);
+    const forward = comeForward(alone);
     for (const note of base.readings.notes) {
       const reading = note.readings[copy.take];
-      const hole = copy.readFrom.get(note.id);
-      if (!reading || !hole || hole.lacking) continue;
-      moved.add(hole);
-      const [a, b] = [readingRect(sheet, note, reading), rectOf(hole)];
+      if (!reading) continue;
+      const found = copy.readFrom.get(note.id);
+      const hole = found && !found.lacking ? found : null;
+      if (hole) moved.add(hole);
+      const a = readingRect(sheet, note, reading);
+      const b = hole ? rectOf(hole) : a;
       const r = {
         x: lerp(a.x, b.x, show),
         y: lerp(a.y, b.y, show),
@@ -209,13 +217,15 @@ export function paintCopy(
       };
       if (!sheet.seen(r.x - 4, r.x + r.w + 4)) continue;
       // a note's corners rounding into a hole's ends
-      const corner = lerp(2.5, tall / 2, show);
-      // a reading set aside, faint and dashed, comes forward as the hole it was read from
-      const { colour, taken, alike } = lookOf(sheet, note, copy.take);
-      const solid = taken || alike;
-      boxes.fill(colour, (solid ? 1 : ASIDE) * a.ink * (1 - show), r, corner);
-      if (!solid) boxes.stroke(colour, 0.95 * (1 - show), 1, 'fine', r, corner);
-      boxes.fill(inkOf(hole)[0], inkOf(hole)[1] * show * (1 - papered), r, corner);
+      const corner = hole ? lerp(2.5, tall / 2, show) : 2.5;
+      // as the emulation has it where the branches meet, then alone: a reading set aside or read
+      // alike comes forward whole, in its copy's colour
+      const look = lookOf(sheet, note, copy.take);
+      const solid = look.taken || look.alike;
+      const colour = sheet.mix(look.colour, own, forward);
+      boxes.fill(colour, lerp(solid ? 1 : ASIDE, 1, forward) * a.ink * (1 - show), r, corner);
+      if (!solid) boxes.stroke(colour, 0.95 * (1 - show) * (1 - forward), 1, 'fine', r, corner);
+      if (hole) boxes.fill(inkOf(hole)[0], inkOf(hole)[1] * show * (1 - papered), r, corner);
     }
   }
 

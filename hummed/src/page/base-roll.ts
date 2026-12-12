@@ -4,9 +4,11 @@
 // Corrections to Base Text the corrections are undone: each note a shift softened grows back into
 // the dotted outline of its loudness as mapped, inside its shift's hull; then every note shrinks or
 // grows as the mapping is undone, to as loud as it was read. From Base Text to Emulation the choice
-// is undone: a note the takes read alike turns the colour of both, one they read otherwise the
-// colour of the copy whose take the base text follows, and the reading set aside comes out of it,
-// dashed, in the other copy's colour, where that take has it. The pedals come apart the same way.
+// is undone, the general one and the local ones alike: a note the takes read alike turns the colour
+// of both, one they read otherwise the colour of the copy whose take the base text follows, as that
+// take reads it, and the reading set aside comes out of it, dashed, in the other copy's colour,
+// where that take has it. The pedals come apart the same way. The branches meet at Emulation: out
+// along one, what is not its take's gives way (`alone`), and its readings the paper draws (holes.ts).
 // What is said over the notes, the reasons, base-reasons.ts draws.
 import type { Hearing } from './audition.ts';
 import type { Base, BasedPress, Read, ReadNote } from './base.ts';
@@ -17,6 +19,15 @@ import { paintBox, type Drawn } from './notes.ts';
 import type { ThingAt } from './pointer.ts';
 import { PEDAL, type NoteRect, type PedalRows, type Sheet } from './sheet.ts';
 import type { Signature } from './staff.ts';
+
+/**
+ * How much of what is not a branch's take remains as it stands alone (`Rests`): it gives way over the
+ * first half, before the take comes forward over the second (`comeForward`), so that the copies'
+ * colours are never seen through one another.
+ */
+export const givenWay = (alone: number): number => clamp(1 - 2 * alone, 0, 1);
+/** How far a branch's take has come forward, whole and in its copy's colour, as it stands alone. */
+export const comeForward = (alone: number): number => clamp(2 * alone - 1, 0, 1);
 
 /** The opacity of a reading set aside's fill, relative to the one taken, where it is drawn alone. */
 export const ASIDE = 0.3;
@@ -216,7 +227,7 @@ export function paintRests(
   signature: Signature,
 ): Found & { readonly hung: readonly Hung[] } {
   const { c, palette } = sheet;
-  const { shown, undone, apart, said } = frame.rests;
+  const { shown, undone, apart, alone, said } = frame.rests;
   const { readings, corrected } = base;
   const { steps, changes } = corrected;
   const whole = frame.whole ?? 1;
@@ -234,6 +245,9 @@ export function paintRests(
   const mapped = madeOf(steps.findIndex(({ mappings }) => mappings.length > 0));
   // while a correction's reason is said, the notes its shifts do not reach stand back
   const shifting = steps.map(({ shifts }, step) => (shifts.length > 0 ? saidOf(step) : 0));
+  // on a branch, what is not its take's: it gives way before its take comes forward alone
+  const others = without >= 0 ? givenWay(alone) : 1;
+  const forward = comeForward(alone);
 
   const placed: Placed[] = [];
   for (const note of readings.notes) {
@@ -259,8 +273,13 @@ export function paintRests(
       .reduce((sum, { change, step }) => sum + change * madeOf(step), 0);
     const reached = new Set(its.map(({ step }) => step));
     const back = Math.max(0, ...shifting.map((amount, step) => (reached.has(step) ? 0 : amount)));
-    // as the roll's own notes where they come from the ideas, then as tall as loud
-    const box = sheet.rect(written, { ms: gave.ms, msEnd: gave.msEnd, velocity }, shown);
+    // as the roll's own notes where they come from the ideas, then as tall as loud; as the takes come
+    // apart, as its take reads it, no other's choice in it
+    const box = between(
+      sheet.rect(written, { ms: gave.ms, msEnd: gave.msEnd, velocity }, shown),
+      readingRect(sheet, note, taken),
+      apart,
+    );
     const both = alike(note);
     // what the paper draws turning into its holes, this does not
     const papered = without >= 0 && (note.base === without || (both && note.readings[without] !== null));
@@ -277,7 +296,7 @@ export function paintRests(
       note,
       box: papered ? null : box,
       colour: sheet.mix(rollColour(sheet, note), lookOf(sheet, note, note.base).colour, apart),
-      alpha: lerp(frame.boxed(note), lerp(1, BACK, back), shown) * whole,
+      alpha: lerp(frame.boxed(note), lerp(1, BACK, back), shown) * whole * others,
       was: shifted ? sheet.rect(written, { ...gave, velocity: velocity - unmade }, shown) : null,
       outlined,
       aside,
@@ -361,7 +380,7 @@ export function paintRests(
   for (const { aside } of placed)
     for (const { r, colour } of aside) {
       c.strokeStyle = colour;
-      c.globalAlpha = apart * whole;
+      c.globalAlpha = apart * whole * others;
       sheet.rounded(r.x + 0.65, r.y + 0.65, Math.max(1, r.w - 1.3), Math.max(1, r.h - 1.3), 2);
       c.stroke();
     }
@@ -384,7 +403,8 @@ export function paintRests(
   }
   c.setLineDash([]);
 
-  // the base text's pedals as the roll's, giving way to each take's in its copy's colour
+  // the base text's pedals as the roll's, giving way to each take's in its copy's colour; on a branch,
+  // its take's alone, over the whole of each row
   const { preferred } = readings;
   paintPresses(sheet, pedals, [
     {
@@ -395,25 +415,18 @@ export function paintRests(
       to: 1,
       dashed: false,
     },
-    ...readings.presses.map((presses, take): Pressed =>
-      take === preferred
-        ? {
-            presses,
-            colour: copyColour(sheet, take),
-            alpha: 0.8 * apart * whole,
-            from: 0,
-            to: 0.45,
-            dashed: false,
-          }
-        : {
-            presses,
-            colour: copyColour(sheet, take),
-            alpha: 0.8 * apart * whole,
-            from: 0.55,
-            to: 1,
-            dashed: true,
-          },
-    ),
+    ...readings.presses.map((presses, take): Pressed => {
+      const [from, to] = take === preferred ? [0, 0.45] : [0.55, 1];
+      const own = take === without;
+      return {
+        presses,
+        colour: copyColour(sheet, take),
+        alpha: 0.8 * apart * whole * (own ? 1 : others),
+        from: own ? lerp(from, 0, forward) : from,
+        to: own ? lerp(to, 1, forward) : to,
+        dashed: take !== preferred && !(own && forward >= 0.5),
+      };
+    }),
   ]);
   c.globalAlpha = 1;
 
