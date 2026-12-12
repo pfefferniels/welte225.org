@@ -58,17 +58,18 @@ const N_CLOSURE: Ms = 80;
 const STOP_LEAST: Ms = 30;
 /**
  * A note struck at the top of a chord rolled up to it, the voice going on into it: as the pianist's
- * arpeggio stands for the singer's gliding pitch (Sprau 2023, p. 32 f.), the voice leaves the note
- * before as the roll begins, but no sooner than `keep` after that note began, and goes over to the new
- * one as the roll goes up, arriving with it, within the interval. Where it strikes the note again (a
- * pulse and an 'n'), it does so as the roll begins and seeks the pitch over the roll, as at the
- * beginning of a new syllable: cercar la nota, or to the same pitch vibrar la voce (p. 28), down and
- * back up, `dipPerS` semitones for each second of the roll, at most `dipMost`, a whole tone, which
- * Sprau hears only with strong rubato (a slight undershoot is the rule, p. 137). Not on the 'n'
- * itself, whose closed tongue all but silences the hum. A roll shorter than `least` is struck all but
- * at once.
+ * arpeggio stands for the singer's gliding pitch (Sprau 2023, p. 32 f.), the voice goes over to the new
+ * note as the roll goes up, arriving with it, within the interval. But it hums to itself, not to be
+ * heard: it keeps to the note before through the first `share` of the roll and through at least `hold`
+ * of that note, and only then goes over. Where it strikes the note again (a pulse and an 'n'), it does
+ * so there and seeks the pitch over the rest of the roll, as at the beginning of a new syllable: cercar
+ * la nota, or to the same pitch vibrar la voce (p. 28), sinking a little on the 'n', whose closed
+ * tongue all but silences the hum, and coming back up out of it: `dipPerS` semitones for each second
+ * of the roll, at most `dipMost`, the slight undershoot that is the rule (p. 137; the whole tone Sprau
+ * hears only with strong rubato is for an audience). A roll shorter than `least` is struck all but at
+ * once.
  */
-const ROLL = { least: 25, keep: 90, dipPerS: 4, dipMost: 2 } as const;
+const ROLL = { least: 25, share: 0.5, hold: 0.75, dipPerS: 1, dipMost: 0.5 } as const;
 
 export type VocalEvent =
   | { readonly tag: 'breath'; readonly date: Ticks; readonly duration: Ticks; readonly depth: number }
@@ -343,16 +344,20 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
       const same = n.pitch === before.pitch;
       const chord = byDate.get(date) ?? [];
       if (n.ornamented && chord.length > 1 && !leap && gap < STOP_FROM) {
-        const from = Math.max(Math.min(...chord.map((c) => c.onMs)), before.onsetMs + ROLL.keep);
+        const begins = Math.min(...chord.map((c) => c.onMs));
+        const from = Math.max(
+          n.onsetMs - (1 - ROLL.share) * (n.onsetMs - begins),
+          before.onsetMs + ROLL.hold * (n.onsetMs - before.onsetMs),
+        );
         const ms = n.onsetMs - from;
         if (ms > ROLL.least)
           roll = {
             ms: Math.round(ms),
-            dipSt: same ? fixed(Math.min(ROLL.dipMost, (ROLL.dipPerS * ms) / 1000), 2) : 0,
+            dipSt: same ? fixed(Math.min(ROLL.dipMost, (ROLL.dipPerS * (n.onsetMs - begins)) / 1000), 2) : 0,
           };
       }
-      // where the voice strikes the note: as the roll begins, else as the note does (a rolled chord's
-      // date falls elsewhere on the clock)
+      // where the voice strikes the note: where it goes over in the roll, else as the note does (a
+      // rolled chord's date falls elsewhere on the clock)
       const at = onMs - (roll?.ms ?? 0);
       const struck = clock.toTicks(at);
       if (gap >= STOP_FROM) {

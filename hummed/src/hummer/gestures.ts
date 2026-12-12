@@ -82,8 +82,8 @@ interface PitchEvent {
   /** A short slide across an overlap with the note before, from and to. */
   readonly glide: readonly [Ms, Ms] | null;
   /**
-   * Out of a chord rolled up to the note: where the roll begins, from which the voice goes over to the
-   * note, and how far below it dips on the way (vibrar la voce, on a repeated pitch).
+   * Out of a chord rolled up to the note: where in the roll the voice goes over to the note, and how
+   * far below it sinks on the way (vibrar la voce, on a repeated pitch).
    */
   readonly roll: { readonly from: Ms; readonly dipSt: number } | null;
   /** Where the voice falls silent before a step too wide to slide, or null. */
@@ -363,12 +363,12 @@ function effort(
  * The pitch line: for each sung note a target that holds still (a moving one would carry the pitch
  * past the next), taking over so that the pitch is half way there when the note is heard, or in the
  * middle of a slide. Out of a rolled chord the target moves instead, from where the pitch is to the
- * note's, starting as the roll begins and as long as it lasts, and stops on the note; to the same
- * pitch it goes down and comes back up (vibrar la voce). A breath-led note scoops up from below; a
- * note lands a little off its pitch, settles nearer it and, held, comes back to it, as a voice does
- * that hears itself against the piano; the pitch wobbles about it; a phrase's last note falls as the
- * voice lets go of it. `approximateness`, from 0 to 1, makes all of it later, further off, slower to
- * settle and wider.
+ * note's, as the voice goes over late in the roll, and stops on the note; to the same pitch it sinks a
+ * little and comes back up (vibrar la voce). A breath-led note scoops up from below; a note lands a
+ * little off its pitch, settles nearer it and, held, comes back to it, as a voice does that hears
+ * itself against the piano; the pitch wobbles about it; a phrase's last note falls as the voice lets go
+ * of it. `approximateness`, from 0 to 1, makes all of it later, further off, slower to settle and
+ * wider.
  */
 function pitchLine(
   pitches: readonly PitchEvent[],
@@ -432,15 +432,19 @@ function pitchLine(
     const off = random.normal(0, 1) * landSd;
     let t = start;
     if (p.roll) {
-      // from where the pitch is, as long as the roll lasts, so that the pitch is there with the note;
-      // to the same pitch down in the first third and back up as the roll goes on up
+      // from where the pitch is, as long as the voice goes over, so that the pitch is there with the
+      // note; to the same pitch a little down by two fifths of the way, about as the 'n' opens, and
+      // back up, slowing as it comes to the pitch
       const last = f0.at(-1);
       const from = last ? last.value + (last.slope * (last.end - last.start)) / 1000 : p.st;
       const there = Math.min(next, t + p.on - p.roll.from);
-      if (p.roll.dipSt > 0) {
-        const low = t + (there - t) / 3;
-        slide(t, low, from, p.st - p.roll.dipSt);
-        slide(low, there, p.st - p.roll.dipSt, p.st);
+      const dip = p.roll.dipSt;
+      if (dip > 0) {
+        const low = t + 0.4 * (there - t);
+        const near = t + 0.7 * (there - t);
+        slide(t, low, from, p.st - dip);
+        slide(low, near, p.st - dip, p.st - dip / 4);
+        slide(near, there, p.st - dip / 4, p.st);
       } else slide(t, there, from, p.st);
       t = there;
     }

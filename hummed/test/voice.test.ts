@@ -180,26 +180,30 @@ describe('the voice', () => {
   it('holds every pitch target still but across a roll: a sliding one would carry the pitch past the next', () => {
     const targets = pitchTargets(voice);
     assert.ok(targets.length > 500);
-    // across a roll one target slides to the note, or two down and up again to the same pitch, none
-    // so steep that the score would cut it short of where it is going
+    // across a roll one target slides to the note, or three down and up again, slowing, to the same
+    // pitch, none so steep that the score would cut it short of where it is going
     const rolls = voice.events.flatMap((e) => (e.tag === 'pitch' && e.roll ? [e.roll] : []));
     const sliding = targets.filter((g) => g.slope !== 0);
     assert.ok(rolls.length >= 10);
-    assert.equal(sliding.length, rolls.length + rolls.filter((r) => r.dipSt > 0).length);
+    assert.equal(sliding.length, rolls.length + 2 * rolls.filter((r) => r.dipSt > 0).length);
     assert.ok(sliding.every((g) => Math.abs(g.slope) < 80));
   });
 
-  it('goes over to a note out of a rolled chord as the roll goes: down and up again to the same pitch', () => {
+  it('goes over to a note out of a rolled chord late in the roll: a little down and up again to the same pitch', () => {
     const pitches = voice.events.flatMap((e) => (e.tag === 'pitch' ? [e] : []));
     pitches.forEach((p, i) => {
       if (!p.roll) return;
-      const same = i > 0 && pitches[i - 1].pitch === p.pitch;
-      // a slight undershoot, a whole tone at the most (Sprau 2023, p. 137)
-      assert.ok(same ? p.roll.dipSt > 0 && p.roll.dipSt <= 2 : p.roll.dipSt === 0, p.id);
+      const before = pitches[i - 1];
+      const same = before.pitch === p.pitch;
+      // a slight undershoot, half a semitone at the most: the voice hums to itself (Sprau 2023, p. 137)
+      assert.ok(same ? p.roll.dipSt > 0 && p.roll.dipSt <= 0.5 : p.roll.dipSt === 0, p.id);
       assert.ok(p.roll.ms > 25, p.id);
+      // and keeps to the note before for three quarters of it at least
+      const span = p.note.onMs - before.note.onMs;
+      assert.ok(p.roll.ms <= 0.25 * span + 1, p.id);
     });
-    // struck again as the roll begins, not at its top: every 'n' where a note or its roll begins, and
-    // a repeated note's where its roll does
+    // struck again where the voice goes over, not at the roll's top: every 'n' where a note begins or
+    // the voice goes over to it, and a repeated note's where the voice goes over
     const begins = pitches.map((p) => p.note.onMs - (p.roll?.ms ?? 0));
     const ns = voice.events.flatMap((e) =>
       e.tag === 'consonant' && e.sound === 'n' ? [voice.clock.toMs(e.date)] : [],
