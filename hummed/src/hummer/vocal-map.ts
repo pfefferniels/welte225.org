@@ -56,6 +56,19 @@ const D_PRESS: Ms = 50;
 const N_CLOSURE: Ms = 80;
 /** The shortest stop before a detached note. */
 const STOP_LEAST: Ms = 30;
+/**
+ * A note struck at the top of a chord rolled up to it, the voice going on into it: as the pianist's
+ * arpeggio stands for the singer's gliding pitch (Sprau 2023, p. 32 f.), the voice leaves the note
+ * before as the roll begins, but no sooner than `keep` after that note began, and goes over to the new
+ * one as the roll goes up, arriving with it, within the interval. Where it strikes the note again (a
+ * pulse and an 'n'), it does so as the roll begins and seeks the pitch over the roll, as at the
+ * beginning of a new syllable: cercar la nota, or to the same pitch vibrar la voce (p. 28), down and
+ * back up, `dipPerS` semitones for each second of the roll, at most `dipMost`, a whole tone, which
+ * Sprau hears only with strong rubato (a slight undershoot is the rule, p. 137). Not on the 'n'
+ * itself, whose closed tongue all but silences the hum. A roll shorter than `least` is struck all but
+ * at once.
+ */
+const ROLL = { least: 25, keep: 90, dipPerS: 4, dipMost: 2 } as const;
 
 export type VocalEvent =
   | { readonly tag: 'breath'; readonly date: Ticks; readonly duration: Ticks; readonly depth: number }
@@ -87,8 +100,11 @@ export type VocalEvent =
       readonly id: string;
       readonly note: Note;
       readonly pitch: number;
-      /** A slide up from the chord's first note: the note came out of a spread chord. */
-      readonly portamento: boolean;
+      /**
+       * The note came out of a chord rolled up to it (`ROLL`): the voice goes over to it in the `ms`
+       * before it, dipping `dipSt` below it on the way where the pitch is the same.
+       */
+      readonly roll?: { readonly ms: Ms; readonly dipSt: number };
       /** A short slide across an overlap with the note before. */
       readonly glideMs?: Ms;
       /** A step wider than a fourth: the voice is silent this long before the note, and reaches its pitch there. */
@@ -319,17 +335,26 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
       });
     }
 
-    let portamento = false;
+    let roll: { ms: Ms; dipSt: number } | undefined;
     let glideMs: Ms | undefined;
-    const chord = byDate.get(date) ?? [];
-    if (n.ornamented && chord.length > 1 && k > 0 && !v.breathBefore && !leap) {
-      const first = Math.min(...chord.map((c) => c.onMs));
-      portamento = n.onsetMs - first > 25;
-    }
     if (k > 0 && !v.breathBefore) {
       const before = melody[k - 1];
       const gap = n.onsetMs - before.keyOffMs;
       const same = n.pitch === before.pitch;
+      const chord = byDate.get(date) ?? [];
+      if (n.ornamented && chord.length > 1 && !leap && gap < STOP_FROM) {
+        const from = Math.max(Math.min(...chord.map((c) => c.onMs)), before.onsetMs + ROLL.keep);
+        const ms = n.onsetMs - from;
+        if (ms > ROLL.least)
+          roll = {
+            ms: Math.round(ms),
+            dipSt: same ? fixed(Math.min(ROLL.dipMost, (ROLL.dipPerS * ms) / 1000), 2) : 0,
+          };
+      }
+      // where the voice strikes the note: as the roll begins, else as the note does (a rolled chord's
+      // date falls elsewhere on the clock)
+      const at = onMs - (roll?.ms ?? 0);
+      const struck = clock.toTicks(at);
       if (gap >= STOP_FROM) {
         // detached: the lungs stop, then push again behind the tongue, which lets go with a 'd'
         add({
@@ -338,7 +363,12 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
           type: 'stop',
           durationMs: Math.round(Math.max(STOP_LEAST, gap - D_PRESS)),
         });
-        add({ tag: 'consonant', date, sound: 'd', durationMs: Math.round(Math.min(gap, D_CLOSURE)) });
+        add({
+          tag: 'consonant',
+          date: struck,
+          sound: 'd',
+          durationMs: Math.round(Math.min(gap, D_CLOSURE)),
+        });
         if (leap) breakMs = Math.round(gap);
       } else if (leap) {
         // too wide to slide: the voice breaks before the note
@@ -350,13 +380,13 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
         if (same) depth = Math.min(depth, 0.35);
         add({
           tag: 'articulation',
-          date: clock.toTicks(onMs - dur),
+          date: clock.toTicks(at - dur),
           type: 'pulse',
           depth: fixed(depth, 2),
           durationMs: Math.round(dur),
         });
-        add({ tag: 'consonant', date, sound: 'n', durationMs: N_CLOSURE });
-      } else if (gap < -SLUR_FROM && !portamento) glideMs = Math.round(clip(-gap * 0.5, 30, 120));
+        add({ tag: 'consonant', date: struck, sound: 'n', durationMs: N_CLOSURE });
+      } else if (gap < -SLUR_FROM && !roll) glideMs = Math.round(clip(-gap * 0.5, 30, 120));
     }
     add({
       tag: 'pitch',
@@ -364,7 +394,7 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
       id: n.id,
       note: n.note,
       pitch: n.pitch,
-      portamento,
+      ...(roll === undefined ? {} : { roll }),
       ...(glideMs === undefined ? {} : { glideMs }),
       ...(breakMs === undefined ? {} : { breakMs }),
     });

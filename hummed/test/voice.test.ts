@@ -132,11 +132,17 @@ describe('the voice', () => {
       }
       wide++;
       assert.ok(p.breakMs !== undefined && p.breakMs > 0, p.id);
-      assert.ok(!p.portamento && p.glideMs === undefined, p.id);
+      assert.ok(p.roll === undefined && p.glideMs === undefined, p.id);
     });
     // a detached step is silent already, behind its 'd'; any other the voice breaks
     const detached = pitches.filter((p) =>
-      voice.events.some((e) => e.tag === 'consonant' && e.sound === 'd' && e.date === p.date && p.breakMs),
+      voice.events.some(
+        (e) =>
+          e.tag === 'consonant' &&
+          e.sound === 'd' &&
+          Math.abs(voice.clock.toMs(e.date) - p.note.onMs) < 1 &&
+          p.breakMs,
+      ),
     );
     assert.ok(wide >= 9);
     assert.equal(breaks.length, wide - detached.length);
@@ -171,10 +177,42 @@ describe('the voice', () => {
     ].map((m) => ({ st: Number(m[1]), slope: Number(m[2]), tauMs: Number(m[3]) * 1000 }));
   };
 
-  it('holds every pitch target still: a sliding one would carry the pitch past the next', () => {
+  it('holds every pitch target still but across a roll: a sliding one would carry the pitch past the next', () => {
     const targets = pitchTargets(voice);
     assert.ok(targets.length > 500);
-    assert.ok(targets.every((g) => g.slope === 0));
+    // across a roll one target slides to the note, or two down and up again to the same pitch, none
+    // so steep that the score would cut it short of where it is going
+    const rolls = voice.events.flatMap((e) => (e.tag === 'pitch' && e.roll ? [e.roll] : []));
+    const sliding = targets.filter((g) => g.slope !== 0);
+    assert.ok(rolls.length >= 10);
+    assert.equal(sliding.length, rolls.length + rolls.filter((r) => r.dipSt > 0).length);
+    assert.ok(sliding.every((g) => Math.abs(g.slope) < 80));
+  });
+
+  it('goes over to a note out of a rolled chord as the roll goes: down and up again to the same pitch', () => {
+    const pitches = voice.events.flatMap((e) => (e.tag === 'pitch' ? [e] : []));
+    pitches.forEach((p, i) => {
+      if (!p.roll) return;
+      const same = i > 0 && pitches[i - 1].pitch === p.pitch;
+      // a slight undershoot, a whole tone at the most (Sprau 2023, p. 137)
+      assert.ok(same ? p.roll.dipSt > 0 && p.roll.dipSt <= 2 : p.roll.dipSt === 0, p.id);
+      assert.ok(p.roll.ms > 25, p.id);
+    });
+    // struck again as the roll begins, not at its top: every 'n' where a note or its roll begins, and
+    // a repeated note's where its roll does
+    const begins = pitches.map((p) => p.note.onMs - (p.roll?.ms ?? 0));
+    const ns = voice.events.flatMap((e) =>
+      e.tag === 'consonant' && e.sound === 'n' ? [voice.clock.toMs(e.date)] : [],
+    );
+    const at = (t: number): boolean => begins.some((b) => Math.abs(t - b) < 1);
+    assert.ok(ns.every(at));
+    pitches.forEach((p, i) => {
+      if (p.roll && p.roll.dipSt > 0)
+        assert.ok(
+          ns.some((t) => Math.abs(t - begins[i]) < 1),
+          p.id,
+        );
+    });
   });
 
   it('keeps as loosely to the pitch as the elaboration has it: closer where the table has it closer', () => {

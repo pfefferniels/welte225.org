@@ -275,7 +275,11 @@ again; the tests fail until it is.
 - where it is heard (`presence.ts`): where the dynamics or the tempo move or a note is accented; where
   the playing holds still it sinks back towards silence;
 - the decisions between notes (`vocal-map.ts`): breaths, scoops, slides, breaks wider than a fourth,
-  "n" and "d" consonants, the rare opening of the mouth to an "a";
+  "n" and "d" consonants, the rare opening of the mouth to an "a"; out of a rolled chord the voice
+  goes over to the note as the roll goes up, the arpeggio standing for the singer's gliding pitch
+  (Kilian Sprau, _Gleitende Tonhöhen auf klingenden Konsonanten_, 2023): where it strikes the note
+  again, it does so as the roll begins and seeks the pitch over the roll, on a repeated pitch dipping
+  below it and coming back up (vibrar la voce), the longer the roll the deeper, at most a whole tone;
 - the tiers and the two gestural scores, lips closed and lips open (`gestures.ts`, `gestural-score.ts`).
 
 Consonants and breaks move only the articulator concerned, the tongue tip or the velum, in the tract
