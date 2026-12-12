@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "node --test 'test/**/*.test.ts'",
+    "test": "node --import ./test/work.ts --test 'test/**/*.test.ts'",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm test",
     "bench": "node tools/bench.ts",
     "calibrate": "node tools/calibrate.ts",

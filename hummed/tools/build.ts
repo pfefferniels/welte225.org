@@ -26,10 +26,10 @@ await Promise.all([
     outfile: 'worker.js',
     banner: { js: banner('the voice, with espressivo (GPL-3.0-only, Niels Pfeffer)') },
   }),
-  // the roll, the site's front page (../index.html)
+  // the roll, the site's front page (../index.html), started once the work file is read
   build({
     ...common,
-    entryPoints: ['src/page/main.ts'],
+    entryPoints: ['src/page/start.ts'],
     outfile: 'page.js',
     banner: { js: banner('the roll described, with espressivo (GPL-3.0-only, Niels Pfeffer)') },
   }),

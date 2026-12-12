@@ -791,8 +791,8 @@ export class RollView {
   /**
    * What the stops after the ideas show, on the piano roll: the corrections coming once the ideas
    * have given way, the roll's own notes (as strongly as `light` has them, whatever share of the
-   * roll's notes it shows) becoming theirs; the corrections, the choice of take and the emulation
-   * undone one after the other, each with its reason; the take's readings turning into a copy's
+   * roll's notes it shows) becoming theirs; the corrections and the choice of take undone one after
+   * the other, each with its reason; then the emulation, the take's readings turning into a copy's
    * paper. Returns what can be pointed at.
    */
   #paintStops(now: number, light: Light): Found {
@@ -823,17 +823,16 @@ export class RollView {
         this.#shift,
       ),
     );
-    for (const [caption, amount] of this.#captions(base, rests.said, on?.copy.longer ?? null))
+    for (const [caption, amount] of this.#captions(base, rests.said))
       paintCaption(sheet, this.#texts.lettering, caption, amount, this.#over);
     return { rects: drawn.rects, things: [...drawn.things, ...texts] };
   }
 
   /**
-   * The captions over the roll, each with how much of it shows: why every note is mapped, why the
-   * base text follows the take it does and the colour of each copy, why a note sounds longer than
-   * its hole (`longer`: by how much, on the copy's paper) and how loud.
+   * The captions over the roll, each with how much of it shows: why every note is mapped, and why
+   * the base text follows the take it does and the colour of each copy.
    */
-  #captions(base: Base, said: Rests['said'], longer: { ms: Ms; mm: number } | null): [Caption, number][] {
+  #captions(base: Base, said: Rests['said']): [Caption, number][] {
     const { palette } = this.#sheet;
     const { choice, preferred } = base.readings;
     const text = (call: string | undefined): Remark | undefined =>
@@ -875,20 +874,6 @@ export class RollView {
         said.choice,
       ]);
     }
-    if (said.emulation > 0.01)
-      all.push([
-        {
-          said:
-            'A key sounds while its hole lies over the tracker bar' +
-            (longer
-              ? `: ${Math.round(longer.ms)} ms (${longer.mm.toFixed(1)} mm) longer than the hole`
-              : ': a little longer than the hole'),
-          figures: [
-            'How loud, no note’s hole says: the expression holes at the roll’s edges do, for each half of the keyboard',
-          ],
-        },
-        said.emulation,
-      ]);
     return all;
   }
 

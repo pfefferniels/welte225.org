@@ -5,13 +5,13 @@
 // of take, the emulation; then it forks into a branch for each take, each ending at the copy of the
 // roll its version is on (paper.ts). The track drawn of it (track.ts) knows nothing of what the
 // stops show.
-import work from '../../../mpm/work.json' with { type: 'json' };
 import { EMPHASIS, type Emphasis } from '../shared/emphasis.ts';
 import { voiceElaboration } from '../shared/mix.ts';
 import { ELABORATION, voiceDb } from '../shared/shape.ts';
 import { clamp, smoothstep } from './geometry.ts';
 import { correctionsIn, velocitiesIn } from './layers/corrections.ts';
 import { remarksOf } from './remarks.ts';
+import { work } from './work.ts';
 
 /**
  * A copy of the roll at the end of a branch: its siglum, the version its paper shows, and the
@@ -109,8 +109,8 @@ export function stepsOf(file: unknown): StepNamed[] {
   });
 }
 
-/** The corrections of the reconstruction as published, a stop each. */
-export const STEPS: readonly StepNamed[] = stepsOf(work);
+/** The corrections of the reconstruction as the work file has them when the page opens, a stop each. */
+export const STEPS: readonly StepNamed[] = stepsOf(work());
 
 /**
  * The names the corrections' stops had in the address while they were written here by hand, each
@@ -215,8 +215,8 @@ interface Ramp {
  * notes grow back to as loud as they were before it, the mapping's every note shrinks or grows to
  * as loud as it was read) and the takes have come apart (each reading in the colour of the copy its
  * take stands for); and how much of each one's reason is shown meanwhile: each correction's (its
- * shifts' hulls and texts over their notes, or the mapping's caption), the choice's with the
- * copies' colours, the emulation's.
+ * shifts' hulls and texts over their notes, or the mapping's caption), and the choice's with the
+ * copies' colours.
  */
 export interface Rests {
   readonly shown: number;
@@ -225,7 +225,6 @@ export interface Rests {
   readonly said: {
     readonly steps: readonly number[];
     readonly choice: number;
-    readonly emulation: number;
   };
 }
 
@@ -234,7 +233,7 @@ interface RestsWay {
   readonly shown: Ramp;
   readonly undone: readonly Ramp[];
   readonly apart: Ramp;
-  readonly said: { readonly steps: readonly Ramp[]; readonly choice: Ramp; readonly emulation: Ramp };
+  readonly said: { readonly steps: readonly Ramp[]; readonly choice: Ramp };
 }
 
 /**
@@ -266,7 +265,7 @@ const NOTHING_RESTS: RestsWay = {
   shown: held(0),
   undone: eachStep(() => held(0)),
   apart: held(0),
-  said: { steps: eachStep(() => held(0)), choice: held(0), emulation: held(0) },
+  said: { steps: eachStep(() => held(0)), choice: held(0) },
 };
 /** Every correction undone, and nothing said of any. */
 const ALL_UNDONE = { undone: eachStep(() => held(1)), steps: eachStep(() => held(0)) };
@@ -399,7 +398,6 @@ function fromStep(step: number): Way {
               : held(0),
         ),
         choice: held(0),
-        emulation: held(0),
       },
     },
   };
@@ -420,15 +418,14 @@ const FROM_BASE: Way = {
     said: {
       steps: ALL_UNDONE.steps,
       choice: { from: 0, to: 1, over: [STILL, STILL + QUICK] },
-      emulation: held(0),
     },
   },
 };
 
 /**
- * Out of the fork along either branch: the emulation is undone. The readings of the take followed
- * become the holes of its version, as long as the holes and none louder than another, and the paper
- * comes; the emulation's text says why a note sounds longer than its hole and how loud.
+ * Out of the fork along either branch: the emulation is undone. The choice's text goes, the readings
+ * of the take followed become the holes of its version, as long as the holes and none louder than
+ * another, and the paper comes.
  */
 const FROM_EMULATION: Way = {
   ...ACROSS,
@@ -439,7 +436,6 @@ const FROM_EMULATION: Way = {
     said: {
       steps: ALL_UNDONE.steps,
       choice: { from: 1, to: 0, over: [STILL, STILL + 1.5 * QUICK] },
-      emulation: { from: 0, to: 1, over: [STILL + 1.5 * QUICK, 0.3], back: [0.85, 0.97] },
     },
   },
 };
@@ -567,7 +563,6 @@ export function stageAt(at: number, branch = 0): Stage {
       said: {
         steps: way.rests.said.steps.map((ramp) => along(ramp, gone)),
         choice: along(way.rests.said.choice, gone),
-        emulation: along(way.rests.said.emulation, gone),
       },
     },
   };

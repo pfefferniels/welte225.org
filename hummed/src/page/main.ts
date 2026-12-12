@@ -3,7 +3,7 @@
 // wires the page together: the roll (roll.ts), what plays (transport.ts), what is drawn for the
 // line (line-levels.ts) and for the chosen idea (local.ts), a correction heard (audition.ts), the
 // panels (panels.ts), the pointer and the keys (input.ts), the fader (fader.ts, track.ts) and the
-// loading.
+// loading. It starts once the work file is read (start.ts).
 import { element } from '../shared/dom.ts';
 import type { Emphasis } from '../shared/emphasis.ts';
 import { fetchedText } from '../shared/files.ts';
@@ -46,6 +46,7 @@ import { Track } from './track.ts';
 import { Transport } from './transport.ts';
 import type { Marked } from './types.ts';
 import { Under, type Pointed } from './under.ts';
+import { work as workFile } from './work.ts';
 
 /** How long the fader's thumb rests at a place before what plays goes on as it has it there. */
 const RESTING: Ms = 300;
@@ -503,13 +504,13 @@ window.addEventListener('hashchange', () => {
 /* ---------- loading ---------- */
 
 async function load(): Promise<void> {
-  const [msm, mei, mpm, workJson] = await Promise.all([
+  const [msm, mei, mpm] = await Promise.all([
     fetchedText('../mpm/score.msm'),
     fetchedText('../mpm/transcription.mei'),
     fetchedText('../mpm/performance.mpm'),
-    fetchedText('../mpm/work.json'),
   ]);
-  const work = JSON.parse(workJson) as unknown;
+  // read before the page started (start.ts)
+  const work = workFile();
   described = assemble({ msm, mei, mpm, work });
   beneath.given(described, { msm, mei, work });
   performable({ msm, mpm });

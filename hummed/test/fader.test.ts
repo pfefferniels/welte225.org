@@ -298,7 +298,7 @@ const CORRECTIONS = STEPS.map((_, step) => CORRECTED + step);
 const LAST = BASE - 1;
 /**
  * What the stops after the ideas show at a stage, as a list: shown, each correction undone, apart;
- * and the reasons of each correction, of the choice, of the emulation.
+ * and the reasons of each correction and of the choice.
  */
 const restsAt = ({ rests: { shown, undone, apart, said } }: Stage): number[] => [
   shown,
@@ -306,7 +306,6 @@ const restsAt = ({ rests: { shown, undone, apart, said } }: Stage): number[] => 
   apart,
   ...said.steps,
   said.choice,
-  said.emulation,
 ];
 /** The same as it is at a stop: shown, the corrections up to `undone` undone, apart; what is said. */
 const restsOf = ({
@@ -325,7 +324,6 @@ const restsOf = ({
   apart,
   ...STEPS.map((_, step) => (step === said ? 1 : 0)),
   choice,
-  0,
 ];
 const NOTHING = restsOf({}).map(() => 0);
 
@@ -556,7 +554,7 @@ describe('what the roll shows along the fader, and what is played', () => {
           if (other !== step && other !== step + 1) assert.equal(amount, 0, `at ${stop + gone}, ${other}`);
         });
         if (!last && said.steps[step + 1] > 0) assert.equal(undone[step], 1, `at ${stop + gone}`);
-        assert.ok(said.choice + said.emulation === 0, `at ${stop + gone}`);
+        assert.equal(said.choice, 0, `at ${stop + gone}`);
         before = stage;
       }
       assert.deepEqual(
@@ -582,14 +580,18 @@ describe('what the roll shows along the fader, and what is played', () => {
       );
       assert.ok(apart >= before.rests.apart && apart - before.rests.apart < 0.05, `at ${gone}`);
       if (apart > 0) assert.equal(said.choice, 1, `at ${gone}`);
-      assert.equal(said.steps.reduce((sum, amount) => sum + amount, 0) + said.emulation, 0, `at ${gone}`);
+      assert.equal(
+        said.steps.reduce((sum, amount) => sum + amount, 0),
+        0,
+        `at ${gone}`,
+      );
       before = stage;
     }
     // the choice's text is there before anything comes apart, and the takes are half apart past half way
     assert.equal(stageAt(BASE + 0.12).rests.said.choice, 1);
     assert.ok(stageAt(BASE + 0.5).rests.apart < 0.5 && stageAt(BASE + 0.6).rests.apart > 0.5);
   });
-  it('undoes the emulation out of the fork along either branch, under the emulation’s text, which goes as the paper comes', () => {
+  it('undoes the emulation out of the fork along either branch, the choice’s text going and no other said', () => {
     for (const branch of [0, 1]) {
       let before = stageAt(FORK, branch);
       for (let step = 1; step <= 100; step++) {
@@ -597,12 +599,10 @@ describe('what the roll shows along the fader, and what is played', () => {
         const stage = stageAt(FORK + gone, branch);
         assert.ok(stage.move >= before.move && stage.move - before.move < 0.04, `at ${gone}`);
         assert.equal(stage.rests.apart, 1, `at ${gone}`);
-        // the choice's text goes before the emulation's comes
-        assert.ok(stage.rests.said.choice * stage.rests.said.emulation === 0, `at ${gone}`);
+        assert.ok(stage.rests.said.choice <= before.rests.said.choice, `at ${gone}`);
         before = stage;
       }
-      assert.equal(stageAt(FORK + 0.5, branch).rests.said.emulation, 1);
-      assert.equal(stageAt(END, branch).rests.said.emulation, 0);
+      assert.equal(stageAt(FORK + 0.5, branch).rests.said.choice, 0);
     }
   });
   it('shows the pedals as each take reads them from the corrections on: no pedal is corrected', () => {
