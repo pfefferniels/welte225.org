@@ -402,13 +402,13 @@ function heardAt(stage: Stage): { readonly short: string; readonly words: string
 }
 
 /**
- * Over the fader's thumb, what the piece is played as from the line, as long as the ideas have not
- * given way; after that the stop it is nearest, a correction or the emulation. The others are named
- * by their groups, or beside the branches' ends.
+ * Under the fader's thumb, what the piece is played as from the line, as long as the ideas have not
+ * given way; after that the stop it is nearest, a correction, or the emulation up to the fork. The
+ * others are named by their groups, and on a branch its end's name, beside it, says where it leads.
  */
 function showNote(stage: Stage): void {
   const { shows, label } = STOPS[track.stop];
-  const named = shows.the === 'corrected' || shows.the === 'emulated';
+  const named = shows.the === 'corrected' || (shows.the === 'emulated' && track.at <= FORK);
   track.note = heardAt(stage)?.short ?? (named ? label : null);
 }
 

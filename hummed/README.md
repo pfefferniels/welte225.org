@@ -140,9 +140,9 @@ voice, the ideas and the corrections (Editorial Modifications) are regions of th
 rows of stops (`region`): each is named over a bracket as long as the stretch where the thumb is
 nearest one of its stops, and its stops have no tick. Base Text and Emulation are the group Roll
 Text, whose bracket reaches on to the branches' ends; the ends are named by their copies, St2 and
-Wi1, beside them. A bubble over the thumb says where it is: while the ideas last, what is played
+Wi1, beside them. A bubble under the thumb says where it is: while the ideas last, what is played
 from the line (`melody and accompaniment`, or how much the piece is exaggerated, e.g. `1.37×`), and
-after them the correction or the emulation the thumb is nearest (`main.ts`, `showNote`).
+after them the correction the thumb is nearest, or the emulation up to the fork (`main.ts`, `showNote`).
 
 On the way from Ideas the roll shows how the piece is played: up to `GIVING_WAY` the ideas' words
 are drawn as large and heavy as the piece is exaggerated (×1.9: 1.15 times as large and thickened by

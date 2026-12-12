@@ -6,7 +6,7 @@
 // longer than its bracket runs on, and the next one moves aside), and a click on a name goes to its
 // first stop. A group can be a region rather than a row of stops: its
 // bracket is as long as the stretch where the thumb is nearest one of its stops, and they have no tick.
-// Over the thumb a word the page gives can stand in a bubble that points at it, and goes with it: the
+// Under the thumb a word the page gives can stand in a bubble that points at it, and goes with it: the
 // stops are named there, if at all.
 //
 // Where stops have branches, the track forks after its last stop in a line: the upper branch goes
@@ -38,12 +38,11 @@ export interface TrackListeners {
 const SVG = 'http://www.w3.org/2000/svg';
 /**
  * Room on either side of the line (on the right, at least: the ends' names stand there); the heights
- * of the groups' brackets and of the line. Under the brackets, over the line, the bubble over the
- * thumb has room clear of the groups' names.
+ * of the groups' brackets and of the line, close under them: the bubble stands under the thumb.
  */
 const PAD = 12;
 const BRACKET = 15;
-const LINE = 45;
+const LINE = 30;
 /** The lower branch: how far under the line it runs, and over how wide a kink it gets there. */
 const DROP = 20;
 const KINK = 14;
@@ -64,7 +63,7 @@ const NAME_GAP = 4;
 /** How far a region's bracket keeps from where the next one's begins. */
 const INSET = 3;
 /**
- * The bubble over the thumb: its height, the room on either side of its word, the radius of its
+ * The bubble under the thumb: its height, the room on either side of its word, the radius of its
  * corners, its point's half width and height, and how far the point keeps from the thumb.
  */
 const BUBBLE = 15;
@@ -108,7 +107,7 @@ export class Track {
   #wanted: number | null = null;
   #fill: SVGPathElement | null = null;
   #thumb: SVGCircleElement | null = null;
-  /** The word over the thumb, if any, and its bubble: its shape, its text and how wide that is. */
+  /** The word under the thumb, if any, and its bubble: its shape, its text and how wide that is. */
   #note: string | null = null;
   #bubble: {
     readonly group: SVGGElement;
@@ -202,7 +201,7 @@ export class Track {
   get branch(): number {
     return this.#branch;
   }
-  /** A word to stand over the thumb, in a bubble that points at it; null for none. */
+  /** A word to stand under the thumb, in a bubble that points up at it; null for none. */
   set note(word: string | null) {
     if (word === this.#note) return;
     this.#note = word;
@@ -513,24 +512,32 @@ export class Track {
     bubble.wide = this.#note === null ? 0 : bubble.word.getComputedTextLength();
   }
 
-  /** The bubble over the thumb, its point at it, as wide as its word and kept within the line's ends. */
+  /**
+   * The bubble under the thumb, its point at it, as wide as its word and kept within the line's ends;
+   * up to the fork, kept short of where the lower branch drops away under the line.
+   */
   #placeNote(): void {
     const bubble = this.#bubble;
     if (!bubble || this.#note === null) return;
     const [x, y] = [this.#x(this.#at), this.#y(this.#at, this.#branch)];
     const wide = Math.min(bubble.wide + 2 * BUBBLE_PAD, this.#width);
-    const left = clamp(x - wide / 2, 0, this.#width - wide);
+    // short of the fork, unless the thumb is at it, and then no further than the point needs
+    const end =
+      this.#ends.length > 1 && this.#at <= this.#fork
+        ? Math.min(this.#width, Math.max(this.#x(this.#fork), x + ROUND + POINT))
+        : this.#width;
+    const left = clamp(x - wide / 2, 0, end - wide);
     const right = left + wide;
-    const tip = y - THUMB - OVER;
-    const bottom = tip - POINT_HIGH;
-    const top = bottom - BUBBLE;
+    const tip = y + THUMB + OVER;
+    const top = tip + POINT_HIGH;
+    const bottom = top + BUBBLE;
     // the point clear of the corners
     const at = clamp(x, left + ROUND + POINT, right - ROUND - POINT);
     const corner = (to: string): string => `A${ROUND} ${ROUND} 0 0 1 ${to}`;
     bubble.shape.setAttribute(
       'd',
-      `M${left + ROUND} ${top}H${right - ROUND}${corner(`${right} ${top + ROUND}`)}V${bottom - ROUND}` +
-        `${corner(`${right - ROUND} ${bottom}`)}H${at + POINT}L${at} ${tip}L${at - POINT} ${bottom}` +
+      `M${left + ROUND} ${top}H${at - POINT}L${at} ${tip}L${at + POINT} ${top}H${right - ROUND}` +
+        `${corner(`${right} ${top + ROUND}`)}V${bottom - ROUND}${corner(`${right - ROUND} ${bottom}`)}` +
         `H${left + ROUND}${corner(`${left} ${bottom - ROUND}`)}V${top + ROUND}${corner(`${left + ROUND} ${top}`)}Z`,
     );
     bubble.word.setAttribute('x', String((left + right) / 2));
