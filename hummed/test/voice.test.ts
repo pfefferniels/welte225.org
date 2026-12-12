@@ -113,12 +113,16 @@ describe('the voice', () => {
     assert.equal(consonants.filter((c) => c.sound === 'd').length, stops);
     assert.equal(consonants.filter((c) => c.sound === 'n').length, pulses);
     assert.ok(consonants.length >= 10);
-    // the tongue tip alone, moved in the tract states: no consonant gesture moves the whole mouth
+    // the tongue tip alone, moved in the tract states, and for an 'n' the velum, low so that the voice
+    // goes on through the nose where the lips are parted: no consonant gesture moves the whole mouth
     // (beside them the tongue's way to the "a" where the mouth opens)
     const tips = voice.moves.filter((m) => m.to !== TONGUE_A && m.to !== VELUM_SHUT);
     assert.equal(tips.length, consonants.length);
     assert.doesNotMatch(voice.closedScore, /tt-alveolar-closure/);
-    assert.ok(tips.every((m) => Object.keys(m.to).every((p) => ['TTX', 'TTY', 'TS3'].includes(p))));
+    assert.ok(tips.every((m) => Object.keys(m.to).every((p) => ['TTX', 'TTY', 'TS3', 'VO'].includes(p))));
+    const nasal = tips.filter((m) => m.to.VO !== undefined);
+    assert.equal(nasal.length, consonants.filter((c) => c.sound === 'n').length);
+    assert.ok(nasal.every((m) => (m.to.VO ?? 0) > 0));
   });
 
   it('slides no further than a fourth: a wider step it breaks, silent before the note', () => {

@@ -546,15 +546,21 @@ export function gestures(input: GesturesInput): Gestures {
   for (const e of eventsOf(events, 'air')) sigh(tiers, T(e.date), T(e.date + e.durationTicks), e.depth);
 
   // consonants: the tongue tip closes at the ridge behind the teeth and lets go as the note begins,
-  // moved in the tract states (articulators.ts). For an 'n' the velum stays low and the voice goes on
-  // through the nose; for a 'd' the velum closes (its target early by its lag), so that the air
-  // pressed behind the tongue bursts out as it lets go. The tongue's way to the "a" comes first, so
-  // that a consonant's tongue tip still closes on top of it.
+  // moved in the tract states (articulators.ts). For an 'n' the velum stays low, or lowers where the
+  // lips are parted (their tube has it shut), and the voice goes on through the nose, as in "na": else
+  // the tongue would shut the voice off behind the open lips; for a 'd' the velum closes (its target
+  // early by its lag), so that the air pressed behind the tongue bursts out as it lets go. The
+  // tongue's way to the "a" comes first, so that a consonant's tongue tip still closes on top of it.
   const moves: ArticulatorMove[] = tongueMoves(timed('mouth'));
+  const nose = (t: Ms): number => velum.findLast(([at]) => at <= t)?.[1].value ?? 0;
   for (const e of eventsOf(events, 'consonant')) {
     const on = T(e.date);
     const close = on - e.durationMs;
-    moves.push({ to: TONGUE_TIP_CLOSURE, from: close, until: on });
+    moves.push({
+      to: e.sound === 'n' ? { ...TONGUE_TIP_CLOSURE, VO: nose(close) } : TONGUE_TIP_CLOSURE,
+      from: close,
+      until: on,
+    });
     if (e.sound !== 'd') continue;
     const velum = lagOf(TIME_CONSTANT_MS.velum);
     tiers.velic = splice(tiers.velic, close - 20 - velum, on + 15 - velum, 0);
