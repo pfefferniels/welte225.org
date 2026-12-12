@@ -178,7 +178,7 @@
       #fader {
         display: block;
         width: 100%;
-        height: 76px;
+        height: 91px;
         overflow: visible;
         cursor: pointer;
         touch-action: none;
@@ -186,24 +186,6 @@
         -webkit-user-select: none;
         outline: none;
         font-size: 12px;
-      }
-      /* over the fader, what the piece is played as from the line: at the right, clear of the regions' names */
-      .mix .heard {
-        position: absolute;
-        top: 5px;
-        right: 14px;
-        max-width: 45%;
-        text-align: right;
-        overflow: hidden;
-        color: var(--faint);
-        font-size: 11px;
-        letter-spacing: 0.02em;
-        white-space: nowrap;
-        text-overflow: ellipsis;
-        pointer-events: none;
-      }
-      .mix .heard[hidden] {
-        display: none;
       }
       #fader .group {
         fill: var(--faint);
@@ -269,6 +251,19 @@
       }
       #fader:focus-visible .thumb {
         stroke-width: 3.5;
+      }
+      /* over the thumb, in a bubble that points at it, what the piece is played as from the line */
+      #fader .note {
+        pointer-events: none;
+      }
+      #fader .note path {
+        fill: var(--fg);
+      }
+      #fader .note text {
+        fill: var(--bg);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.02em;
       }
 
       /* the branch as radio buttons, for the keyboard: seen only when focused */
@@ -533,13 +528,6 @@
           id="fader"
           aria-label="What the roll shows: the inner voice, the melody sung over the accompaniment, its sound alone; then the ideas, the piece played meanwhile with every instruction exaggerated and hummed over, less and less towards the modifications, where it is the piece as Grünfeld plays it; then what the reconstruction rests on, one step undone on each way with its reason: the modifications of the roll's loudness, one by one, the base text as the roll was read, the emulation of each take in the colour of its copy, and after a fork the copy of the roll each take's version is on: St2 on the upper branch, Wi1 on the lower. Left and right move it; up and down choose the branch; Page Up and Page Down go to the next stop and the one before."
         ></svg>
-        <!-- what the piece is played as from the line -->
-        <output
-          class="heard"
-          id="heard"
-          for="fader"
-          aria-hidden="true"
-        ></output>
         <div
           class="branches"
           id="branches"

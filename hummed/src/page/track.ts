@@ -7,10 +7,13 @@
 // have no tick, and the name of the one the thumb is nearest shows under it only while it slides.
 //
 // Where stops have branches, the track forks after its last stop in a line: the upper branch goes
-// straight on, the lower leaves by a short kink, and each ends in a stop. The thumb is on one branch
+// straight on, the lower leaves by a short kink, and each ends in a stop; the bracket of the group
+// the fork is in reaches on to the branches' ends. The thumb is on one branch
 // at a time, chosen by clicking a stop's name, by the pointer's height when dragged past the fork,
 // or by the up and down keys; it goes from one branch to the other back through the fork. The names
 // that have room are shown, the nearest stop's and the ends' first.
+//
+// Over the thumb a word the page gives can stand in a bubble that points at it, and goes with it.
 import { clamp } from './geometry.ts';
 import { ease, GLIDE, glideTime } from './motion.ts';
 
@@ -33,11 +36,14 @@ export interface TrackListeners {
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
-/** Room on either side of the line; the heights of the groups' brackets, the line and the names. */
+/**
+ * Room on either side of the line; the heights of the groups' brackets, the line and the names. Under
+ * the brackets, over the line, the bubble over the thumb has room clear of the groups' names.
+ */
 const PAD = 12;
 const BRACKET = 15;
-const LINE = 30;
-const NAMES = 49;
+const LINE = 45;
+const NAMES = 64;
 /** The lower branch: how far under the line it runs, and over how wide a kink it gets there. */
 const DROP = 20;
 const KINK = 14;
@@ -63,6 +69,16 @@ const NAME_GAP = 4;
 const LINGER = 900;
 /** How far a region's bracket keeps from where the next one's begins. */
 const INSET = 3;
+/**
+ * The bubble over the thumb: its height, the room on either side of its word, the radius of its
+ * corners, its point's half width and height, and how far the point keeps from the thumb.
+ */
+const BUBBLE = 15;
+const BUBBLE_PAD = 6;
+const ROUND = 4;
+const POINT = 4;
+const POINT_HIGH = 4;
+const OVER = 1.5;
 
 function make<K extends keyof SVGElementTagNameMap>(
   name: K,
@@ -99,6 +115,14 @@ export class Track {
   #wanted: number | null = null;
   #fill: SVGPathElement | null = null;
   #thumb: SVGCircleElement | null = null;
+  /** The word over the thumb, if any, and its bubble: its shape, its text and how wide that is. */
+  #note: string | null = null;
+  #bubble: {
+    readonly group: SVGGElement;
+    readonly shape: SVGPathElement;
+    readonly word: SVGTextElement;
+    wide: number;
+  } | null = null;
   #rails: SVGElement[] = [];
   #marks: {
     readonly stop: number;
@@ -190,6 +214,14 @@ export class Track {
   get branch(): number {
     return this.#branch;
   }
+  /** A word to stand over the thumb, in a bubble that points at it; null for none. */
+  set note(word: string | null) {
+    if (word === this.#note) return;
+    this.#note = word;
+    this.#word();
+    this.#placeNote();
+  }
+
   /** The stop it is nearest. */
   get stop(): number {
     const place = this.#nearest(this.#at);
@@ -386,13 +418,16 @@ export class Track {
     const [fork, last] = [this.#x(Math.min(this.#fork, this.#last)), this.#x(this.#last)];
     // each named group's name over its stops, bracketed where it has more than one, unless it is a
     // single stop of that name (a single stop's other name stands centred over it); cut short where
-    // it would reach the next group's. A region's is over where the thumb is nearest its stops.
+    // it would reach the next group's. A region's is over where the thumb is nearest its stops; the
+    // last group's, over the branches too.
     let first = 0;
     for (let i = 0; i < this.#trunk; i++) {
       const stop = this.#stops[i];
       if (i + 1 < this.#trunk && this.#stops[i + 1].group === stop.group) continue;
       const region = stop.region === true && stop.group !== '';
-      const [xa, xb] = region ? this.#reach(first, i) : [this.#x(first), this.#x(i)];
+      const [xa, xb] = region
+        ? this.#reach(first, i)
+        : [this.#x(first), i === this.#trunk - 1 ? last : this.#x(i)];
       const next = (i + 1 < this.#trunk ? this.#x(i + 1) : this.#width) - xa - APART;
       const alone = i === first && first > 0 && !region;
       const room = region ? xb - xa : alone ? 2 * Math.min(xa - this.#x(i - 1) - APART, next) : next;
@@ -471,7 +506,49 @@ export class Track {
       mark.name.setAttribute('x', String(this.#x(i) - aside));
     }
     this.#thumb = make('circle', svg, { class: 'thumb', r: THUMB });
+    const group = make('g', svg, { class: 'note' });
+    this.#bubble = {
+      group,
+      shape: make('path', group),
+      word: make('text', group, { 'text-anchor': 'middle' }),
+      wide: 0,
+    };
+    this.#word();
     this.#paint();
+  }
+
+  /** The bubble's word, measured; hidden where there is none. */
+  #word(): void {
+    const bubble = this.#bubble;
+    if (!bubble) return;
+    // measured once shown: hidden, it has no length
+    bubble.group.style.display = this.#note === null ? 'none' : '';
+    bubble.word.textContent = this.#note ?? '';
+    bubble.wide = this.#note === null ? 0 : bubble.word.getComputedTextLength();
+  }
+
+  /** The bubble over the thumb, its point at it, as wide as its word and kept within the line's ends. */
+  #placeNote(): void {
+    const bubble = this.#bubble;
+    if (!bubble || this.#note === null) return;
+    const [x, y] = [this.#x(this.#at), this.#y(this.#at, this.#branch)];
+    const wide = Math.min(bubble.wide + 2 * BUBBLE_PAD, this.#width);
+    const left = clamp(x - wide / 2, 0, this.#width - wide);
+    const right = left + wide;
+    const tip = y - THUMB - OVER;
+    const bottom = tip - POINT_HIGH;
+    const top = bottom - BUBBLE;
+    // the point clear of the corners
+    const at = clamp(x, left + ROUND + POINT, right - ROUND - POINT);
+    const corner = (to: string): string => `A${ROUND} ${ROUND} 0 0 1 ${to}`;
+    bubble.shape.setAttribute(
+      'd',
+      `M${left + ROUND} ${top}H${right - ROUND}${corner(`${right} ${top + ROUND}`)}V${bottom - ROUND}` +
+        `${corner(`${right - ROUND} ${bottom}`)}H${at + POINT}L${at} ${tip}L${at - POINT} ${bottom}` +
+        `H${left + ROUND}${corner(`${left} ${bottom - ROUND}`)}V${top + ROUND}${corner(`${left + ROUND} ${top}`)}Z`,
+    );
+    bubble.word.setAttribute('x', String((left + right) / 2));
+    bubble.word.setAttribute('y', String(bottom - 4));
   }
 
   #paint(): void {
@@ -484,6 +561,7 @@ export class Track {
     this.#fill.setAttribute('d', `M${this.#x(0)} ${LINE}H${past ? fork : x}${out}`);
     this.#thumb.setAttribute('cx', String(x));
     this.#thumb.setAttribute('cy', String(y));
+    this.#placeNote();
     this.#rails.forEach((rail, k) => {
       rail.classList.toggle('off', k > 0 && k - 1 !== this.#branch);
     });

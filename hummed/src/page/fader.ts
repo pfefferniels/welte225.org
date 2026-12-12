@@ -64,8 +64,8 @@ export interface Stop {
   readonly branch?: number;
 }
 
-/** What the reconstruction rests on goes without saying: its group has no name. */
-const RESTS_ON = '';
+/** What the reconstruction rests on: the roll's text, as it was read and as each take emulates it. */
+const ROLL_TEXT = 'Roll Text';
 const MODIFICATIONS = 'Modifications';
 const ON_PAPER = 'On paper';
 
@@ -133,8 +133,8 @@ export const STOPS: readonly Stop[] = [
     shows: { the: 'corrected', step },
     region: true,
   })),
-  { key: 'base-text', label: 'Base Text', group: RESTS_ON, shows: { the: 'base' } },
-  { key: 'emulation', label: 'Emulation', group: RESTS_ON, shows: { the: 'emulated' } },
+  { key: 'base-text', label: 'Base Text', group: ROLL_TEXT, shows: { the: 'base' } },
+  { key: 'emulation', label: 'Emulation', group: ROLL_TEXT, shows: { the: 'emulated' } },
   ...COPIES.map((copy, branch): Stop => ({
     key: copy.copy.toLowerCase(),
     label: `${copy.for} · ${copy.copy}`,

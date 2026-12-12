@@ -69,7 +69,6 @@ const ui = {
   noteCalls: element('note-calls', HTMLElement),
   controls: element('controls', HTMLElement),
   fader: element('fader', SVGSVGElement),
-  heard: element('heard', HTMLOutputElement),
   branches: element('branches', HTMLElement),
   scanCredits: element('scan-credits', HTMLElement),
   play: element('play', HTMLButtonElement),
@@ -382,24 +381,28 @@ for (const gesture of ['pointerdown', 'keydown'] as const)
 
 /* ---------- the fader ---------- */
 
-/** What the piece is played as from the line, in short and in words; null where the ideas have given way. */
+/**
+ * What the piece is played as from the line, in short and in words; null where the ideas have given
+ * way. The piece, which is played unless it is the inner voice, goes without saying in short: there
+ * it is only how much it is exaggerated.
+ */
 function heardAt(stage: Stage): { readonly short: string; readonly words: string } | null {
   if (stage.left.stop >= IDEAS && stage.words < WORDS_SHOWN) return null;
   const { elaboration, factor, hum } = stage.played;
   if (elaboration === INNER)
     return { short: 'melody and accompaniment', words: 'the accompaniment, the melody sung over it' };
-  if (factor <= 1) return { short: 'piece', words: 'the piece as Grünfeld plays it' };
+  const short = `${factor.toFixed(2)}×`;
+  if (factor <= 1) return { short, words: 'the piece as Grünfeld plays it' };
   const times = `×${factor.toFixed(2)}`;
-  return hum
-    ? { short: `piece ${times}, hummed`, words: `the piece exaggerated ${times}, hummed over` }
-    : { short: `piece ${times}`, words: `the piece exaggerated ${times}` };
+  return {
+    short,
+    words: hum ? `the piece exaggerated ${times}, hummed over` : `the piece exaggerated ${times}`,
+  };
 }
 
-/** Over the fader, what the piece is played as from the line. */
+/** Over the fader's thumb, what the piece is played as from the line. */
 function showHeard(stage: Stage): void {
-  const said = heardAt(stage);
-  ui.heard.value = said?.short ?? '';
-  ui.heard.hidden = !said;
+  track.note = heardAt(stage)?.short ?? null;
 }
 
 let resting: ReturnType<typeof setTimeout> | undefined;
