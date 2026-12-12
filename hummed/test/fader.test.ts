@@ -108,43 +108,43 @@ describe('the fader’s table', () => {
         [
           'Differenzierung unterhalb der pp-Schwelle',
           'differenzierung-unterhalb-der-pp-schwelle',
-          'Modifications',
+          'Editorial Modifications',
           'corrected',
           undefined,
         ],
         [
           'Differenzierung basierend auf akustischer Aufnahme (1913)',
           'differenzierung-basierend-auf-akustischer-aufnahme-1913',
-          'Modifications',
+          'Editorial Modifications',
           'corrected',
           undefined,
         ],
         [
           'Angleichung an die Parallelstelle',
           'angleichung-an-die-parallelstelle',
-          'Modifications',
+          'Editorial Modifications',
           'corrected',
           undefined,
         ],
         [
           'Differenzierung innerhalb des Akkords wie in R4',
           'differenzierung-innerhalb-des-akkords-wie-in-r4',
-          'Modifications',
+          'Editorial Modifications',
           'corrected',
           undefined,
         ],
         ['Base Text', 'base-text', 'Roll Text', 'base', undefined],
         ['Emulation', 'emulation', 'Roll Text', 'emulated', undefined],
-        ['R4 · St2', 'st2', 'On paper', 'copy', 0],
-        ['R1.1 · Wi1', 'wi1', 'On paper', 'copy', 1],
+        ['St2', 'st2', 'On paper', 'copy', 0],
+        ['Wi1', 'wi1', 'On paper', 'copy', 1],
       ],
     );
     assert.equal(IDEAS, 1);
     assert.equal(CORRECTED, 2);
-    // the ideas and the corrections are regions of the track, their stops places in them
+    // the inner voice, the ideas and the corrections are regions of the track, their stops places in them
     assert.deepEqual(
       STOPS.flatMap(({ key, region }) => (region === true ? [key] : [])),
-      ['ideas', ...STEPS.map(({ key }) => key)],
+      ['inner-voice', 'ideas', ...STEPS.map(({ key }) => key)],
     );
     assert.equal(new Set(STOPS.map(({ key }) => key)).size, STOPS.length);
     for (const { key } of STOPS) assert.match(key, /^[a-z][a-z0-9-]*$/);
@@ -152,6 +152,7 @@ describe('the fader’s table', () => {
     // by their region's name, or the one it had: every one made
     assert.deepEqual(
       [
+        'editorial-modifications',
         'modifications',
         'corrections',
         'angleichung-an-die-parallelstelle',
@@ -163,6 +164,7 @@ describe('the fader’s table', () => {
         'nowhere',
       ].map(stopNamed),
       [
+        CORRECTED,
         CORRECTED,
         CORRECTED,
         CORRECTED + 2,

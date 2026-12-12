@@ -400,9 +400,15 @@ function heardAt(stage: Stage): { readonly short: string; readonly words: string
   };
 }
 
-/** Over the fader's thumb, what the piece is played as from the line. */
-function showHeard(stage: Stage): void {
-  track.note = heardAt(stage)?.short ?? null;
+/**
+ * Over the fader's thumb, what the piece is played as from the line, as long as the ideas have not
+ * given way; after that the stop it is nearest, a correction or the emulation. The others are named
+ * by their groups, or beside the branches' ends.
+ */
+function showNote(stage: Stage): void {
+  const { shows, label } = STOPS[track.stop];
+  const named = shows.the === 'corrected' || shows.the === 'emulated';
+  track.note = heardAt(stage)?.short ?? (named ? label : null);
 }
 
 let resting: ReturnType<typeof setTimeout> | undefined;
@@ -417,7 +423,7 @@ function moved(place: number, branch: number): void {
   beneath.want(STOPS[stage.left.stop].shows);
   if (place > stage.left.stop) beneath.want(STOPS[stage.right.stop].shows);
   showBranch(branch);
-  showHeard(stage);
+  showNote(stage);
   lines.showPlayed(true);
   lines.showInner();
   // the words are going: nothing of them stays pointed at or chosen
@@ -475,7 +481,7 @@ const track = new Track(
   },
   TURNS,
 );
-showHeard(view.stage);
+showNote(view.stage);
 
 // the branch, for those who do not see the track or cannot drag on it
 const showBranch = branchChoice(ui.branches, STOPS, (branch) => {

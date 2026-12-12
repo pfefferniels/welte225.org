@@ -54,9 +54,9 @@ export interface Stop {
   /** The group it stands in on the track; '' for one without a name. */
   readonly group: string;
   /**
-   * Whether its group is a region of the track rather than a row of stops: the ideas, along whose
-   * way the piece comes to be played as it is, and the corrections, made one after the other. Its
-   * stops are places in it, named only while the thumb slides by.
+   * Whether its group is a region of the track rather than a row of stops: the inner voice, the
+   * ideas, along whose way the piece comes to be played as it is, and the corrections, made one after
+   * the other. Its stops are places in it, without a tick.
    */
   readonly region?: boolean;
   readonly shows: Shows;
@@ -66,7 +66,7 @@ export interface Stop {
 
 /** What the reconstruction rests on: the roll's text, as it was read and as each take emulates it. */
 const ROLL_TEXT = 'Roll Text';
-const MODIFICATIONS = 'Modifications';
+const MODIFICATIONS = 'Editorial Modifications';
 const ON_PAPER = 'On paper';
 
 /** A correction's stop: its name in the address, its label, and the id of its text in the work file. */
@@ -124,7 +124,7 @@ const FORMER: Readonly<Record<string, string>> = {
 };
 
 export const STOPS: readonly Stop[] = [
-  { key: 'inner-voice', label: 'Inner voice', group: 'Inner voice', shows: { the: 'inner' } },
+  { key: 'inner-voice', label: 'Inner voice', group: 'Inner voice', shows: { the: 'inner' }, region: true },
   { key: 'ideas', label: 'Ideas', group: 'Ideas', shows: { the: 'ideas' }, region: true },
   ...STEPS.map(({ key, label, step }): Stop => ({
     key,
@@ -137,7 +137,7 @@ export const STOPS: readonly Stop[] = [
   { key: 'emulation', label: 'Emulation', group: ROLL_TEXT, shows: { the: 'emulated' } },
   ...COPIES.map((copy, branch): Stop => ({
     key: copy.copy.toLowerCase(),
-    label: `${copy.for} · ${copy.copy}`,
+    label: copy.copy,
     group: ON_PAPER,
     shows: { the: 'copy', ...copy },
     branch,
@@ -157,11 +157,11 @@ export const CORRECTED = STOPS.findIndex(({ shows }) => shows.the === 'corrected
 
 /**
  * The stop a name in the page's address names: a stop's key, a name a correction's stop had
- * (`FORMER`), or the name of the corrections' region (Modifications, once Corrections) for the
- * first of them, where every one is made; −1 for none.
+ * (`FORMER`), or the name of the corrections' region (editorial-modifications, once modifications
+ * and corrections) for the first of them, where every one is made; −1 for none.
  */
 export const stopNamed = (name: string): number => {
-  if (name === MODIFICATIONS.toLowerCase() || name === 'corrections') return CORRECTED;
+  if ([keyOf(MODIFICATIONS), 'modifications', 'corrections'].includes(name)) return CORRECTED;
   const named = STOPS.findIndex(({ key }) => key === name);
   if (named !== -1 || !Object.hasOwn(FORMER, name)) return named;
   return STOPS.findIndex(({ shows }) => shows.the === 'corrected' && shows.step === FORMER[name]);
@@ -172,11 +172,11 @@ export const endOf = (branch: number): number =>
 
 /**
  * How much wider than the others the way between two groups is on the track; the way from the inner
- * voice, for its two names; and the way from the ideas, wider still: a third of the track and more.
+ * voice, wider still for its region to have room for its name; and the way from the ideas, wider still: a third of the track and more.
  * The corrections stand closer together than other stops of a group: they are steps of one thing.
  */
 const APART = 1.35;
-const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = { inner: APART, ideas: 3.5 };
+const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = { inner: 2.2, ideas: 4 };
 const STEPPED = 0.6;
 
 /** Where the stops of the trunk and the branches' ends stand on the track, from 0 to 1. */
