@@ -1091,20 +1091,20 @@
                         <note xml:id="nrq15ic" dots="1" dur="4" oct="3" pname="d" stem.dir="down" corresp="https://welte225.org/symbol_ade4dbe7-c87c-45cd-8bb0-18ad4d18cfef"/>
                         <note xml:id="nn3fv9c" dur="8" oct="3" pname="d" stem.dir="down" corresp="https://welte225.org/symbol_e072536d-6d39-4c33-966a-acae83260457"/>
                         <beam xml:id="q19ejsqe">
-                           <note xml:id="nm0cmx3" dur="8" oct="3" pname="d"/>
-                           <note xml:id="ndr0b0t" dur="8" oct="3" pname="g" corresp="https://welte225.org/symbol_d06f7218-1ec7-4cc2-9292-c279e07641bb"/>
-                           <note xml:id="nh8rhao" dur="8" oct="2" pname="g" corresp="https://welte225.org/symbol_0d0a13b4-c5f8-4d83-a8c9-cc99a1612597"/>
-                           <note xml:id="n1ubdq6b" dur="8" oct="2" pname="a" corresp="https://welte225.org/symbol_fc2572c7-2f7c-4f74-b5ce-62cef55c2775"/>
+                           <note xml:id="nm0cmx3" dur="8" oct="3" pname="d" stem.dir="down"/>
+                           <note xml:id="ndr0b0t" dur="8" oct="3" pname="g" stem.dir="down" corresp="https://welte225.org/symbol_d06f7218-1ec7-4cc2-9292-c279e07641bb"/>
+                           <note xml:id="nh8rhao" dur="8" oct="2" pname="g" stem.dir="down" corresp="https://welte225.org/symbol_0d0a13b4-c5f8-4d83-a8c9-cc99a1612597"/>
+                           <note xml:id="n1ubdq6b" dur="8" oct="2" pname="a" stem.dir="down" corresp="https://welte225.org/symbol_fc2572c7-2f7c-4f74-b5ce-62cef55c2775"/>
                         </beam>
                      </layer>
                      <layer xml:id="m13s2l2" n="2">
                         <beam xml:id="w1e1d1t4">
-                           <note xml:id="n1b1x96n" dur="8" oct="3" pname="b" corresp="https://welte225.org/symbol_bcc4399e-2ddc-4524-a817-cd3454164717">
+                           <note xml:id="n1b1x96n" dur="8" oct="3" pname="b" stem.dir="up" corresp="https://welte225.org/symbol_bcc4399e-2ddc-4524-a817-cd3454164717">
                               <accid xml:id="y17p0gn2" accid.ges="f"/>
                            </note>
-                           <note xml:id="n1jkvyel" dur="8" oct="4" pname="d" corresp="https://welte225.org/symbol_9ece88cb-477f-4966-85f3-92a77a1f1ae7"/>
-                           <note xml:id="nxm2ouz" dur="8" oct="3" pname="g" corresp="https://welte225.org/symbol_130c6d9e-87a5-4a27-9e85-d26f0aa9bba3"/>
-                           <note xml:id="n12o6arg" dur="8" oct="3" pname="a" corresp="https://welte225.org/symbol_7947b0a6-f563-4864-aa96-c439e00e79be"/>
+                           <note xml:id="n1jkvyel" dur="8" oct="4" pname="d" stem.dir="up" corresp="https://welte225.org/symbol_9ece88cb-477f-4966-85f3-92a77a1f1ae7"/>
+                           <note xml:id="nxm2ouz" dur="8" oct="3" pname="g" stem.dir="up" corresp="https://welte225.org/symbol_130c6d9e-87a5-4a27-9e85-d26f0aa9bba3"/>
+                           <note xml:id="n12o6arg" dur="8" oct="3" pname="a" stem.dir="up" corresp="https://welte225.org/symbol_7947b0a6-f563-4864-aa96-c439e00e79be"/>
                         </beam>
                         <beam xml:id="cetbw4e">
                            <note xml:id="n402lt9" dur="8" oct="3" pname="a" stem.dir="up"/>
