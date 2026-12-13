@@ -53,7 +53,7 @@ export const ELABORATION = {
   voice: {
     follows: ['halves', 'melody', 'piece', 'quarters', 'piece', 'piece', 'piece'] as readonly Follows[],
     /** dB; −60 is off. */
-    db: [-6, -4, -8, -20, -24, -52, -52.153],
+    db: [-6, 0, -8, -20, -24, -52, -52.153],
     /**
      * How far its own gestures are exaggerated: the dynamics, the articulation and the rest. Less than
      * Grünfeld's, the piano's however far: an inner voice swells and falls far less than the playing.

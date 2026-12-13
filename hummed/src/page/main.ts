@@ -196,16 +196,14 @@ function showState(): void {
 }
 
 /**
- * Beside the play button: what went wrong, that a passage is being prepared, that the
- * reconstruction plays rather than the roll, and to begin with what to do.
+ * Beside the play button: what went wrong, that a passage is being prepared, and to begin with what
+ * to do.
  */
 function showStatus(): void {
   const { state, bringing, failed } = transport;
   begun ||= state !== 'stopped' || view.chosen !== null || view.pointed !== null || stop !== IDEAS;
   if (failed) ui.status.textContent = failed;
   else if (bringing && state === 'preparing') ui.status.textContent = 'Preparing …';
-  else if (state !== 'stopped' && !atIdeas())
-    ui.status.textContent = 'The reconstruction plays, not the roll.';
   else if (!begun && described)
     ui.status.textContent = TOUCH.matches
       ? 'Tap an idea for its notes and to hear it.'
