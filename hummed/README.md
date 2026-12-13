@@ -199,7 +199,9 @@ A shift pointed at a moment is heard (`audition.ts`): its stretch played twice o
 the roll played it, with its sustain pedal, first without the shift and then with it, its notes
 outlined and as loud as each sounds. It stops when the pointer leaves, the fader moves or the piece
 plays. The shift pointed at has its text in full, and heads the stop's panel with it (a correction's
-own text heads the panel of its stop).
+own text heads the panel of its stop); a note in its hull speaks of the shift. Of a note like the rest
+nothing is said: at a correction's stop one no shift of it reaches, at the base text one as the
+preferred take reads it, at the emulation one the takes read alike; nor of a note at the ideas.
 
 | Stop                    | The roll shows                                                                                                                                                                                    | Played from the line                                                                                                                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

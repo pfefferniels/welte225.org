@@ -7,7 +7,6 @@ import { describe, it } from 'node:test';
 import { assemble } from '../src/page/assemble.ts';
 import {
   baseIdle,
-  correctedNote,
   correctedShift,
   correctionIdle,
   hearing,
@@ -593,48 +592,6 @@ describe('the captions', () => {
       readingsIdle(layers, names).where,
       /^As emulated, R4 and R1\.1 read 463 notes: 163 alike, 300 otherwise /,
     );
-  });
-  it('say what was done to a note, linking each call', () => {
-    const reached = new Set(base.corrected.shifts.flatMap(({ notes }) => notes.map(({ key }) => key)));
-    const shifted = roll.notes.find((note) => reached.has(note.id));
-    const plain = roll.notes.find((note) => !reached.has(note.id));
-    assert.ok(shifted && plain);
-    for (const note of [shifted, plain]) {
-      const layer = layerOf.get(note.id);
-      assert.ok(layer?.velocity);
-      const said = correctedNote(named(note, bars), layer, layers, bars);
-      assert.match(said.where, /^bar \d+.*, (right|left) hand: read at velocity \d+, (not )?shifted/);
-      assert.equal(said.buttons.length, layer.calls.length);
-      for (const { under, href, title } of said.buttons) {
-        assert.equal(under, 'Corrections');
-        assert.match(href, /^https:\/\/mpmdesk\.welte225\.org\/#[0-9a-f-]{36}$/);
-        assert.match(title, /^https:\/\/welte225\.org\/mpm\/[0-9a-f]{8}: open in MPM Desk/);
-      }
-      assert.equal(said.tip.length, 2);
-      // where every loudness is mapped, the mapping comes first
-      const remap = correctedNote(
-        named(note, bars),
-        { ...layer, calls: [mapping.call, ...layer.calls] },
-        remapped,
-        bars,
-      );
-      assert.match(remap.where, /: read at velocity \d+, mapped to [\d.]+, /);
-      assert.equal(remap.buttons[0].label, 'Mapping 35 → 20, 54 → 46');
-      assert.equal(remap.tip.length, 3);
-    }
-    const layer = layerOf.get(shifted.id);
-    assert.ok(layer?.velocity);
-    const said = correctedNote(named(shifted, bars), layer, layers, bars);
-    assert.match(said.where, /shifted by [−+][\d.]+ to [\d.]+\.$/);
-    // a shift is named as its instruction is where the call was read, else alike
-    assert.match(said.buttons[0].label, /^Velocity [−+]\d+$/);
-    assert.match(
-      said.buttons[0].title,
-      /: open in MPM Desk \((bar \d+|the whole piece|\d+ notes? named)[^)]*\)$/,
-    );
-    const asRead = correctedNote(named(shifted, bars), layer, layers, bars, () => 'Velocity −6');
-    assert.equal(asRead.buttons[0].label, 'Velocity −6');
-    assert.match(correctedNote(named(plain, bars), layerAt(plain.id), layers, bars).where, /not shifted\.$/);
   });
   it('say what a shift did, linking its call, and list its notes around the one pointed at', () => {
     const hullOf = (which: (hull: Hulled) => boolean): Hulled => {

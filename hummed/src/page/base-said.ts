@@ -135,50 +135,6 @@ export const namedGrace = (grace: Spelled, date: Ticks, bars: readonly Bar[]): N
   place: `${where(bars, date)}, a grace note`,
 });
 
-/**
- * What was done to a note. A shift's button has the call's label where the page has one
- * (`labelOf`), and says its reach in its title.
- */
-export function correctedNote(
-  { name, place }: Named,
-  layer: LayerNote,
-  layers: Layers,
-  bars: readonly Bar[],
-  labelOf: (call: string) => string | undefined = () => undefined,
-): Said {
-  const { velocity } = layer;
-  const { mappings, shifts } = layers.corrections;
-  const its = shifts.filter(({ call }) => layer.calls.includes(call));
-  if (!velocity) return { said: name, where: place, buttons: [], tip: [] };
-  const through = its.reduce((sum, { change }) => sum + change, 0);
-  const shifted =
-    its.length > 0 ? `shifted by ${signed(through)} to ${figure(velocity.corrected)}` : 'not shifted';
-  const mapping = afterMapping(layers);
-  return {
-    said: name,
-    at: place,
-    where: `${place}: read at velocity ${figure(velocity.read)}, ${mapping ? `mapped to ${figure(velocity.mapped)}, ` : ''}${shifted}.`,
-    buttons: [
-      ...mappings
-        .filter(({ call }) => layer.calls.includes(call))
-        .map(({ call, points }) => callButton(CORRECTIONS_ROW, `Mapping ${pointsOf(points)}`, call)),
-      ...its.map(({ call, change, reach }) =>
-        callButton(
-          CORRECTIONS_ROW,
-          labelOf(call) ?? `Velocity ${signed(change)}`,
-          call,
-          reachOf(reach, bars),
-        ),
-      ),
-    ],
-    tip: [
-      ['read', `velocity ${figure(velocity.read)}`],
-      ...(mapping ? [['mapped', `to ${figure(velocity.mapped)}`] as const] : []),
-      ['shifted', its.length > 0 ? `by ${signed(through)}, to ${figure(velocity.corrected)}` : 'not at all'],
-    ],
-  };
-}
-
 /** The most notes of a shift its tip lists. */
 const LISTED = 8;
 

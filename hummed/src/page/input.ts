@@ -7,7 +7,7 @@ import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
 import { WORDS_SHOWN } from './fader.ts';
 import type { RollView } from './roll.ts';
-import { headOf, putTip, rendered, type Said } from './said.ts';
+import { headOf, putTip, type Said } from './said.ts';
 import type { Hit, Marked } from './types.ts';
 import type { Pointed } from './under.ts';
 
@@ -186,7 +186,7 @@ export class RollInput {
     const handlers = this.#handlers;
     const { x, y } = this.#local(event);
     const hit = view.hit(x, y);
-    const { direct, held, note } = hit;
+    const { direct, held } = hit;
     if (!this.#wordsShown) {
       this.#roll.style.cursor = 'default';
       this.#speak(hit, x, y);
@@ -196,13 +196,10 @@ export class RollInput {
     const crossed = direct && held && direct !== held && direct !== view.pointed ? direct : null;
     const marked = crossed ? held : (direct ?? held);
     this.#settle(crossed, x, y);
-    // on an idea's own words, its notes under them are not pointed at
-    const under = direct && !crossed ? null : note;
     handlers.point(marked);
     this.#roll.style.cursor = (direct ?? marked) ? 'pointer' : 'default';
-    const d = handlers.described();
-    if (under && d) putTip(this.#tip, view, headOf(under, d.piece.bars), rendered(under), x, y);
-    else this.#tip.hidden = true;
+    // a note of the piece is like any other here: nothing is said of it
+    this.#tip.hidden = true;
   }
 
   /** Past the ideas, what is at a point is spoken of here and in the stop's panel. */

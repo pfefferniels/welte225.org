@@ -8,7 +8,6 @@ import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
 import {
   baseIdle,
-  correctedNote,
   correctedShift,
   correctionIdle,
   named,
@@ -45,6 +44,17 @@ import type { RollNote, Thing } from './types.ts';
 export type Pointed = RollNote | Thing;
 
 const isThing = (pointed: Pointed): pointed is Thing => 'kind' in pointed;
+
+/**
+ * Whether a note is other than the rest at a stop, and so spoken of: at the base text where it is
+ * not as the preferred take reads it, at the emulation where the takes read it otherwise or one
+ * alone plays it. Of a note like the rest nothing is said.
+ */
+function otherwise(layer: LayerNote, shows: Shows['the'], preferred: number): boolean {
+  const played = layer.readings.filter((reading) => reading !== null).length;
+  if (shows === 'emulated') return played < 2 || layer.differs.length > 0;
+  return played < 2 || layer.base !== preferred || layer.velocityFrom !== preferred;
+}
 
 /** How long after a failed fetch the rolls are asked for again, if still wanted. */
 const AGAIN: Ms = 15000;
@@ -236,6 +246,10 @@ export class Under {
       return hole ? holeSaid(hole, copy, this.#paper.all, bars, d.roll.spelledAt) : null;
     }
     const names = takeNames(layers.all, this.#rolls);
+    const preferred = Math.max(
+      0,
+      layers.all.takes.findIndex((take) => take.preferred),
+    );
     if (!pointed)
       return shows.the === 'corrected'
         ? correctionIdle(layers.all, this.#steps[stop - CORRECTED] ?? [], {
@@ -250,15 +264,13 @@ export class Under {
     const layer = layers.notes.get(pointed.id);
     if (!isThing(pointed)) {
       if (!layer) return null;
-      if (shows.the !== 'corrected') return readNote(named(pointed, bars), layer, names);
-      const said = correctedNote(named(pointed, bars), layer, layers.all, bars, this.#labelOf);
-      // a note a shift of the stop's correction changes: the tip speaks of the shift
-      const hulls = this.#hullsAt(stop);
-      const hull = hulls && innermost(hulls, pointed.id);
-      const shift = hull && this.#shiftSaid(hull, pointed.id);
-      return shift
-        ? { ...said, head: shift.head ?? { name: shift.said, at: shift.at ?? '' }, tip: shift.tip }
-        : said;
+      // at a correction's stop a note it changed speaks of its shift, the note marked; another says nothing
+      if (shows.the === 'corrected') {
+        const hulls = this.#hullsAt(stop);
+        const hull = hulls && innermost(hulls, pointed.id);
+        return hull ? this.#shiftSaid(hull, pointed.id) : null;
+      }
+      return otherwise(layer, shows.the, preferred) ? readNote(named(pointed, bars), layer, names) : null;
     }
     if (pointed.kind === 'shift') {
       const hull = this.#base?.corrected.shifts.find(({ shift }) => shift.call === pointed.id);
@@ -267,7 +279,9 @@ export class Under {
     if (pointed.kind === 'grace') {
       // no correction names a grace note: what is said of it is how the takes read it
       const grace = this.#base?.readings.notes.find((one) => one.id === pointed.id);
-      return grace && layer ? readNote(namedGrace(grace.written, grace.date, bars), layer, names) : null;
+      return grace && layer && otherwise(layer, shows.the, preferred)
+        ? readNote(namedGrace(grace.written, grace.date, bars), layer, names)
+        : null;
     }
     if (pointed.kind !== 'unplayed') return null;
     const unplayed = this.#base?.readings.unplayed.find((one) => one.id === pointed.id);

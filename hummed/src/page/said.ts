@@ -96,14 +96,6 @@ export function remarkSaid(
   };
 }
 
-/** The tip's lines for a note of the roll at the ideas: as the MPM renders it. */
-export const rendered = (note: RollNote): [string, string][] => [
-  [
-    'the MPM',
-    `velocity ${Math.round(note.mpm.velocity)}, ${Math.round(note.mpm.msEnd - note.mpm.ms)} ms long`,
-  ],
-];
-
 /** Put what is said into a panel: the name, the sentence where it has room for one, the buttons grouped. */
 export function putSaid(
   line: { readonly said: HTMLElement; readonly where?: HTMLElement; readonly calls: HTMLElement },

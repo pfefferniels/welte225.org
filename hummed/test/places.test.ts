@@ -9,7 +9,7 @@ import { DOMParser } from '@xmldom/xmldom';
 import { assemble } from '../src/page/assemble.ts';
 import { aside, within } from '../src/page/aside.ts';
 import { panelBeside } from '../src/page/places.ts';
-import { remarkSaid, rendered } from '../src/page/said.ts';
+import { remarkSaid } from '../src/page/said.ts';
 import { bothReaches, mixReach, reachOf } from '../src/page/reach.ts';
 import type { Marked } from '../src/page/types.ts';
 import type { Place } from '../src/page/words.ts';
@@ -203,18 +203,6 @@ describe('the chosen idea’s panel line', () => {
         [...marked.remark.calls].sort(),
       );
     }
-  });
-  it('says of a note what the MPM renders, not how it was played', () => {
-    const note = described.roll.notes.find((one) => Math.abs(one.played.velocity - one.mpm.velocity) > 2);
-    assert.ok(note);
-    const lines = rendered(note);
-    assert.deepEqual(lines, [
-      [
-        'the MPM',
-        `velocity ${Math.round(note.mpm.velocity)}, ${Math.round(note.mpm.msEnd - note.mpm.ms)} ms long`,
-      ],
-    ]);
-    assert.doesNotMatch(JSON.stringify(lines), /played|early|late|too/);
   });
   it('labels each button by its instruction, under its dimension, in order', () => {
     const rows: string[] = INSTRUCTION_KINDS.map(([, name]) => name);
