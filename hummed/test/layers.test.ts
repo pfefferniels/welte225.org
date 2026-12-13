@@ -124,7 +124,7 @@ describe('the takes', () => {
       ]),
       [
         [51, 2],
-        [49, 5],
+        [50, 5],
       ],
     );
     for (const take of layers.takes)

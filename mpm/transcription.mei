@@ -7833,6 +7833,11 @@
          <extData type="onsetTicks">179242</extData>
          <extData type="durationTicks">680</extData>
       </when>
+      <when absolute="180454ms" abstype="smil" corresp="https://welte225.org/def0258c-8436-4365-973f-ce0f03592de9 https://welte225.org/symbol_ed46fa3c-47bc-4b6d-abae-eebf6a5e293a" type="sustain">
+         <extData type="duration">2109ms</extData>
+         <extData type="onsetTicks">180454</extData>
+         <extData type="durationTicks">2109</extData>
+      </when>
       <when absolute="183351ms" abstype="smil" corresp="https://welte225.org/symbol_9156dcfe-0ed2-495a-9cf4-253e84646e43 https://welte225.org/symbol_0bf66817-e058-4dcd-bf58-f00b36feeec1" type="sustain">
          <extData type="duration">1167ms</extData>
          <extData type="onsetTicks">183351</extData>
