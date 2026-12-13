@@ -80,6 +80,8 @@ interface PitchEvent {
   /** The pitch in semitones above 1 Hz, as VocalTractLab counts. */
   readonly st: number;
   readonly glide: readonly [Ms, Ms] | null;
+  /** Out of a spread chord from the same pitch or below: how far below the note the voice scoops up from. */
+  readonly scoopSt: number | null;
   /** Where the voice falls silent before a step too wide to slide, or null. */
   readonly silentFrom: Ms | null;
   readonly note: Note;
@@ -393,7 +395,8 @@ function pitchLine(
   const takeover: Ms[] = [];
   const letGo: Ms[] = [];
   for (const p of pitches) {
-    const heard = p.glide ? (p.glide[0] + p.glide[1]) / 2 : p.on;
+    const scoopFrom = p.scoopSt !== null && p.glide && process.env['SCOOP_AT'] !== 'note' ? p.glide[0] : null;
+    const heard = scoopFrom ?? (p.scoopSt !== null ? p.on : p.glide ? (p.glide[0] + p.glide[1]) / 2 : p.on);
     const at = heard + LATENCY_MS + follow + random.normal(0, 1) * lateness - lead;
     const silent =
       p.silentFrom === null
@@ -411,6 +414,10 @@ function pitchLine(
     f0.push(fast ? { ...segment(t0, t1, st), timeConstantMs: TIME_CONSTANT_MS.leap } : segment(t0, t1, st));
     fast = false;
   };
+  // a target moving straight from one pitch to another
+  const slide = (t0: Ms, t1: Ms, st0: number, st1: number): void => {
+    if (t1 > t0) f0.push(segment(t0, t1, st0, ((st1 - st0) * 1000) / (t1 - t0)));
+  };
   pitches.forEach((p, i) => {
     fast = p.silentFrom !== null;
     const start = Math.max(0, takeover[i]);
@@ -418,6 +425,19 @@ function pitchLine(
     const nextOn = i + 1 < pitches.length ? pitches[i + 1].on : endMs;
     const off = random.normal(0, 1) * landSd;
     let t = start;
+    if (p.scoopSt !== null && p.glide) {
+      // up from below the note (or from the note before, where that is lower), as long as the roll
+      // lasts, so that the pitch is there with the note
+      const low = Math.min(i > 0 ? pitches[i - 1].st : p.st, p.st - p.scoopSt);
+      const ms =
+        process.env['SCOOP_AT'] === 'note' ? clip(0.5 * (p.on - p.glide[0]), 120, 300) : p.on - p.glide[0];
+      const there = Math.min(next, t + ms);
+      // held low a third of the way, else the pitch, a target's lag behind it, would hardly go down
+      const bottom = t + (there - t) / 3;
+      hold(t, bottom, low);
+      slide(bottom, there, low, p.st);
+      t = there;
+    }
     const scoop = inflections.find(([at, e]) => e.type === 'scoop' && p.on - 300 <= at && at <= p.on + 50);
     if (scoop) {
       const low = Math.min(next, letGo[i] + 0.45 * scoop[1].durationMs);
@@ -473,7 +493,7 @@ export function gestures(input: GesturesInput): Gestures {
       glide = [Math.min(...chord.map((c) => c.onMs)) + PAD_MS - LATENCY_MS, on];
     } else if (e.glideMs) glide = [on - e.glideMs / 2, on + e.glideMs / 2];
     const silentFrom = e.breakMs === undefined ? null : on - e.breakMs;
-    return { id: e.id, on, st, glide, silentFrom, note: e.note };
+    return { id: e.id, on, st, glide, scoopSt: e.scoopSt ?? null, silentFrom, note: e.note };
   });
 
   const mouth = postures(timed('posture'), endMs);

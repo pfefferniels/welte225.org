@@ -56,6 +56,15 @@ const D_PRESS: Ms = 50;
 const N_CLOSURE: Ms = 80;
 /** The shortest stop before a detached note. */
 const STOP_LEAST: Ms = 30;
+/**
+ * A note struck at the top of a chord rolled up to it, from the same pitch or from below, the voice
+ * going on into it: as the pianist's arpeggio stands for the singer's gliding pitch (Sprau 2023, p. 32
+ * f.), the voice scoops up into it, from `perS` semitones below it for each second of the roll, at most
+ * `most` (or from the note before, where that is lower), as the roll begins, sliding up to it as the
+ * roll goes up and arriving with it. It strikes the note again with a pulse of breath alone, as the
+ * roll begins: no 'n', the tongue keeping still and the mouth as it is.
+ */
+const ROLL_SCOOP = { perS: 3, most: 1.5 } as const;
 
 export type VocalEvent =
   | { readonly tag: 'breath'; readonly date: Ticks; readonly duration: Ticks; readonly depth: number }
@@ -89,6 +98,11 @@ export type VocalEvent =
       readonly pitch: number;
       /** A slide up from the chord's first note: the note came out of a spread chord. */
       readonly portamento: boolean;
+      /**
+       * The note came out of a spread chord from the same pitch or from below (`ROLL_SCOOP`): the
+       * voice scoops up into it from this far below it, as the roll begins.
+       */
+      readonly scoopSt?: number;
       /** A short slide across an overlap with the note before. */
       readonly glideMs?: Ms;
       /** A step wider than a fourth: the voice is silent this long before the note, and reaches its pitch there. */
@@ -326,10 +340,16 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
       const first = Math.min(...chord.map((c) => c.onMs));
       portamento = n.onsetMs - first > 25;
     }
+    let scoopSt: number | undefined;
     if (k > 0 && !v.breathBefore) {
       const before = melody[k - 1];
       const gap = n.onsetMs - before.keyOffMs;
       const same = n.pitch === before.pitch;
+      const rollMs = n.onsetMs - Math.min(...chord.map((c) => c.onMs));
+      if (portamento && gap < STOP_FROM && n.pitch >= before.pitch)
+        scoopSt = fixed(Math.min(ROLL_SCOOP.most, (ROLL_SCOOP.perS * rollMs) / 1000), 2);
+      // where the voice strikes the note: as the roll begins where it scoops up into the note
+      const at = scoopSt === undefined || process.env['SCOOP_AT'] === 'note' ? onMs : onMs - rollMs;
       if (gap >= STOP_FROM) {
         // detached: the lungs stop, then push again behind the tongue, which lets go with a 'd'
         add({
@@ -350,12 +370,12 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
         if (same) depth = Math.min(depth, 0.35);
         add({
           tag: 'articulation',
-          date: clock.toTicks(onMs - dur),
+          date: clock.toTicks(at - dur),
           type: 'pulse',
           depth: fixed(depth, 2),
           durationMs: Math.round(dur),
         });
-        add({ tag: 'consonant', date, sound: 'n', durationMs: N_CLOSURE });
+        if (scoopSt === undefined) add({ tag: 'consonant', date, sound: 'n', durationMs: N_CLOSURE });
       } else if (gap < -SLUR_FROM && !portamento) glideMs = Math.round(clip(-gap * 0.5, 30, 120));
     }
     add({
@@ -365,6 +385,7 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
       note: n.note,
       pitch: n.pitch,
       portamento,
+      ...(scoopSt === undefined ? {} : { scoopSt }),
       ...(glideMs === undefined ? {} : { glideMs }),
       ...(breakMs === undefined ? {} : { breakMs }),
     });
