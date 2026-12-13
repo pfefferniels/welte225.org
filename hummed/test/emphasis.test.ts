@@ -6,7 +6,7 @@ import { canonicalMpm } from 'espressivo';
 import { EMPHASIS, emphasisKey, emphasisOf, type Emphasis } from '../src/shared/emphasis.ts';
 import { attribute } from '../src/shared/parse.ts';
 import { plain, sameSetting, settingKey } from '../src/shared/protocol.ts';
-import { bringOut, emphasised } from '../src/worker/emphasis.ts';
+import { bringOut, emphasised, voiceEmphasised, voiceOwn, VOICE_SHARE } from '../src/worker/emphasis.ts';
 import { loadScore } from '../tools/node-support.ts';
 
 const TEMPI = ['tempo_2160', 'tempo_2880'];
@@ -212,6 +212,34 @@ describe('the MPM with instructions brought out', () => {
     // what espressivo refuses to bring out is left out, and everything is as exaggerated
     const refused = bringOut(mpm, { ids: ['accentuation_new-pattern_0'], attenuation: 0.2, base: 1.4 });
     assert.equal(refused.mpm, all.mpm);
+  });
+
+  it('is the voice’s timed as the piano’s, but exaggerated far less in its own gestures', () => {
+    const asked: Emphasis = { ids: [], attenuation: 1, base: 1.9 };
+    const piano = emphasised(mpm, asked);
+    const voice = voiceEmphasised(mpm, asked);
+    assert.equal(VOICE_SHARE, 0.25);
+    // the tempi and the rubati as the piano’s
+    assert.deepEqual(tags(voice, 'tempo'), tags(piano, 'tempo'));
+    assert.deepEqual(tags(voice, 'rubato'), tags(piano, 'rubato'));
+    // each crescendo and diminuendo only 1.9 to the power of the share as far, the loudnesses as far apart
+    const before = tags(mpm, 'dynamics');
+    assert.ok(before.some((tag) => swing(tag) > 0));
+    tags(voice, 'dynamics').forEach((tag, i) => {
+      assert.ok(Math.abs(swing(tag) - 1.9 ** VOICE_SHARE * swing(before[i])) < 1e-6, tag);
+    });
+    const apart = spreadOf(levels(voice, 'dynamics', 'volume')) / spreadOf(levels(mpm, 'dynamics', 'volume'));
+    assert.ok(Math.abs(apart - 1.9 ** VOICE_SHARE) < 0.01, `${apart}`);
+    // the same of an idea brought out, what it does not govern held back as far as the piano’s
+    const idea: Emphasis = { ids: ['rubato_28800', 'rubato_29520'], attenuation: 0, base: 1.9 };
+    assert.deepEqual(tags(voiceEmphasised(mpm, idea), 'rubato'), tags(emphasised(mpm, idea), 'rubato'));
+    assert.deepEqual(tags(voiceEmphasised(mpm, idea), 'tempo'), tags(emphasised(mpm, idea), 'tempo'));
+    // where nothing is exaggerated, the voice holds back as the piano does
+    assert.ok(voiceOwn(asked));
+    const held: Emphasis = { ids: TEMPI, attenuation: 0.35 };
+    assert.ok(!voiceOwn(held));
+    assert.equal(voiceEmphasised(mpm, held), emphasised(mpm, held));
+    assert.equal(voiceEmphasised(mpm, undefined), mpm);
   });
 
   it('is the same beyond the bounds as at them', () => {

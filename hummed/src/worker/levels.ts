@@ -8,7 +8,7 @@ import {
 } from 'espressivo';
 
 /** The dimensions that move notes in time, which the voice takes as far as the piano. */
-const TIMING: ReadonlySet<ExpressionDimension> = new Set<ExpressionDimension>([
+export const TIMING: ReadonlySet<ExpressionDimension> = new Set<ExpressionDimension>([
   'tempo',
   'tempoShape',
   'rubato',

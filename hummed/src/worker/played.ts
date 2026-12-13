@@ -22,7 +22,7 @@ import type { Picture, PictureClock, PictureMove, PictureNote, PictureVoice } fr
 import type { Setting } from '../shared/protocol.ts';
 import { shapeOf, threshold } from '../shared/shape.ts';
 import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
-import { emphasised } from './emphasis.ts';
+import { emphasised, voiceEmphasised, voiceOwn } from './emphasis.ts';
 import { materials, type Materials, type Sources } from './materials.ts';
 import { performedParts, pianoMpm } from './piano.ts';
 import { performDynamics, performNotes, voiceMpm } from './prepare.ts';
@@ -155,6 +155,8 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
   const setting: Setting = brought ? { elaboration: at, emphasis: brought } : { elaboration: at };
   const shape = shapeOf(setting);
   const made = brought ? texts.materials.withMpm(emphasised(texts.mpm, brought)) : texts.materials;
+  // the voice's own, timed as the piano's but far less exaggerated (worker/emphasis.ts)
+  const sings = voiceOwn(brought) ? texts.materials.withMpm(voiceEmphasised(texts.mpm, brought)) : made;
   const piece = made.piece('piece');
   const score = written(piece.msm);
   const heard = mix(at);
@@ -196,14 +198,14 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
       .sort((a, b) => a.at - b.at);
 
   // the voice: what it follows performed as for the humming, and the line the hummer sings over it
-  const followed = made.voiceScore(at);
+  const followed = sings.voiceScore(at);
   const mpm = voiceMpm(followed, shape);
   const { notes, sustain } = readPerformance(performNotes(followed, mpm, shape));
   repair(notes);
   const playhead = new Clock(notes, sustain);
   let voice: PictureVoice[] = [];
   if (heard.hum > 0) {
-    const sung = made.sung(at, texts.melodic);
+    const sung = sings.sung(at, texts.melodic);
     const dynamics = readDynamics(performDynamics(followed, mpm));
     const line = sungLine({
       reduction: sung,

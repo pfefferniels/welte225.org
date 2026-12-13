@@ -24,10 +24,11 @@ export const OPEN_MAX = 0.3;
  * moments alone: where they pass `from`, as far (to OPEN_MAX) as their peak lies above it, fully
  * `span` above. It opens over `inMs` to `inMost`, so as to be open at the peak, and closes over
  * `outMs` once they have fallen back. Openings less than `least` are left out, and one too soon
- * after the last to close and open again joins it.
+ * after the last to close and open again joins it. `from` is set for the voice's own dynamics, which
+ * swell less than Grünfeld's (shared/shape.ts), so that it opens at the same few moments.
  */
 export const MOUTH = {
-  from: 46,
+  from: 43,
   span: 3,
   least: 0.08,
   inMs: 3000,

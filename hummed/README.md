@@ -232,6 +232,14 @@ and the voice follows, and how loud, fast, exaggerated and inexact each is; the 
 its points (`INNER`, `SIXTEENTHS`, `PIECE`). The voice is rendered on a grid of twentieths
 (`voiceElaboration`), so these are rendered as 0.15, 0.75 and 0.9.
 
+The voice keeps the piano's timing, as it must to hum along with it, but its own gestures (the
+dynamics, the articulation, the accents) are less exaggerated than Grünfeld's throughout, ×0.6
+where the page hums: an inner voice swells and falls far less than the playing. Where the fader
+exaggerates the piece, or an idea is brought out, the voice follows an MPM of its own
+(`worker/emphasis.ts`, `voiceEmphasised`): timed as the piano's, its own gestures exaggerated only
+to the power `VOICE_SHARE` (0.25), so that ×1.9 becomes ×1.17 for them, and the voice at Ideas
+swells between velocities of about 20 and 84 while the piano goes from 11 to 127.
+
 ### Playback: recordings and live rendering
 
 `transport.ts` takes play requests (an idea's passage, or the piece from the line) and keeps only the

@@ -33,7 +33,7 @@ import type { Reduction } from '../reduction/types.ts';
 import type { VtlEngine } from '../vtl/engine.ts';
 import { loadVtl } from '../vtl/load.ts';
 import { FIRST_SOUND, renderChunk } from './chunk.ts';
-import { emphasised } from './emphasis.ts';
+import { emphasised, voiceEmphasised, voiceOwn } from './emphasis.ts';
 import { materials, type Materials } from './materials.ts';
 import { performedNotes } from './notes.ts';
 import { performPiano } from './piano.ts';
@@ -217,31 +217,34 @@ function hold(L: Level): void {
   levels = [L, ...others].slice(0, planning ? keep : 1);
 }
 
-/** The materials of the emphasis last asked for: one is heard at a time. */
-let broughtOut: { readonly key: string; readonly materials: Materials } | null = null;
+/** The materials of the emphasis last asked for, the piano's and the voice's, each made when first needed: one is heard at a time. */
+let broughtOut: { readonly key: string; piano?: Materials; voice?: Materials } | null = null;
 
 /**
- * What the piano plays and the voice follows at a setting, of the MPM with its emphasis brought out
- * (the hummer's `HumData` stays the reconstruction's own).
+ * What the piano plays at a setting, or what the voice follows and sings there, of the MPM with its
+ * emphasis brought out, the voice's its own way (`voiceEmphasised`; the hummer's `HumData` stays the
+ * reconstruction's own).
  */
-function materialsAt(texts: Texts, setting: Setting): Materials {
+function materialsAt(texts: Texts, setting: Setting, part: 'piano' | 'voice'): Materials {
   const { emphasis } = setting;
   if (!emphasis) return texts.materials;
+  if (part === 'voice' && !voiceOwn(emphasis)) return materialsAt(texts, setting, 'piano');
   const key = emphasisKey(emphasis);
-  if (broughtOut?.key !== key)
-    broughtOut = { key, materials: texts.materials.withMpm(emphasised(texts.mpm, emphasis)) };
-  return broughtOut.materials;
+  if (broughtOut?.key !== key) broughtOut = { key };
+  return (broughtOut[part] ??= texts.materials.withMpm(
+    part === 'piano' ? emphasised(texts.mpm, emphasis) : voiceEmphasised(texts.mpm, emphasis),
+  ));
 }
 
 /** The piano's two parts at a setting, and where its harmonies roll a chord. */
 const pianoAt = (texts: Texts, setting: Setting): Piano => {
-  const { score, rolls } = materialsAt(texts, setting).pianoScore(setting.elaboration);
+  const { score, rolls } = materialsAt(texts, setting, 'piano').pianoScore(setting.elaboration);
   return { ...performPiano(score, shapeOf(setting)), rolls };
 };
 
 /** What the voice follows at a setting: the piece, or a harmonic reduction (reductions.ts). */
 const voiceScoreAt = (texts: Texts, setting: Setting): Score =>
-  materialsAt(texts, setting).voiceScore(setting.elaboration);
+  materialsAt(texts, setting, 'voice').voiceScore(setting.elaboration);
 
 /**
  * Prepare a setting: the piano's parts, the open score's states and (of two helpers) the dynamics
@@ -271,7 +274,7 @@ async function prepare(r: Resources, setup: Setup, box: Help, setting: Setting):
   if (await stopped()) return null;
   const dynamics = box.dynamics?.curve ?? timed('espressivo', () => performDynamics(score, mpm));
   const performed = { performance, dynamics };
-  const sung = materialsAt(texts, setting).sung(setting.elaboration, setup.reduction);
+  const sung = materialsAt(texts, setting, 'voice').sung(setting.elaboration, setup.reduction);
   const voice = timed('hummer', () => hum(performed, sung, texts, shape));
   const maxStates = maxStatesOf(voice);
   if (!box.alone)

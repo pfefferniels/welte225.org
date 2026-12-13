@@ -61,6 +61,17 @@ function snrDb(x: Float32Array, y: Float32Array, from = 0, to = x.length): numbe
   return 10 * Math.log10(signal / error);
 }
 
+/** How loud a sound is between two samples: its root mean square. */
+function rms(x: Float32Array, from: number, to: number): number {
+  let sum = 0;
+  const end = Math.min(to, x.length);
+  for (let i = from; i < end; i++) sum += x[i] * x[i];
+  return end > from ? Math.sqrt(sum / (end - from)) : 0;
+}
+
+/** A recording this loud (RMS, some −60 dB) has humming in it to compare. */
+const SOUNDING = 1e-3;
+
 describe('the voice’s manifest', () => {
   const setting = {
     elaboration: 1,
@@ -220,19 +231,27 @@ describe('the recordings in voice/', { skip: manifest ? false : 'none rendered y
     }
   });
 
-  // the shortest chunk of any setting, the quickest to render afresh; the reference and that chunk
-  // are all Chromium hands back of what it decodes
-  const shortest = settings
+  // the chunks of every setting, the shortest first, the quickest to render afresh; the reference and
+  // the chunk taken are all Chromium hands back of what it decodes
+  const chunks: readonly { readonly s: RecordedVoice; readonly chunk: Chunk }[] = settings
     .flatMap((s) => chunkOrder({ ...planOfSetting(s), startState: 0 }).map((chunk) => ({ s, chunk })))
-    .reduce<{ s: RecordedVoice; chunk: Chunk } | null>(
-      (a, b) => (!a || b.chunk[1] - b.chunk[0] < a.chunk[1] - a.chunk[0] ? b : a),
-      null,
-    );
+    .sort((a, b) => a.chunk[1] - a.chunk[0] - (b.chunk[1] - b.chunk[0]));
   it(
     'lie where the page finds them, sample for sample, as ffmpeg and Chromium decode them',
     { skip: hasFfmpeg() ? false : 'no ffmpeg' },
     async () => {
-      if (!shortest) return;
+      if (chunks.length === 0) return;
+      const decoded = new Map<string, Float32Array>();
+      const decodedOf = (s: RecordedVoice): Float32Array => {
+        const sound = decoded.get(s.file) ?? decodeWithFfmpeg(join(DIRECTORY, s.file));
+        decoded.set(s.file, sound);
+        return sound;
+      };
+      // the shortest with humming in it: a chunk may be silent throughout, the voice sunk inward
+      const shortest = chunks.find(
+        ({ s, chunk }) => rms(decodedOf(s), chunk[0] * STATE_STEP, chunk[1] * STATE_STEP) > SOUNDING,
+      );
+      assert.ok(shortest, 'no chunk with humming in it');
       const { s: setting, chunk } = shortest;
       const [from, to] = chunk;
       const plan = planOfSetting(setting);
@@ -255,7 +274,7 @@ describe('the recordings in voice/', { skip: manifest ? false : 'none rendered y
         assert.ok(snrDb(fresh, aligned.subarray(1), a, b) < db - 6, what);
         assert.ok(snrDb(fresh.subarray(1), aligned, a, b) < db - 6, what);
       };
-      const ffmpeg = decodeWithFfmpeg(file);
+      const ffmpeg = decodedOf(setting);
       check('ffmpeg', ffmpeg, 0);
       check('ffmpeg without the gapless frame', decodeWithFfmpeg(withoutGaplessInfo(mp3)), 1105);
       for (const lead of [529, 2257]) {

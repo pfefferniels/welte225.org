@@ -54,12 +54,19 @@ export const ELABORATION = {
     follows: ['halves', 'melody', 'piece', 'quarters', 'piece', 'piece', 'piece'] as readonly Follows[],
     /** dB; −60 is off. */
     db: [-6, -4, -8, -20, -24, -52, -52.153],
-    /** How far its own gestures are exaggerated: the dynamics, the articulation and the rest. */
-    exaggeration: [1.5, 1.1, 1.3, 1.15, 1.2, 1.1, 1.1],
+    /**
+     * How far its own gestures are exaggerated: the dynamics, the articulation and the rest. Less than
+     * Grünfeld's, the piano's however far: an inner voice swells and falls far less than the playing.
+     */
+    exaggeration: [0.8, 0.6, 0.7, 0.625, 0.65, 0.6, 0.6],
     /** How loosely it keeps to the written pitch, 0 to 1. */
     looseness: [0.7, 0.71, 0.71, 0.72, 0.74, 0.85, 1],
-    /** How much the maps must move for it to be heard wholly, at Grünfeld's tempo (`threshold`). */
-    presence: [0.2, 0.3, 0.4, 0.3, 0.2, 0.1, 0.05],
+    /**
+     * How much the maps must move for it to be heard wholly, at Grünfeld's tempo (`threshold`): four
+     * fifths of what it was while the voice swelled as far as Grünfeld's, so that, its dynamics moving
+     * less, it sinks inward no more often.
+     */
+    presence: [0.16, 0.24, 0.32, 0.24, 0.16, 0.08, 0.04],
   },
 } as const;
 

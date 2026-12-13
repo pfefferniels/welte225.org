@@ -1,6 +1,6 @@
 // The figure of what the elaboration does, drawn as TikZ in the dialect of the dissertation's
 // figures (its figures/tikz with keynotefigures.sty, as scripts/condon_figures.py writes them: x=1bp,
-// Zwo OT, every node named, German): the exaggeration from ×1 to ×2 up, the fader across, under it
+// Zwo OT, every node named, German): the exaggeration from ×0.5 to ×2 up, the fader across, under it
 // what the piano plays (Summen where the voice is alone, Halbe, Viertel, Stück, the two harmonic
 // reductions bracketed). The piano's exaggeration solid, the voice's own dashed, each as the table of
 // points has it (shape.ts): curves between points, flat across a step.
@@ -68,14 +68,16 @@ const FINE = Array.from({ length: 401 }, (_, i) => i / 400);
 /* ---------- the plot ---------- */
 
 const fig = new Figure();
-/** The plot: the exaggeration up from ×1 to ×2, the fader across. */
+/** The plot: the exaggeration up from ×0.5 (the voice's own is less than Grünfeld's) to ×2, the fader across. */
 const X0 = 78;
 const X1 = WIDTH - 14;
 const Y0 = 62;
-const TOP = Y0 + 96;
+const LOWEST = 0.5;
+const HIGHEST = 2;
+const TOP = Y0 + 96 * (HIGHEST - LOWEST);
 const HEIGHT = TOP + 14;
 const x = (e: number): number => X0 + e * (X1 - X0);
-const y = (level: number): number => Y0 + (level - 1) * (TOP - Y0);
+const y = (level: number): number => Y0 + ((level - LOWEST) / (HIGHEST - LOWEST)) * (TOP - Y0);
 const curve = (style: string, level: (e: number) => number): void => {
   fig.add(String.raw`\draw[${style}] ${FINE.map((e) => pt(x(e), y(level(e)))).join(' -- ')};`);
 };
@@ -84,11 +86,12 @@ const curve = (style: string, level: (e: number) => number): void => {
 fig.add(String.raw`\draw[pfeil] ${pt(X0, Y0)} -- ${pt(X1 + 8, Y0)};`);
 fig.add(String.raw`\draw[pfeil] ${pt(X0, Y0)} -- ${pt(X0, TOP + 10)};`);
 for (const [level, text] of [
+  [0.5, '0,5×'],
   [1, '1×'],
   [2, '2×'],
 ] as const) {
   fig.add(String.raw`\draw[achse] ${pt(X0 - 3, y(level))} -- ${pt(X0, y(level))};`);
-  fig.node(`mark-${String(level)}`, pt(X0 - 5, y(level)), text, 'lab=7, anchor=east');
+  fig.node(`mark-${String(level).replace('.', '-')}`, pt(X0 - 5, y(level)), text, 'lab=7, anchor=east');
 }
 fig.node('uebertreibung', pt(X0 - 24, (Y0 + TOP) / 2), 'Übertreibung', 'lab=7.5, anchor=east');
 
