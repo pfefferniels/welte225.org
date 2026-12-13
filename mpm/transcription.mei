@@ -15,7 +15,7 @@
          <manifestation xml:id="take-c9050e75-97a8-4862-9533-0f4b1439802b">
             <physDesc>
                <captureMode>
-                  <p>linked-rolls (based on midi2exp)Parameters:<list>
+                  <p>linked-rolls (based on midi2exp), brought by the same emulator to the text of the edition’s release 1.0.21. Parameters:<list>
                      <li>place-time-conversion: kinematic (acceleration: 0.1772 ft/s², speed: 9.85 ft/min)</li>
                      <li>welte_p=35</li>
                      <li>welte_f=90</li>
@@ -38,7 +38,7 @@
       <manifestation xml:id="take-755d411a-0ba4-4f59-90a7-f231be3e66ad">
          <physDesc>
             <captureMode>
-               <p>linked-rolls (based on midi2exp), R1.1 played on the footing of the take of r1: its notes where and as long as that take has them, as loud as R1.1’s expression makes them by the same emulator, its pedals from R1.1’s holes by that take’s transport law. Parameters:<list>
+               <p>linked-rolls (based on midi2exp), R1.1 played on the footing of the take of r1: its notes where and as long as that take has them, or, where the edition gives R1.1 a hole of its own, where and as long as that hole is, as loud as R1.1’s expression makes them by the same emulator, its pedals from R1.1’s holes by that take’s transport law. Parameters:<list>
                   <li>place-time-conversion: kinematic (acceleration: 0.1772 ft/s², speed: 9.85 ft/min)</li>
                   <li>welte_p=35</li>
                   <li>welte_f=90</li>
@@ -958,7 +958,7 @@
                         </note>
                         <beam xml:id="i1x8fh7p">
                            <note xml:id="n1i5ujk" dur="8" oct="5" pname="d" corresp="https://welte225.org/symbol_f06aa021-89a8-4180-bf4f-ec8588600645"/>
-                           <note xml:id="nvlszd" dur="8" oct="5" pname="c" corresp="https://welte225.org/symbol_68605733-03bb-4c12-ac55-51b77579c378"/>
+                           <note xml:id="nvlszd" dur="8" oct="5" pname="c" corresp="https://welte225.org/24c172e5-bbed-44ac-9676-c1814a202f61"/>
                         </beam>
                      </layer>
                      <layer xml:id="m11s1l2" n="2">
@@ -1045,7 +1045,7 @@
                      <layer xml:id="m12s2l1" n="1">
                         <note xml:id="nzj3vm0" dots="1" dur="4" oct="3" pname="g" stem.dir="down" corresp="https://welte225.org/symbol_eb1e3512-68ec-4fd7-8981-791914e56e80"/>
                         <chord xml:id="czoh747" dur="8" stem.dir="down">
-                           <note xml:id="n1diq0re" oct="3" pname="c" corresp="https://welte225.org/symbol_0ba08fd6-c163-4d0b-bdad-f676bdb93aa5"/>
+                           <note xml:id="n1diq0re" oct="3" pname="c" corresp="https://welte225.org/ab9cc83d-6b0c-4c8e-9cfb-d0332edd32df"/>
                            <note xml:id="n12igpp6" oct="3" pname="f" corresp="https://welte225.org/symbol_3c55065b-2ea3-4dde-aa80-dffe51ea3c7e">
                               <accid xml:id="a1p2dasg" accid="s"/>
                            </note>
@@ -1448,7 +1448,7 @@
                      <layer xml:id="m20s1l2" n="2">
                         <note xml:id="n1cvqi1c" dur="4" oct="4" pname="f"/>
                         <note xml:id="n1bcemst" dur="2" oct="4" pname="e" corresp="https://welte225.org/symbol_e8a1845a-84d1-4f59-af4f-d8df6159248e"/>
-                        <note xml:id="n2oaybz" dur="4" oct="4" pname="c" corresp="https://welte225.org/symbol_61f35dab-ebea-4b82-8182-ca59df4add66"/>
+                        <note xml:id="n2oaybz" dur="4" oct="4" pname="c" corresp="https://welte225.org/symbol_8e41b7c2-0f59-4d3a-a681-7c25de90f4b3"/>
                      </layer>
                   </staff>
                   <staff xml:id="m20s2" n="2">
@@ -1711,8 +1711,8 @@
                      <layer xml:id="m25s1l2" n="2">
                         <note xml:id="nr6e55p" dur="4" oct="4" pname="d"/>
                         <chord xml:id="cfcef10" dur="4">
-                           <note xml:id="n1tx276h" oct="3" pname="g" corresp="https://welte225.org/symbol_6083c2bc-5094-4c10-8f73-43f1ae1e473d"/>
-                           <note xml:id="n1dkdu1" oct="3" pname="b" corresp="https://welte225.org/symbol_5b6c513f-60b3-4df4-b49e-f54ba1f6aa8b">
+                           <note xml:id="n1tx276h" oct="3" pname="g" corresp="https://welte225.org/symbol_a7d3e618-4c02-49b5-8f7a-2be6105d38c4"/>
+                           <note xml:id="n1dkdu1" oct="3" pname="b" corresp="https://welte225.org/4daa9cc5-0351-44b9-b97d-0391d484ecfc">
                               <accid xml:id="p7okg46" accid.ges="f"/>
                            </note>
                         </chord>
@@ -2391,11 +2391,11 @@
          <extData type="onsetTicks">63728</extData>
          <extData type="durationTicks">655</extData>
       </when>
-      <when absolute="64332ms" abstype="smil" corresp="https://welte225.org/symbol_1af7821c-03c9-4851-b30d-e3dd5cf0db66" data="#n15rsjn" type="match">
+      <when absolute="64355ms" abstype="smil" corresp="https://welte225.org/symbol_1af7821c-03c9-4851-b30d-e3dd5cf0db66" data="#n15rsjn" type="match">
          <extData type="velocity">36</extData>
-         <extData type="duration">131ms</extData>
-         <extData type="onsetTicks">64332</extData>
-         <extData type="durationTicks">131</extData>
+         <extData type="duration">145ms</extData>
+         <extData type="onsetTicks">64355</extData>
+         <extData type="durationTicks">145</extData>
       </when>
       <when absolute="64567ms" abstype="smil" corresp="https://welte225.org/symbol_c2f10da0-ca77-42d2-bf12-eb226706f5b7" data="#nc05e7t" type="match">
          <extData type="velocity">38</extData>
@@ -2404,19 +2404,19 @@
          <extData type="durationTicks">2345</extData>
       </when>
       <when absolute="64494ms" abstype="smil" corresp="https://welte225.org/symbol_37ff90e3-16fa-4a9d-a1eb-a7d65d24eecb" data="#nxj6lah" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">37</extData>
          <extData type="duration">1612ms</extData>
          <extData type="onsetTicks">64494</extData>
          <extData type="durationTicks">1612</extData>
       </when>
       <when absolute="64476ms" abstype="smil" corresp="https://welte225.org/symbol_a2b80eba-7bcb-4685-a7d2-3c021620dcb9" data="#n1qu7m3y" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">37</extData>
          <extData type="duration">985ms</extData>
          <extData type="onsetTicks">64476</extData>
          <extData type="durationTicks">985</extData>
       </when>
       <when absolute="64512ms" abstype="smil" corresp="https://welte225.org/symbol_1daa7429-5e3c-41a5-a406-0b67bf69966b" data="#n1aq7lwx" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">37</extData>
          <extData type="duration">853ms</extData>
          <extData type="onsetTicks">64512</extData>
          <extData type="durationTicks">853</extData>
@@ -2649,11 +2649,11 @@
          <extData type="onsetTicks">79898</extData>
          <extData type="durationTicks">522</extData>
       </when>
-      <when absolute="79844ms" abstype="smil" corresp="https://welte225.org/symbol_db9a905e-dfd3-42dc-8da4-31f4ade611ea" data="#n1qopko1-rend2" type="match">
+      <when absolute="79818ms" abstype="smil" corresp="https://welte225.org/symbol_5f2c9d84-6a71-4e05-b3c8-19ad7e604b12" data="#n1qopko1-rend2" type="match">
          <extData type="velocity">37</extData>
-         <extData type="duration">2235ms</extData>
-         <extData type="onsetTicks">79844</extData>
-         <extData type="durationTicks">2235</extData>
+         <extData type="duration">2256ms</extData>
+         <extData type="onsetTicks">79818</extData>
+         <extData type="durationTicks">2256</extData>
       </when>
       <when absolute="79808ms" abstype="smil" corresp="https://welte225.org/symbol_4f3d0b08-ce6b-4043-a3ab-52c792a65f2f" data="#n1h9lqkp-rend2" type="match">
          <extData type="velocity">37</extData>
@@ -3075,14 +3075,14 @@
          <extData type="onsetTicks">102230</extData>
          <extData type="durationTicks">241</extData>
       </when>
-      <when absolute="102760ms" abstype="smil" corresp="https://welte225.org/symbol_cf58517a-ddc6-4487-b682-cedac83f7629" data="#n15rsjn-rend2" type="match">
-         <extData type="velocity">35</extData>
-         <extData type="duration">131ms</extData>
-         <extData type="onsetTicks">102760</extData>
-         <extData type="durationTicks">131</extData>
+      <when absolute="102796ms" abstype="smil" corresp="https://welte225.org/symbol_cf58517a-ddc6-4487-b682-cedac83f7629" data="#n15rsjn-rend2" type="match">
+         <extData type="velocity">36</extData>
+         <extData type="duration">128ms</extData>
+         <extData type="onsetTicks">102796</extData>
+         <extData type="durationTicks">128</extData>
       </when>
       <when absolute="103026ms" abstype="smil" corresp="https://welte225.org/symbol_7a64b70d-ab24-4a5f-b130-f7b0c66a9b15" data="#nc05e7t-rend2" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">38</extData>
          <extData type="duration">1753ms</extData>
          <extData type="onsetTicks">103026</extData>
          <extData type="durationTicks">1753</extData>
@@ -3267,11 +3267,11 @@
          <extData type="onsetTicks">112413</extData>
          <extData type="durationTicks">1005</extData>
       </when>
-      <when absolute="112921ms" abstype="smil" corresp="https://welte225.org/symbol_68605733-03bb-4c12-ac55-51b77579c378" data="#nvlszd" type="match">
+      <when absolute="112926ms" abstype="smil" corresp="https://welte225.org/24c172e5-bbed-44ac-9676-c1814a202f61" data="#nvlszd" type="match">
          <extData type="velocity">42</extData>
-         <extData type="duration">498ms</extData>
-         <extData type="onsetTicks">112921</extData>
-         <extData type="durationTicks">498</extData>
+         <extData type="duration">467ms</extData>
+         <extData type="onsetTicks">112926</extData>
+         <extData type="durationTicks">467</extData>
       </when>
       <when absolute="112843ms" abstype="smil" corresp="https://welte225.org/symbol_01150949-f506-4c85-b945-08ecefcca01f" data="#n1d8eyr1" type="match">
          <extData type="velocity">43</extData>
@@ -3321,11 +3321,11 @@
          <extData type="onsetTicks">114900</extData>
          <extData type="durationTicks">556</extData>
       </when>
-      <when absolute="114684ms" abstype="smil" corresp="https://welte225.org/symbol_0ba08fd6-c163-4d0b-bdad-f676bdb93aa5" data="#n1diq0re" type="match">
+      <when absolute="114663ms" abstype="smil" corresp="https://welte225.org/ab9cc83d-6b0c-4c8e-9cfb-d0332edd32df" data="#n1diq0re" type="match">
          <extData type="velocity">38</extData>
-         <extData type="duration">731ms</extData>
-         <extData type="onsetTicks">114684</extData>
-         <extData type="durationTicks">731</extData>
+         <extData type="duration">757ms</extData>
+         <extData type="onsetTicks">114663</extData>
+         <extData type="durationTicks">757</extData>
       </when>
       <when absolute="114730ms" abstype="smil" corresp="https://welte225.org/symbol_3c55065b-2ea3-4dde-aa80-dffe51ea3c7e" data="#n12igpp6" type="match">
          <extData type="velocity">39</extData>
@@ -4035,11 +4035,11 @@
          <extData type="onsetTicks">154931</extData>
          <extData type="durationTicks">602</extData>
       </when>
-      <when absolute="154886ms" abstype="smil" corresp="https://welte225.org/symbol_61f35dab-ebea-4b82-8182-ca59df4add66" data="#n2oaybz" type="match">
+      <when absolute="154864ms" abstype="smil" corresp="https://welte225.org/symbol_8e41b7c2-0f59-4d3a-a681-7c25de90f4b3" data="#n2oaybz" type="match">
          <extData type="velocity">38</extData>
-         <extData type="duration">2002ms</extData>
-         <extData type="onsetTicks">154886</extData>
-         <extData type="durationTicks">2002</extData>
+         <extData type="duration">2024ms</extData>
+         <extData type="onsetTicks">154864</extData>
+         <extData type="durationTicks">2024</extData>
       </when>
       <when absolute="154875ms" abstype="smil" corresp="https://welte225.org/symbol_2069d849-c891-4a74-9e08-5be077e062da" data="#n1i60aan" type="match">
          <extData type="velocity">38</extData>
@@ -4396,7 +4396,7 @@
          <extData type="durationTicks">1078</extData>
       </when>
       <when absolute="177868ms" abstype="smil" corresp="https://welte225.org/symbol_22a2ba4e-884d-4b63-84a8-4aa4dda55ea4" data="#n1ck8irg" type="match">
-         <extData type="velocity">38</extData>
+         <extData type="velocity">36</extData>
          <extData type="duration">2906ms</extData>
          <extData type="onsetTicks">177868</extData>
          <extData type="durationTicks">2906</extData>
@@ -4414,37 +4414,37 @@
          <extData type="durationTicks">1069</extData>
       </when>
       <when absolute="178961ms" abstype="smil" corresp="https://welte225.org/symbol_59bf9987-feee-437f-886f-458edff8db8a" data="#n68c87b" type="match">
-         <extData type="velocity">46</extData>
+         <extData type="velocity">35</extData>
          <extData type="duration">1067ms</extData>
          <extData type="onsetTicks">178961</extData>
          <extData type="durationTicks">1067</extData>
       </when>
       <when absolute="178951ms" abstype="smil" corresp="https://welte225.org/symbol_ab62a00d-90e9-4d8d-b7eb-7f16a78d76a7" data="#nl2s10u" type="match">
-         <extData type="velocity">49</extData>
+         <extData type="velocity">36</extData>
          <extData type="duration">1021ms</extData>
          <extData type="onsetTicks">178951</extData>
          <extData type="durationTicks">1021</extData>
       </when>
       <when absolute="178819ms" abstype="smil" corresp="https://welte225.org/symbol_2bd2dd4b-6cda-42af-bde7-ee8a9efa2297" data="#n158xhp4" type="match">
-         <extData type="velocity">47</extData>
+         <extData type="velocity">37</extData>
          <extData type="duration">1208ms</extData>
          <extData type="onsetTicks">178819</extData>
          <extData type="durationTicks">1208</extData>
       </when>
       <when absolute="178909ms" abstype="smil" corresp="https://welte225.org/symbol_1eacf7b4-5e54-44fd-a59b-b396eaae920b" data="#nmus63s" type="match">
-         <extData type="velocity">46</extData>
+         <extData type="velocity">36</extData>
          <extData type="duration">1109ms</extData>
          <extData type="onsetTicks">178909</extData>
          <extData type="durationTicks">1109</extData>
       </when>
       <when absolute="180137ms" abstype="smil" corresp="https://welte225.org/symbol_437732d5-b897-454e-ae02-1356161678e4" data="#n1ajvrni" type="match">
-         <extData type="velocity">37</extData>
+         <extData type="velocity">35</extData>
          <extData type="duration">561ms</extData>
          <extData type="onsetTicks">180137</extData>
          <extData type="durationTicks">561</extData>
       </when>
       <when absolute="180134ms" abstype="smil" corresp="https://welte225.org/symbol_37637ea4-f90f-40f9-9412-4ace6f8022b5" data="#nbfrkhj" type="match">
-         <extData type="velocity">37</extData>
+         <extData type="velocity">35</extData>
          <extData type="duration">633ms</extData>
          <extData type="onsetTicks">180134</extData>
          <extData type="durationTicks">633</extData>
@@ -4473,17 +4473,17 @@
          <extData type="onsetTicks">182757</extData>
          <extData type="durationTicks">1921</extData>
       </when>
-      <when absolute="182673ms" abstype="smil" corresp="https://welte225.org/symbol_6083c2bc-5094-4c10-8f73-43f1ae1e473d" data="#n1tx276h" type="match">
+      <when absolute="182650ms" abstype="smil" corresp="https://welte225.org/symbol_a7d3e618-4c02-49b5-8f7a-2be6105d38c4" data="#n1tx276h" type="match">
          <extData type="velocity">35</extData>
-         <extData type="duration">3085ms</extData>
-         <extData type="onsetTicks">182673</extData>
-         <extData type="durationTicks">3085</extData>
+         <extData type="duration">3119ms</extData>
+         <extData type="onsetTicks">182650</extData>
+         <extData type="durationTicks">3119</extData>
       </when>
-      <when absolute="182695ms" abstype="smil" corresp="https://welte225.org/symbol_5b6c513f-60b3-4df4-b49e-f54ba1f6aa8b" data="#n1dkdu1" type="match">
+      <when absolute="182676ms" abstype="smil" corresp="https://welte225.org/4daa9cc5-0351-44b9-b97d-0391d484ecfc" data="#n1dkdu1" type="match">
          <extData type="velocity">35</extData>
-         <extData type="duration">3042ms</extData>
-         <extData type="onsetTicks">182695</extData>
-         <extData type="durationTicks">3042</extData>
+         <extData type="duration">3066ms</extData>
+         <extData type="onsetTicks">182676</extData>
+         <extData type="durationTicks">3066</extData>
       </when>
       <when absolute="182656ms" abstype="smil" corresp="https://welte225.org/symbol_84e1e36f-b30e-488a-8faa-93404ca73424" data="#n16w4euy" type="match">
          <extData type="velocity">35</extData>
@@ -4492,43 +4492,43 @@
          <extData type="durationTicks">3067</extData>
       </when>
       <when absolute="184701ms" abstype="smil" corresp="https://welte225.org/symbol_92804905-bfae-4ed4-b1ca-cf799492cd9f" data="#niduwx5" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">39</extData>
          <extData type="duration">4762ms</extData>
          <extData type="onsetTicks">184701</extData>
          <extData type="durationTicks">4762</extData>
       </when>
       <when absolute="184718ms" abstype="smil" corresp="https://welte225.org/symbol_7d6b4087-ed6f-4384-a654-66299e0d7ba5" data="#n14kyg9r" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">39</extData>
          <extData type="duration">2706ms</extData>
          <extData type="onsetTicks">184718</extData>
          <extData type="durationTicks">2706</extData>
       </when>
       <when absolute="184557ms" abstype="smil" corresp="https://welte225.org/symbol_6e05ba67-5437-4be4-a61c-4388c23f66b9" data="#n9oo343" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">38</extData>
          <extData type="duration">2983ms</extData>
          <extData type="onsetTicks">184557</extData>
          <extData type="durationTicks">2983</extData>
       </when>
       <when absolute="187544ms" abstype="smil" corresp="https://welte225.org/symbol_6e149401-7c5b-4499-83b5-8a4f2e67fc74" data="#n1ennzqw" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">37</extData>
          <extData type="duration">1920ms</extData>
          <extData type="onsetTicks">187544</extData>
          <extData type="durationTicks">1920</extData>
       </when>
       <when absolute="187550ms" abstype="smil" corresp="https://welte225.org/symbol_1ec9d1b9-541f-44f3-9dc4-475edbef2f42" data="#n1wgljx2" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">37</extData>
          <extData type="duration">1909ms</extData>
          <extData type="onsetTicks">187550</extData>
          <extData type="durationTicks">1909</extData>
       </when>
       <when absolute="187487ms" abstype="smil" corresp="https://welte225.org/symbol_b655917c-cd86-4367-a983-9a5031e8a6c4" data="#n8biwve" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">37</extData>
          <extData type="duration">1973ms</extData>
          <extData type="onsetTicks">187487</extData>
          <extData type="durationTicks">1973</extData>
       </when>
       <when absolute="187447ms" abstype="smil" corresp="https://welte225.org/symbol_4fdf28ca-4840-4b61-99b5-03ba2cc74548" data="#n1qurr9w" type="match">
-         <extData type="velocity">35</extData>
+         <extData type="velocity">36</extData>
          <extData type="duration">2000ms</extData>
          <extData type="onsetTicks">187447</extData>
          <extData type="durationTicks">2000</extData>
@@ -4583,15 +4583,15 @@
          <extData type="onsetTicks">57302</extData>
          <extData type="durationTicks">729</extData>
       </when>
-      <when absolute="61906ms" abstype="smil" corresp="https://welte225.org/symbol_c756f5da-fe5d-477d-a326-76ac9c5d7429 https://welte225.org/symbol_3531e50e-1487-4950-a4d5-bd6aabc43aaa" type="sustain">
-         <extData type="duration">886ms</extData>
-         <extData type="onsetTicks">61906</extData>
-         <extData type="durationTicks">886</extData>
+      <when absolute="61913ms" abstype="smil" corresp="https://welte225.org/ccaf9846-e8af-4e56-b6a1-6f6edc12fad3 https://welte225.org/symbol_3531e50e-1487-4950-a4d5-bd6aabc43aaa" type="sustain">
+         <extData type="duration">879ms</extData>
+         <extData type="onsetTicks">61913</extData>
+         <extData type="durationTicks">879</extData>
       </when>
       <when absolute="63639ms" abstype="smil" corresp="https://welte225.org/symbol_13585984-fc27-4946-87a2-df9b67b3a824 https://welte225.org/symbol_17850f2b-8a53-4a4b-a497-fb381fd051c3" type="sustain">
-         <extData type="duration">690ms</extData>
+         <extData type="duration">681ms</extData>
          <extData type="onsetTicks">63639</extData>
-         <extData type="durationTicks">690</extData>
+         <extData type="durationTicks">681</extData>
       </when>
       <when absolute="67829ms" abstype="smil" corresp="https://welte225.org/symbol_e226d93d-e7d4-4e77-b5c1-0d834ff2a377 https://welte225.org/symbol_6ea53813-ebff-4850-a225-0f392599c6af" type="sustain">
          <extData type="duration">2240ms</extData>
@@ -4618,10 +4618,10 @@
          <extData type="onsetTicks">81494</extData>
          <extData type="durationTicks">616</extData>
       </when>
-      <when absolute="85585ms" abstype="smil" corresp="https://welte225.org/symbol_538b1a14-4ffc-41e6-b603-906e312ab793 https://welte225.org/symbol_90b5457b-fbcf-4d49-9d8b-74dfcceae528" type="sustain">
-         <extData type="duration">2291ms</extData>
+      <when absolute="85585ms" abstype="smil" corresp="https://welte225.org/symbol_538b1a14-4ffc-41e6-b603-906e312ab793 https://welte225.org/a82f7705-28d4-4b22-8c22-995a17626186" type="sustain">
+         <extData type="duration">2305ms</extData>
          <extData type="onsetTicks">85585</extData>
-         <extData type="durationTicks">2291</extData>
+         <extData type="durationTicks">2305</extData>
       </when>
       <when absolute="89064ms" abstype="smil" corresp="https://welte225.org/symbol_a1287e85-0483-4ea7-b360-2fd021c5b8be https://welte225.org/symbol_e7c26de2-a3d2-4a3e-8319-fc1d63470aec" type="sustain">
          <extData type="duration">1267ms</extData>
@@ -4648,15 +4648,15 @@
          <extData type="onsetTicks">98069</extData>
          <extData type="durationTicks">942</extData>
       </when>
-      <when absolute="100228ms" abstype="smil" corresp="https://welte225.org/symbol_ecd03e0c-9d41-429f-b655-4b212922aed6 https://welte225.org/symbol_75fcf34b-72e2-4e26-9f6c-6d371dc35e3f" type="sustain">
-         <extData type="duration">1107ms</extData>
-         <extData type="onsetTicks">100228</extData>
-         <extData type="durationTicks">1107</extData>
+      <when absolute="100230ms" abstype="smil" corresp="https://welte225.org/1ed64334-f76d-45b7-8d35-aedac9538ae0 https://welte225.org/symbol_75fcf34b-72e2-4e26-9f6c-6d371dc35e3f" type="sustain">
+         <extData type="duration">1105ms</extData>
+         <extData type="onsetTicks">100230</extData>
+         <extData type="durationTicks">1105</extData>
       </when>
       <when absolute="101776ms" abstype="smil" corresp="https://welte225.org/symbol_91085bb9-2ed7-4ce5-bab3-d7c13a5e8863 https://welte225.org/symbol_ea9c7115-f623-45bb-9be6-5f4c78296b73" type="sustain">
-         <extData type="duration">979ms</extData>
+         <extData type="duration">966ms</extData>
          <extData type="onsetTicks">101776</extData>
-         <extData type="durationTicks">979</extData>
+         <extData type="durationTicks">966</extData>
       </when>
       <when absolute="103184ms" abstype="smil" corresp="https://welte225.org/symbol_641b0f38-df4e-4c1d-a6e9-4bef37b50633 https://welte225.org/symbol_321fbdb3-85db-4c44-8f72-0019d9c619b3" type="sustain">
          <extData type="duration">2216ms</extData>
@@ -4688,10 +4688,10 @@
          <extData type="onsetTicks">117856</extData>
          <extData type="durationTicks">893</extData>
       </when>
-      <when absolute="122320ms" abstype="smil" corresp="https://welte225.org/symbol_8340e819-366b-4dbe-91d3-27ad38589481 https://welte225.org/symbol_a3db027a-73c8-4083-ae44-2631c4fa6716" type="sustain">
-         <extData type="duration">4114ms</extData>
-         <extData type="onsetTicks">122320</extData>
-         <extData type="durationTicks">4114</extData>
+      <when absolute="122323ms" abstype="smil" corresp="https://welte225.org/67faf9d3-97eb-48f6-ade6-81b544f9a8ae https://welte225.org/symbol_a3db027a-73c8-4083-ae44-2631c4fa6716" type="sustain">
+         <extData type="duration">4111ms</extData>
+         <extData type="onsetTicks">122323</extData>
+         <extData type="durationTicks">4111</extData>
       </when>
       <when absolute="131273ms" abstype="smil" corresp="https://welte225.org/symbol_457386e9-90aa-41f9-9c99-f75566691d92 https://welte225.org/symbol_d955d7ce-9955-4258-92f3-d1fb2fdf9cf4" type="sustain">
          <extData type="duration">3126ms</extData>
@@ -4733,10 +4733,10 @@
          <extData type="onsetTicks">153772</extData>
          <extData type="durationTicks">1029</extData>
       </when>
-      <when absolute="156347ms" abstype="smil" corresp="https://welte225.org/symbol_f9bc3d99-b7b9-46f8-8722-1a71d6b9d4c6 https://welte225.org/symbol_0aed73d8-705b-424d-ba69-53a83631aaff" type="sustain">
-         <extData type="duration">952ms</extData>
-         <extData type="onsetTicks">156347</extData>
-         <extData type="durationTicks">952</extData>
+      <when absolute="156358ms" abstype="smil" corresp="https://welte225.org/b821e704-b9d9-42fb-b53a-a1ae2612d081 https://welte225.org/symbol_0aed73d8-705b-424d-ba69-53a83631aaff" type="sustain">
+         <extData type="duration">941ms</extData>
+         <extData type="onsetTicks">156358</extData>
+         <extData type="durationTicks">941</extData>
       </when>
       <when absolute="161203ms" abstype="smil" corresp="https://welte225.org/symbol_964bef57-61d4-4004-a946-fdb9968f90dc https://welte225.org/symbol_7d9e79eb-675b-4cfd-9c98-33352db2b526" type="sustain">
          <extData type="duration">2368ms</extData>
@@ -4778,7 +4778,7 @@
          <extData type="onsetTicks">179242</extData>
          <extData type="durationTicks">680</extData>
       </when>
-      <when absolute="180454ms" abstype="smil" corresp="https://welte225.org/symbol_b9d3b596-e628-41d4-abe1-cae2c2ec24bb https://welte225.org/symbol_ed46fa3c-47bc-4b6d-abae-eebf6a5e293a" type="sustain">
+      <when absolute="180454ms" abstype="smil" corresp="https://welte225.org/def0258c-8436-4365-973f-ce0f03592de9 https://welte225.org/symbol_ed46fa3c-47bc-4b6d-abae-eebf6a5e293a" type="sustain">
          <extData type="duration">2109ms</extData>
          <extData type="onsetTicks">180454</extData>
          <extData type="durationTicks">2109</extData>
@@ -5101,9 +5101,9 @@
       </when>
       <when absolute="44570ms" abstype="smil" corresp="https://welte225.org/symbol_c365caf3-577d-4cb6-b5dd-ec9221af00d0" data="#nh1xkvc" type="match">
          <extData type="velocity">35</extData>
-         <extData type="duration">2337ms</extData>
+         <extData type="duration">2379ms</extData>
          <extData type="onsetTicks">44570</extData>
-         <extData type="durationTicks">2337</extData>
+         <extData type="durationTicks">2379</extData>
       </when>
       <when absolute="44558ms" abstype="smil" corresp="https://welte225.org/symbol_1d29c658-9ec9-45aa-b558-bd68d75fbff9" data="#nuygr2l" type="match">
          <extData type="velocity">35</extData>
@@ -5441,11 +5441,11 @@
          <extData type="onsetTicks">63728</extData>
          <extData type="durationTicks">655</extData>
       </when>
-      <when absolute="64332ms" abstype="smil" corresp="https://welte225.org/symbol_1af7821c-03c9-4851-b30d-e3dd5cf0db66" data="#n15rsjn" type="match">
+      <when absolute="64355ms" abstype="smil" corresp="https://welte225.org/symbol_1af7821c-03c9-4851-b30d-e3dd5cf0db66" data="#n15rsjn" type="match">
          <extData type="velocity">35</extData>
-         <extData type="duration">131ms</extData>
-         <extData type="onsetTicks">64332</extData>
-         <extData type="durationTicks">131</extData>
+         <extData type="duration">145ms</extData>
+         <extData type="onsetTicks">64355</extData>
+         <extData type="durationTicks">145</extData>
       </when>
       <when absolute="64567ms" abstype="smil" corresp="https://welte225.org/symbol_c2f10da0-ca77-42d2-bf12-eb226706f5b7" data="#nc05e7t" type="match">
          <extData type="velocity">35</extData>
@@ -5699,11 +5699,11 @@
          <extData type="onsetTicks">79898</extData>
          <extData type="durationTicks">522</extData>
       </when>
-      <when absolute="79844ms" abstype="smil" corresp="https://welte225.org/symbol_db9a905e-dfd3-42dc-8da4-31f4ade611ea" data="#n1qopko1-rend2" type="match">
+      <when absolute="79895ms" abstype="smil" corresp="https://welte225.org/symbol_db9a905e-dfd3-42dc-8da4-31f4ade611ea" data="#n1qopko1-rend2" type="match">
          <extData type="velocity">38</extData>
-         <extData type="duration">2235ms</extData>
-         <extData type="onsetTicks">79844</extData>
-         <extData type="durationTicks">2235</extData>
+         <extData type="duration">2194ms</extData>
+         <extData type="onsetTicks">79895</extData>
+         <extData type="durationTicks">2194</extData>
       </when>
       <when absolute="79808ms" abstype="smil" corresp="https://welte225.org/symbol_4f3d0b08-ce6b-4043-a3ab-52c792a65f2f" data="#n1h9lqkp-rend2" type="match">
          <extData type="velocity">38</extData>
@@ -6125,11 +6125,11 @@
          <extData type="onsetTicks">102230</extData>
          <extData type="durationTicks">241</extData>
       </when>
-      <when absolute="102760ms" abstype="smil" corresp="https://welte225.org/symbol_cf58517a-ddc6-4487-b682-cedac83f7629" data="#n15rsjn-rend2" type="match">
+      <when absolute="102796ms" abstype="smil" corresp="https://welte225.org/symbol_cf58517a-ddc6-4487-b682-cedac83f7629" data="#n15rsjn-rend2" type="match">
          <extData type="velocity">35</extData>
-         <extData type="duration">131ms</extData>
-         <extData type="onsetTicks">102760</extData>
-         <extData type="durationTicks">131</extData>
+         <extData type="duration">128ms</extData>
+         <extData type="onsetTicks">102796</extData>
+         <extData type="durationTicks">128</extData>
       </when>
       <when absolute="103026ms" abstype="smil" corresp="https://welte225.org/symbol_7a64b70d-ab24-4a5f-b130-f7b0c66a9b15" data="#nc05e7t-rend2" type="match">
          <extData type="velocity">35</extData>
@@ -6317,11 +6317,11 @@
          <extData type="onsetTicks">112414</extData>
          <extData type="durationTicks">1005</extData>
       </when>
-      <when absolute="112922ms" abstype="smil" corresp="https://welte225.org/symbol_68605733-03bb-4c12-ac55-51b77579c378" data="#nvlszd" type="match">
+      <when absolute="112911ms" abstype="smil" corresp="https://welte225.org/symbol_68605733-03bb-4c12-ac55-51b77579c378" data="#nvlszd" type="match">
          <extData type="velocity">35</extData>
-         <extData type="duration">498ms</extData>
-         <extData type="onsetTicks">112922</extData>
-         <extData type="durationTicks">498</extData>
+         <extData type="duration">561ms</extData>
+         <extData type="onsetTicks">112911</extData>
+         <extData type="durationTicks">561</extData>
       </when>
       <when absolute="112844ms" abstype="smil" corresp="https://welte225.org/symbol_01150949-f506-4c85-b945-08ecefcca01f" data="#n1d8eyr1" type="match">
          <extData type="velocity">35</extData>
@@ -6371,11 +6371,11 @@
          <extData type="onsetTicks">114901</extData>
          <extData type="durationTicks">556</extData>
       </when>
-      <when absolute="114685ms" abstype="smil" corresp="https://welte225.org/symbol_0ba08fd6-c163-4d0b-bdad-f676bdb93aa5" data="#n1diq0re" type="match">
+      <when absolute="114726ms" abstype="smil" corresp="https://welte225.org/symbol_0ba08fd6-c163-4d0b-bdad-f676bdb93aa5" data="#n1diq0re" type="match">
          <extData type="velocity">35</extData>
-         <extData type="duration">731ms</extData>
-         <extData type="onsetTicks">114685</extData>
-         <extData type="durationTicks">731</extData>
+         <extData type="duration">680ms</extData>
+         <extData type="onsetTicks">114726</extData>
+         <extData type="durationTicks">680</extData>
       </when>
       <when absolute="114731ms" abstype="smil" corresp="https://welte225.org/symbol_3c55065b-2ea3-4dde-aa80-dffe51ea3c7e" data="#n12igpp6" type="match">
          <extData type="velocity">35</extData>
@@ -7085,11 +7085,11 @@
          <extData type="onsetTicks">154932</extData>
          <extData type="durationTicks">602</extData>
       </when>
-      <when absolute="154887ms" abstype="smil" corresp="https://welte225.org/symbol_61f35dab-ebea-4b82-8182-ca59df4add66" data="#n2oaybz" type="match">
+      <when absolute="154932ms" abstype="smil" corresp="https://welte225.org/symbol_61f35dab-ebea-4b82-8182-ca59df4add66" data="#n2oaybz" type="match">
          <extData type="velocity">41</extData>
-         <extData type="duration">2002ms</extData>
-         <extData type="onsetTicks">154887</extData>
-         <extData type="durationTicks">2002</extData>
+         <extData type="duration">1957ms</extData>
+         <extData type="onsetTicks">154932</extData>
+         <extData type="durationTicks">1957</extData>
       </when>
       <when absolute="154876ms" abstype="smil" corresp="https://welte225.org/symbol_2069d849-c891-4a74-9e08-5be077e062da" data="#n1i60aan" type="match">
          <extData type="velocity">41</extData>
@@ -7523,17 +7523,17 @@
          <extData type="onsetTicks">182758</extData>
          <extData type="durationTicks">1921</extData>
       </when>
-      <when absolute="182674ms" abstype="smil" corresp="https://welte225.org/symbol_6083c2bc-5094-4c10-8f73-43f1ae1e473d" data="#n1tx276h" type="match">
+      <when absolute="182721ms" abstype="smil" corresp="https://welte225.org/symbol_6083c2bc-5094-4c10-8f73-43f1ae1e473d" data="#n1tx276h" type="match">
          <extData type="velocity">35</extData>
-         <extData type="duration">3085ms</extData>
-         <extData type="onsetTicks">182674</extData>
-         <extData type="durationTicks">3085</extData>
+         <extData type="duration">3016ms</extData>
+         <extData type="onsetTicks">182721</extData>
+         <extData type="durationTicks">3016</extData>
       </when>
-      <when absolute="182696ms" abstype="smil" corresp="https://welte225.org/symbol_5b6c513f-60b3-4df4-b49e-f54ba1f6aa8b" data="#n1dkdu1" type="match">
+      <when absolute="182734ms" abstype="smil" corresp="https://welte225.org/symbol_5b6c513f-60b3-4df4-b49e-f54ba1f6aa8b" data="#n1dkdu1" type="match">
          <extData type="velocity">35</extData>
-         <extData type="duration">3042ms</extData>
-         <extData type="onsetTicks">182696</extData>
-         <extData type="durationTicks">3042</extData>
+         <extData type="duration">2994ms</extData>
+         <extData type="onsetTicks">182734</extData>
+         <extData type="durationTicks">2994</extData>
       </when>
       <when absolute="182657ms" abstype="smil" corresp="https://welte225.org/symbol_84e1e36f-b30e-488a-8faa-93404ca73424" data="#n16w4euy" type="match">
          <extData type="velocity">35</extData>
@@ -7628,15 +7628,15 @@
          <extData type="onsetTicks">57302</extData>
          <extData type="durationTicks">729</extData>
       </when>
-      <when absolute="61906ms" abstype="smil" corresp="https://welte225.org/symbol_c756f5da-fe5d-477d-a326-76ac9c5d7429 https://welte225.org/symbol_3531e50e-1487-4950-a4d5-bd6aabc43aaa" type="sustain">
-         <extData type="duration">886ms</extData>
-         <extData type="onsetTicks">61906</extData>
-         <extData type="durationTicks">886</extData>
+      <when absolute="61891ms" abstype="smil" corresp="https://welte225.org/symbol_c756f5da-fe5d-477d-a326-76ac9c5d7429 https://welte225.org/symbol_3531e50e-1487-4950-a4d5-bd6aabc43aaa" type="sustain">
+         <extData type="duration">901ms</extData>
+         <extData type="onsetTicks">61891</extData>
+         <extData type="durationTicks">901</extData>
       </when>
       <when absolute="63639ms" abstype="smil" corresp="https://welte225.org/symbol_13585984-fc27-4946-87a2-df9b67b3a824 https://welte225.org/symbol_17850f2b-8a53-4a4b-a497-fb381fd051c3" type="sustain">
-         <extData type="duration">690ms</extData>
+         <extData type="duration">681ms</extData>
          <extData type="onsetTicks">63639</extData>
-         <extData type="durationTicks">690</extData>
+         <extData type="durationTicks">681</extData>
       </when>
       <when absolute="67829ms" abstype="smil" corresp="https://welte225.org/symbol_e226d93d-e7d4-4e77-b5c1-0d834ff2a377 https://welte225.org/symbol_6ea53813-ebff-4850-a225-0f392599c6af" type="sustain">
          <extData type="duration">2240ms</extData>
@@ -7664,9 +7664,9 @@
          <extData type="durationTicks">616</extData>
       </when>
       <when absolute="85585ms" abstype="smil" corresp="https://welte225.org/symbol_538b1a14-4ffc-41e6-b603-906e312ab793 https://welte225.org/symbol_90b5457b-fbcf-4d49-9d8b-74dfcceae528" type="sustain">
-         <extData type="duration">2291ms</extData>
+         <extData type="duration">2262ms</extData>
          <extData type="onsetTicks">85585</extData>
-         <extData type="durationTicks">2291</extData>
+         <extData type="durationTicks">2262</extData>
       </when>
       <when absolute="89064ms" abstype="smil" corresp="https://welte225.org/symbol_a1287e85-0483-4ea7-b360-2fd021c5b8be https://welte225.org/symbol_e7c26de2-a3d2-4a3e-8319-fc1d63470aec" type="sustain">
          <extData type="duration">1267ms</extData>
@@ -7693,15 +7693,15 @@
          <extData type="onsetTicks">98069</extData>
          <extData type="durationTicks">942</extData>
       </when>
-      <when absolute="100228ms" abstype="smil" corresp="https://welte225.org/symbol_ecd03e0c-9d41-429f-b655-4b212922aed6 https://welte225.org/symbol_75fcf34b-72e2-4e26-9f6c-6d371dc35e3f" type="sustain">
-         <extData type="duration">1107ms</extData>
-         <extData type="onsetTicks">100228</extData>
-         <extData type="durationTicks">1107</extData>
+      <when absolute="100225ms" abstype="smil" corresp="https://welte225.org/symbol_ecd03e0c-9d41-429f-b655-4b212922aed6 https://welte225.org/symbol_75fcf34b-72e2-4e26-9f6c-6d371dc35e3f" type="sustain">
+         <extData type="duration">1110ms</extData>
+         <extData type="onsetTicks">100225</extData>
+         <extData type="durationTicks">1110</extData>
       </when>
       <when absolute="101776ms" abstype="smil" corresp="https://welte225.org/symbol_91085bb9-2ed7-4ce5-bab3-d7c13a5e8863 https://welte225.org/symbol_ea9c7115-f623-45bb-9be6-5f4c78296b73" type="sustain">
-         <extData type="duration">979ms</extData>
+         <extData type="duration">966ms</extData>
          <extData type="onsetTicks">101776</extData>
-         <extData type="durationTicks">979</extData>
+         <extData type="durationTicks">966</extData>
       </when>
       <when absolute="103184ms" abstype="smil" corresp="https://welte225.org/symbol_641b0f38-df4e-4c1d-a6e9-4bef37b50633 https://welte225.org/symbol_3e299a36-b553-42aa-9932-5808a4ac7af0" type="sustain">
          <extData type="duration">5178ms</extData>
@@ -7738,10 +7738,10 @@
          <extData type="onsetTicks">117857</extData>
          <extData type="durationTicks">893</extData>
       </when>
-      <when absolute="122322ms" abstype="smil" corresp="https://welte225.org/symbol_8340e819-366b-4dbe-91d3-27ad38589481 https://welte225.org/symbol_a3db027a-73c8-4083-ae44-2631c4fa6716" type="sustain">
-         <extData type="duration">4113ms</extData>
-         <extData type="onsetTicks">122322</extData>
-         <extData type="durationTicks">4113</extData>
+      <when absolute="122315ms" abstype="smil" corresp="https://welte225.org/symbol_8340e819-366b-4dbe-91d3-27ad38589481 https://welte225.org/symbol_a3db027a-73c8-4083-ae44-2631c4fa6716" type="sustain">
+         <extData type="duration">4120ms</extData>
+         <extData type="onsetTicks">122315</extData>
+         <extData type="durationTicks">4120</extData>
       </when>
       <when absolute="122334ms" abstype="smil" corresp="https://welte225.org/symbol_ff2b533b-cc1f-4783-a224-31c24eee0900 https://welte225.org/symbol_05dbd89d-9db1-42fb-a745-59913ee4ed9b" type="soft">
          <extData type="duration">1696ms</extData>
@@ -7788,10 +7788,10 @@
          <extData type="onsetTicks">153773</extData>
          <extData type="durationTicks">1029</extData>
       </when>
-      <when absolute="156348ms" abstype="smil" corresp="https://welte225.org/symbol_f9bc3d99-b7b9-46f8-8722-1a71d6b9d4c6 https://welte225.org/symbol_0aed73d8-705b-424d-ba69-53a83631aaff" type="sustain">
-         <extData type="duration">952ms</extData>
-         <extData type="onsetTicks">156348</extData>
-         <extData type="durationTicks">952</extData>
+      <when absolute="156327ms" abstype="smil" corresp="https://welte225.org/symbol_f9bc3d99-b7b9-46f8-8722-1a71d6b9d4c6 https://welte225.org/symbol_0aed73d8-705b-424d-ba69-53a83631aaff" type="sustain">
+         <extData type="duration">973ms</extData>
+         <extData type="onsetTicks">156327</extData>
+         <extData type="durationTicks">973</extData>
       </when>
       <when absolute="161204ms" abstype="smil" corresp="https://welte225.org/symbol_964bef57-61d4-4004-a946-fdb9968f90dc https://welte225.org/symbol_7d9e79eb-675b-4cfd-9c98-33352db2b526" type="sustain">
          <extData type="duration">2368ms</extData>

@@ -186,9 +186,9 @@ another, while the paper comes; a reading no hole stands for fades.
 The work file corrects no timing, so there is no step for it. The base text is the preferred take's
 reading of each note, but where a choice of take over a stretch or of some notes (`MakeChoice` with an
 `aspect`) takes the other take's loudness or timing, as MPM Desk takes it: R1.1's loudness for some
-notes of bar 2 and from bar 3 to the middle of bar 4, and R1.1's onset and length of one note in bar
-20 (`layers/corrections.ts`, `takingOf`; the site's reader alike, `shared/transcription.ts`,
-`readChosen`). Of the pedals Editorial Modifications and Base Text
+notes of bar 2 and from bar 3 to the middle of bar 4, and R1.1's onset and length of one note each in
+bars 11, 20 and 27, which R2 moved before a sforzando (`layers/corrections.ts`, `takingOf`; the site's
+reader alike, `shared/transcription.ts`, `readChosen`). Of the pedals Editorial Modifications and Base Text
 draw the base text's presses (`base.ts`, `basedPresses`): the preferred take's, but R1.1's una corda
 for bars 9 to 12 (`MakeChoice` over a range), its quick changes there read as one press let up by
 degrees (`CorrectPedal`, the press named as MPM Desk names it). A redrawn press is as deep as the

@@ -3677,8 +3677,9 @@
         "ornament_88200",
         "ornament_89280",
         "ornament_89640",
-        "ornament_90000",
-        "ornament_90720"
+        "ornament_90720",
+        "ornament_91080",
+        "ornament_91440"
       ]
     },
     {
@@ -6972,8 +6973,7 @@
         "to": 90000
       },
       "elements": [
-        "dynamics_88920",
-        "dynamics_90000"
+        "dynamics_88920"
       ],
       "range": {
         "from": 88920,
@@ -10456,6 +10456,38 @@
       "range": {
         "from": 56520,
         "to": 56520
+      }
+    },
+    {
+      "id": "fc1f5296-ecfa-49df-8f93-dfabb7040120",
+      "name": "MakeChoice",
+      "options": {
+        "scope": "global",
+        "noteIDs": [
+          "n1qopko1-rend2"
+        ],
+        "prefer": "#take-755d411a-0ba4-4f59-90a7-f231be3e66ad",
+        "aspect": "timing"
+      },
+      "range": {
+        "from": 31680,
+        "to": 31680
+      }
+    },
+    {
+      "id": "e387c842-ca1d-42ea-80c8-33b01017cb33",
+      "name": "MakeChoice",
+      "options": {
+        "scope": "global",
+        "noteIDs": [
+          "n2oaybz"
+        ],
+        "prefer": "#take-755d411a-0ba4-4f59-90a7-f231be3e66ad",
+        "aspect": "timing"
+      },
+      "range": {
+        "from": 77760,
+        "to": 77760
       }
     },
     {

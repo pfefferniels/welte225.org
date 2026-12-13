@@ -22,7 +22,7 @@ import {
   trackAtColumn,
 } from '../src/page/layers/scan.ts';
 import { EDITION_BASE, readTakes } from '../src/page/layers/takes.ts';
-import type { Copy, LayerNote, RollSymbol, Rolls, Scan } from '../src/page/layers/types.ts';
+import type { Copy, LayerNote, RollSymbol, Scan } from '../src/page/layers/types.ts';
 import { readChosen, readRoll, withCorrections, type Correction } from '../src/shared/transcription.ts';
 import { ROOT } from '../tools/node-support.ts';
 
@@ -60,6 +60,8 @@ const copyOf = (siglum: string): Copy & { scan: Scan } => {
 /** Bar 5 begins here: the upbeat and four bars of four quarters. */
 const BAR_5 = 720 + 4 * 2880;
 const [R4, R11] = [0, 1];
+/** The notes whose timing the base text takes from R1.1. */
+const R11_TIMED = ['n1qopko1-rend2', 'n1w4q0p7', 'n2oaybz'];
 
 describe('the file the page fetches', () => {
   it('is what the published files give (npm run layers writes it)', () => {
@@ -162,7 +164,7 @@ describe('every note with its readings', () => {
   });
   it('says which reading the base text has, and why', () => {
     const count = (choice: string): number => layers.notes.filter((n) => n.choice === choice).length;
-    assert.deepEqual([count('agree'), count('preferred'), count('only'), count('none')], [174, 289, 0, 26]);
+    assert.deepEqual([count('agree'), count('preferred'), count('only'), count('none')], [163, 300, 0, 26]);
     for (const n of layers.notes) {
       const played = n.readings.filter((reading) => reading !== null);
       if (n.choice === 'none') {
@@ -184,8 +186,8 @@ describe('every note with its readings', () => {
   });
   it('takes the preferred take’s reading, but R1.1’s velocity or timing where a choice of some notes or a stretch does', () => {
     // the velocity of some notes of bar 2, of two named notes, of bars 3 and 4 and of the climbs of
-    // bars 6, 6′ and 18, and the timing of one note, which R1.1 punches otherwise; a choice of R4's
-    // timing of one note changes nothing
+    // bars 6, 6′ and 18, and the timing of the three notes R2 moved before a sforzando; a choice of
+    // R4's timing of one note changes nothing
     const loud = (n: LayerNote): boolean =>
       n.date !== null &&
       ((n.date >= 3960 && n.date <= 4320) ||
@@ -197,7 +199,7 @@ describe('every note with its readings', () => {
     for (const n of layers.notes) {
       if (n.base === null) continue;
       assert.equal(n.velocityFrom, loud(n) ? R11 : R4, n.id);
-      assert.equal(n.base, n.id === 'n1w4q0p7' ? R11 : R4, n.id);
+      assert.equal(n.base, R11_TIMED.includes(n.id) ? R11 : R4, n.id);
     }
     assert.equal(layers.notes.filter((n) => n.velocityFrom === R11).length, 53);
     assert.equal(
@@ -317,7 +319,8 @@ describe('the written-out repeat', () => {
       const first = note(again.id.replace(/-rend2$/, ''));
       // eight bars later
       if (again.date !== null) assert.equal(again.date - (first.date ?? NaN), 8 * 2880);
-      assert.equal(again.base, first.base, again.id);
+      // the c′ R2 moved is in the repeat alone
+      assert.equal(again.base, R11_TIMED.includes(again.id) ? R11 : first.base, again.id);
       if (again.base === null) continue;
       const [here, there] = [again.readings[R4], first.readings[R4]];
       assert.ok(here && there);
@@ -828,56 +831,19 @@ describe('the roll under a take', () => {
 
 describe('what the takes name that their version no longer has', () => {
   const taken = readTakes(mei);
-  it('is six notes and six pedal holes of R4’s take, and nothing of R1.1’s', () => {
-    const [r4, r11] = rolls.takes;
-    const kinds = (take: Rolls['takes'][number]): string[] =>
-      take.replaced.map(({ symbol }) => symbolOf.get(symbol)?.type ?? symbolOf.get(symbol)?.kind ?? 'gone');
-    assert.deepEqual(
-      kinds(r4).sort(),
-      [
-        ...Array<string>(6).fill('note'),
-        ...Array<string>(4).fill('SustainPedalOn'),
-        'SustainPedalOff',
-        'gone',
-      ].sort(),
-    );
-    assert.deepEqual(kinds(r11), []);
-    for (const [take, text, read] of [
-      [r4, textAt(versionOf('R4')), taken[R4]],
-      [r11, textAt(versionOf('R1.1')), taken[R11]],
+  it('is nothing of either take', () => {
+    for (const [take, version, read] of [
+      [rolls.takes[0], 'R4', taken[R4]],
+      [rolls.takes[1], 'R1.1', taken[R11]],
     ] as const) {
-      const ids = new Set(text.map((symbol) => symbol.id));
-      const named = new Set(read.whens.flatMap((when) => when.symbols));
+      const ids = new Set(textAt(versionOf(version)).map((symbol) => symbol.id));
       assert.deepEqual(
-        take.replaced.map(({ symbol }) => symbol).sort(),
-        [...named].filter((symbol) => !ids.has(symbol)).sort(),
+        read.whens.flatMap((when) => when.symbols).filter((symbol) => !ids.has(symbol)),
+        [],
       );
-      for (const { symbol, by } of take.replaced) {
-        assert.equal(standsAs(take, symbol), by);
-        if (by === null) continue;
-        assert.ok(ids.has(by));
-        const [was, is] = [symbolOf.get(symbol), symbolOf.get(by)] as [RollSymbol, RollSymbol];
-        assert.deepEqual([is.kind, is.track, is.type], [was.kind, was.track, was.type]);
-        assert.ok(Math.abs(is.from - was.from) < 5, symbol);
-      }
-      assert.equal(standsAs(take, text[0].id), text[0].id);
+      assert.deepEqual(take.replaced, []);
+      const [symbol] = ids;
+      assert.equal(standsAs(take, symbol), symbol);
     }
-    // R4's six notes are holes of r1 that R2 replaced, which both takes still read: there the takes agree
-    for (const { symbol, by } of r4.replaced) {
-      const was = symbolOf.get(symbol);
-      if (was?.kind !== 'note') continue;
-      assert.deepEqual(
-        [siglumOf(was.inserted.version), was.deleted.map((d) => siglumOf(d.version))],
-        ['r1', ['R2']],
-      );
-      assert.equal(siglumOf(symbolOf.get(by ?? '')?.inserted.version), 'R2');
-      const reads = layers.notes.find((n) => n.readings[R4]?.symbol === symbol);
-      assert.ok(reads && !reads.differs.includes('hole'), symbol);
-    }
-    // one hole of the sustain pedal the edition no longer has at all
-    assert.deepEqual(
-      r4.replaced.filter(({ symbol }) => !symbolOf.has(symbol)),
-      [{ symbol: 'symbol_b9d3b596-e628-41d4-abe1-cae2c2ec24bb', by: null }],
-    );
   });
 });

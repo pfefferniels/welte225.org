@@ -418,8 +418,8 @@ describe('the corrections’ texts', () => {
 
   it('are of the work file’s corrections: its choices of take, its pedals’ lines and its global changes of the velocities', () => {
     assert.deepEqual([...correctionsIn(calls)], ['choice', 'mapping', 'shift', 'line']);
-    // the real one: the ten choices, the 37 shifts and the soft pedal's three corrections
-    assert.equal(corrections.size, 50);
+    // the real one: the twelve choices, the 37 shifts and the soft pedal's three corrections
+    assert.equal(corrections.size, 52);
   });
   it('are the remarks every call of which is a correction; the rest are ideas', () => {
     const work = {

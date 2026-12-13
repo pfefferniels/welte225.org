@@ -532,9 +532,9 @@ describe('the captions', () => {
     });
     assert.deepEqual(readingsSaid(layers), {
       played: 463,
-      agree: 174,
-      differ: 289,
-      in: { hole: 2, onset: 2, duration: 2, velocity: 288 },
+      agree: 163,
+      differ: 300,
+      in: { hole: 8, onset: 8, duration: 8, velocity: 297 },
       unplayed: 26,
       doubles: 18,
     });
@@ -587,11 +587,11 @@ describe('the captions', () => {
   it('say what the base text is: the roll as read, each note as the preferred take reads it, but where a choice takes the other’s', () => {
     assert.equal(
       baseIdle(layers, names).where,
-      'The roll as it was read, before any modification: 463 notes as R4 reads them, but the loudness of 53 notes and the onset and length of 1 note as R1.1 reads them.',
+      'The roll as it was read, before any modification: 463 notes as R4 reads them, but the loudness of 53 notes and the onset and length of 3 notes as R1.1 reads them.',
     );
     assert.match(
       readingsIdle(layers, names).where,
-      /^As emulated, R4 and R1\.1 read 463 notes: 174 alike, 289 otherwise /,
+      /^As emulated, R4 and R1\.1 read 463 notes: 163 alike, 300 otherwise /,
     );
   });
   it('say what was done to a note, linking each call', () => {
@@ -698,7 +698,7 @@ describe('the captions', () => {
     const idle = readingsIdle(layers, names);
     assert.equal(
       idle.where,
-      'As emulated, R4 and R1.1 read 463 notes: 174 alike, 289 otherwise (loudness 288, hole 2, onset 2, length 2); 26 the roll does not play.',
+      'As emulated, R4 and R1.1 read 463 notes: 163 alike, 300 otherwise (loudness 297, hole 8, onset 8, length 8); 26 the roll does not play.',
     );
     assert.match(
       readingsIdle(layers, takeNames(layers, null)).where,
