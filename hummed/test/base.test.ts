@@ -738,10 +738,10 @@ describe('the captions', () => {
     );
     for (const { href } of holes) assert.match(href, /^https:\/\/welte225\.org\/symbol_[0-9a-f]{8}$/);
   });
-  it('head what is said of a correction with its text, a draft marked, the tip under the call’s label', () => {
+  it('head what is said of a correction with its text, the tip under the call’s label', () => {
     const { choice } = layers.corrections;
     const hull = base.corrected.shifts[0];
-    const step = (text: string, call: string, draft?: boolean): unknown => ({
+    const step = (text: string, call: string): unknown => ({
       id: `t-${call}`,
       name: 'Describe',
       options: {
@@ -751,14 +751,13 @@ describe('the captions', () => {
         date: null,
         steps: [],
         calls: [call],
-        ...(draft === undefined ? {} : { draft }),
       },
     });
     const texts = new Map<string, Remark>(
       readRemarks({
         provenance: [
           step('Dynamisch differenzierte Fassung (R4) als Grundlage', choice?.call ?? ''),
-          step('Differenzierung unterhalb der pp-Schwelle', hull.shift.call, true),
+          step('Differenzierung unterhalb der pp-Schwelle', hull.shift.call),
         ],
       }).map((remark) => [remark.calls[0], remark]),
     );
@@ -766,30 +765,27 @@ describe('the captions', () => {
 
     const idle = correctionIdle(layers, steps[0], { textOf });
     assert.deepEqual(
-      [idle.said, idle.draft, idle.where],
-      ['Differenzierung unterhalb der pp-Schwelle', true, correctionIdle(layers, steps[0]).where],
+      [idle.said, idle.where],
+      ['Differenzierung unterhalb der pp-Schwelle', correctionIdle(layers, steps[0]).where],
     );
-    assert.deepEqual(
-      [correctionIdle(layers, steps[0]).said, correctionIdle(layers, steps[0]).draft],
-      ['', false],
-    );
+    assert.equal(correctionIdle(layers, steps[0]).said, '');
     const takes = readingsIdle(layers, names, textOf);
-    assert.deepEqual(
-      [takes.said, takes.draft],
-      ['Dynamisch differenzierte Fassung (R4) als Grundlage', false],
-    );
+    assert.equal(takes.said, 'Dynamisch differenzierte Fassung (R4) als Grundlage');
 
     const numbers = shiftedNotes(hull, layerOf, layers.corrections.shifts);
     const plain = correctedShift(hull.shift, numbers, bars);
     const told = correctedShift(hull.shift, numbers, bars, { textOf });
-    assert.deepEqual([plain.said, plain.draft], [plain.head?.name, false]);
+    assert.equal(plain.said, plain.head?.name);
     assert.deepEqual(
-      [told.said, told.draft, told.head, told.where, told.tip, told.buttons],
-      ['Differenzierung unterhalb der pp-Schwelle', true, plain.head, plain.where, plain.tip, plain.buttons],
+      [told.said, told.head, told.where, told.tip, told.buttons],
+      ['Differenzierung unterhalb der pp-Schwelle', plain.head, plain.where, plain.tip, plain.buttons],
     );
     assert.match(told.head?.name ?? '', /^Velocity −\d+$/);
-    // the corrections' texts the page reads: that of the notes below the pp threshold, a draft
-    assert.equal(described.corrections.get(hull.shift.call)?.draft, true);
+    // the corrections' texts the page reads: that of the notes below the pp threshold
+    assert.equal(
+      described.corrections.get(hull.shift.call)?.text,
+      'Differenzierung unterhalb der pp-Schwelle',
+    );
   });
   it('say which version of a shift’s stretch is heard, in the tip and the panel', () => {
     const hull = base.corrected.shifts[0];

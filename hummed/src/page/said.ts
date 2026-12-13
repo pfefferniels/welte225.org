@@ -26,8 +26,6 @@ export interface Button {
 /** What is said: a name, a sentence, buttons, and lines for the tip beside the pointer. */
 export interface Said {
   readonly said: string;
-  /** Whether the name is a text not yet reviewed, marked as a draft. */
-  readonly draft?: boolean;
   readonly where: string;
   readonly buttons: readonly Button[];
   /** The tip's lines: a label and what it is. */
@@ -106,31 +104,12 @@ export const rendered = (note: RollNote): [string, string][] => [
   ],
 ];
 
-/** How a draft is marked: on its highlight, and said to those who do not see it. */
-const DRAFT = 'Draft, not yet reviewed';
-
-/** A name in a panel; a draft highlighted, with a note for screen readers. */
-function nameIn(element: HTMLElement, said: string, draft: boolean): void {
-  if (!draft || said === '') {
-    element.textContent = said;
-    return;
-  }
-  const mark = document.createElement('mark');
-  mark.className = 'draft';
-  mark.title = DRAFT;
-  mark.textContent = said;
-  const note = document.createElement('span');
-  note.className = 'unseen';
-  note.textContent = ` (${DRAFT})`;
-  element.replaceChildren(mark, note);
-}
-
 /** Put what is said into a panel: the name, the sentence where it has room for one, the buttons grouped. */
 export function putSaid(
   line: { readonly said: HTMLElement; readonly where?: HTMLElement; readonly calls: HTMLElement },
-  { said, draft = false, where: sentence, buttons, at }: Said,
+  { said, where: sentence, buttons, at }: Said,
 ): void {
-  nameIn(line.said, said, draft);
+  line.said.textContent = said;
   // the roll shows where an idea is; its title says it too
   line.said.title = at && sentence === '' ? `${said} (${at})` : said;
   if (line.where) line.where.textContent = sentence;

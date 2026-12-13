@@ -327,7 +327,6 @@ describe('remarks in a work file', () => {
       text: 'steady',
       about: { kind: 'span', from: 0, to: 720, notes: [] },
       calls: ['c1', 'c2', 'c3'],
-      draft: false,
     } satisfies Remark);
     assert.deepEqual(remarks[2].about.notes, ['n1']);
     assert.deepEqual(readRemarks(null), []);
@@ -440,23 +439,6 @@ describe('the corrections’ texts', () => {
     assert.deepEqual(
       ideas.map(({ id }) => id),
       ['mixed', 'local', 'none'],
-    );
-  });
-  it('are drafts where they say so, and only there', () => {
-    const read = readRemarks({
-      provenance: [
-        step('yes', ['shift'], { draft: true }),
-        step('no', ['shift']),
-        step('odd', ['shift'], { draft: 'yes' }),
-      ],
-    });
-    assert.deepEqual(
-      read.map(({ id, draft }) => [id, draft]),
-      [
-        ['yes', true],
-        ['no', false],
-        ['odd', false],
-      ],
     );
   });
   it('are found by the calls they name, each call by the first that names it', () => {

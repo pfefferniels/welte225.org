@@ -30,7 +30,7 @@ type Over = Laid & {
 /**
  * The shifts' texts at opacity `amount`, in the ideas' lettering as the piece is played as it is:
  * at rest as base-words.ts lays them out, dimmed beside the one of the shift `lit`, which stands in
- * full over its hull. A draft's ground is the draft's colour. Returns where they were drawn.
+ * full over its hull. Returns where they were drawn.
  */
 export function paintShiftTexts(
   sheet: Sheet,
@@ -80,16 +80,7 @@ export function paintShiftTexts(
     if (words === null) return;
     const w = measure(words);
     const cx = clamp(at.cx, from + w / 2, to - w / 2);
-    const box = label(
-      sheet,
-      lettering,
-      words,
-      one.font,
-      cx,
-      at.cy,
-      { ...ink, draft: one.remark.draft },
-      swell,
-    );
+    const box = label(sheet, lettering, words, one.font, cx, at.cy, ink, swell);
     if (shows >= FOUND) found.push({ thing: { kind: 'shift', id: one.call }, ...box, words: true });
   };
   const beside = pointed ? 1 : 0;
@@ -125,12 +116,11 @@ export interface Keyed {
 }
 
 /**
- * A caption: its reason in the ideas' lettering (`draft` where the text is not yet reviewed), and
- * under it a line of figures, each part after a swatch where it names a colour.
+ * A caption: its reason in the ideas' lettering, and under it a line of figures, each part after a
+ * swatch where it names a colour.
  */
 export interface Caption {
   readonly said: string;
-  readonly draft?: boolean | undefined;
   readonly figures: readonly (string | Keyed)[];
 }
 
@@ -203,16 +193,7 @@ export function paintCaption(
   const cx = (room.left + room.right) / 2;
   const cy = room.top + WORDS / 2 + 2;
   if (text !== null)
-    label(
-      sheet,
-      lettering,
-      text,
-      font,
-      cx,
-      cy,
-      { strength: amount, ground: 0.92 * amount, lit: 0, draft: caption.draft === true },
-      swell,
-    );
+    label(sheet, lettering, text, font, cx, cy, { strength: amount, ground: 0.92 * amount, lit: 0 }, swell);
   if (parts.length === 0) return;
   // the figures on a ground of their own, under the reason; words alone cut where they are too wide
   c.font = `400 ${FIGURES}px ${palette.sans}`;

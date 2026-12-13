@@ -24,8 +24,6 @@ export interface Remark {
   readonly about: About;
   /** The ids of the calls it is about: those its steps resolved to, then those made by hand it points to. */
   readonly calls: readonly string[];
-  /** Whether its text is a draft that is not yet reviewed. */
-  readonly draft: boolean;
 }
 
 /** A remark as a work file holds it. */
@@ -44,8 +42,6 @@ export interface DescribeStep {
     readonly calls: readonly string[];
     /** The calls made by hand it is about, which it does not own. */
     readonly pointsTo?: readonly string[];
-    /** Set where the text was written for the calls and is not yet reviewed. */
-    readonly draft?: boolean;
   };
 }
 
@@ -73,7 +69,6 @@ export function readRemarks(work: unknown): Remark[] {
         text: options['text'],
         about: { kind: kind as AboutKind, from, to, notes: strings(about['notes']) ?? [] },
         calls: [...new Set([...(strings(options['calls']) ?? []), ...(strings(options['pointsTo']) ?? [])])],
-        draft: options['draft'] === true,
       },
     ];
   });

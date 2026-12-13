@@ -13703,8 +13703,7 @@
           "940ade92-f86b-41f8-9cd1-75934f1e4c89",
           "cf837c20-e94f-4415-b246-2cf3b0a05d88",
           "0655bac4-a3ad-4862-90db-0a35376f9e5f"
-        ],
-        "draft": true
+        ]
       },
       "range": {
         "from": 1440,
@@ -13738,8 +13737,7 @@
         "pointsTo": [
           "fbb12a14-9f25-49d5-b3dc-b9bee321c73b",
           "b75ee127-70da-4a11-b45d-41cb43b22fcc"
-        ],
-        "draft": true
+        ]
       },
       "range": {
         "from": 16920,
@@ -13765,8 +13763,7 @@
         "calls": [],
         "pointsTo": [
           "adb5d484-391e-4d43-871e-6fa47e1d15e2"
-        ],
-        "draft": true
+        ]
       },
       "range": {
         "from": 80280,
@@ -13790,8 +13787,7 @@
         "calls": [],
         "pointsTo": [
           "05176e7e-c935-4842-b813-4c9e67f5caa4"
-        ],
-        "draft": true
+        ]
       },
       "range": {
         "from": 46800,
@@ -13817,8 +13813,7 @@
           "f879a1ca-7a7f-4157-b4da-83764028aaf6",
           "e6929c72-c11a-49dc-b87e-cb24edd8e951",
           "28654064-d8e0-4c49-8d4e-755dece73fcf"
-        ],
-        "draft": true
+        ]
       },
       "range": {
         "from": 0,
@@ -13974,8 +13969,7 @@
           "4e130b33-3a56-4722-809d-de327fd200aa",
           "ca715480-e03e-4024-aef4-f4dfdaca6067",
           "a820465f-b2e8-44b7-9c6e-10452fa3f314"
-        ],
-        "draft": true
+        ]
       },
       "range": {
         "from": 3960,

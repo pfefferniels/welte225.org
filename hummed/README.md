@@ -115,8 +115,7 @@ bundled: a change to it shows when the page is opened again. The ideas
 are the work file's `Describe` steps, each with the calls it is about: those its steps resolved to,
 which it owns, and those made by hand it points to (`pointsTo`), which it does not; MPM Desk runs and
 keeps the latter as made by hand. A step every call of which is a correction (the choice of take, a
-`Modify` of the velocities) is no idea but that correction's text, which heads what is said of it. A
-text marked `draft` in its options is shown as one, on yellow.
+`Modify` of the velocities) is no idea but that correction's text, which heads what is said of it.
 `assemble.ts` makes of these the roll: the score's notes as espressivo renders the MPM, the grace
 notes and pedals, the bars, and each idea with the notes it is about and the instructions its calls
 wrote (`shared/instructions.ts`; each opens MPM Desk at its call). The rendering is laid on the

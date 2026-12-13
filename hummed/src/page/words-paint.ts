@@ -58,12 +58,11 @@ function frame(sheet: Sheet, { x, y, w, h }: Rect, alpha: number): void {
   c.globalAlpha = 1;
 }
 
-/** How words are drawn: how strongly, on how much of their ground, how lit; a draft's ground is its own. */
+/** How words are drawn: how strongly, on how much of their ground, how lit. */
 export interface Ink {
   readonly strength: number;
   readonly ground: number;
   readonly lit: number;
-  readonly draft?: boolean;
 }
 
 /**
@@ -85,7 +84,7 @@ export function label(
   const x = cx - width / 2;
   if (look.ground > 0) {
     c.globalAlpha = look.ground;
-    c.fillStyle = look.draft ? palette.draft : GROUND;
+    c.fillStyle = GROUND;
     sheet.rounded(x - 4, cy - WORDS / 2, width + 8, WORDS, 3);
     c.fill();
   }

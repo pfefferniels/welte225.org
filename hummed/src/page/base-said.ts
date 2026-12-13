@@ -104,7 +104,6 @@ export function correctionIdle(
       : `${plural(shifted, 'note')} shifted${shifts > 1 ? ` in ${plural(shifts, 'place')}` : ''}${afterMapping(layers) ? ' after the mapping,' : ''}${by}${place}.`;
   return {
     said: text?.text ?? '',
-    draft: text?.draft === true,
     where: first
       ? `${done} With it every modification is made: the roll as the performance is fitted to it.`
       : done,
@@ -233,7 +232,6 @@ export function correctedShift(
   ];
   return {
     said: text?.text ?? label,
-    draft: text?.draft === true,
     at: `${count}, ${span}`,
     head: { name: label, at: `${count}, ${span}` },
     where: `${count} ${first === last ? 'at' : 'from'} ${span}: shifted by ${signed(change)}${mapping ? ' after the mapping' : ''}${too}.`,
@@ -312,7 +310,6 @@ export function baseIdle(layers: Layers, names: readonly string[], textOf: TextO
       : '';
   return {
     said: text?.text ?? '',
-    draft: text?.draft === true,
     where: `The roll as it was read, before any modification: ${plural(played.length, 'note')} as ${names[preferred] ?? 'the preferred take'} reads them${alone}${chosenFrom(layers, names, preferred)}.`,
     buttons: choice ? [callButton('', CHOICE, choice.call)] : [],
     tip: [],
@@ -335,7 +332,6 @@ export function readingsIdle(layers: Layers, names: readonly string[], textOf: T
   const text = choice ? textOf(choice.call) : undefined;
   return {
     said: text?.text ?? '',
-    draft: text?.draft === true,
     where: `As emulated, ${takes} read ${plural(played, 'note')}: ${agree} alike, ${differ} otherwise (${how})${none}.`,
     buttons: choice ? [callButton('', CHOICE, choice.call)] : [],
     tip: [],

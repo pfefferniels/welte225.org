@@ -846,7 +846,6 @@ export class RollView {
       all.push([
         {
           said: mapping?.text ?? 'Every note mapped onto another scale of loudness',
-          draft: mapping?.draft,
           figures: mappings.map(
             ({ points }) =>
               `as read → as mapped: ${points.map(([from, to]) => `${from} → ${to}`).join(', ')}`,
@@ -862,7 +861,6 @@ export class RollView {
           said:
             chosen?.text ??
             `Where the takes differ, the base text follows ${COPIES.at(preferred)?.for ?? 'one'}`,
-          draft: chosen?.draft,
           figures: [
             ...COPIES.map((copy, take) => ({
               colour: copyColour(this.#sheet, take),
