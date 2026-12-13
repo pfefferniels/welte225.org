@@ -13656,8 +13656,7 @@
         "calls": [],
         "pointsTo": [
           "cce2b0f1-099b-478c-8ca7-24b3c17eb879"
-        ],
-        "draft": true
+        ]
       }
     },
     {
@@ -14056,8 +14055,7 @@
         "pointsTo": [
           "d2f7bc5d-1be5-4a22-8ba2-38ea7397f07c",
           "ff244896-bf04-4053-bb0b-31c88b360271"
-        ],
-        "draft": true
+        ]
       },
       "range": {
         "from": 5760,
@@ -14087,8 +14085,7 @@
           "fc1f5296-ecfa-49df-8f93-dfabb7040120",
           "a8f69fe1-619d-4996-82a5-dd87a094769f",
           "e387c842-ca1d-42ea-80c8-33b01017cb33"
-        ],
-        "draft": true
+        ]
       },
       "range": {
         "from": 31680,
