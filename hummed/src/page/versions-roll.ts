@@ -43,7 +43,10 @@ export class VersionsOnRoll {
     this.#spacer = spacer;
   }
 
-  set timeline(timeline: Timeline) {
+  get timeline(): Timeline | null {
+    return this.#timeline;
+  }
+  set timeline(timeline: Timeline | null) {
     this.#timeline = timeline;
   }
 

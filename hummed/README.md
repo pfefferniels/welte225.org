@@ -95,7 +95,8 @@ browser code in Node.
   continuous system of staff positions, no lines drawn), `glyphs*.ts` (accidentals in Bravura Text,
   stroked until the font has loaded), `marks.ts`, `aside.ts`, `places.ts`, `reach.ts`, `motion.ts` (one
   easing for everything, none under reduced motion).
-- **Fader**: `fader.ts` (the table of stops and ways), `track.ts` (the SVG slider).
+- **Fader**: `fader.ts` (the table of stops and ways), `track.ts` (the SVG slider), `frame.ts` (how the
+  roll is framed at a stop).
 - **Playing**: `transport.ts`, `passage.ts` and the `passage-*.ts`, `performer.ts`, `sound.ts`
   (`?silent`), `audition.ts` (a correction heard); what the roll draws of it: `local.ts` (the chosen
   idea's passage), `line-levels.ts` (the piece from the line), `levels.ts`, `level-*.ts`,
@@ -167,8 +168,7 @@ only its own, at the first stop every one, as the performance is fitted to the r
 under its text, laid out as the ideas' words are at rest (`base-words.ts`; where hulls crowd a text is
 cut or left out, and a text stands again only a view's width on from where it stood), each with a
 dotted outline where it was before the shift, the notes no shift of it reaches standing back; or the
-mapping's text over the roll with its points. Arriving there, the roll scrolls to the nearest of its
-shifts where none is in view (`roll.ts`, `revealStep`). On the way to the next stop it is undone
+mapping's text over the roll with its points. On the way to the next stop it is undone
 under its reason, each note growing back into its outline, or, the mapping, every note shrinking or
 growing to as loud as it was read; then its reason goes and the next one's comes. On the way to
 Emulation the choice of take is undone under the choice's text and the copies'
@@ -222,6 +222,16 @@ plays. The shift pointed at has its text in full, and heads the stop's panel wit
 own text heads the panel of its stop); a note in its hull speaks of the shift. Of a note like the rest
 nothing is said: at a correction's stop one no shift of it reaches, at the base text one as the
 preferred take reads it, at the emulation one the takes read alike; nor of a note at the ideas.
+
+Arriving at a stop, the roll is framed so that the places its text is about are in view (`frame.ts`;
+`roll.ts`, `frame`): a correction's shifts, every note for a mapping, at Base Text the notes it takes
+from the other take, at Emulation the notes the takes read otherwise, at a version what it changed
+since the one before it. Where they fit at the reader's own zoom, the roll keeps it and glides to
+them only where they are not in view, at least `EDGE` from either edge. Where they do not, as the
+softening below the pp threshold all along the piece, it zooms out until they all are; and at a stop
+whose places fit again, or that has none, as the ideas, back to the reader's own zoom, about where
+it was or where the reader has scrolled to since. Zooming by hand makes that zoom the reader's own.
+Nothing is framed while the piece plays.
 
 | Stop                    | The roll shows                                                                                                                                                                                          | Played from the line                                                                                                                                                                                      |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

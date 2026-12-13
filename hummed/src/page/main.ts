@@ -15,7 +15,6 @@ import { assemble, type Described } from './assemble.ts';
 import { Audition, versionsOf } from './audition.ts';
 import { hearing } from './base-said.ts';
 import {
-  CORRECTED,
   IDEAS,
   INNER,
   LAST,
@@ -437,7 +436,7 @@ function settled(next: number): void {
   // the page's own address with the stop's key: a bare #key would be read against the base, /hummed/
   const here = location.pathname + location.search;
   history.replaceState(null, '', next === LAST ? here : `${here}#${STOPS[next].key}`);
-  view.revealStep(STOPS[next].shows.the === 'corrected' ? next - CORRECTED : null);
+  view.frame(STOPS[next].shows);
   const marked = view.chosen;
   if (marked && transport.unlocked) void transport.bring(marked);
   else if (transport.fromLine) void transport.playOn(view.playheadMs);

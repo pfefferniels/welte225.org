@@ -7,7 +7,8 @@ import type { Hearing } from './audition.ts';
 import { paintCaption, paintShiftTexts, type Caption, type Texts } from './base-reasons.ts';
 import { copyColour, paintRests, type Found, type RestsFrame } from './base-roll.ts';
 import type { Base } from './base.ts';
-import { pedalsOf, stageAt, STOPS, TAKEN, type Rests, type Stage } from './fader.ts';
+import { pedalsOf, stageAt, STOPS, TAKEN, type Rests, type Shows, type Stage } from './fader.ts';
+import { frameOf, placesAt, type Frame } from './frame.ts';
 import {
   clamp,
   FARTHEST,
@@ -88,14 +89,25 @@ export class RollView {
   #loudFirst: readonly RollNote[] = [];
   #positions: Positions | null = null;
   #pedals: PedalRows = [];
-  /** A zoom under way: between two scales, about a canvas x or (null) towards the roll's start. */
+  /**
+   * A zoom under way: between two scales, about a canvas x or (null) towards the roll's start; or, a
+   * stop's places being framed, from the moment at the view's middle to another (`middles`), over
+   * `lasts`.
+   */
   #zooming: {
     readonly from: number;
     readonly to: number;
     readonly start: number;
     readonly scroll: number;
     readonly anchor: number | null;
+    readonly middles?: readonly [Ms, Ms];
+    readonly lasts: Ms;
   } | null = null;
+  /**
+   * The reader's own frame while the roll is zoomed out to show a stop's places, and the scroll the
+   * roll was left at then, to tell whether the reader has scrolled since; null at the reader's own zoom.
+   */
+  #own: { readonly frame: Frame; left: number } | null = null;
   /** Whether the piece plays from the line: the notes around it then show. */
   readonly #following = new Eased(0);
   #stage: Stage = stageAt(0);
@@ -117,8 +129,8 @@ export class RollView {
   laid: () => void = () => undefined;
   /** What the reconstruction rests on, once built. */
   #base: Base | null = null;
-  /** The correction whose shifts are to be scrolled into view once there is a base to find them in. */
-  #revealing: number | null = null;
+  /** The stop whose places are to be framed once what they are found in is there. */
+  #framing: Shows | null = null;
   /** The shift whose hull is emphasized at its correction's stop, by its call; which version of a shift is heard. */
   #shift: string | null = null;
   #heard: Hearing | null = null;
@@ -180,7 +192,9 @@ export class RollView {
     this.#resize();
     // in a narrow window less, so a bar is never a finger wide
     sheet.ppt = clamp(sheet.view / OPENING_SPAN, 0.034, 0.09);
+    this.#own = null;
     this.#layout();
+    if (this.#framing) this.frame(this.#framing);
     this.draw();
   }
 
@@ -200,6 +214,7 @@ export class RollView {
   set timeline(timeline: Timeline) {
     this.#versions.timeline = timeline;
     this.#layout();
+    if (this.#framing) this.frame(this.#framing);
     this.draw();
   }
 
@@ -251,7 +266,7 @@ export class RollView {
   /** What the reconstruction rests on (base.ts), for the stops after the ideas. */
   set base(base: Base) {
     this.#base = base;
-    if (this.#revealing !== null) this.revealStep(this.#revealing);
+    if (this.#framing) this.frame(this.#framing);
     this.draw();
   }
 
@@ -354,14 +369,16 @@ export class RollView {
     return this.#zooming?.to ?? this.#sheet.ppt;
   }
 
-  /** Zooms by `factor` about a canvas x; without `glide`, at once. */
+  /** Zooms by `factor` about a canvas x; without `glide`, at once. The reader's own zoom from then on. */
   zoom(factor: number, anchor: number = (this.#sheet.gutter + this.#sheet.width) / 2, glide = true): void {
+    this.#own = null;
     this.#zoomTo(zoomAbout(this.#scale, factor, anchor, this.#sheet.gutter, 0).ppt, anchor, glide);
   }
 
-  /** Fits the whole roll into the window. */
+  /** Fits the whole roll into the window: the reader's own zoom from then on. */
   fit(): void {
     if (!this.#data) return;
+    this.#own = null;
     this.#zoomTo(Math.max(FARTHEST, (this.#sheet.view - MARGIN) / this.#data.total), null, true);
   }
 
@@ -372,8 +389,56 @@ export class RollView {
       start: performance.now(),
       scroll: this.#scroller.scrollLeft,
       anchor,
+      lasts: GLIDE,
     };
     if (!glide || glideTime() === 0) this.#zoomOn(Infinity);
+    this.draw();
+  }
+
+  /** The canvas x of the view's middle. */
+  get #middleX(): number {
+    return (this.#sheet.gutter + this.#sheet.width) / 2;
+  }
+
+  /** How the roll is framed now: the scale it is at or heading for, and the moment at the view's middle. */
+  get #framed(): Frame {
+    return { ppt: this.#scale, middle: this.msOf(this.#middleX) };
+  }
+
+  /**
+   * Frames the places a stop's text is about (frame.ts), gliding: at the reader's own zoom where they
+   * fit, scrolled to them where they are not in view; else zoomed out to show them all, and back to
+   * the reader's own zoom at a stop whose places fit again, or that has none. Until what they are
+   * found in is there, it waits for it. While the piece plays the playhead leads, and nothing is framed.
+   */
+  frame(shows: Shows | null): void {
+    this.#framing = this.#playhead.playing ? null : shows;
+    if (!this.#framing || !this.#data) return;
+    const places = placesAt(this.#framing, this.#base, this.#versions.timeline);
+    if (places === null) return;
+    this.#framing = null;
+    const now = this.#framed;
+    const own = this.#own;
+    // the reader's own frame: as it was before zooming out, or about where they have scrolled to since
+    const scrolled = own !== null && Math.abs(this.#scroller.scrollLeft - own.left) > 2;
+    const home =
+      own === null ? now : { ppt: own.frame.ppt, middle: scrolled ? now.middle : own.frame.middle };
+    const to = frameOf(places, home, this.#sheet.view, FARTHEST);
+    this.#own = to.ppt < home.ppt * 0.999 ? { frame: home, left: NaN } : null;
+    const from = { ppt: this.#sheet.ppt, middle: now.middle };
+    if (Math.abs(to.ppt / from.ppt - 1) < 1e-3 && Math.abs(to.middle - from.middle) * to.ppt < 1) return;
+    // the further the zoom, the longer it takes
+    const lasts = GLIDE * Math.min(3, 1 + Math.abs(Math.log2(to.ppt / from.ppt)) / 2);
+    this.#zooming = {
+      from: from.ppt,
+      to: to.ppt,
+      start: performance.now(),
+      scroll: this.#scroller.scrollLeft,
+      anchor: null,
+      middles: [from.middle, to.middle],
+      lasts,
+    };
+    if (glideTime() === 0) this.#zoomOn(Infinity);
     this.draw();
   }
 
@@ -381,19 +446,31 @@ export class RollView {
   #zoomOn(now: number): void {
     const zooming = this.#zooming;
     if (!zooming) return;
-    const t = Math.min(1, (now - zooming.start) / GLIDE);
+    const t = Math.min(1, (now - zooming.start) / zooming.lasts);
     // geometrically, so every step looks the same
     const factor = (zooming.to / zooming.from) ** ease(t);
-    const next =
-      zooming.anchor === null
+    const { gutter } = this.#sheet;
+    const { middles } = zooming;
+    const next = middles
+      ? {
+          ppt: zooming.from * factor,
+          scrollLeft: Math.max(
+            0,
+            gutter + lerp(middles[0], middles[1], ease(t)) * zooming.from * factor - this.#middleX,
+          ),
+        }
+      : zooming.anchor === null
         ? { ppt: zooming.from * factor, scrollLeft: zooming.scroll * factor * (1 - ease(t)) }
-        : zoomAbout(zooming.from, factor, zooming.anchor, this.#sheet.gutter, zooming.scroll);
+        : zoomAbout(zooming.from, factor, zooming.anchor, gutter, zooming.scroll);
     const kept = this.#versions.zooming(this.#onVersions);
     this.#sheet.ppt = next.ppt;
     this.#layout();
     kept();
     this.#scroller.scrollLeft = next.scrollLeft;
-    if (t >= 1) this.#zooming = null;
+    if (t < 1) return;
+    this.#zooming = null;
+    // where a stop's places were framed zoomed out, the scroll it was left at
+    if (middles && this.#own) this.#own.left = this.#scroller.scrollLeft;
   }
 
   /** Scrolls a remark's passage into view, with a little of what precedes it. */
@@ -405,31 +482,6 @@ export class RollView {
     const from = gutter + span.from * ppt - scroll;
     const to = gutter + span.to * ppt - scroll;
     if (from >= gutter + 20 && to <= width - 20) return;
-    const lead = Math.max(40, Math.min(view * 0.25, (view - (to - from)) / 2));
-    this.#scroller.scrollLeft = Math.max(0, scroll + from - gutter - lead);
-    this.draw();
-  }
-
-  /**
-   * Scrolls the nearest of a correction's shifts into view (`step`, its place among them; null for
-   * none), where none is in view and nothing plays: at its stop, what it did is to be seen. Until
-   * what the reconstruction rests on is there, it waits for it.
-   */
-  revealStep(step: number | null): void {
-    this.#revealing = this.#base || step === null ? null : step;
-    const shifts = step === null ? [] : (this.#base?.corrected.steps[step]?.shifts ?? []);
-    if (shifts.length === 0 || this.#playhead.playing) return;
-    const { gutter, width, view, ppt } = this.#sheet;
-    const scroll = this.#scroller.scrollLeft;
-    const spans = shifts.map(({ notes }) => [
-      gutter + Math.min(...notes.map(({ sounded }) => sounded.ms)) * ppt - scroll,
-      gutter + Math.max(...notes.map(({ sounded }) => sounded.msEnd)) * ppt - scroll,
-    ]);
-    if (spans.some(([from, to]) => to > gutter + 20 && from < width - 20)) return;
-    const middle = (gutter + width) / 2;
-    const [from, to] = spans.reduce((best, one) =>
-      Math.abs((one[0] + one[1]) / 2 - middle) < Math.abs((best[0] + best[1]) / 2 - middle) ? one : best,
-    );
     const lead = Math.max(40, Math.min(view * 0.25, (view - (to - from)) / 2));
     this.#scroller.scrollLeft = Math.max(0, scroll + from - gutter - lead);
     this.draw();
