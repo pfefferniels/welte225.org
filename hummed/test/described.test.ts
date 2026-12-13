@@ -173,7 +173,7 @@ describe('the ideas of the work file', () => {
   const scoreIds = new Set([...msm.matchAll(/<note\b[^>]*\sxml:id="([^"]*)"/g)].map((m) => m[1]));
 
   it('are 111, each with its words and its place', () => {
-    assert.equal(describing.length, 120);
+    assert.equal(describing.length, 122);
     assert.equal(remarks.length, 111);
     assert.equal(new Set(remarks.map((remark) => remark.id)).size, 111);
     // said of what was made by hand, but one, turned into a step of its own, whose call it owns
@@ -472,7 +472,7 @@ describe('the corrections’ texts', () => {
   });
   it('in the work file point to its corrections, and are read as their texts', () => {
     const texts = remarksOf(work, corrections).corrections;
-    assert.equal(texts.length, 9);
+    assert.equal(texts.length, 11);
     for (const { id, calls } of texts) {
       assert.ok(calls.length > 0, id);
       for (const call of calls) assert.ok(corrections.has(call), `${id}: ${call}`);

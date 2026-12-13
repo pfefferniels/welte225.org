@@ -13643,7 +13643,7 @@
       "id": "d74f774f-c463-4fd7-85ee-ab477b031624",
       "name": "Describe",
       "options": {
-        "text": "R4 als letzte, dynamisch differenziertere Fassung",
+        "text": "Dynamisch differenzierte Fassung (R4) als Grundlage",
         "about": {
           "kind": "piece",
           "from": 0,
@@ -14036,6 +14036,63 @@
       "range": {
         "from": 2160,
         "to": 3600
+      }
+    },
+    {
+      "id": "r-d4240c5b",
+      "name": "Describe",
+      "options": {
+        "text": "Dynamik folgt hier der Fassung R1.1, da diese von der akustischen Aufnahme 1913 bestätigt wird",
+        "about": {
+          "kind": "span",
+          "from": 5760,
+          "to": 10800,
+          "notes": []
+        },
+        "model": null,
+        "date": "2026-12-13T21:37:47.040Z",
+        "steps": [],
+        "calls": [],
+        "pointsTo": [
+          "d2f7bc5d-1be5-4a22-8ba2-38ea7397f07c",
+          "ff244896-bf04-4053-bb0b-31c88b360271"
+        ],
+        "draft": true
+      },
+      "range": {
+        "from": 5760,
+        "to": 10800
+      }
+    },
+    {
+      "id": "r-ad2a396f",
+      "name": "Describe",
+      "options": {
+        "text": "Nach vorne verschobene Note ist technisch bedingter, späterer Eingriff",
+        "about": {
+          "kind": "notes",
+          "from": 31680,
+          "to": 77760,
+          "notes": [
+            "n1qopko1-rend2",
+            "n1w4q0p7",
+            "n2oaybz"
+          ]
+        },
+        "model": null,
+        "date": "2026-12-13T21:37:47.040Z",
+        "steps": [],
+        "calls": [],
+        "pointsTo": [
+          "fc1f5296-ecfa-49df-8f93-dfabb7040120",
+          "a8f69fe1-619d-4996-82a5-dd87a094769f",
+          "e387c842-ca1d-42ea-80c8-33b01017cb33"
+        ],
+        "draft": true
+      },
+      "range": {
+        "from": 31680,
+        "to": 77760
       }
     }
   ],

@@ -757,7 +757,7 @@ describe('the captions', () => {
     const texts = new Map<string, Remark>(
       readRemarks({
         provenance: [
-          step('R4 als letzte, dynamisch differenziertere Fassung', choice?.call ?? ''),
+          step('Dynamisch differenzierte Fassung (R4) als Grundlage', choice?.call ?? ''),
           step('Differenzierung unterhalb der pp-Schwelle', hull.shift.call, true),
         ],
       }).map((remark) => [remark.calls[0], remark]),
@@ -774,7 +774,10 @@ describe('the captions', () => {
       ['', false],
     );
     const takes = readingsIdle(layers, names, textOf);
-    assert.deepEqual([takes.said, takes.draft], ['R4 als letzte, dynamisch differenziertere Fassung', false]);
+    assert.deepEqual(
+      [takes.said, takes.draft],
+      ['Dynamisch differenzierte Fassung (R4) als Grundlage', false],
+    );
 
     const numbers = shiftedNotes(hull, layerOf, layers.corrections.shifts);
     const plain = correctedShift(hull.shift, numbers, bars);
