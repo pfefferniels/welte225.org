@@ -1,10 +1,9 @@
-// What is said at the versions on the fader's line: of a version, what changed since the one before
-// it, in short; of a change, the edit's motivation in the edition's words and what it added, took
-// away or moved, with a button into the site. Of a hole no change marked there nothing is said.
-import type { Caption } from './base-reasons.ts';
+// What is said at the versions on the fader's line: of a version, how many holes it has and how the
+// changes of each come, in short; of a change, the edit's motivation in the edition's words and what
+// it added, took away or moved, with a button into the site. Of a hole the version shown or being
+// made did not change nothing is said.
 import { where, type Bar } from './piece.ts';
 import { plural, type Button, type Said } from './said.ts';
-import type { Palette } from './sheet.ts';
 import { movesOf, type Change, type LineVersion, type Timeline } from './versions.ts';
 
 /** An entity of the edition on the site, by its id: the first eight of its hex digits. */
@@ -53,8 +52,8 @@ function counted(change: Change): string {
 
 /**
  * What is said of a version's stop while nothing is pointed at: of the earliest, how many holes it
- * has; of a later one, how many too, and what each version changed on the way back to the earliest,
- * the latest first, as it is undone there.
+ * has; of a later one, how many too, and how what each version changed since the earliest comes on
+ * the way from it, one after the other.
  */
 export function versionIdle(version: LineVersion, timeline: Pick<Timeline, 'siglumOf' | 'versions'>): Said {
   const siglum = version.version.siglum;
@@ -68,33 +67,18 @@ export function versionIdle(version: LineVersion, timeline: Pick<Timeline, 'sigl
       tip: [],
     };
   }
-  const back = timeline.versions.slice(version.place, -1);
-  const earliest = timeline.versions.at(-1)?.version.siglum ?? '';
-  const steps = back.map(({ version: one, since, changes }, k) =>
-    k === 0
-      ? `${plural(changes.length, 'change')} of ${one.siglum} since ${since?.siglum ?? ''}`
-      : `${changes.length} of ${one.siglum} since ${since?.siglum ?? ''}`,
+  const on = timeline.versions.slice(1, version.place + 1);
+  const earliest = timeline.versions.at(0)?.version.siglum ?? '';
+  const steps = on.map(({ version: one, changes }, k) =>
+    k === 0 ? `${plural(changes.length, 'change')} of ${one.siglum}` : `${changes.length} of ${one.siglum}`,
   );
   const listed =
     steps.length > 1 ? `${steps.slice(0, -1).join(', ')} and ${steps.at(-1) ?? ''}` : (steps[0] ?? '');
   return {
     said: siglum,
-    where: `Of ${plural(version.size, 'hole')}. On the way to ${earliest} what each version changed is undone, the latest first: ${listed}.`,
+    where: `Of ${plural(version.size, 'hole')}. From ${earliest} on, each version’s changes come in turn, ${listed}: the holes it took away fade out, those it moved go along their tracks, those it added fade in.`,
     buttons: [button],
     tip: [],
-  };
-}
-
-/** The caption over the roll at a version's stop: what changed since the one before it, and the colours. */
-export function versionCaption(version: LineVersion, palette: Palette): Caption | null {
-  if (version.since === null) return null;
-  return {
-    said: `What ${version.version.siglum} changed since ${version.since.siglum}`,
-    figures: [
-      { colour: palette.addedLine, label: 'added' },
-      { colour: palette.removedLine, label: 'taken away' },
-      { colour: palette.moved, label: 'moved' },
-    ],
   };
 }
 

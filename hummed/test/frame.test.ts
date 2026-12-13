@@ -38,17 +38,16 @@ const extent = (places: readonly { from: number; to: number }[]): number =>
   Math.max(...places.map(({ to }) => to)) - Math.min(...places.map(({ from }) => from));
 
 describe('the places a stop’s text is about', () => {
-  it('are none at the inner voice and the ideas, and none at the earliest version, which changed nothing here', () => {
-    for (const key of ['inner-voice', 'ideas', 'r1-1'])
-      assert.deepEqual(placesAt(shown(key), base, timeline), []);
+  it('are none at the inner voice and the ideas, and none of the earliest version’s changes, which changed nothing here', () => {
+    for (const key of ['inner-voice', 'ideas']) assert.deepEqual(placesAt(shown(key), base, timeline), []);
+    assert.deepEqual(placesAt({ the: 'changes', place: 0 }, base, timeline), []);
   });
   it('wait for what they are found in', () => {
     for (const { shows } of STOPS.filter(({ shows }) =>
       ['corrected', 'base', 'emulated'].includes(shows.the),
     ))
       assert.equal(placesAt(shows, null, timeline), null);
-    for (const siglum of TAKEN)
-      assert.equal(placesAt(shown(siglum.toLowerCase().replace('.', '-')), base, null), null);
+    for (const place of VERSIONS.keys()) assert.equal(placesAt({ the: 'changes', place }, base, null), null);
   });
   it('are a correction’s shifts, every note they reach', () => {
     STEPS.forEach(({ key }, step) => {
@@ -68,9 +67,15 @@ describe('the places a stop’s text is about', () => {
     const otherwise = placesAt(shown('emulation'), base, timeline);
     assert.equal(otherwise?.length, base.readings.notes.filter(({ differs }) => differs.length > 0).length);
   });
-  it('are at a version what it changed since the one before it; on the way back in time, the version’s whose changes are marked', () => {
-    assert.deepEqual(placesAt(shown('r4'), base, timeline), timeline.versions[0].changes.map(spanOf));
-    assert.equal(placesAt({ the: 'version', siglum: 'R2', place: 2 }, base, timeline)?.length, 142);
+  it('are none at a version as it is; on the way between, what the version being made changed since the one before it', () => {
+    for (const siglum of TAKEN)
+      assert.deepEqual(placesAt(shown(siglum.toLowerCase().replace('.', '-')), base, timeline), []);
+    assert.deepEqual(
+      placesAt({ the: 'changes', place: 3 }, base, timeline),
+      timeline.versions[3].changes.map(spanOf),
+    );
+    assert.equal(placesAt({ the: 'changes', place: 1 }, base, timeline)?.length, 142);
+    assert.equal(placesAt({ the: 'changes', place: 1 }, base, null), null);
   });
 });
 

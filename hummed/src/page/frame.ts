@@ -1,9 +1,10 @@
 // Where the roll is framed at a stop of the fader: so that the places its text is about are in
 // view. Those are a correction's shifts, or every note for a mapping; at Base Text the notes it takes
-// from the other take; at Emulation the notes the takes read otherwise; at a version what it changed
-// since the one before it. Where they fit at the reader's own zoom, the roll keeps that zoom and
-// scrolls to them only where they are not in view; where they do not, it zooms out until they all
-// are, and once at a stop whose places fit again, back to the reader's own zoom (roll.ts, `frame`).
+// from the other take; at Emulation the notes the takes read otherwise; on the way from one version
+// to another, what the version being made changed since the one before it, so that it is seen as it
+// is made. Where they fit at the reader's own zoom, the roll keeps that zoom and scrolls to them only
+// where they are not in view; where they do not, it zooms out until they all are, and once at a stop
+// whose places fit again, back to the reader's own zoom (roll.ts, `frame`).
 import type { Ms } from '../shared/units.ts';
 import type { Base } from './base.ts';
 import { STEPS, type Shows } from './fader.ts';
@@ -13,11 +14,15 @@ import { spanOf, type Timeline } from './versions.ts';
 /** How far, in pixels, the places keep from either edge of the view. */
 export const EDGE = 48;
 
+/** What the roll is framed for: what a stop shows, or the changes of the version at a place on the line, as they are made. */
+export type Framed = Shows | { readonly the: 'changes'; readonly place: number };
+
 /**
- * The places a stop's text is about, on the page's clock; none for a stop whose text is about no
- * place, or about the ideas, each at its own; null until what they are found in is there.
+ * The places a stop's text is about, on the page's clock, or a version's changes; none for a stop
+ * whose text is about no place, as a version's is not, or about the ideas, each at its own; null
+ * until what they are found in is there.
  */
-export function placesAt(shows: Shows, base: Base | null, timeline: Timeline | null): Reach[] | null {
+export function placesAt(shows: Framed, base: Base | null, timeline: Timeline | null): Reach[] | null {
   const notesOf = (of: readonly { readonly gave: { readonly ms: Ms; readonly msEnd: Ms } }[]): Reach[] =>
     of.map(({ gave }) => ({ from: gave.ms, to: gave.msEnd }));
   switch (shows.the) {
@@ -38,7 +43,7 @@ export function placesAt(shows: Shows, base: Base | null, timeline: Timeline | n
     }
     case 'emulated':
       return base ? notesOf(base.readings.notes.filter(({ differs }) => differs.length > 0)) : null;
-    case 'version':
+    case 'changes':
       return timeline ? (timeline.versions.at(shows.place)?.changes.map(spanOf) ?? []) : null;
     default:
       return [];

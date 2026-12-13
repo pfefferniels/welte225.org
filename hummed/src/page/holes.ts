@@ -1,25 +1,23 @@
 // The versions of the roll drawn (versions.ts): the tracker bar's tracks across the sheet, bass at
-// the bottom, and the holes on them, as the place on the line of versions has them, a hole one
-// version has and the next has not fading as the fader goes from the one to the other: the
-// expression's grey, the notes in the colour of the copy whose take emulates the version (R4 red,
-// R1.1 green), those of the versions between on the way from the one colour to the other. What a version changed since the one before it on the line is marked as Roll
-// Desk marks a version's edits: a green hull round what an edit added, a red one round what it took
-// away, drawn dashed where it stood; a hole an edit moved along its track, dashed where it stood,
-// with an arrow to where it went. Coming from the emulation, the readings of the preferred take, alone
-// and each in its copy's colour, turn into its version's holes: as long as the holes, as tall as one
-// another; a reading no hole stands for fades as the tracks come.
+// the bottom, and the holes on them, as the place on the line of versions has them: the expression's
+// grey, the notes in the colour of the copy whose take emulates the version (R1.1 green, R4 red),
+// those of the versions between on the way from the one colour to the other. What a version changed
+// since the one before it is seen only as it is made, nothing marked: from the one to the other the
+// holes it took away fade out, those it moved go along their tracks to where it has them, and those
+// it added fade in; back the other way, the same undone. Coming from the emulation, the readings of
+// the earliest version's take, alone and each in its copy's colour, turn into its holes: as long as
+// the holes, as tall as one another; a reading no hole stands for fades as the tracks come.
 //
 // The band fills the sheet's height until, zoomed in, a millimetre across would be drawn smaller
 // than one along; from there it keeps the roll's proportions and scrolls vertically.
 import { ASIDE, comeForward, copyColour, lookOf, readingRect } from './base-roll.ts';
 import type { Base } from './base.ts';
 import type { Rests } from './fader.ts';
-import { clamp, hullOf, lerp, type Point, type Rect } from './geometry.ts';
+import { clamp, lerp, smoothstep, type Rect } from './geometry.ts';
 import type { Track } from './layers/types.ts';
-import { soft } from './marks.ts';
 import type { ThingAt } from './pointer.ts';
 import type { Sheet } from './sheet.ts';
-import { movesOf, takesAlong, type Change, type Hole, type Timeline } from './versions.ts';
+import { takesAlong, type Hole, type Timeline } from './versions.ts';
 
 /** The tracks the band spans: the tracker bar's hundred and the roll's edges beyond them. */
 const FIRST = -1.5;
@@ -35,9 +33,6 @@ const TALL = 0.72;
  */
 const CLEAR_TOP = 120;
 const CLEAR_UNDER = 8;
-/** How far a hull round what a version changed keeps from its holes, and how close it comes. */
-const PAD = 5;
-const NEAR = 3;
 /** The track centred when a tall band is first shown: the middle of the keys in use. */
 export const MIDDLE: Track = 46;
 
@@ -88,9 +83,9 @@ export function bandOf(
   };
 }
 
-/** An outline's dash: solid, fine like a reading set aside, or the trace of a hole taken away. */
-type Dash = 'whole' | 'fine' | 'trace';
-const DASHES: Readonly<Record<Dash, readonly number[]>> = { whole: [], fine: [2, 2], trace: [3, 2] };
+/** An outline's dash: solid, or fine like a reading set aside. */
+type Dash = 'whole' | 'fine';
+const DASHES: Readonly<Record<Dash, readonly number[]>> = { whole: [], fine: [2, 2] };
 
 /** Rounded boxes batched by look into one path each. Ends are fully round, like a hole's, unless `corner` says otherwise. */
 class Boxes {
@@ -167,72 +162,36 @@ function paintTracks(sheet: Sheet, band: Band, amount: number): void {
 
 /** What a frame of the versions needs besides the timeline. */
 export interface VersionsFrame {
-  /** What the stops after the emulation show (`Rests`): how far the readings are holes, where on the line, what is marked. */
+  /** What the stops after the emulation show (`Rests`): how far the readings are holes, and where on the line. */
   readonly rests: Rests;
   /** The takes' readings, which turn into the holes. */
   readonly base: Base | null;
-  /** The hole pointed at, by its symbol's id; the change pointed at, by its edit's id. */
+  /** The hole pointed at, by its symbol's id; the change it is of, by its edit's id, whose holes are outlined too. */
   readonly pointed: string | null;
   readonly lit: string | null;
 }
 
-/** How each version's changes are drawn: Roll Desk's colours. */
-interface ChangeLook {
-  readonly fill: string;
-  readonly line: string;
-}
-
-/** A change's holes laid out: its hulls' outlines, the ghosts of what it took away, its arrows. */
-interface Laid {
-  readonly change: Change;
-  readonly hulls: readonly {
-    readonly outline: readonly Point[];
-    readonly look: ChangeLook;
-    readonly box: Rect;
-  }[];
-  readonly ghosts: readonly { readonly r: Rect; readonly colour: string }[];
-  readonly arrows: readonly (readonly [Rect, Rect])[];
-}
-
-/** Ends this many pixels apart or closer have not moved. */
-const KEPT = 2;
-
 /**
- * Where a hole moved, as Roll Desk tells it: an arrow at each end that moved, from where it was to
- * where it is, both ends being one where the hole kept its length (moved whole: at its start).
+ * Over which part of a step from one version to the next on the line the holes the later took away
+ * fade out, those it moved go to where it has them, and those it added fade in: one after the other,
+ * a little overlapping.
  */
-export function movedEnds(was: Rect, now: Rect): (readonly [number, number])[] {
-  const start = Math.abs(now.x - was.x) > KEPT;
-  const end = Math.abs(now.x + now.w - (was.x + was.w)) > KEPT;
-  const kept = Math.abs(now.w - was.w) <= KEPT;
-  return [
-    ...(start ? [[was.x, now.x] as const] : []),
-    ...(end && !(start && kept) ? [[was.x + was.w, now.x + now.w] as const] : []),
-  ];
-}
+export const GO: readonly [number, number] = [0, 0.45];
+export const MOVE: readonly [number, number] = [0.25, 0.75];
+export const COME: readonly [number, number] = [0.55, 1];
 
-/** An arrow from one place to another along a track, arched over it at `y`. */
-function arrow(c: CanvasRenderingContext2D, x0: number, x1: number, y: number): void {
-  const rise = clamp(Math.abs(x1 - x0) / 3, 5, 24);
-  const [cx, cy] = [(x0 + x1) / 2, y - rise];
-  c.beginPath();
-  c.moveTo(x0, y);
-  c.quadraticCurveTo(cx, cy, x1, y);
-  c.stroke();
-  // the head, along the curve's last tangent
-  const angle = Math.atan2(y - cy, x1 - cx);
-  const head = 5;
-  c.beginPath();
-  c.moveTo(x1, y);
-  c.lineTo(x1 - head * Math.cos(angle - 0.45), y - head * Math.sin(angle - 0.45));
-  c.lineTo(x1 - head * Math.cos(angle + 0.45), y - head * Math.sin(angle + 0.45));
-  c.closePath();
-  c.fill();
+/**
+ * How much of a hole shows a share `t` of the way from one version to the next, by whether each has
+ * it: whole where both do, fading out where only the earlier does, in where only the later does.
+ */
+export function presenceOf(before: boolean, after: boolean, t: number): number {
+  if (before === after) return Number(before);
+  return before ? 1 - smoothstep(GO[0], GO[1], t) : smoothstep(COME[0], COME[1], t);
 }
 
 /**
- * The versions' holes as the frame has them, and what each version changed as far as it is marked.
- * Returns the holes and the changes' hulls for the pointer.
+ * The versions' holes as the frame has them, between two versions each change as far as it is made.
+ * Returns the holes for the pointer.
  */
 export function paintVersions(
   sheet: Sheet,
@@ -261,16 +220,30 @@ export function paintVersions(
     ? sheet.mix(copyColour(sheet, takes.from), copyColour(sheet, takes.to), takes.t)
     : palette.ink;
   const inkOf = (hole: Hole): readonly [string, number] => (hole.key ? [notes, 0.85] : [palette.muted, 0.62]);
+  // the hole pointed at, and the others of the change it is of
+  const outlined = new Set<string>(pointed === null ? [] : [pointed]);
+  if (lit !== null)
+    for (const { changes } of timeline.versions)
+      for (const { edit, added, removed } of changes)
+        if (edit.id === lit) for (const hole of [...added, ...removed]) outlined.add(hole.symbol.id);
+  const outline = (r: Rect, amount: number): void => {
+    boxes.stroke(palette.ink, amount, 1.5, 'whole', { x: r.x - 1.5, y: r.y - 1.5, w: r.w + 3, h: r.h + 3 });
+  };
 
-  // where on the line: between the version at `at` and the one before it
+  // where on the line: between the version at `at` and the next, `t` of the way
   const last = timeline.versions.length - 1;
   const at = clamp(Math.floor(rests.line), 0, Math.max(0, last - 1));
   const t = clamp(rests.line - at, 0, 1);
   const presence = (hole: Hole): number =>
-    last === 0 ? Number(hole.in[0]) : lerp(Number(hole.in[at]), Number(hole.in[at + 1] ?? false), t);
+    last === 0 ? Number(hole.in[0]) : presenceOf(hole.in[at], hole.in[at + 1] ?? false, t);
+  // the holes the next version moved, each going along its track from where it was to where it is
+  const moving = timeline.versions.at(at + 1)?.moved ?? [];
+  const goes = new Set(moving.flatMap((pair) => pair));
+  const gone = smoothstep(MOVE[0], MOVE[1], t);
 
-  // the readings of the preferred take move to their holes and become them; one without a hole fades
-  const moved = new Set<Hole>();
+  // the readings of the earliest version's take move to their holes and become them; one without a
+  // hole fades
+  const becoming = new Set<Hole>();
   if (show < 1 && base) {
     const take = timeline.take;
     const own = copyColour(sheet, take);
@@ -279,7 +252,7 @@ export function paintVersions(
       const reading = note.readings[take];
       if (!reading) continue;
       const hole = timeline.readFrom.get(note.id) ?? null;
-      if (hole) moved.add(hole);
+      if (hole) becoming.add(hole);
       const a = readingRect(sheet, note, reading);
       const b = hole ? rectOf(hole) : a;
       const r = {
@@ -302,59 +275,27 @@ export function paintVersions(
     }
   }
 
-  for (const hole of timeline.holes) {
-    const r = rectOf(hole);
-    const here = presence(hole);
-    if (show <= 0.003 || here <= 0.003 || !seen(r)) continue;
-    const [ink, solid] = inkOf(hole);
-    if (!moved.has(hole)) boxes.fill(ink, solid * show * here, r);
-    if (hole.symbol.id === pointed)
-      boxes.stroke(palette.ink, show * here, 1.5, 'whole', {
-        x: r.x - 1.5,
-        y: r.y - 1.5,
-        w: r.w + 3,
-        h: r.h + 3,
-      });
-    if (show >= 0.5 && here >= 0.5) things.push({ thing: { kind: 'hole', id: hole.symbol.id }, ...r });
-  }
-
-  // what each version changed, as far as it is marked
-  const looks = {
-    added: { fill: palette.added, line: palette.addedLine },
-    removed: { fill: palette.removed, line: palette.removedLine },
-  } as const;
-  const laid: (Laid & { readonly amount: number })[] = [];
-  for (const version of timeline.versions) {
-    const amount = (rests.said.changes[version.place] ?? 0) * show;
-    if (amount <= 0.01) continue;
-    for (const change of version.changes) {
-      const { moved: pairs, added, removed } = movesOf(change);
-      const all = [...change.added, ...change.removed].map(rectOf);
-      if (!all.some(seen)) continue;
-      const hull = (holes: readonly Hole[], look: ChangeLook): Laid['hulls'] => {
-        if (holes.length === 0) return [];
-        const rects = holes.map(rectOf);
-        const outline = hullOf(rects, sheet.gutter - 60, width + 60, { pad: PAD, near: NEAR });
-        const xs = outline.map(({ x }) => x);
-        const ys = outline.map(({ y }) => y);
-        const box = {
-          x: Math.min(...xs),
-          y: Math.min(...ys),
-          w: Math.max(...xs) - Math.min(...xs),
-          h: Math.max(...ys) - Math.min(...ys),
-        };
-        return [{ outline, look, box }];
-      };
-      laid.push({
-        change,
-        amount,
-        hulls: [...hull(added, looks.added), ...hull(removed, looks.removed)],
-        ghosts: [
-          ...removed.map((hole) => ({ r: rectOf(hole), colour: palette.removedLine })),
-          ...pairs.map(([was]) => ({ r: rectOf(was), colour: palette.moved })),
-        ],
-        arrows: pairs.map(([was, now]) => [rectOf(was), rectOf(now)] as const),
-      });
+  if (show > 0.003) {
+    for (const hole of timeline.holes) {
+      if (goes.has(hole)) continue;
+      const r = rectOf(hole);
+      const here = presence(hole);
+      if (here <= 0.003 || !seen(r)) continue;
+      const [ink, solid] = inkOf(hole);
+      if (!becoming.has(hole)) boxes.fill(ink, solid * show * here, r);
+      if (outlined.has(hole.symbol.id)) outline(r, show * here);
+      if (show >= 0.5 && here >= 0.5) things.push({ thing: { kind: 'hole', id: hole.symbol.id }, ...r });
+    }
+    for (const [was, now] of moving) {
+      const [a, b] = [rectOf(was), rectOf(now)];
+      const r = { x: lerp(a.x, b.x, gone), y: lerp(a.y, b.y, gone), w: lerp(a.w, b.w, gone), h: a.h };
+      if (!seen(r)) continue;
+      const [ink, solid] = inkOf(now);
+      boxes.fill(ink, solid * show, r);
+      // pointed at as the hole it is nearer
+      const hole = gone < 0.5 ? was : now;
+      if (outlined.has(was.symbol.id) || outlined.has(now.symbol.id)) outline(r, show);
+      if (show >= 0.5) things.push({ thing: { kind: 'hole', id: hole.symbol.id }, ...r });
     }
   }
 
@@ -362,54 +303,7 @@ export function paintVersions(
   c.beginPath();
   c.rect(0, top, width, bottom - top);
   c.clip();
-  // the hulls under the holes, their outlines and the rest over them
-  for (const { hulls, amount, change } of laid) {
-    const strong = change.edit.id === lit ? 1.6 : 1;
-    for (const { outline, look } of hulls) {
-      soft(c, outline);
-      c.globalAlpha = Math.min(1, 0.32 * amount * strong);
-      c.fillStyle = look.fill;
-      c.fill();
-    }
-  }
   boxes.draw(c);
-  for (const { hulls, ghosts, arrows, amount, change } of laid) {
-    const strong = change.edit.id === lit;
-    for (const { outline, look, box } of hulls) {
-      soft(c, outline);
-      c.globalAlpha = amount;
-      c.strokeStyle = look.line;
-      c.lineWidth = strong ? 2.2 : 1.3;
-      c.stroke();
-      things.push({ thing: { kind: 'change', id: change.edit.id }, ...box, outline });
-    }
-    c.lineWidth = strong ? 1.6 : 1.1;
-    c.setLineDash([3, 2]);
-    for (const { r, colour } of ghosts) {
-      c.globalAlpha = 0.95 * amount;
-      c.strokeStyle = colour;
-      c.beginPath();
-      c.roundRect(r.x - 1, r.y - 1, r.w + 2, r.h + 2, Math.min(r.h / 2 + 1, (r.w + 2) / 2));
-      c.stroke();
-    }
-    c.setLineDash([]);
-    c.strokeStyle = palette.moved;
-    c.fillStyle = palette.moved;
-    c.lineWidth = strong ? 2 : 1.3;
-    c.globalAlpha = amount;
-    for (const [was, now] of arrows) {
-      const y = Math.min(was.y, now.y) - 0.5;
-      for (const [from, to] of movedEnds(was, now)) arrow(c, from, to, y);
-      const xs = [was.x, was.x + was.w, now.x, now.x + now.w];
-      things.push({
-        thing: { kind: 'change', id: change.edit.id },
-        x: Math.min(...xs) - 4,
-        y: y - 26,
-        w: Math.max(...xs) - Math.min(...xs) + 8,
-        h: Math.max(was.y + was.h, now.y + now.h) - y + 30,
-      });
-    }
-  }
   c.restore();
   c.globalAlpha = 1;
   c.lineWidth = 1;

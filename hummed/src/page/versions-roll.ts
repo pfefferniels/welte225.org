@@ -124,7 +124,7 @@ export class VersionsOnRoll {
         ? paintRests(
             sheet,
             base,
-            // the preferred take's readings are drawn by the versions as they turn into its holes
+            // the earliest version's take's readings are drawn by the versions as they turn into its holes
             { ...frame, whole, without: on?.timeline.take ?? -1 },
             pedals,
             data.signature,

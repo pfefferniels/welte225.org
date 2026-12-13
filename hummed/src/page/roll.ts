@@ -7,8 +7,8 @@ import type { Hearing } from './audition.ts';
 import { paintCaption, paintShiftTexts, type Caption, type Texts } from './base-reasons.ts';
 import { copyColour, paintRests, type Found, type RestsFrame } from './base-roll.ts';
 import type { Base } from './base.ts';
-import { pedalsOf, stageAt, STOPS, TAKEN, type Rests, type Shows, type Stage } from './fader.ts';
-import { frameOf, placesAt, type Frame } from './frame.ts';
+import { pedalsOf, stageAt, STOPS, TAKEN, type Rests, type Stage } from './fader.ts';
+import { frameOf, placesAt, type Frame, type Framed } from './frame.ts';
 import {
   clamp,
   FARTHEST,
@@ -34,7 +34,6 @@ import type { Sounded } from './rendering.ts';
 import { AFTER, LANE, PEDAL_ROW, RULER, Sheet, type PedalRows } from './sheet.ts';
 import { paintHeader, paintPedalNames, paintPlayhead, paintRuler, type BarAt } from './ruler.ts';
 import type { Hit, Marked, RollData, RollNote } from './types.ts';
-import { versionCaption } from './versions-said.ts';
 import { VersionsOnRoll, type OnVersions } from './versions-roll.ts';
 import type { Timeline } from './versions.ts';
 import { Lettering } from './words-text.ts';
@@ -130,7 +129,7 @@ export class RollView {
   /** What the reconstruction rests on, once built. */
   #base: Base | null = null;
   /** The stop whose places are to be framed once what they are found in is there. */
-  #framing: Shows | null = null;
+  #framing: Framed | null = null;
   /** The shift whose hull is emphasized at its correction's stop, by its call; which version of a shift is heard. */
   #shift: string | null = null;
   #heard: Hearing | null = null;
@@ -411,7 +410,7 @@ export class RollView {
    * the reader's own zoom at a stop whose places fit again, or that has none. Until what they are
    * found in is there, it waits for it. While the piece plays the playhead leads, and nothing is framed.
    */
-  frame(shows: Shows | null): void {
+  frame(shows: Framed | null): void {
     this.#framing = this.#playhead.playing ? null : shows;
     if (!this.#framing || !this.#data) return;
     const places = placesAt(this.#framing, this.#base, this.#versions.timeline);
@@ -829,9 +828,9 @@ export class RollView {
    * What the stops after the ideas show, on the piano roll: the corrections coming once the ideas
    * have given way, the roll's own notes (as strongly as `light` has them, whatever share of the
    * roll's notes it shows) becoming theirs; the corrections and the choice of take undone one after
-   * the other, each with its reason; then the emulation, the preferred take's readings turning into
-   * its version's holes, and the versions one after the other, each with what it changed. Returns
-   * what can be pointed at.
+   * the other, each with its reason; then the emulation, the earliest version's take's readings
+   * turning into its holes, and the versions one after the other, each's changes made as the fader
+   * goes. Returns what can be pointed at.
    */
   #paintStops(light: Light): Found {
     const sheet = this.#sheet;
@@ -861,16 +860,16 @@ export class RollView {
         this.#shift,
       ),
     );
-    for (const [caption, amount] of this.#captions(base, rests.said, on))
+    for (const [caption, amount] of this.#captions(base, rests.said))
       paintCaption(sheet, this.#texts.lettering, caption, amount, this.#over);
     return { rects: drawn.rects, things: [...drawn.things, ...texts] };
   }
 
   /**
-   * The captions over the roll, each with how much of it shows: why every note is mapped, why the
-   * base text follows the take it does and the colour of each copy, and what a version changed.
+   * The captions over the roll, each with how much of it shows: why every note is mapped, and why the
+   * base text follows the take it does and the colour of each copy.
    */
-  #captions(base: Base, said: Rests['said'], on: OnVersions | null): [Caption, number][] {
+  #captions(base: Base, said: Rests['said']): [Caption, number][] {
     const { palette } = this.#sheet;
     const { choice, preferred } = base.readings;
     const text = (call: string | undefined): Remark | undefined =>
@@ -908,12 +907,6 @@ export class RollView {
         },
         said.choice,
       ]);
-    }
-    // what each version changed, while it is marked
-    for (const version of on?.timeline.versions ?? []) {
-      const amount = (said.changes[version.place] ?? 0) * (on?.holes ?? 0);
-      const caption = amount > 0.01 ? versionCaption(version, palette) : null;
-      if (caption) all.push([caption, amount]);
     }
     return all;
   }

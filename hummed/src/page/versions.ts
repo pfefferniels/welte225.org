@@ -1,5 +1,5 @@
 // The versions of the roll on the fader's line after the emulation (the rolls are read in layers/):
-// the holes of each on the page's clock, and what changed from each to the next, the latest first.
+// the holes of each on the page's clock, and what changed from each to the next, the earliest first.
 // The line is one of time, not a stemma: from one version to the next on it, what the later has and
 // the earlier has not was added, what the earlier has and the later has not was taken away, each by
 // an edit of the edition. Mostly that is an edit of the later version or of one it descends from;
@@ -56,18 +56,24 @@ export interface LineVersion {
   readonly take: number | null;
   /** How many holes it has. */
   readonly size: number;
-  /** The earlier version it is held against, the next on the line; null for the last, the earliest. */
+  /** The earlier version it is held against, the one before it on the line; null for the first, the earliest. */
   readonly since: Version | null;
   /** What changed since then, in order along the roll; none for the earliest. */
   readonly changes: readonly Change[];
+  /** The holes of its changes that moved along their tracks, each from where it was to where it is (`movesOf`). */
+  readonly moved: readonly (readonly [Hole, Hole])[];
 }
 
 export interface Timeline {
-  /** The versions on the line, the latest first. */
+  /** The versions on the line, the earliest first. */
   readonly versions: readonly LineVersion[];
   /** Every hole of a version on the line, in order along the roll. */
   readonly holes: readonly Hole[];
-  /** The preferred take, by its place in `Layers.takes`, and the hole it reads each score note from, by note id. */
+  /**
+   * The take whose readings turn into the earliest version's holes, by its place in `Layers.takes`:
+   * the one that emulates it, else the preferred; and the hole of it it reads each score note from, by
+   * note id.
+   */
   readonly take: number;
   readonly readFrom: ReadonlyMap<string, Hole>;
   /** The page's clock from the roll's axis, and back. */
@@ -83,8 +89,8 @@ export interface Timeline {
 }
 
 /**
- * The line of versions the fader names by their sigla, the latest first; null where the rolls lack
- * one of them or the take that maps the roll onto the page's clock.
+ * The line of versions the fader names by their sigla, the earliest first; null where the rolls lack
+ * one of them or the take that maps the roll onto the page's clock, the preferred.
  */
 export function timelineOf(
   rolls: Rolls,
@@ -92,11 +98,11 @@ export function timelineOf(
   sigla: readonly string[],
   dateAt: (ms: Ms) => Ticks,
 ): Timeline | null {
-  const take = Math.max(
+  const clock = Math.max(
     0,
     layers.takes.findIndex((one) => one.preferred),
   );
-  const preferred = layers.takes.at(take);
+  const preferred = layers.takes.at(clock);
   const law = rolls.takes.find(({ take: id }) => id === preferred?.id);
   if (!preferred || !law) return null;
   const msAt = (mm: AxisMm): Ms => msAtMm(law, mm) - preferred.zero;
@@ -110,15 +116,22 @@ export function timelineOf(
     rolls.versions.find(({ id }) => id === version)?.siglum ?? '?';
   const edits = new Map(rolls.edits.map((edit) => [edit.id, { ...edit, siglum: siglumOf(edit.version) }]));
 
-  // the score note the preferred take reads from each symbol
+  // the score note the preferred take reads from each symbol, which dates it
   const noteOf = new Map<string, string>();
+  for (const note of layers.notes) {
+    const reading = note.readings[clock];
+    const id = reading ? standsAs(law, reading.symbol) : null;
+    if (id !== null && !noteOf.has(id)) noteOf.set(id, note.id);
+  }
+  // the symbol the earliest version's take reads each note from
+  const emulating = layers.takes.findIndex((one) => one.version === versions[0].id);
+  const take = emulating < 0 ? clock : emulating;
+  const itsLaw = rolls.takes.find(({ take: id }) => id === layers.takes.at(take)?.id) ?? law;
   const read = new Map<string, string>();
   for (const note of layers.notes) {
     const reading = note.readings[take];
-    const id = reading ? standsAs(law, reading.symbol) : null;
-    if (id === null) continue;
-    read.set(note.id, id);
-    if (!noteOf.has(id)) noteOf.set(id, note.id);
+    const id = reading ? standsAs(itsLaw, reading.symbol) : null;
+    if (id !== null) read.set(note.id, id);
   }
   const dated = new Map(layers.notes.flatMap(({ id, date }) => (date === null ? [] : [[id, date] as const])));
 
@@ -143,10 +156,10 @@ export function timelineOf(
 
   const lined = versions.map((version, place): LineVersion => {
     const size = holes.filter((hole) => hole.in[place]).length;
-    const emulating = layers.takes.findIndex((one) => one.version === version.id);
-    const take = emulating < 0 ? null : emulating;
-    if (place + 1 >= versions.length) return { version, place, take, size, since: null, changes: [] };
-    const [later, earlier] = [lines[place], lines[place + 1]];
+    const emulated = layers.takes.findIndex((one) => one.version === version.id);
+    const take = emulated < 0 ? null : emulated;
+    if (place === 0) return { version, place, take, size, since: null, changes: [], moved: [] };
+    const [later, earlier] = [lines[place], lines[place - 1]];
     const has = (id: string, at: number): boolean => byId.get(id)?.in[at] === true;
     const of = (ids: readonly string[], present: number, absent: number): Hole[] =>
       ids.flatMap((id) => {
@@ -158,15 +171,16 @@ export function timelineOf(
       const undone = earlier.includes(edit.version) && !later.includes(edit.version);
       if (!made && !undone) return [];
       const [adds, takes] = made ? [edit.inserts, edit.deletes] : [edit.deletes, edit.inserts];
-      const added = of(adds, place, place + 1);
-      const removed = of(takes, place + 1, place);
+      const added = of(adds, place, place - 1);
+      const removed = of(takes, place - 1, place);
       if (added.length === 0 && removed.length === 0) return [];
       return [{ edit: edits.get(edit.id) ?? { ...edit, siglum: '?' }, undone, added, removed }];
     });
     const first = (change: Change): Ms =>
       Math.min(...[...change.added, ...change.removed].map((hole) => hole.ms));
     changes.sort((a, b) => first(a) - first(b));
-    return { version, place, take, size, since: versions[place + 1], changes };
+    const moved = changes.flatMap((change) => movesOf(change).moved);
+    return { version, place, take, size, since: versions[place - 1], changes, moved };
   });
 
   const readFrom = new Map(
@@ -175,7 +189,7 @@ export function timelineOf(
       return hole?.in[0] ? [[note, hole] as const] : [];
     }),
   );
-  const scanned = rolls.copies.find(({ shows, scan }) => shows?.version === versions[0].id && scan)?.scan;
+  const scanned = rolls.copies.find(({ shows, scan }) => shows?.version === preferred.version && scan)?.scan;
   return {
     versions: lined,
     holes,

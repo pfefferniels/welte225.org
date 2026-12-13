@@ -79,7 +79,7 @@ export class Under {
   #steps: readonly (readonly string[])[] = [];
   #rolls: Rolls | null = null;
   /**
-   * The versions after the emulation; and for each, by its place on the line, the changes it marks,
+   * The versions after the emulation; and for each, by its place on the line, the changes it made,
    * by their edits' ids and by the ids of the holes in them.
    */
   #timeline: {
@@ -89,8 +89,8 @@ export class Under {
   } | null = null;
   /** When the rolls were asked for, and whether that failed. */
   #asked: number | null = null;
-  /** The place on the line of versions whose changes are marked where the fader is (fader.ts, `markedAt`). */
-  marked: number | null = null;
+  /** The place on the line of versions whose changes are made, or being made, where the fader is (fader.ts, `changedAt`). */
+  changed: number | null = null;
   #failed = false;
   /** A correction's text, by its call. */
   readonly #textOf: TextOf = (call) => this.#described?.corrections.get(call);
@@ -191,15 +191,13 @@ export class Under {
 
   /**
    * The change spoken of with what is pointed at, by its edit's id: at a version's stop or on the way
-   * between, one of those marked there (`marked`), pointed at or a hole in it.
+   * between, the one of the version made there (`changed`) that a hole pointed at is in.
    */
   changeOf(stop: number, pointed: Pointed | null): string | null {
-    const place = this.marked;
+    const place = this.changed;
     if (STOPS[stop].shows.the !== 'version' || place === null || !pointed || !isThing(pointed)) return null;
-    const line = this.#timeline;
-    if (pointed.kind === 'change') return line?.changes.at(place)?.has(pointed.id) ? pointed.id : null;
     if (pointed.kind !== 'hole') return null;
-    return line?.holes.at(place)?.get(pointed.id)?.edit.id ?? null;
+    return this.#timeline?.holes.at(place)?.get(pointed.id)?.edit.id ?? null;
   }
 
   /** What a shift did, of its hull, the note `pointed` at in it marked. */
@@ -265,10 +263,10 @@ export class Under {
       const version = line.all.versions.at(shows.place);
       if (!version) return null;
       if (!pointed) return versionIdle(version, line.all);
-      // a hole no change marks here is like the rest: nothing is said of it
+      // a hole the version made here did not change is like the rest: nothing is said of it
       const change = this.changeOf(stop, pointed);
-      const marked = change === null ? undefined : line.changes.at(this.marked ?? -1)?.get(change);
-      return marked ? changeSaid(marked, line.all, bars) : null;
+      const made = change === null ? undefined : line.changes.at(this.changed ?? -1)?.get(change);
+      return made ? changeSaid(made, line.all, bars) : null;
     }
     const names = takeNames(layers.all, this.#rolls);
     const preferred = Math.max(

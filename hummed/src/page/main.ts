@@ -17,15 +17,14 @@ import { hearing } from './base-said.ts';
 import {
   IDEAS,
   INNER,
+  changedAt,
   LAST,
-  markedAt,
   nearest,
   placesOf,
   stageAt,
   stopNamed,
   STOPS,
   TURNS,
-  VERSIONS,
   WORDS_SHOWN,
   type Stage,
 } from './fader.ts';
@@ -404,12 +403,14 @@ function moved(place: number): void {
   // what a stop shows is made or asked for once the fader is on its way there
   beneath.want(STOPS[stage.left.stop].shows);
   if (place > stage.left.stop) beneath.want(STOPS[stage.right.stop].shows);
-  // on the way back in time the changes marked are another version's: what is pointed at speaks of them
-  const marked = markedAt(stage.rests);
-  if (marked !== beneath.marked) {
-    beneath.marked = marked;
+  // on the way from one version to another the changes made are another's: what is pointed at
+  // speaks of them, and the roll is framed for them as they are made
+  const changed = changedAt(stage.rests);
+  if (changed !== beneath.changed) {
+    beneath.changed = changed;
     if (noted) showFocus();
   }
+  if (STOPS[stage.left.stop].shows.the === 'version') frameAt(nearest(place), place);
   showNote(stage);
   lines.showPlayed(true);
   lines.showInner();
@@ -420,25 +421,24 @@ function moved(place: number): void {
   }
 }
 
-/** What the roll was last framed for: a stop, and the version whose changes were marked there. */
+/** What the roll was last framed for: a stop, and the version whose changes were framed there. */
 let framedFor = '';
 
 /**
- * Frames the roll for where the fader has come to rest nearest `next` (roll.ts, `frame`): for the
- * places the stop's text is about; on the way back in time, for the changes marked there, whichever
- * version's they are.
+ * Frames the roll for the fader at `place`, nearest `next` (roll.ts, `frame`): for the places the
+ * stop's text is about; off the versions' stops, between them, for the changes of the version being
+ * made, or of the next to be, so that they are seen as they are made; at a version as it is, for
+ * nothing.
  */
-function frameAt(next: number): void {
-  const marked = markedAt(view.stage.rests);
+function frameAt(next: number, place: number): void {
   const { shows } = STOPS[next];
-  const key = `${next} ${marked ?? ''}`;
+  const between =
+    shows.the === 'version' && STOPS[view.stage.left.stop].shows.the === 'version' && place !== next;
+  const making = between ? Math.max(1, changedAt(view.stage.rests) ?? 1) : null;
+  const key = `${next} ${making ?? ''}`;
   if (key === framedFor) return;
   framedFor = key;
-  view.frame(
-    shows.the === 'version' && marked !== null
-      ? { the: 'version', siglum: VERSIONS[marked] ?? shows.siglum, place: marked }
-      : shows,
-  );
+  view.frame(making === null ? shows : { the: 'changes', place: making });
 }
 
 /**
@@ -447,7 +447,7 @@ function frameAt(next: number): void {
  */
 function settled(next: number): void {
   clearTimeout(resting);
-  frameAt(next);
+  frameAt(next, track.at);
   resting = setTimeout(() => {
     lines.showPlayed(true, true);
     lines.showInner(true);

@@ -43,15 +43,6 @@ export interface Palette {
   readonly hum: string;
   /** The takes' colours in their order, as MPM Desk has them. */
   readonly takes: readonly string[];
-  /**
-   * What a version changed, as Roll Desk marks it: a hull round what was added and one round what was
-   * taken away, each a fill and a line; a hole moved, and the arrow to where it went.
-   */
-  readonly added: string;
-  readonly addedLine: string;
-  readonly removed: string;
-  readonly removedLine: string;
-  readonly moved: string;
   readonly sans: string;
   readonly serif: string;
 }
@@ -106,11 +97,6 @@ export class Sheet {
       piano: get('--piano', '#344860'),
       hum: get('--hum', '#b81c2c'),
       takes: [get('--take-1', '#e6194b'), get('--take-2', '#3cb44b')],
-      added: get('--added', '#aceebb'),
-      addedLine: get('--added-line', '#2f9e44'),
-      removed: get('--removed', '#fb7f78'),
-      removedLine: get('--removed-line', '#d64545'),
-      moved: get('--moved', '#4b5563'),
       sans: get('--sans', 'Helvetica, Arial, sans-serif'),
       serif: get('--serif', 'Georgia, serif'),
     };
