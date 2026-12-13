@@ -43,12 +43,15 @@ export interface Palette {
   readonly hum: string;
   /** The takes' colours in their order, as MPM Desk has them. */
   readonly takes: readonly string[];
-  /** On a copy's paper: holes marked as came and went, off a scan and over one; other marks over a scan. */
-  readonly came: string;
-  readonly cameOnPaper: string;
-  readonly went: string;
-  readonly wentOnPaper: string;
-  readonly onPaper: string;
+  /**
+   * What a version changed, as Roll Desk marks it: a hull round what was added and one round what was
+   * taken away, each a fill and a line; a hole moved, and the arrow to where it went.
+   */
+  readonly added: string;
+  readonly addedLine: string;
+  readonly removed: string;
+  readonly removedLine: string;
+  readonly moved: string;
   readonly sans: string;
   readonly serif: string;
 }
@@ -76,7 +79,7 @@ export class Sheet {
   head = 56;
   foot = 8;
   rows: Rows = { rowH: 8, unit: 8, lo: 13, hi: 41, pad: 0 };
-  /** Pixels per millisecond, and the scroll: along, and down where a copy's paper is taller than the sheet. */
+  /** Pixels per millisecond, and the scroll: along, and down where the roll's holes are taller than the sheet. */
   ppt = 0.03;
   left = 0;
   down = 0;
@@ -103,11 +106,11 @@ export class Sheet {
       piano: get('--piano', '#344860'),
       hum: get('--hum', '#b81c2c'),
       takes: [get('--take-1', '#e6194b'), get('--take-2', '#3cb44b')],
-      came: get('--came', '#c2590a'),
-      cameOnPaper: get('--came-on-paper', '#ffd24a'),
-      went: get('--went', '#1565c0'),
-      wentOnPaper: get('--went-on-paper', '#8fe6ff'),
-      onPaper: get('--on-paper', '#ffffff'),
+      added: get('--added', '#aceebb'),
+      addedLine: get('--added-line', '#2f9e44'),
+      removed: get('--removed', '#fb7f78'),
+      removedLine: get('--removed-line', '#d64545'),
+      moved: get('--moved', '#4b5563'),
       sans: get('--sans', 'Helvetica, Arial, sans-serif'),
       serif: get('--serif', 'Georgia, serif'),
     };

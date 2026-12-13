@@ -1,6 +1,6 @@
 // What the page says in its panels and its tip (`Said`): a name, at most one sentence, and a button
 // for each call of the reconstruction it comes of, opening MPM Desk there. This makes it for an idea
-// and for a note as the MPM renders it, and puts it into the page; base-said.ts and paper-said.ts
+// and for a note as the MPM renders it, and puts it into the page; base-said.ts and versions-said.ts
 // make it for the stops past the ideas.
 import {
   CORRECTIONS,

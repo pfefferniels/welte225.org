@@ -7,8 +7,9 @@
 // is undone, the general one and the local ones alike: a note the takes read alike turns the colour
 // of both, one they read otherwise the colour of the copy whose take the base text follows, as that
 // take reads it, and the reading set aside comes out of it, dashed, in the other copy's colour,
-// where that take has it. The pedals come apart the same way. The branches meet at Emulation: out
-// along one, what is not its take's gives way (`alone`), and its readings the paper draws (holes.ts).
+// where that take has it. The pedals come apart the same way. The choice is made only at Emulation:
+// on from it, what is not the preferred take's gives way (`alone`), and its readings turn into the
+// holes of its version (holes.ts).
 // What is said over the notes, the reasons, base-reasons.ts draws.
 import type { Hearing } from './audition.ts';
 import type { Base, BasedPress, Read, ReadNote } from './base.ts';
@@ -21,12 +22,12 @@ import { PEDAL, type NoteRect, type PedalRows, type Sheet } from './sheet.ts';
 import type { Signature } from './staff.ts';
 
 /**
- * How much of what is not a branch's take remains as it stands alone (`Rests`): it gives way over the
+ * How much of what is not the preferred take's remains as it stands alone (`Rests`): it gives way over the
  * first half, before the take comes forward over the second (`comeForward`), so that the copies'
  * colours are never seen through one another.
  */
 export const givenWay = (alone: number): number => clamp(1 - 2 * alone, 0, 1);
-/** How far a branch's take has come forward, whole and in its copy's colour, as it stands alone. */
+/** How far the preferred take has come forward, whole and in its copy's colour, as it stands alone. */
 export const comeForward = (alone: number): number => clamp(2 * alone - 1, 0, 1);
 
 /** The opacity of a reading set aside's fill, relative to the one taken, where it is drawn alone. */
@@ -50,8 +51,8 @@ export interface RestsFrame {
   /** How strongly a note is drawn where the roll's own notes come in unlit, before the stops have it whole. */
   readonly boxed: (note: ReadNote) => number;
   /**
-   * On the way to a copy's paper: the opacity of everything, and the take whose readings the paper
-   * draws instead, as they turn into its holes.
+   * On the way to the versions: the opacity of everything, and the take whose readings the versions'
+   * holes draw instead, as they turn into them.
    */
   readonly whole?: number;
   readonly without?: number;
@@ -245,7 +246,7 @@ export function paintRests(
   const mapped = madeOf(steps.findIndex(({ mappings }) => mappings.length > 0));
   // while a correction's reason is said, the notes its shifts do not reach stand back
   const shifting = steps.map(({ shifts }, step) => (shifts.length > 0 ? saidOf(step) : 0));
-  // on a branch, what is not its take's: it gives way before its take comes forward alone
+  // after the emulation, what is not the preferred take's: it gives way before that take comes forward alone
   const others = without >= 0 ? givenWay(alone) : 1;
   const forward = comeForward(alone);
 
@@ -281,7 +282,7 @@ export function paintRests(
       apart,
     );
     const both = alike(note);
-    // what the paper draws turning into its holes, this does not
+    // what the holes draw as they turn into them, this does not
     const papered = without >= 0 && (note.base === without || (both && note.readings[without] !== null));
     const aside = note.readings.flatMap((read, take) =>
       read && take !== note.base && take !== without && !both && apart > 0.003
@@ -403,8 +404,8 @@ export function paintRests(
   }
   c.setLineDash([]);
 
-  // the base text's pedals as the roll's, giving way to each take's in its copy's colour; on a branch,
-  // its take's alone, over the whole of each row
+  // the base text's pedals as the roll's, giving way to each take's in its copy's colour; after the
+  // emulation, the preferred take's alone, over the whole of each row
   const { preferred } = readings;
   paintPresses(sheet, pedals, [
     {
@@ -431,7 +432,7 @@ export function paintRests(
   c.globalAlpha = 1;
 
   // pointed at by the note's box, or with its readings apart, by all of them, once the stops have
-  // the notes and while the paper has not
+  // the notes and while the holes have not
   const rects: Drawn[] = [];
   for (const { note, box, aside } of placed) {
     if (shown * whole < 0.5) continue;

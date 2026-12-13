@@ -1,13 +1,13 @@
 // The roll's view: what is shown (the fader's stage, the chosen and pointed ideas, the levels, the
 // playhead), the canvas's layout, zoom and scroll, and the frame loop. A frame is painted by
-// ruler.ts, notes.ts, level-notes.ts, base-roll.ts with base-reasons.ts, paper-roll.ts and words.ts
-// on the sheet (sheet.ts); pointer.ts hit-tests what was last painted.
+// ruler.ts, notes.ts, level-notes.ts, base-roll.ts with base-reasons.ts, versions-roll.ts and
+// words.ts on the sheet (sheet.ts); pointer.ts hit-tests what was last painted.
 import type { Ms } from '../shared/units.ts';
 import type { Hearing } from './audition.ts';
 import { paintCaption, paintShiftTexts, type Caption, type Texts } from './base-reasons.ts';
 import { copyColour, paintRests, type Found, type RestsFrame } from './base-roll.ts';
 import type { Base } from './base.ts';
-import { COPIES, pedalsOf, stageAt, STOPS, type Rests, type Stage } from './fader.ts';
+import { pedalsOf, stageAt, STOPS, TAKEN, type Rests, type Stage } from './fader.ts';
 import {
   clamp,
   FARTHEST,
@@ -26,8 +26,6 @@ import type { Laid } from './level-voice.ts';
 import type { Level, LevelNote, Standing } from './levels.ts';
 import { ease, Eased, GLIDE, glideTime } from './motion.ts';
 import { lightOf, paintGraces, paintNotes, paintPedals, type Light } from './notes.ts';
-import { PaperOnRoll, type OnCopy } from './paper-roll.ts';
-import type { Paper } from './paper.ts';
 import { panelBeside, placesOf } from './places.ts';
 import { hitAt, noTargets, type Targets } from './pointer.ts';
 import type { Remark } from './remarks.ts';
@@ -35,6 +33,9 @@ import type { Sounded } from './rendering.ts';
 import { AFTER, LANE, PEDAL_ROW, RULER, Sheet, type PedalRows } from './sheet.ts';
 import { paintHeader, paintPedalNames, paintPlayhead, paintRuler, type BarAt } from './ruler.ts';
 import type { Hit, Marked, RollData, RollNote } from './types.ts';
+import { versionCaption } from './versions-said.ts';
+import { VersionsOnRoll, type OnVersions } from './versions-roll.ts';
+import type { Timeline } from './versions.ts';
 import { Lettering } from './words-text.ts';
 import { Remarks } from './words.ts';
 
@@ -123,11 +124,9 @@ export class RollView {
   #heard: Hearing | null = null;
   /** The corrections' texts, drawn over the notes they changed or over the roll. */
   #texts: Texts;
-  readonly #paper: PaperOnRoll;
+  readonly #versions: VersionsOnRoll;
   /** What lies over the roll at its top, on the canvas: the stop's panel, the zoom. Captions keep clear of it. */
   #over: readonly Rect[] = [];
-  /** Told when a scan turns out unavailable: the caption of its stop changes. */
-  scansChanged: () => void = () => undefined;
   /** How a level's notes stand to the chosen idea. */
   #standing: ((note: Pick<LevelNote, 'id' | 'date' | 'pitch'>) => Standing) | null = null;
   #pointed: Marked | null = null;
@@ -151,17 +150,7 @@ export class RollView {
     this.#sheet = new Sheet(context);
     this.#remarks = new Remarks(this.#sheet);
     this.#texts = { said: new Map(), lettering: new Lettering(this.#sheet) };
-    this.#paper = new PaperOnRoll(
-      this.#sheet,
-      scroller,
-      spacer,
-      () => {
-        this.draw();
-      },
-      () => {
-        this.scansChanged();
-      },
-    );
+    this.#versions = new VersionsOnRoll(this.#sheet, scroller, spacer);
     new ResizeObserver(() => {
       this.#resize();
     }).observe(scroller);
@@ -200,34 +189,30 @@ export class RollView {
     return this.#stage;
   }
   set stage(stage: Stage) {
-    const before = this.#onCopy?.copy ?? null;
+    const before = this.#onVersions !== null;
     this.#stage = stage;
-    // a copy's paper newly shown is scrolled down to its start
-    if ((this.#onCopy?.copy ?? null) !== before) this.#layout(true);
+    // the tracks newly shown or gone: the vertical scroll is laid out anew
+    if ((this.#onVersions !== null) !== before) this.#layout();
     this.draw();
   }
 
-  /** The copies' paper for the stops at the branches' ends, once the rolls are read. */
-  set paper(paper: Paper) {
-    this.#paper.copies = paper;
-    this.#layout(true);
+  /** The versions after the emulation, once the rolls are read. */
+  set timeline(timeline: Timeline) {
+    this.#versions.timeline = timeline;
+    this.#layout();
     this.draw();
   }
 
-  /** Whether the scan of the copy at a stop was requested and failed. */
-  scanFailed(stop: number): boolean {
-    return this.#paper.scanFailed(stop);
-  }
-
-  /** The hole of a copy's paper pointed at, by its symbol's id. */
-  set hole(id: string | null) {
-    if (id === this.#paper.hole) return;
-    this.#paper.hole = id;
+  /** The hole of a version pointed at, by its symbol's id; the change pointed at, by its edit's id. */
+  pointAtVersions(hole: string | null, change: string | null): void {
+    if (hole === this.#versions.hole && change === this.#versions.change) return;
+    this.#versions.hole = hole;
+    this.#versions.change = change;
     this.draw();
   }
 
-  get #onCopy(): OnCopy | null {
-    return this.#paper.on(this.#stage, this.#base !== null);
+  get #onVersions(): OnVersions | null {
+    return this.#versions.on(this.#stage, this.#base !== null);
   }
 
   /**
@@ -403,7 +388,7 @@ export class RollView {
       zooming.anchor === null
         ? { ppt: zooming.from * factor, scrollLeft: zooming.scroll * factor * (1 - ease(t)) }
         : zoomAbout(zooming.from, factor, zooming.anchor, this.#sheet.gutter, zooming.scroll);
-    const kept = this.#paper.zooming(this.#onCopy);
+    const kept = this.#versions.zooming(this.#onVersions);
     this.#sheet.ppt = next.ppt;
     this.#layout();
     kept();
@@ -525,14 +510,14 @@ export class RollView {
     this.draw();
   }
 
-  /** Lays the roll out; with `anew`, a copy's paper is scrolled down as when first shown. */
-  #layout(anew = false): void {
+  /** Lays the roll out. */
+  #layout(): void {
     const sheet = this.#sheet;
     const data = this.#data;
     if (!data || !this.#positions) return;
     this.#spacer.style.width = `${Math.ceil(sheet.gutter + data.total * sheet.ppt + AFTER)}px`;
     sheet.top = sheet.over + sheet.lanes * LANE + RULER + 6;
-    this.#paper.layout(this.#onCopy, anew);
+    this.#versions.layout(this.#onVersions);
     sheet.foot = sheet.under + 8 + this.#pedals.length * PEDAL_ROW;
     // room above the highest note for lit words
     sheet.head = this.#remarks.any ? clamp(sheet.height * 0.11, 46, 68) : 26;
@@ -572,7 +557,7 @@ export class RollView {
     const now = performance.now();
     this.#zoomOn(now);
     sheet.left = this.#scroller.scrollLeft;
-    this.#paper.scrolled(this.#onCopy);
+    this.#versions.scrolled(this.#onVersions);
     if (this.#tween) {
       const elapsed = (now - this.#tween.start) / GLIDE;
       if (elapsed >= 1) this.#tween = null;
@@ -644,9 +629,9 @@ export class RollView {
       played?.share ?? 0,
       piece ? stage.notes * kept : stage.notes,
     );
-    // on a copy's paper, the staff positions give way to the roll's tracks
-    const on = this.#onCopy;
-    const staffed = on ? 1 - ease(on.gone) : 1;
+    // on the versions, the staff positions give way to the roll's tracks
+    const on = this.#onVersions;
+    const staffed = on ? 1 - on.holes : 1;
     // pedals show everywhere for a remark about the whole piece, and from the corrections on
     const everywhere = Math.max(light.rest, pedalsOf(stage)) * staffed;
     const any = Math.max(whole, ...lit.map((one) => one.lit));
@@ -689,7 +674,7 @@ export class RollView {
       now,
       mine ? { heard: mine.heard, share: local.share } : null,
     );
-    const under = this.#paintStops(now, light);
+    const under = this.#paintStops(light);
     const remarks = this.#remarks.paint(shown, {
       any,
       pointed: this.#pointed,
@@ -711,7 +696,7 @@ export class RollView {
     const head = sheet.x(ms);
     if (playing && head > sheet.width - PAGE_AT && head < sheet.width + PAGE_REACH)
       this.#scroller.scrollLeft += head - sheet.gutter - PAGE_LEAD;
-    paintPlayhead(sheet, ms, playing, this.#paper.papered);
+    paintPlayhead(sheet, ms, playing, on?.holes ?? 0);
     const pedalled = light.stretches
       .filter(({ from, to }) => sheet.seen(sheet.x(from), sheet.x(to)))
       .map(({ alpha }) => alpha);
@@ -792,10 +777,11 @@ export class RollView {
    * What the stops after the ideas show, on the piano roll: the corrections coming once the ideas
    * have given way, the roll's own notes (as strongly as `light` has them, whatever share of the
    * roll's notes it shows) becoming theirs; the corrections and the choice of take undone one after
-   * the other, each with its reason; then the emulation, the take's readings turning into a copy's
-   * paper. Returns what can be pointed at.
+   * the other, each with its reason; then the emulation, the preferred take's readings turning into
+   * its version's holes, and the versions one after the other, each with what it changed. Returns
+   * what can be pointed at.
    */
-  #paintStops(now: number, light: Light): Found {
+  #paintStops(light: Light): Found {
     const sheet = this.#sheet;
     const data = this.#data;
     const base = this.#base;
@@ -808,10 +794,10 @@ export class RollView {
       lit: this.#shift,
       heard: this.#heard,
     };
-    const on = this.#onCopy;
+    const on = this.#onVersions;
     const drawn =
-      STOPS[right.stop].shows.the === 'copy'
-        ? this.#paper.paint(on, { data, base, pedals: this.#pedals, now, frame })
+      STOPS[right.stop].shows.the === 'version'
+        ? this.#versions.paint(on, { data, base, pedals: this.#pedals, frame })
         : paintRests(sheet, base, frame, this.#pedals, data.signature);
     // each correction's shifts' texts, as much as its reason is said
     const texts = rests.said.steps.flatMap((amount, step) =>
@@ -823,16 +809,16 @@ export class RollView {
         this.#shift,
       ),
     );
-    for (const [caption, amount] of this.#captions(base, rests.said))
+    for (const [caption, amount] of this.#captions(base, rests.said, on))
       paintCaption(sheet, this.#texts.lettering, caption, amount, this.#over);
     return { rects: drawn.rects, things: [...drawn.things, ...texts] };
   }
 
   /**
-   * The captions over the roll, each with how much of it shows: why every note is mapped, and why
-   * the base text follows the take it does and the colour of each copy.
+   * The captions over the roll, each with how much of it shows: why every note is mapped, why the
+   * base text follows the take it does and the colour of each copy, and what a version changed.
    */
-  #captions(base: Base, said: Rests['said']): [Caption, number][] {
+  #captions(base: Base, said: Rests['said'], on: OnVersions | null): [Caption, number][] {
     const { palette } = this.#sheet;
     const { choice, preferred } = base.readings;
     const text = (call: string | undefined): Remark | undefined =>
@@ -859,18 +845,23 @@ export class RollView {
       all.push([
         {
           said:
-            chosen?.text ??
-            `Where the takes differ, the base text follows ${COPIES.at(preferred)?.for ?? 'one'}`,
+            chosen?.text ?? `Where the takes differ, the base text follows ${TAKEN.at(preferred) ?? 'one'}`,
           figures: [
-            ...COPIES.map((copy, take) => ({
+            ...TAKEN.map((siglum, take) => ({
               colour: copyColour(this.#sheet, take),
-              label: `${copy.for} on ${copy.copy}${take === preferred ? ', taken' : ''}`,
+              label: `${siglum}${take === preferred ? ', taken' : ''}`,
             })),
             { colour: palette.faint, label: 'read alike' },
           ],
         },
         said.choice,
       ]);
+    }
+    // what each version changed, while it is marked
+    for (const version of on?.timeline.versions ?? []) {
+      const amount = (said.changes[version.place] ?? 0) * (on?.holes ?? 0);
+      const caption = amount > 0.01 ? versionCaption(version, palette) : null;
+      if (caption) all.push([caption, amount]);
     }
     return all;
   }

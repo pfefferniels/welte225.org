@@ -68,10 +68,10 @@ export function paintRuler(sheet: Sheet, bars: readonly BarAt[], total: Ms): voi
 }
 
 /**
- * The playhead, playing or at rest. Over a copy's paper (`papered`: how much paper is shown) it
- * runs down the whole sheet in a light colour.
+ * The playhead, playing or at rest. Over the roll's tracks (`tracked`: how much of them is shown) it
+ * runs down the whole sheet, as the tracks do.
  */
-export function paintPlayhead(sheet: Sheet, ms: Ms, playing: boolean, papered = 0): void {
+export function paintPlayhead(sheet: Sheet, ms: Ms, playing: boolean, tracked = 0): void {
   const { c, palette, width, top, floor, height } = sheet;
   const head = sheet.x(ms);
   if (!(playing || ms > 0) || head < -1 || head > width) return;
@@ -79,14 +79,8 @@ export function paintPlayhead(sheet: Sheet, ms: Ms, playing: boolean, papered = 
   c.strokeStyle = palette.ink;
   c.fillStyle = palette.ink;
   c.lineWidth = playing ? 1.5 : 1;
-  c.globalAlpha = (playing ? 0.85 : 0.3) * (1 - papered);
-  sheet.line(hx, top - 6, hx, floor);
-  if (papered > 0.01) {
-    c.strokeStyle = palette.onPaper;
-    c.globalAlpha = (playing ? 0.9 : 0.5) * papered;
-    sheet.line(hx, top - 6, hx, height);
-    c.strokeStyle = palette.ink;
-  }
+  c.globalAlpha = playing ? 0.85 : 0.3;
+  sheet.line(hx, top - 6, hx, floor + (height - floor) * tracked);
   c.globalAlpha = playing ? 1 : 0.5;
   c.beginPath();
   c.moveTo(hx - 5, top - 14);

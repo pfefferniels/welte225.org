@@ -4,62 +4,48 @@
 //
 // Only the groups are named on the line, each over a bracket where it has more than one stop (a name
 // longer than its bracket runs on, and the next one moves aside), and a click on a name goes to its
-// first stop. A group can be a region rather than a row of stops: its
-// bracket is as long as the stretch where the thumb is nearest one of its stops, and they have no tick.
-// Under the thumb a word the page gives can stand in a bubble that points at it, and goes with it: the
-// stops are named there, if at all.
-//
-// Where stops have branches, the track forks after its last stop in a line: the upper branch goes
-// straight on, the lower leaves by a short kink, and each ends in a stop named beside it; the
-// bracket of the group the fork is in reaches on to the branches' ends. The thumb is on one branch
-// at a time, chosen by clicking an end's name, by the pointer's height when dragged past the fork,
-// or by the up and down keys; it goes from one branch to the other back through the fork.
+// first stop; a group of one stop is named over its tick. A group can be a region rather than a row
+// of stops: its bracket is as long as the stretch where the thumb is nearest one of its stops, and
+// they have no tick. Under the thumb a word the page gives can stand in a bubble that points at it,
+// and goes with it: the stops are named there, if at all.
 import { clamp } from './geometry.ts';
 import { ease, GLIDE, glideTime } from './motion.ts';
 
 export interface TrackStop {
   readonly label: string;
   readonly group: string;
-  /** After the fork: the branch it ends, the upper 0. */
-  readonly branch?: number;
   /** Whether its group is a region, and it a place in it rather than a stop to be seen. */
   readonly region?: boolean;
 }
 
 export interface TrackListeners {
-  /** The thumb is at a place, counted in stops along its way, on a branch: in every frame while it moves. */
-  onMove(at: number, branch: number): void;
+  /** The thumb is at a place, counted in stops along the line: in every frame while it moves. */
+  onMove(at: number): void;
   /** It has come to rest, nearest this stop. */
   onSettle(stop: number): void;
   /** The place in words for assistive technology, where there is more to it than its stop; else null. */
-  say?(at: number, branch: number): string | null;
+  say?(at: number): string | null;
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
 /**
- * Room on either side of the line (on the right, at least: the ends' names stand there); the heights
- * of the groups' brackets and of the line, close under them: the bubble stands under the thumb.
+ * Room on either side of the line; the heights of the groups' brackets and of the line, close under
+ * them: the bubble stands under the thumb.
  */
 const PAD = 12;
 const BRACKET = 15;
 const LINE = 30;
-/** The lower branch: how far under the line it runs, and over how wide a kink it gets there. */
-const DROP = 20;
-const KINK = 14;
 /** Let go within this of a stop, the thumb snaps to it; the least room between groups' names. */
 const SNAP = 14;
 const APART = 14;
 /** How far the arrow keys move the thumb, in stops; with Shift, the stride. */
 const STEP = 0.1;
 const STRIDE = 0.5;
-/** Dragged past the fork, the pointer chooses a branch from this far off the middle between the two. */
-const DEAD_ZONE = 3;
 /** A glide takes `GLIDE` and, in proportion, this long more for the whole length of the track. */
 const GLIDE_PER_TRACK = 520;
-/** The radii of a stop's tick and of the thumb, and how far a name stands from its stop or bracket. */
+/** The radii of a stop's tick and of the thumb. */
 const TICK = 3.2;
 const THUMB = 7.5;
-const NAME_GAP = 4;
 /** How far a region's bracket keeps from where the next one's begins. */
 const INSET = 3;
 /**
@@ -87,24 +73,13 @@ function make<K extends keyof SVGElementTagNameMap>(
 export class Track {
   readonly #svg: SVGSVGElement;
   readonly #stops: readonly TrackStop[];
-  /**
-   * How many stops stand in a line (the last of them the fork, where there are branches); the stop
-   * each branch ends in.
-   */
-  readonly #trunk: number;
-  readonly #ends: readonly number[];
   readonly #places: readonly number[];
   readonly #turns: readonly number[];
   readonly #listeners: TrackListeners;
   #at = 0;
-  #branch = 0;
   #width = 0;
-  /** The room right of the line, for the ends' names. */
-  #right = PAD;
   #frame = 0;
   #dragging = false;
-  /** Where the pointer wants the thumb while it crosses from one branch to the other. */
-  #wanted: number | null = null;
   #fill: SVGPathElement | null = null;
   #thumb: SVGCircleElement | null = null;
   /** The word under the thumb, if any, and its bubble: its shape, its text and how wide that is. */
@@ -115,15 +90,11 @@ export class Track {
     readonly word: SVGTextElement;
     wide: number;
   } | null = null;
-  #rails: SVGElement[] = [];
   #ticks: { readonly stop: number; readonly tick: SVGCircleElement }[] = [];
-  /** The ends' names, a branch's at its index. */
-  #endNames: SVGTextElement[] = [];
 
   /**
-   * `places` are where the stops stand along the line, from 0 to 1: those in a line, and one for the
-   * branches' ends, which stand one over the other. `turns` are, for each way between two stops, how
-   * far along it the thumb is nearer the next (half way where none is given).
+   * `places` are where the stops stand along the line, from 0 to 1. `turns` are, for each way between
+   * two stops, how far along it the thumb is nearer the next (half way where none is given).
    */
   constructor(
     svg: SVGSVGElement,
@@ -134,9 +105,6 @@ export class Track {
   ) {
     this.#svg = svg;
     this.#stops = stops;
-    const ends = stops.flatMap((stop, index) => (stop.branch === undefined ? [] : [index]));
-    this.#ends = ends.sort((a, b) => (stops[a].branch ?? 0) - (stops[b].branch ?? 0));
-    this.#trunk = stops.length - ends.length;
     this.#places = places;
     this.#turns = turns;
     this.#listeners = listeners;
@@ -151,7 +119,6 @@ export class Track {
     svg.addEventListener('pointerdown', (event) => {
       if (event.button > 0) return;
       cancelAnimationFrame(this.#frame);
-      this.#wanted = null;
       this.#dragging = true;
       svg.setPointerCapture(event.pointerId);
       this.#drag(event);
@@ -162,8 +129,6 @@ export class Track {
     const release = (): void => {
       if (!this.#dragging) return;
       this.#dragging = false;
-      // crossing to the other branch, it comes to rest once there
-      if (this.#wanted !== null) return;
       this.#rest();
     };
     svg.addEventListener('pointerup', release);
@@ -171,11 +136,9 @@ export class Track {
     svg.addEventListener('keydown', (event) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const by = event.shiftKey ? STRIDE : STEP;
-      const near = this.#nearest(this.#at);
+      const near = this.stop;
       if (event.key === 'ArrowRight') this.#step(by);
       else if (event.key === 'ArrowLeft') this.#step(-by);
-      else if (event.key === 'ArrowUp') this.toBranch(0);
-      else if (event.key === 'ArrowDown') this.toBranch(this.#ends.length - 1);
       else if (event.key === 'PageUp' || event.key === ']') this.#to(this.#at < near ? near : near + 1);
       else if (event.key === 'PageDown' || event.key === '[') this.#to(this.#at > near ? near : near - 1);
       else if (event.key === 'Home') this.#to(0);
@@ -185,21 +148,14 @@ export class Track {
     });
   }
 
-  /** The last place: the end of a branch, or the last stop of a track that has none. */
+  /** The last stop's place. */
   get #last(): number {
-    return this.#ends.length > 0 ? this.#trunk : this.#trunk - 1;
-  }
-  /** The place of the fork; past the last place where the track has none. */
-  get #fork(): number {
-    return this.#ends.length > 0 ? this.#trunk - 1 : Infinity;
+    return this.#stops.length - 1;
   }
 
-  /** Where the thumb is, in stops along its way, and on which branch. */
+  /** Where the thumb is, in stops along the line. */
   get at(): number {
     return this.#at;
-  }
-  get branch(): number {
-    return this.#branch;
   }
   /** A word to stand under the thumb, in a bubble that points up at it; null for none. */
   set note(word: string | null) {
@@ -211,69 +167,39 @@ export class Track {
 
   /** The stop it is nearest. */
   get stop(): number {
-    const place = this.#nearest(this.#at);
-    return place > this.#fork ? this.#ends[this.#branch] : place;
-  }
-
-  /** The place of the stop nearest a place along the way taken. */
-  #nearest(at: number): number {
+    const at = this.#at;
     const first = clamp(Math.floor(at), 0, Math.max(0, this.#last - 1));
     return clamp(at - first >= (this.#turns[first] ?? 0.5) ? first + 1 : first, 0, this.#last);
   }
 
   /** Go to a stop: gliding, or at once (always at once where less motion is asked for). */
   go(stop: number, glide = true): void {
-    const index = clamp(Math.round(stop), 0, this.#stops.length - 1);
-    const branch = this.#stops[index].branch;
-    this.#travel(branch === undefined ? index : this.#last, branch ?? this.#branch, glide);
+    this.#travel(clamp(Math.round(stop), 0, this.#last), glide);
   }
 
-  /** Take a branch: from past the fork, back through it and as far out again; before it, at once. */
-  toBranch(branch: number, glide = true): void {
-    if (this.#ends.length === 0) return;
-    this.#travel(this.#at, clamp(branch, 0, this.#ends.length - 1), glide);
-  }
-
-  /** Go to a place along the way taken. */
+  /** Go to a place along the line, gliding. */
   #to(place: number): void {
-    this.#travel(clamp(place, 0, this.#last), this.#branch, true);
+    this.#travel(clamp(place, 0, this.#last), true);
   }
 
-  /**
-   * Go to a place on a branch: straight along the way taken, or to the other branch back through
-   * the fork.
-   */
-  #travel(to: number, branch: number, glide: boolean): void {
+  #travel(to: number, glide: boolean): void {
     cancelAnimationFrame(this.#frame);
-    this.#wanted = null;
-    const across = branch !== this.#branch && this.#at > this.#fork;
-    const legs = across ? [this.#fork, to] : [to];
-    if (!across) this.#branch = branch;
     if (!glide || glideTime() === 0) {
-      this.#branch = branch;
       this.#set(to);
       this.#listeners.onSettle(this.stop);
       return;
     }
-    const leg = (k: number): void => {
-      const [from, end] = [this.#at, legs[k]];
-      const far = Math.abs(this.#place(end) - this.#place(from));
-      const start = performance.now();
-      const lasts = far === 0 ? 0 : GLIDE + GLIDE_PER_TRACK * far;
-      const frame = (now: number): void => {
-        const t = lasts === 0 ? 1 : Math.min(1, (now - start) / lasts);
-        this.#set(from + (end - from) * ease(t));
-        if (t < 1) this.#frame = requestAnimationFrame(frame);
-        else if (k + 1 < legs.length) {
-          this.#branch = branch;
-          leg(k + 1);
-        } else this.#listeners.onSettle(this.stop);
-      };
-      this.#frame = requestAnimationFrame(frame);
+    const from = this.#at;
+    const far = Math.abs(this.#place(to) - this.#place(from));
+    const start = performance.now();
+    const lasts = far === 0 ? 0 : GLIDE + GLIDE_PER_TRACK * far;
+    const frame = (now: number): void => {
+      const t = lasts === 0 ? 1 : Math.min(1, (now - start) / lasts);
+      this.#set(from + (to - from) * ease(t));
+      if (t < 1) this.#frame = requestAnimationFrame(frame);
+      else this.#listeners.onSettle(this.stop);
     };
-    // report the branch taken at once, though the thumb has yet to move
-    this.#set(this.#at);
-    leg(0);
+    this.#frame = requestAnimationFrame(frame);
   }
 
   /** Where a place counted in stops is along the line, from 0 to 1. */
@@ -282,30 +208,23 @@ export class Track {
     return this.#places[first] + (at - first) * (this.#places[first + 1] - this.#places[first]);
   }
   #x(at: number): number {
-    return PAD + this.#place(at) * (this.#width - PAD - this.#right);
-  }
-  /** How far down a branch runs at a place: the lower one drops over its kink. */
-  #y(at: number, branch: number): number {
-    if (branch === 0 || at <= this.#fork) return LINE;
-    return LINE + DROP * clamp((this.#x(at) - this.#x(this.#fork)) / KINK, 0, 1);
+    return PAD + this.#place(at) * (this.#width - 2 * PAD);
   }
 
   #set(at: number): void {
     this.#at = clamp(at, 0, this.#last);
     this.#paint();
-    this.#listeners.onMove(this.#at, this.#branch);
+    this.#listeners.onMove(this.#at);
   }
 
   #rest(): void {
     const stop = this.stop;
-    const place = this.#stops[stop].branch === undefined ? stop : this.#last;
-    if (Math.abs(this.#x(this.#at) - this.#x(place)) < SNAP) this.go(stop);
+    if (Math.abs(this.#x(this.#at) - this.#x(stop)) < SNAP) this.go(stop);
     else this.#listeners.onSettle(stop);
   }
 
   #step(by: number): void {
     cancelAnimationFrame(this.#frame);
-    this.#wanted = null;
     // rounded, so that steps reach a stop exactly
     this.#set(Math.round((this.#at + by) * 100) / 100);
     this.#listeners.onSettle(this.stop);
@@ -313,61 +232,10 @@ export class Track {
 
   #drag(event: PointerEvent): void {
     const box = this.#svg.getBoundingClientRect();
-    const share = clamp((event.clientX - box.left - PAD) / (this.#width - PAD - this.#right), 0, 1);
+    const share = clamp((event.clientX - box.left - PAD) / (this.#width - 2 * PAD), 0, 1);
     const next = this.#places.findIndex((place) => place >= share);
     const first = clamp(next - 1, 0, this.#places.length - 2);
-    const to = first + (share - this.#places[first]) / (this.#places[first + 1] - this.#places[first]);
-    // past the fork the pointer's height chooses the branch
-    const off = event.clientY - box.top - (LINE + DROP / 2);
-    const branch =
-      to <= this.#fork || Math.abs(off) < DEAD_ZONE ? this.#branch : off > 0 ? this.#ends.length - 1 : 0;
-    if (this.#wanted !== null) {
-      // already crossing: it goes on to where the pointer now is
-      this.#wanted = to;
-      return;
-    }
-    if (branch === this.#branch || this.#at <= this.#fork) {
-      this.#branch = branch;
-      this.#set(to);
-      return;
-    }
-    this.#across(branch, to);
-  }
-
-  /** Dragged to the other branch: the thumb runs back to the fork and out to the pointer, then follows it. */
-  #across(branch: number, to: number): void {
-    if (glideTime() === 0) {
-      this.#branch = branch;
-      this.#set(to);
-      return;
-    }
-    this.#wanted = to;
-    let before = performance.now();
-    let back = true;
-    const frame = (now: number): void => {
-      const wanted = this.#wanted;
-      if (wanted === null) return;
-      // a branch's length in a glide
-      const far = ((now - before) / GLIDE) * (this.#last - this.#fork);
-      before = now;
-      if (back) {
-        this.#set(Math.max(this.#fork, this.#at - far));
-        if (this.#at <= this.#fork) {
-          this.#branch = branch;
-          back = false;
-        }
-      } else {
-        const next = this.#at + clamp(wanted - this.#at, -far, far);
-        this.#set(next);
-        if (Math.abs(wanted - next) < 1e-6) {
-          this.#wanted = null;
-          if (!this.#dragging) this.#rest();
-          return;
-        }
-      }
-      this.#frame = requestAnimationFrame(frame);
-    };
-    this.#frame = requestAnimationFrame(frame);
+    this.#set(first + (share - this.#places[first]) / (this.#places[first + 1] - this.#places[first]));
   }
 
   /**
@@ -376,50 +244,19 @@ export class Track {
    */
   #reach(first: number, last: number): [number, number] {
     const from = first === 0 ? 0 : first - 1 + (this.#turns[first - 1] ?? 0.5);
-    const to = last >= this.#trunk - 1 ? last : last + (this.#turns[last] ?? 0.5);
+    const to = last >= this.#last ? last : last + (this.#turns[last] ?? 0.5);
     return [this.#x(from) + (first === 0 ? 0 : INSET), this.#x(to) - (to === last ? 0 : INSET)];
   }
 
-  /** Build the line, its ticks, the groups' names and the ends', as wide as the element. */
+  /** Build the line, its ticks and the groups' names, as wide as the element. */
   #build(): void {
     const svg = this.#svg;
     this.#width = svg.clientWidth;
     svg.replaceChildren();
     if (this.#width <= 2 * PAD) return;
-    // each end named on its right, a click on its name taking its branch: the line keeps short of them
-    this.#endNames = this.#ends.map((stop) => {
-      const name = make('text', svg, { class: 'stop', 'dominant-baseline': 'central' });
-      name.textContent = this.#stops[stop].label;
-      name.addEventListener('pointerdown', (event) => {
-        event.stopPropagation();
-        svg.focus({ preventScroll: true });
-        this.go(stop);
-      });
-      return name;
-    });
-    // measured in the style of the thumb's end, its widest
-    const widest = Math.max(
-      0,
-      ...this.#endNames.map((name) => {
-        name.classList.add('on');
-        const wide = name.getComputedTextLength();
-        name.classList.remove('on');
-        return wide;
-      }),
-    );
-    this.#right = this.#endNames.length > 0 ? Math.max(PAD, THUMB + NAME_GAP + widest + 2) : PAD;
-    if (this.#width - PAD - this.#right <= 0) {
-      svg.replaceChildren();
-      return;
-    }
-    const [fork, last] = [this.#x(Math.min(this.#fork, this.#last)), this.#x(this.#last)];
-    this.#endNames.forEach((name, branch) => {
-      name.setAttribute('x', String(last + THUMB + NAME_GAP));
-      name.setAttribute('y', String(branch === 0 ? LINE : LINE + DROP));
-    });
     // each named group over its stops: a bracket where it has more than one or is a region (a region's
-    // over where the thumb is nearest its stops, the last group's on over the branches), and its name
-    // where the bracket begins, a click on it going to its first stop
+    // over where the thumb is nearest its stops), and its name where the bracket begins, a click on it
+    // going to its first stop
     const groups: {
       readonly label: string;
       readonly name: SVGTextElement;
@@ -429,15 +266,15 @@ export class Track {
       readonly xb: number;
     }[] = [];
     let first = 0;
-    for (let i = 0; i < this.#trunk; i++) {
+    for (let i = 0; i < this.#stops.length; i++) {
       const stop = this.#stops[i];
-      if (i + 1 < this.#trunk && this.#stops[i + 1].group === stop.group) continue;
+      if (i < this.#last && this.#stops[i + 1].group === stop.group) continue;
       const from = first;
       first = i + 1;
       if (stop.group === '') continue;
       const region = stop.region === true;
-      const lastGroup = i === this.#trunk - 1;
-      const [xa, xb] = region ? this.#reach(from, i) : [this.#x(from), lastGroup ? last : this.#x(i)];
+      const lastGroup = i === this.#last;
+      const [xa, xb] = region ? this.#reach(from, i) : [this.#x(from), this.#x(i)];
       if (i > from || region)
         make('path', svg, { class: 'bracket', d: `M${xa} ${BRACKET + 4}V${BRACKET}H${xb}V${BRACKET + 4}` });
       const name = make('text', svg, { class: 'group', y: BRACKET - 5 });
@@ -447,12 +284,16 @@ export class Track {
         svg.focus({ preventScroll: true });
         this.go(from);
       });
+      const wide = name.getComputedTextLength();
+      // a group of one stop is named over its tick, within the track
+      const alone = i === from && !region;
+      const at = alone ? clamp(xa - wide / 2, 0, this.#width - wide) : xa;
       groups.push({
         label: stop.group,
         name,
-        wide: name.getComputedTextLength(),
-        xa,
-        xb: lastGroup ? this.#width : xb,
+        wide,
+        xa: at,
+        xb: lastGroup ? this.#width : alone ? at + wide : xb,
       });
     }
     // a name longer than its bracket runs on over the next group's, whose name then begins after it, as
@@ -467,26 +308,20 @@ export class Track {
         name.textContent = `${label.slice(0, cut).trimEnd()}…`;
       end = x + name.getComputedTextLength();
     });
-    this.#rails = [make('path', svg, { class: 'rail', d: `M${this.#x(0)} ${LINE}H${fork}` })];
-    this.#ends.forEach((_, branch) => {
-      const d =
-        branch === 0 ? `M${fork} ${LINE}H${last}` : `M${fork} ${LINE}L${fork + KINK} ${LINE + DROP}H${last}`;
-      this.#rails.push(make('path', svg, { class: 'rail', d }));
-    });
+    make('path', svg, { class: 'rail', d: `M${this.#x(0)} ${LINE}H${this.#x(this.#last)}` });
     this.#fill = make('path', svg, { class: 'fill' });
-    // a branch's end is told by its branch, which the page may colour; a place in a region has no tick
-    this.#ticks = this.#stops.map((stop, i) => {
-      const end = stop.branch !== undefined;
-      const tick = make('circle', svg, {
-        class: end ? `tick end-${stop.branch ?? 0}` : 'tick',
-        cx: end ? last : this.#x(i),
-        cy: end && stop.branch !== 0 ? LINE + DROP : LINE,
+    // a place in a region has no tick
+    this.#ticks = this.#stops.map((stop, i) => ({
+      stop: i,
+      tick: make('circle', svg, {
+        class: 'tick',
+        cx: this.#x(i),
+        cy: LINE,
         r: TICK,
         ...(stop.region === true && { display: 'none' }),
-      });
-      return { stop: i, tick };
-    });
-    this.#thumb = make('circle', svg, { class: 'thumb', r: THUMB });
+      }),
+    }));
+    this.#thumb = make('circle', svg, { class: 'thumb', r: THUMB, cy: LINE });
     const group = make('g', svg, { class: 'note' });
     this.#bubble = {
       group,
@@ -512,23 +347,15 @@ export class Track {
     bubble.wide = this.#note === null ? 0 : bubble.word.getComputedTextLength();
   }
 
-  /**
-   * The bubble under the thumb, its point at it, as wide as its word and kept within the line's ends;
-   * up to the fork, kept short of where the lower branch drops away under the line.
-   */
+  /** The bubble under the thumb, its point at it, as wide as its word and kept within the line's ends. */
   #placeNote(): void {
     const bubble = this.#bubble;
     if (!bubble || this.#note === null) return;
-    const [x, y] = [this.#x(this.#at), this.#y(this.#at, this.#branch)];
+    const x = this.#x(this.#at);
     const wide = Math.min(bubble.wide + 2 * BUBBLE_PAD, this.#width);
-    // short of the fork, unless the thumb is at it, and then no further than the point needs
-    const end =
-      this.#ends.length > 1 && this.#at <= this.#fork
-        ? Math.min(this.#width, Math.max(this.#x(this.#fork), x + ROUND + POINT))
-        : this.#width;
-    const left = clamp(x - wide / 2, 0, end - wide);
+    const left = clamp(x - wide / 2, 0, this.#width - wide);
     const right = left + wide;
-    const tip = y + THUMB + OVER;
+    const tip = LINE + THUMB + OVER;
     const top = tip + POINT_HIGH;
     const bottom = top + BUBBLE;
     // the point clear of the corners
@@ -546,42 +373,21 @@ export class Track {
 
   #paint(): void {
     if (!this.#fill || !this.#thumb) return;
-    const [x, y] = [this.#x(this.#at), this.#y(this.#at, this.#branch)];
-    const near = this.stop;
-    const fork = this.#x(Math.min(this.#fork, this.#last));
-    const past = this.#at > this.#fork;
-    const out = !past ? '' : y === LINE ? `H${x}` : `L${Math.min(x, fork + KINK)} ${y}H${x}`;
-    this.#fill.setAttribute('d', `M${this.#x(0)} ${LINE}H${past ? fork : x}${out}`);
+    const x = this.#x(this.#at);
+    this.#fill.setAttribute('d', `M${this.#x(0)} ${LINE}H${x}`);
     this.#thumb.setAttribute('cx', String(x));
-    this.#thumb.setAttribute('cy', String(y));
     this.#placeNote();
-    this.#rails.forEach((rail, k) => {
-      rail.classList.toggle('off', k > 0 && k - 1 !== this.#branch);
-    });
-    for (const { stop, tick } of this.#ticks) {
-      const branch = this.#stops[stop].branch;
-      const passed =
-        branch === undefined
-          ? stop <= this.#at + 1e-6
-          : this.#ends[this.#branch] === stop && this.#at >= this.#last - 1e-6;
-      tick.classList.toggle('passed', passed);
-      tick.classList.toggle('off', branch !== undefined && this.#ends[this.#branch] !== stop);
-    }
-    // the end the thumb is nearest named as it is, the branch not taken's faded as its line
-    this.#endNames.forEach((name, branch) => {
-      name.classList.toggle('on', this.#ends[branch] === near);
-      name.classList.toggle('off', branch !== this.#branch);
-    });
-    const stop = this.#stops[near];
-    const place = this.#nearest(this.#at);
+    for (const { stop, tick } of this.#ticks) tick.classList.toggle('passed', stop <= this.#at + 1e-6);
+    const place = this.stop;
+    const stop = this.#stops[place];
     const other = this.#at > place ? place + 1 : Math.max(0, place - 1);
-    const beside = this.#stops.at(other > this.#fork ? this.#ends[this.#branch] : other);
+    const beside = this.#stops.at(other);
     this.#svg.setAttribute('aria-valuenow', String(Math.round(this.#at * 100) / 100));
     this.#svg.setAttribute(
       'aria-valuetext',
-      this.#listeners.say?.(this.#at, this.#branch) ??
+      this.#listeners.say?.(this.#at) ??
         (Math.abs(this.#at - place) < 0.005 || !beside
-          ? stop.group === ''
+          ? stop.group === '' || stop.group === stop.label
             ? stop.label
             : `${stop.label} (${stop.group})`
           : `${stop.label}, towards ${beside.label}`),

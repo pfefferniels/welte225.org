@@ -46,11 +46,12 @@ export interface RollData {
 
 /**
  * What the pointer finds at the stops after the ideas that is no note of the roll: a grace note,
- * a note of the score that no take plays, a hole of a copy's paper, the hull of a shift of the
- * corrections; each by its id (a hole's is its symbol's, a shift's its call's).
+ * a note of the score that no take plays, a hole of a version, the hull of a shift of the
+ * corrections, what an edit changed from one version to the next; each by its id (a hole's is its
+ * symbol's, a shift's its call's, a change its edit's).
  */
 export interface Thing {
-  readonly kind: 'grace' | 'unplayed' | 'hole' | 'shift';
+  readonly kind: 'grace' | 'unplayed' | 'hole' | 'shift' | 'change';
   readonly id: string;
 }
 

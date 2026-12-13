@@ -142,14 +142,21 @@ export const HULL_REACH = 60;
 
 /**
  * An outline round note rectangles: smoothed upper and lower envelopes sampled every few pixels
- * between `from` and `to`, going along the top and back along the bottom.
+ * between `from` and `to`, going along the top and back along the bottom; `pad` off the rectangles,
+ * and coming no closer than `near` (less for a tighter hull, as round a version's holes).
  */
-export function hullOf(rects: readonly Rect[], from: number, to: number): Point[] {
+export function hullOf(
+  rects: readonly Rect[],
+  from: number,
+  to: number,
+  { pad = HULL, near = 8 }: { readonly pad?: number; readonly near?: number } = {},
+): Point[] {
+  const HULL = pad;
   const STEP = 4;
-  const NEAR = 8; // the closest it comes to a note
+  const NEAR = near; // the closest it comes to a note
   const WIDE = 10; // steps: hollows narrower than twice this are filled
   const ROUND = 6; // steps: the smoothing radius
-  const END = 26; // the largest radius of the rounded ends
+  const END = Math.min(26, 2 * pad); // the largest radius of the rounded ends
   const left = Math.max(from, Math.min(...rects.map((r) => r.x)) - HULL);
   const right = Math.min(to, Math.max(...rects.map((r) => r.x + r.w)) + HULL);
   const n = Math.max(2, Math.ceil((right - left) / STEP) + 1);

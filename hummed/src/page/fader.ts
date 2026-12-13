@@ -2,9 +2,9 @@
 // to the next (`WAYS`), and what is played from the line at each place (`playedAt`). It runs from
 // the inner voice by the ideas to what the reconstruction rests on (base.ts), one step of the chain
 // undone on each way: the corrections one by one, a stop each in a group of their own, the choice
-// of take, the emulation; then it forks into a branch for each take, each ending at the copy of the
-// roll its version is on (paper.ts). The track drawn of it (track.ts) knows nothing of what the
-// stops show.
+// of take, the emulation; then on along one line back through the versions of the roll, the latest
+// first, each a stop with what changed since the one before it (versions.ts). The track drawn of it
+// (track.ts) knows nothing of what the stops show.
 import { EMPHASIS, type Emphasis } from '../shared/emphasis.ts';
 import { voiceElaboration } from '../shared/mix.ts';
 import { ELABORATION, voiceDb } from '../shared/shape.ts';
@@ -14,30 +14,25 @@ import { remarksOf } from './remarks.ts';
 import { work } from './work.ts';
 
 /**
- * A copy of the roll at the end of a branch: its siglum, the version its paper shows, and the
- * version it stands for there, which a take emulates (the same where it shows that one).
+ * The takes' versions, the preferred take's first, as their sigla: the copies whose takes emulate
+ * them (St2 R4, Wi1 R1.1) are coloured as MPM Desk colours them.
  */
-export interface CopyNamed {
-  readonly copy: string;
-  readonly shows: string;
-  readonly for: string;
-}
+export const TAKEN: readonly string[] = ['R4', 'R1.1'];
 
 /**
- * The copies after the fork, the upper branch's first, each showing the version a take emulates:
- * St2 shows R4, the preferred take's, and Wi1 R1.1, the other take's.
+ * The versions of the roll after the emulation, by their sigla, the latest first: one line in time,
+ * back from the preferred take's version to the earliest any copy shows, the other take's. Each is
+ * shown as its holes, with what changed since the one after it here marked as Roll Desk marks a
+ * version's edits; the first of them, R1.1, marks none. Copies and their scans are left to Roll Desk.
  */
-export const COPIES: readonly CopyNamed[] = [
-  { copy: 'St2', shows: 'R4', for: 'R4' },
-  { copy: 'Wi1', shows: 'R1.1', for: 'R1.1' },
-];
+export const VERSIONS: readonly string[] = ['R4', 'r3', 'R2', 'R1.1'];
 
 /**
  * What a stop shows of its own: the inner voice (its voice alone); the ideas (their words, and the
  * notes of the idea that is lit); the roll with the corrections made as far as one of them, its
  * `step` (the id of the text in the work file that describes it and points to its calls); the
  * roll as it was read, the base text; every take's emulation of its version, coloured by the copy it
- * stands for; a copy's paper under the holes of its version.
+ * stands for; a version's holes, `place` its place on the line of versions (`VERSIONS`).
  */
 export type Shows =
   | { readonly the: 'inner' }
@@ -45,7 +40,7 @@ export type Shows =
   | { readonly the: 'corrected'; readonly step: string }
   | { readonly the: 'base' }
   | { readonly the: 'emulated' }
-  | ({ readonly the: 'copy' } & CopyNamed);
+  | { readonly the: 'version'; readonly siglum: string; readonly place: number };
 
 export interface Stop {
   /** Its name in the page's address. */
@@ -60,14 +55,11 @@ export interface Stop {
    */
   readonly region?: boolean;
   readonly shows: Shows;
-  /** After the fork: the branch it ends, the upper 0. */
-  readonly branch?: number;
 }
 
 /** What the reconstruction rests on: the roll's text, as it was read and as each take emulates it. */
 const ROLL_TEXT = 'Roll Text';
 const MODIFICATIONS = 'Editorial Modifications';
-const ON_PAPER = 'On paper';
 
 /** A correction's stop: its name in the address, its label, and the id of its text in the work file. */
 export interface StepNamed {
@@ -123,6 +115,9 @@ const FORMER: Readonly<Record<string, string>> = {
   rescaling: '0269e652-579f-4a69-9b37-658483c21b41',
 };
 
+/** The names the copies' stops had in the address while the copies had stops: their versions. */
+const COPIED: Readonly<Record<string, string>> = { st2: 'R4', wi1: 'R1.1' };
+
 export const STOPS: readonly Stop[] = [
   { key: 'inner-voice', label: 'Inner voice', group: 'Inner voice', shows: { the: 'inner' }, region: true },
   { key: 'ideas', label: 'Ideas', group: 'Ideas', shows: { the: 'ideas' }, region: true },
@@ -135,40 +130,40 @@ export const STOPS: readonly Stop[] = [
   })),
   { key: 'base-text', label: 'Base Text', group: ROLL_TEXT, shows: { the: 'base' } },
   { key: 'emulation', label: 'Emulation', group: ROLL_TEXT, shows: { the: 'emulated' } },
-  ...COPIES.map((copy, branch): Stop => ({
-    key: copy.copy.toLowerCase(),
-    label: copy.copy,
-    group: ON_PAPER,
-    shows: { the: 'copy', ...copy },
-    branch,
+  // each version named on the track by its siglum
+  ...VERSIONS.map((siglum, place): Stop => ({
+    key: keyOf(siglum),
+    label: siglum,
+    group: siglum,
+    shows: { the: 'version', siglum, place },
   })),
 ];
 
-/**
- * The stop the track forks at, and the place of a branch's end. Places are counted in stops along
- * the way taken.
- */
-export const FORK = STOPS.findIndex((stop) => stop.branch !== undefined) - 1;
-export const END = FORK + 1;
-/** The ideas' stop, where the page opens, and the stops after it. */
+/** The last stop, where the page opens: the earliest version. Places are counted in stops along the track. */
+export const LAST = STOPS.length - 1;
+/** The ideas' stop. */
 export const IDEAS = STOPS.findIndex(({ shows }) => shows.the === 'ideas');
+/** The emulation's stop, and the first version's after it. */
+export const EMULATION = STOPS.findIndex(({ shows }) => shows.the === 'emulated');
+export const FIRST_VERSION = EMULATION + 1;
 /** The first correction's stop: a correction's place among them is its stop's after this one. */
 export const CORRECTED = STOPS.findIndex(({ shows }) => shows.the === 'corrected');
 
 /**
  * The stop a name in the page's address names: a stop's key, a name a correction's stop had
- * (`FORMER`), or the name of the corrections' region (editorial-modifications, once modifications
- * and corrections) for the first of them, where every one is made; −1 for none.
+ * (`FORMER`) or a copy's (`COPIED`), or the name of the corrections' region
+ * (editorial-modifications, once modifications and corrections) for the first of them, where every
+ * one is made; −1 for none.
  */
 export const stopNamed = (name: string): number => {
   if ([keyOf(MODIFICATIONS), 'modifications', 'corrections'].includes(name)) return CORRECTED;
   const named = STOPS.findIndex(({ key }) => key === name);
-  if (named !== -1 || !Object.hasOwn(FORMER, name)) return named;
+  if (named !== -1) return named;
+  if (Object.hasOwn(COPIED, name))
+    return STOPS.findIndex(({ shows }) => shows.the === 'version' && shows.siglum === COPIED[name]);
+  if (!Object.hasOwn(FORMER, name)) return -1;
   return STOPS.findIndex(({ shows }) => shows.the === 'corrected' && shows.step === FORMER[name]);
 };
-/** The stop at the end of a branch. */
-export const endOf = (branch: number): number =>
-  STOPS.findIndex((stop, index) => index > FORK && stop.branch === branch);
 
 /**
  * How much wider than the others the way between two groups is on the track; the way from the inner
@@ -179,9 +174,8 @@ const APART = 1.35;
 const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = { inner: 2.2, ideas: 4 };
 const STEPPED = 0.6;
 
-/** Where the stops of the trunk and the branches' ends stand on the track, from 0 to 1. */
-export function placesOf(all: readonly Pick<Stop, 'group' | 'branch' | 'shows'>[]): number[] {
-  const stops = all.filter((stop) => (stop.branch ?? 0) === 0);
+/** Where the stops stand on the track, from 0 to 1. */
+export function placesOf(stops: readonly Pick<Stop, 'group' | 'shows'>[]): number[] {
   const ways = stops
     .slice(1)
     .map(
@@ -214,20 +208,25 @@ interface Ramp {
  * them; how far each correction is undone, in the order of their stops (0 made, 1 undone: a shift's
  * notes grow back to as loud as they were before it, the mapping's every note shrinks or grows to
  * as loud as it was read) and the takes have come apart (each reading in the colour of the copy its
- * take stands for); out of the fork, how far the take of the branch stands alone (`alone`: only its
+ * take stands for); after the emulation, how far the preferred take stands alone (`alone`: only its
  * readings, every one in its copy's colour, nothing of the other take's and nothing of the choice
- * between them, which is made only where the branches meet); and how much of each one's reason is
- * shown meanwhile: each correction's (its shifts' hulls and texts over their notes, or the mapping's
- * caption), and the choice's with the copies' colours.
+ * between them), how far its readings have turned into the holes of its version (`holes`), and where
+ * on the line of versions the holes are (`line`: 0 the latest, R4, 1 the one before it, and so on);
+ * and how much of each one's reason is shown meanwhile: each correction's (its shifts' hulls and
+ * texts over their notes, or the mapping's caption), the choice's with the copies' colours, and what
+ * each version changed since the one before it (`changes`, by its place on the line).
  */
 export interface Rests {
   readonly shown: number;
   readonly undone: readonly number[];
   readonly apart: number;
   readonly alone: number;
+  readonly holes: number;
+  readonly line: number;
   readonly said: {
     readonly steps: readonly number[];
     readonly choice: number;
+    readonly changes: readonly number[];
   };
 }
 
@@ -237,7 +236,13 @@ interface RestsWay {
   readonly undone: readonly Ramp[];
   readonly apart: Ramp;
   readonly alone: Ramp;
-  readonly said: { readonly steps: readonly Ramp[]; readonly choice: Ramp };
+  readonly holes: Ramp;
+  readonly line: Ramp;
+  readonly said: {
+    readonly steps: readonly Ramp[];
+    readonly choice: Ramp;
+    readonly changes: readonly Ramp[];
+  };
 }
 
 /**
@@ -261,8 +266,11 @@ export interface Way {
 const held = (amount: number): Ramp => ({ from: amount, to: amount, over: [0, 1] });
 const ALL_THE_WAY = [0, 1] as const;
 
-/** Each correction's amount, by its place among them. */
+/** Each correction's amount, by its place among them; each version's, by its place on the line. */
 const eachStep = (ramp: (step: number) => Ramp): readonly Ramp[] => STEPS.map((_, step) => ramp(step));
+const eachVersion = (ramp: (place: number) => Ramp): readonly Ramp[] =>
+  VERSIONS.map((_, place) => ramp(place));
+const NO_CHANGES = eachVersion(() => held(0));
 
 /** Nothing of what the stops after the ideas show. */
 const NOTHING_RESTS: RestsWay = {
@@ -270,7 +278,9 @@ const NOTHING_RESTS: RestsWay = {
   undone: eachStep(() => held(0)),
   apart: held(0),
   alone: held(0),
-  said: { steps: eachStep(() => held(0)), choice: held(0) },
+  holes: held(0),
+  line: held(0),
+  said: { steps: eachStep(() => held(0)), choice: held(0), changes: NO_CHANGES },
 };
 /** Every correction undone, and nothing said of any. */
 const ALL_UNDONE = { undone: eachStep(() => held(1)), steps: eachStep(() => held(0)) };
@@ -322,7 +332,7 @@ const NOTES_COME = 0.7;
 const ALONE_FROM = 1 - partOf(ALONE, IDEAS);
 const IDEAS_GONE = ALONE_FROM - QUICK;
 /** Over which part of the way from the ideas their words go: from a little before `GIVING_WAY`. */
-const WORDS_GO = [0.76, IDEAS_GONE] as const;
+const WORDS_GO = [0.75, IDEAS_GONE] as const;
 
 /**
  * From the ideas: as the piece is played less and less exaggerated the inner voice goes, as slowly
@@ -395,7 +405,10 @@ function fromStep(step: number): Way {
       ),
       apart: held(0),
       alone: held(0),
+      holes: held(0),
+      line: held(0),
       said: {
+        changes: NO_CHANGES,
         steps: eachStep((other) =>
           other === step
             ? { from: 1, to: 0, over: last ? [LAST_UNDONE, 1 - STILL] : [UNDONE, UNDONE + QUICK] }
@@ -422,23 +435,27 @@ const FROM_BASE: Way = {
     undone: ALL_UNDONE.undone,
     apart: { from: 0, to: 1, over: [STILL + QUICK, 1 - STILL] },
     alone: held(0),
+    holes: held(0),
+    line: held(0),
     said: {
       steps: ALL_UNDONE.steps,
       choice: { from: 0, to: 1, over: [STILL, STILL + QUICK] },
+      changes: NO_CHANGES,
     },
   },
 };
 
-/** Where on the way out of the fork the take of the branch stands alone, and its copy is nearer. */
+/** Where on the way from the emulation the preferred take stands alone, and its version is nearer. */
 const ALONE_OUT = STILL + 1.5 * QUICK;
+/** Where on that way its readings have become the holes, and what its version changed is marked. */
+const HOLES_IN = 1 - STILL - QUICK;
 
 /**
- * Out of the fork along either branch: the branches meet only at the fork, where the choice between
- * the takes is made, so on a branch there is only its take. Once the thumb has left the fork a
- * little, the choice's text goes, and with it the other take's readings and the colour of both; every
- * reading of the branch's take is drawn whole in its copy's colour. Then the emulation is undone:
- * those readings become the holes of its version, as long as the holes and none louder than
- * another, and the paper comes.
+ * From the emulation to the preferred take's version: once the thumb has left the emulation a
+ * little, the choice's text goes, and with it the other take's readings and the colour of both;
+ * every reading of the preferred take is drawn whole in its copy's colour. Then the emulation is
+ * undone: those readings become the holes of its version, as long as the holes and none louder than
+ * another, on the roll's tracks; then what that version changed since the one before it is marked.
  */
 const FROM_EMULATION: Way = {
   ...ACROSS,
@@ -447,20 +464,56 @@ const FROM_EMULATION: Way = {
     undone: ALL_UNDONE.undone,
     apart: held(1),
     alone: { from: 0, to: 1, over: [STILL, ALONE_OUT] },
+    holes: { from: 0, to: 1, over: [ALONE_OUT, HOLES_IN] },
+    line: held(0),
     said: {
       steps: ALL_UNDONE.steps,
       choice: { from: 1, to: 0, over: [STILL, ALONE_OUT] },
+      changes: eachVersion((place) =>
+        place === 0 ? { from: 0, to: 1, over: [HOLES_IN, 1 - STILL] } : held(0),
+      ),
     },
   },
 };
 
-/** The ways from each stop to the next, the last the way out of the fork along either branch. */
+/**
+ * From a version to the one before it on the line, back in time: once the thumb has left it a
+ * little, what it changed is undone under its marks, the holes it added going and those it took away
+ * coming back, each moved hole back where it was; then its marks go and the earlier one's come.
+ */
+function fromVersion(place: number): Way {
+  return {
+    ...ACROSS,
+    rests: {
+      shown: held(1),
+      undone: ALL_UNDONE.undone,
+      apart: held(1),
+      alone: held(1),
+      holes: held(1),
+      line: { from: place, to: place + 1, over: [STILL, UNDONE] },
+      said: {
+        steps: ALL_UNDONE.steps,
+        choice: held(0),
+        changes: eachVersion((other) =>
+          other === place
+            ? { from: 1, to: 0, over: [UNDONE, UNDONE + QUICK] }
+            : other === place + 1
+              ? { from: 0, to: 1, over: [UNDONE + QUICK, UNDONE + 2 * QUICK] }
+              : held(0),
+        ),
+      },
+    },
+  };
+}
+
+/** The ways from each stop to the next, the last from the next to last version to the earliest. */
 export const WAYS: readonly Way[] = [
   FROM_INNER_VOICE,
   FROM_IDEAS,
   ...STEPS.map((_, step) => fromStep(step)),
   FROM_BASE,
   FROM_EMULATION,
+  ...VERSIONS.slice(1).map((_, place) => fromVersion(place)),
 ];
 
 /** The ideas' words can be pointed at, and an idea chosen, while at least this much of them is shown. */
@@ -468,18 +521,17 @@ export const WORDS_SHOWN = 0.5;
 
 /**
  * For each way, how far along it a place is nearer the next stop: half way; on the way from the
- * ideas where they are gone and the corrections begin to come; out of the fork where the branch's
- * take stands alone.
+ * ideas where they are gone and the corrections begin to come; from the emulation where the
+ * preferred take stands alone.
  */
 export const TURNS: readonly number[] = WAYS.map((way) =>
   way === FROM_IDEAS ? IDEAS_GONE : way === FROM_EMULATION ? ALONE_OUT : 0.5,
 );
 
-/** The stop a place is nearest, on the branch taken. */
-export const nearest = (at: number, branch = 0): number => {
-  const first = clamp(Math.floor(at), 0, END - 1);
-  const place = clamp(at - first >= TURNS[first] ? first + 1 : first, 0, END);
-  return place <= FORK ? place : endOf(branch);
+/** The stop a place is nearest. */
+export const nearest = (at: number): number => {
+  const first = clamp(Math.floor(at), 0, LAST - 1);
+  return clamp(at - first >= TURNS[first] ? first + 1 : first, 0, LAST);
 };
 
 const along = ({ from, to, over, back }: Ramp, way: number): number =>
@@ -557,8 +609,8 @@ export interface Stage {
   readonly rests: Rests;
 }
 
-/** The stage at a place on the way taken; past the fork, on a branch. */
-export function stageAt(at: number, branch = 0): Stage {
+/** The stage at a place along the track. */
+export function stageAt(at: number): Stage {
   const place = clamp(at, 0, WAYS.length);
   const first = Math.min(Math.floor(place), WAYS.length - 1);
   const gone = place - first;
@@ -571,24 +623,37 @@ export function stageAt(at: number, branch = 0): Stage {
     notes: along(way.notes, gone),
     voice: along(way.voice, gone),
     left: { stop: first, amount: along(way.left, gone) },
-    right: { stop: first < FORK ? first + 1 : endOf(branch), amount: along(way.right, gone) },
+    right: { stop: first + 1, amount: along(way.right, gone) },
     move: along(way.move, gone),
     rests: {
       shown: along(way.rests.shown, gone),
       undone: way.rests.undone.map((ramp) => along(ramp, gone)),
       apart: along(way.rests.apart, gone),
       alone: along(way.rests.alone, gone),
+      holes: along(way.rests.holes, gone),
+      line: along(way.rests.line, gone),
       said: {
         steps: way.rests.said.steps.map((ramp) => along(ramp, gone)),
         choice: along(way.rests.said.choice, gone),
+        changes: way.rests.said.changes.map((ramp) => along(ramp, gone)),
       },
     },
   };
 }
 
-/** The stops that show the pedals: those after the ideas, each take's as it was read. No pedal is corrected. */
-const PEDALLED: ReadonlySet<Shows['the']> = new Set(['corrected', 'base', 'emulated', 'copy']);
+/**
+ * The stops that show the pedals in their rows: those after the ideas, each take's as it was read
+ * (no pedal is corrected), up to the emulation. A version's pedals are holes on its tracks.
+ */
+const PEDALLED: ReadonlySet<Shows['the']> = new Set(['corrected', 'base', 'emulated']);
 
-/** How much of the pedals the stops show at a stage: from the way to the corrections on. */
-export const pedalsOf = ({ left, right }: Pick<Stage, 'left' | 'right'>): number =>
-  PEDALLED.has(STOPS[left.stop].shows.the) ? 1 : PEDALLED.has(STOPS[right.stop].shows.the) ? right.amount : 0;
+/**
+ * How much of the pedals the stops show at a stage: from the way to the corrections on, until the
+ * readings turn into holes.
+ */
+export const pedalsOf = ({ left, right, rests }: Pick<Stage, 'left' | 'right' | 'rests'>): number =>
+  PEDALLED.has(STOPS[left.stop].shows.the)
+    ? 1 - rests.holes
+    : PEDALLED.has(STOPS[right.stop].shows.the)
+      ? right.amount
+      : 0;

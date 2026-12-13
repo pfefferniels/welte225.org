@@ -1,8 +1,9 @@
 // What the stops past the ideas show, as the page comes to have it, what is said there, and what is
 // heard of a shift of the corrections. The layers (layers/) are made of the texts the page has, when
 // it is idle or the fader leaves the ideas, whichever comes first; the rolls' file is fetched when
-// the fader first goes past the corrections, for the names of the takes' versions and for the copies'
-// paper (paper.ts). Nothing is waited for: a stop shows what there is.
+// the fader first goes past the corrections, or at once where the page opens past them, for the
+// names of the takes' versions and for the versions' holes (versions.ts). Nothing is waited for: a
+// stop shows what there is.
 import { fetched } from '../shared/files.ts';
 import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
@@ -28,17 +29,17 @@ import {
   type Hulled,
   type Struck,
 } from './base.ts';
-import { COPIES, CORRECTED, STEPS, STOPS, type Shows } from './fader.ts';
+import { CORRECTED, STEPS, STOPS, VERSIONS, type Shows } from './fader.ts';
 import { layersOf } from './layers/layers.ts';
 import { rollsFrom } from './layers/read.ts';
 import type { LayerNote, Layers, Rolls } from './layers/types.ts';
-import { copyIdle, creditButton, holeSaid } from './paper-said.ts';
-import { paperOf, type Hole, type Paper } from './paper.ts';
 import { where } from './piece.ts';
 import type { RollView } from './roll.ts';
 import type { Said } from './said.ts';
 import { nameOf } from './staff.ts';
 import type { RollNote, Thing } from './types.ts';
+import { changeSaid, versionIdle } from './versions-said.ts';
+import { timelineOf, type Change, type Timeline } from './versions.ts';
 
 /** What is pointed at past the ideas: a note of the roll, or something else drawn there. */
 export type Pointed = RollNote | Thing;
@@ -67,7 +68,7 @@ const IDLE_AT_MOST: Ms = 4000;
 const IDLE_GUESS: Ms = 1500;
 
 export class Under {
-  readonly #view: Pick<RollView, 'base' | 'paper' | 'scanFailed'>;
+  readonly #view: Pick<RollView, 'base' | 'timeline'>;
   readonly #changed: () => void;
   readonly #labelOf: (call: string) => string | undefined;
   #described: Described | null = null;
@@ -77,8 +78,15 @@ export class Under {
   /** The calls of each correction's step, in the order of their stops. */
   #steps: readonly (readonly string[])[] = [];
   #rolls: Rolls | null = null;
-  /** The copies' paper, and each copy's holes by their symbols' ids. */
-  #paper: { readonly all: Paper; readonly holes: readonly ReadonlyMap<string, Hole>[] } | null = null;
+  /**
+   * The versions after the emulation; and for each, by its place on the line, the changes it marks,
+   * by their edits' ids and by the ids of the holes in them.
+   */
+  #timeline: {
+    readonly all: Timeline;
+    readonly changes: readonly ReadonlyMap<string, Change>[];
+    readonly holes: readonly ReadonlyMap<string, Change>[];
+  } | null = null;
   /** When the rolls were asked for, and whether that failed. */
   #asked: number | null = null;
   #failed = false;
@@ -90,7 +98,7 @@ export class Under {
    * page has one.
    */
   constructor(
-    view: Pick<RollView, 'base' | 'paper' | 'scanFailed'>,
+    view: Pick<RollView, 'base' | 'timeline'>,
     changed: () => void,
     labelOf: (call: string) => string | undefined,
   ) {
@@ -117,7 +125,7 @@ export class Under {
   /** The fader is on its way to a stop that shows this: what it needs is made or fetched. */
   want(shows: Shows): void {
     if (shows.the !== 'ideas' && shows.the !== 'inner') this.#wantLayers();
-    if (shows.the === 'base' || shows.the === 'emulated' || shows.the === 'copy') this.#wantRolls();
+    if (shows.the === 'base' || shows.the === 'emulated' || shows.the === 'version') this.#wantRolls();
   }
 
   #wantLayers(): void {
@@ -128,7 +136,7 @@ export class Under {
       this.#layers = { all, notes: new Map(all.notes.map((note) => [note.id, note])) };
       this.#base = baseOf(d.roll, all, d.laid.dateAt, this.#steps);
       this.#view.base = this.#base;
-      this.#wantPaper();
+      this.#wantTimeline();
     } catch (error) {
       console.warn('What the piece rests on could not be read.', error);
       this.#texts = null;
@@ -144,7 +152,7 @@ export class Under {
     fetched(ROLLS)
       .then(async (response) => {
         this.#rolls = rollsFrom(await response.json());
-        this.#wantPaper();
+        this.#wantTimeline();
         this.#changed();
       })
       .catch((error: unknown) => {
@@ -154,21 +162,42 @@ export class Under {
       });
   }
 
-  /** Make the copies' paper, once the rolls and the layers are there. */
-  #wantPaper(): void {
+  /** Make the versions' line, once the rolls and the layers are there. */
+  #wantTimeline(): void {
     const d = this.#described;
-    if (this.#paper || !this.#rolls || !this.#layers || !d) return;
-    const all = paperOf(this.#rolls, this.#layers.all, COPIES, d.laid.dateAt);
+    if (this.#timeline || !this.#rolls || !this.#layers || !d) return;
+    const all = timelineOf(this.#rolls, this.#layers.all, VERSIONS, d.laid.dateAt);
     if (!all) {
-      console.warn('The rolls do not have the versions and the copies the fader names.');
+      console.warn('The rolls do not have the versions the fader names.');
       this.#failed = true;
       return;
     }
-    this.#paper = {
+    this.#timeline = {
       all,
-      holes: all.copies.map((copy) => new Map(copy.holes.map((hole) => [hole.symbol.id, hole]))),
+      changes: all.versions.map(({ changes }) => new Map(changes.map((change) => [change.edit.id, change]))),
+      holes: all.versions.map(
+        ({ changes }) =>
+          new Map(
+            changes.flatMap((change) =>
+              [...change.added, ...change.removed].map((hole) => [hole.symbol.id, change] as const),
+            ),
+          ),
+      ),
     };
-    this.#view.paper = all;
+    this.#view.timeline = all;
+  }
+
+  /**
+   * The change spoken of with what is pointed at, by its edit's id: at a version's stop, one it
+   * marks, pointed at or a hole in it.
+   */
+  changeOf(stop: number, pointed: Pointed | null): string | null {
+    const { shows } = STOPS[stop];
+    if (shows.the !== 'version' || !pointed || !isThing(pointed)) return null;
+    const line = this.#timeline;
+    if (pointed.kind === 'change') return line?.changes.at(shows.place)?.has(pointed.id) ? pointed.id : null;
+    if (pointed.kind !== 'hole') return null;
+    return line?.holes.at(shows.place)?.get(pointed.id)?.edit.id ?? null;
   }
 
   /** What a shift did, of its hull, the note `pointed` at in it marked. */
@@ -213,14 +242,6 @@ export class Under {
     return innermost(hulls, pointed.id)?.shift.call ?? null;
   }
 
-  /** Whose the copies' scans are; none until the rolls are read. */
-  get credits(): { readonly siglum: string; readonly label: string; readonly href: string }[] {
-    return (this.#paper?.all.copies ?? []).map((copy) => {
-      const { label, href } = creditButton(copy);
-      return { siglum: copy.copy.siglum, label: label.replace(/^Scan: /, ''), href };
-    });
-  }
-
   /**
    * What is said at a stop past the ideas, of the stop or of what is pointed at there; null at the
    * inner voice and the ideas, and where nothing is said of what is pointed at.
@@ -231,19 +252,21 @@ export class Under {
     const layers = this.#layers;
     if (!d || !layers || shows.the === 'ideas' || shows.the === 'inner') return null;
     const { bars } = d.piece;
-    if (shows.the === 'copy') {
-      const branch = STOPS[stop].branch ?? 0;
-      const copy = this.#paper?.all.copies.at(branch);
-      if (!this.#paper || !copy) {
+    if (shows.the === 'version') {
+      const line = this.#timeline;
+      if (!line) {
         const waits = this.#failed
-          ? 'The rolls could not be fetched: the takes’ readings stay where the paper would be.'
+          ? 'The rolls could not be fetched: the takes’ readings stay where the holes would be.'
           : 'Reading the rolls …';
         return pointed ? null : { said: STOPS[stop].label, where: waits, buttons: [], tip: [] };
       }
-      if (!pointed) return copyIdle(copy, this.#view.scanFailed(stop));
-      const hole =
-        isThing(pointed) && pointed.kind === 'hole' ? this.#paper.holes[branch].get(pointed.id) : undefined;
-      return hole ? holeSaid(hole, copy, this.#paper.all, bars, d.roll.spelledAt) : null;
+      const version = line.all.versions.at(shows.place);
+      if (!version) return null;
+      if (!pointed) return versionIdle(version, line.all);
+      // a hole no change marks here is like the rest: nothing is said of it
+      const change = this.changeOf(stop, pointed);
+      const marked = change === null ? undefined : line.changes.at(shows.place)?.get(change);
+      return marked ? changeSaid(marked, line.all, bars) : null;
     }
     const names = takeNames(layers.all, this.#rolls);
     const preferred = Math.max(

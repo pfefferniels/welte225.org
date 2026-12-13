@@ -17,7 +17,7 @@ const ARROW = 0.5;
 export const BESIDE = { words: 0.3, ground: 0.12, arrow: 0.5 } as const;
 /** The words' ground. */
 const GROUND = '#ffffff';
-/** Where a copy's paper replaces the staff, lit words stand this far below the ruler. */
+/** Where the roll's tracks replace the staff, lit words stand this far below the ruler. */
 const ON_PAPER = 9;
 
 /** What the pointer finds: remarks' words and arrows, and the areas that keep a lit remark under it. */
@@ -38,7 +38,7 @@ export interface WordsLook {
   readonly unlit: number;
   /** How exaggerated the words are drawn, from 0 (as written) to 1. */
   readonly exaggerated: number;
-  /** How much the staff positions show: where a copy's paper replaces them, marks fade and lit words go to the top. */
+  /** How much the staff positions show: where the roll's tracks replace them, marks fade and lit words go to the top. */
   readonly staffed: number;
   /** Where the chosen idea's words stand lit, and the frame round them and its buttons (places.ts). */
   readonly chosenAt: { readonly words: Rect; readonly frame: Rect } | null;

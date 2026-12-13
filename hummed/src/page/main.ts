@@ -14,13 +14,11 @@ import type { Ms } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
 import { Audition, versionsOf } from './audition.ts';
 import { hearing } from './base-said.ts';
-import { branchChoice } from './branches.ts';
 import {
   CORRECTED,
-  endOf,
-  FORK,
   IDEAS,
   INNER,
+  LAST,
   nearest,
   placesOf,
   stageAt,
@@ -36,7 +34,6 @@ import { standingTo, voicedOf, type Ground } from './levels.ts';
 import { LineLevels } from './line-levels.ts';
 import { heldBack, Local, SIXTEENTHS } from './local.ts';
 import { Panels } from './panels.ts';
-import { putCredits } from './paper-said.ts';
 import { createPassagePlayer, type PassagePlayer } from './passage.ts';
 import { Pictures } from './pictures.ts';
 import { RollView } from './roll.ts';
@@ -70,8 +67,6 @@ const ui = {
   noteCalls: element('note-calls', HTMLElement),
   controls: element('controls', HTMLElement),
   fader: element('fader', SVGSVGElement),
-  branches: element('branches', HTMLElement),
-  scanCredits: element('scan-credits', HTMLElement),
   play: element('play', HTMLButtonElement),
   iconPlay: element('icon-play', SVGSVGElement),
   iconPause: element('icon-pause', SVGSVGElement),
@@ -104,8 +99,8 @@ const player: PassagePlayer = new URLSearchParams(location.search).has('silent')
 
 /** The instructions the work file's calls wrote, by call id. */
 let instructions = new Map<string, Instruction>();
-/** The stop the fader is nearest. */
-let stop = IDEAS;
+/** The stop the fader is nearest: at first the last, the earliest version. */
+let stop = LAST;
 /** What was pointed at last past the ideas: the stop's panel speaks of it. */
 let noted: Pointed | null = null;
 const atIdeas = (): boolean => STOPS[stop].shows.the === 'ideas';
@@ -114,14 +109,9 @@ const beneath = new Under(
   view,
   () => {
     showFocus();
-    putCredits(ui.scanCredits, beneath.credits);
   },
   (call) => instructions.get(call)?.label,
 );
-// a scan that cannot be had: its stop says so
-view.scansChanged = () => {
-  showFocus();
-};
 
 const panels = new Panels(
   { panel: ui.line, said: ui.said, calls: ui.calls },
@@ -217,8 +207,12 @@ function showFocus(): void {
   panels.showIdea(marked && described ? remarkSaid(marked, described.piece.bars, instructions) : null);
   // the note last pointed at is spoken of until another is, or the fader goes on
   panels.showStop((noted ? saidOf(noted) : null) ?? saidOf(null));
-  // the hole of a copy's paper that the panel speaks of stays outlined, the hull of a shift emphasized
-  view.hole = noted && 'kind' in noted && noted.kind === 'hole' ? noted.id : null;
+  // the hole of a version that the panel speaks of stays outlined, the hull of a shift or of a
+  // version's change emphasized
+  view.pointAtVersions(
+    noted && 'kind' in noted && noted.kind === 'hole' ? noted.id : null,
+    beneath.changeOf(stop, noted),
+  );
   view.shift = beneath.shiftOf(stop, noted);
   showStatus();
 }
@@ -329,7 +323,7 @@ const input = new RollInput(ui, view, {
   over: (on) => {
     audition.want(on && beneath.shiftOf(stop, on));
   },
-  tapped: (on) => beneath.shiftOf(stop, on) !== null,
+  tapped: (on) => beneath.shiftOf(stop, on) !== null || beneath.changeOf(stop, on) !== null,
   escape: () => {
     // first the note spoken of, then the idea
     if (noted) {
@@ -389,27 +383,26 @@ function heardAt(stage: Stage): { readonly short: string; readonly words: string
 
 /**
  * Under the fader's thumb, what the piece is played as from the line, as long as the ideas have not
- * given way; after that the stop it is nearest, a correction, or the emulation up to the fork. The
- * others are named by their groups, and on a branch its end's name, beside it, says where it leads.
+ * given way; after that the stop it is nearest, a correction, the base text or the emulation. The
+ * versions are named by their groups, each its own.
  */
 function showNote(stage: Stage): void {
   const { shows, label } = STOPS[track.stop];
-  const named = shows.the === 'corrected' || (shows.the === 'emulated' && track.at <= FORK);
+  const named = shows.the === 'corrected' || shows.the === 'base' || shows.the === 'emulated';
   track.note = heardAt(stage)?.short ?? (named ? label : null);
 }
 
 let resting: ReturnType<typeof setTimeout> | undefined;
 
-/** The fader's thumb is at a place, on a branch. */
-function moved(place: number, branch: number): void {
+/** The fader's thumb is at a place. */
+function moved(place: number): void {
   clearTimeout(resting);
   audition.stop();
-  const stage = stageAt(place, branch);
+  const stage = stageAt(place);
   view.stage = stage;
   // what a stop shows is made or asked for once the fader is on its way there
   beneath.want(STOPS[stage.left.stop].shows);
   if (place > stage.left.stop) beneath.want(STOPS[stage.right.stop].shows);
-  showBranch(branch);
   showNote(stage);
   lines.showPlayed(true);
   lines.showInner();
@@ -443,7 +436,7 @@ function settled(next: number): void {
   showOwn(false);
   // the page's own address with the stop's key: a bare #key would be read against the base, /hummed/
   const here = location.pathname + location.search;
-  history.replaceState(null, '', next === IDEAS ? here : `${here}#${STOPS[next].key}`);
+  history.replaceState(null, '', next === LAST ? here : `${here}#${STOPS[next].key}`);
   view.revealStep(STOPS[next].shows.the === 'corrected' ? next - CORRECTED : null);
   const marked = view.chosen;
   if (marked && transport.unlocked) void transport.bring(marked);
@@ -461,22 +454,16 @@ const track = new Track(
     onMove: moved,
     onSettle: settled,
     // where the piece is played otherwise along the way, the place says so too
-    say: (at, branch): string | null => {
-      const said = heardAt(stageAt(at, branch));
-      return said && `${STOPS[nearest(at, branch)].label}, ${said.words}`;
+    say: (at): string | null => {
+      const said = heardAt(stageAt(at));
+      return said && `${STOPS[nearest(at)].label}, ${said.words}`;
     },
   },
   TURNS,
 );
 showNote(view.stage);
 
-// the branch, for those who do not see the track or cannot drag on it
-const showBranch = branchChoice(ui.branches, STOPS, (branch) => {
-  if (track.at > FORK) track.toBranch(branch);
-  else track.go(endOf(branch));
-});
-showBranch(0);
-track.go(IDEAS, false);
+track.go(LAST, false);
 
 /** Go to the stop the page's address names, if it names one. */
 function goToHash(glide: boolean): void {
@@ -499,6 +486,8 @@ async function load(): Promise<void> {
   const work = workFile();
   described = assemble({ msm, mei, mpm, work });
   beneath.given(described, { msm, mei, work });
+  // the stop the page opens at, the earliest version, needs the layers and the rolls at once
+  beneath.want(STOPS[stop].shows);
   performable({ msm, mpm });
 
   const parsed = new DOMParser().parseFromString(mpm, 'application/xml');
