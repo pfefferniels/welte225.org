@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble } from '../src/page/assemble.ts';
+import { significance, signedSteps } from '../src/page/base-roll.ts';
 import {
   baseIdle,
   correctedShift,
@@ -759,5 +760,19 @@ describe('the captions', () => {
       symbolIri('symbol_0d980541-1111-2222-3333-444444444444'),
       'https://welte225.org/symbol_0d980541',
     );
+  });
+});
+
+describe('a correction’s change written beside its notes', () => {
+  it('is signed, in whole steps of velocity', () => {
+    assert.deepEqual([-4, -10, 3, -0.6, 2.4].map(signedSteps), ['−4', '−10', '+3', '−1', '+2']);
+  });
+  it('is written the more strongly the more steps it is, faint at a step and whole at eight and past, as MPM Desk writes a difference', () => {
+    assert.equal(significance(-1), 0.15);
+    assert.equal(significance(-4), 0.5);
+    assert.equal(significance(6), 0.75);
+    assert.equal(significance(-8), 1);
+    assert.equal(significance(-12), 1);
+    for (let steps = 1; steps < 8; steps++) assert.ok(significance(steps + 1) >= significance(steps));
   });
 });

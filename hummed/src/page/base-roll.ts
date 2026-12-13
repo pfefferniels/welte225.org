@@ -3,13 +3,15 @@
 // the softest notes, where most corrections are, are told apart too (sheet.ts, `rect`). From
 // Corrections to Base Text the corrections are undone: each note a shift softened grows back into
 // the dotted outline of its loudness as mapped, inside its shift's hull; then every note shrinks or
-// grows as the mapping is undone, to as loud as it was read. From Base Text to Emulation the choice
+// grows as the mapping is undone, to as loud as it was read. While a correction's reason is said, by
+// how many steps of velocity it changes each note it reaches is written after the note, as MPM Desk
+// writes a difference of velocity: the fainter the fewer the steps. From Base Text to Emulation the choice
 // is undone, the general one and the local ones alike: a note the takes read alike turns the colour
 // of both, one they read otherwise the colour of the copy whose take the base text follows, as that
 // take reads it, and the reading set aside comes out of it, dashed, in the other copy's colour,
 // where that take has it. The pedals come apart the same way. The choice is made only at Emulation:
-// on from it, what is not the preferred take's gives way (`alone`), and its readings turn into the
-// holes of its version (holes.ts).
+// on from it, what is not the take of the earliest version's gives way (`alone`), and its readings
+// turn into the holes of that version (holes.ts).
 // What is said over the notes, the reasons, base-reasons.ts draws.
 import type { Hearing } from './audition.ts';
 import type { Base, BasedPress, Read, ReadNote } from './base.ts';
@@ -22,12 +24,12 @@ import { PEDAL, type NoteRect, type PedalRows, type Sheet } from './sheet.ts';
 import type { Signature } from './staff.ts';
 
 /**
- * How much of what is not the preferred take's remains as it stands alone (`Rests`): it gives way over the
- * first half, before the take comes forward over the second (`comeForward`), so that the copies'
- * colours are never seen through one another.
+ * How much of what is not the take's that stands alone remains (`Rests`): it gives way over the first
+ * half, before the take comes forward over the second (`comeForward`), so that the copies' colours
+ * are never seen through one another.
  */
 export const givenWay = (alone: number): number => clamp(1 - 2 * alone, 0, 1);
-/** How far the preferred take has come forward, whole and in its copy's colour, as it stands alone. */
+/** How far the take that stands alone has come forward, whole and in its copy's colour. */
 export const comeForward = (alone: number): number => clamp(2 * alone - 1, 0, 1);
 
 /** The opacity of a reading set aside's fill, relative to the one taken, where it is drawn alone. */
@@ -38,6 +40,24 @@ const BACK = 0.5;
 const SAME = 0.01;
 /** Boxes at least this tall are edged in the roll's ground, so that overlapping ones stay apart. */
 const EDGED = 6;
+
+/** Steps of velocity at and past which a correction's change is written at full strength, as MPM Desk has it. */
+const CLEAR_STEPS = 8;
+/** The faintest a change is written: a step or two. */
+const FAINTEST = 0.15;
+/**
+ * How strongly a change of velocity is written beside a note: in proportion to how many steps it
+ * is, from faint at a step to full at `CLEAR_STEPS` and past, so that the eye goes to the changes
+ * that can be heard and a run of small ones still shows as a run.
+ */
+export const significance = (steps: number): number => clamp(Math.abs(steps) / CLEAR_STEPS, FAINTEST, 1);
+/** A change of velocity as it is written: signed, in whole steps. */
+export const signedSteps = (steps: number): string => {
+  const whole = Math.round(steps);
+  return `${whole > 0 ? '+' : whole < 0 ? '−' : '±'}${Math.abs(whole)}`;
+};
+/** From a note to what is written after it, in pixels. */
+const FIGURE_GAP = 3;
 
 /** What can be pointed at: the roll's notes, and other things (a grace note, a note no take plays, a hole, a hull). */
 export interface Found {
@@ -213,7 +233,43 @@ interface Placed {
    */
   readonly was: NoteRect | null;
   readonly outlined: number;
+  /**
+   * By how many steps of velocity the correction whose reason is said most changes it, and how
+   * strongly that is written after it; null where none does.
+   */
+  readonly figure: { readonly steps: number; readonly amount: number } | null;
   readonly aside: readonly { readonly r: NoteRect; readonly colour: string }[];
+}
+
+/**
+ * By how many steps of velocity the correction whose reason is said changes each note it reaches,
+ * written after the note and level with it, in its colour and cleared of what it crosses by the
+ * roll's ground, the fainter the fewer the steps (`significance`), as MPM Desk writes a difference
+ * of velocity beside a note. After the dotted outline where the note was before it, where that
+ * reaches further.
+ */
+function paintFigures(sheet: Sheet, placed: readonly Placed[]): void {
+  const { c, palette } = sheet;
+  const size = clamp(Math.round(sheet.rows.unit * 1.25), 8, 11);
+  c.save();
+  c.font = `400 ${size}px ${palette.sans}`;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.lineJoin = 'round';
+  c.lineWidth = 2.5;
+  c.strokeStyle = palette.roll;
+  for (const { box, was, colour, figure } of placed) {
+    if (!box || !figure || figure.amount <= 0.01) continue;
+    const x = Math.max(box.x + box.w, was ? was.x + was.w : -Infinity) + FIGURE_GAP;
+    if (!sheet.seen(x, x + 4 * size)) continue;
+    const y = box.y + box.h / 2;
+    const text = signedSteps(figure.steps);
+    c.globalAlpha = significance(figure.steps) * figure.amount;
+    c.strokeText(text, x, y);
+    c.fillStyle = colour;
+    c.fillText(text, x, y);
+  }
+  c.restore();
 }
 
 /**
@@ -243,7 +299,10 @@ export function paintRests(
   const madeOf = (step: number): number => 1 - (undone[step] ?? 0);
   const saidOf = (step: number): number => said.steps[step] ?? 0;
   // how far the mappings are made, which every shift is made after
-  const mapped = madeOf(steps.findIndex(({ mappings }) => mappings.length > 0));
+  const mapping = steps.findIndex(({ mappings }) => mappings.length > 0);
+  const mapped = madeOf(mapping);
+  // how far the mapping's reason is said while it is made: every note's change by it is written
+  const mappingSaid = mapping < 0 ? 0 : saidOf(mapping) * mapped * whole;
   // while a correction's reason is said, the notes its shifts do not reach stand back
   const shifting = steps.map(({ shifts }, step) => (shifts.length > 0 ? saidOf(step) : 0));
   // after the emulation, what is not the preferred take's: it gives way before that take comes forward alone
@@ -274,6 +333,16 @@ export function paintRests(
       .reduce((sum, { change, step }) => sum + change * madeOf(step), 0);
     const reached = new Set(its.map(({ step }) => step));
     const back = Math.max(0, ...shifting.map((amount, step) => (reached.has(step) ? 0 : amount)));
+    // by how much the correction said most changes it: its shifts, or the mapping, from as read
+    const by = its.filter(({ step }) => step === mine).reduce((sum, { change }) => sum + change, 0);
+    const figure =
+      note.note === null
+        ? null
+        : mappingSaid > outlined
+          ? { steps: note.mapped - loud.velocity, amount: mappingSaid }
+          : outlined > 0
+            ? { steps: by, amount: outlined }
+            : null;
     // as the roll's own notes where they come from the ideas, then as tall as loud; as the takes come
     // apart, as its take reads it, no other's choice in it
     const box = between(
@@ -300,6 +369,7 @@ export function paintRests(
       alpha: lerp(frame.boxed(note), lerp(1, BACK, back), shown) * whole * others,
       was: shifted ? sheet.rect(written, { ...gave, velocity: velocity - unmade }, shown) : null,
       outlined,
+      figure: figure && Math.round(figure.steps) !== 0 ? figure : null,
       aside,
     });
   }
@@ -365,6 +435,7 @@ export function paintRests(
     c.stroke();
   }
   c.setLineDash([]);
+  paintFigures(sheet, placed);
   if (heard) {
     c.lineWidth = 1.5;
     for (const { note, box } of placed) {
