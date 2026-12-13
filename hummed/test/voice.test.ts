@@ -109,9 +109,17 @@ describe('the voice', () => {
     const stops = voice.events.filter(
       (e) => e.tag === 'articulation' && e.type === 'stop' && !e.breaks,
     ).length;
-    const pulses = voice.events.filter((e) => e.tag === 'articulation' && e.type === 'pulse').length;
+    // a pulse of breath with an 'n' as the note begins; one out of a chord rolled up to the note, as
+    // the roll begins, alone
+    const onsets = voice.events.flatMap((e) =>
+      e.tag === 'pitch' && e.scoopSt === undefined ? [e.note.onMs] : [],
+    );
+    const pulses = voice.events.flatMap((e) =>
+      e.tag === 'articulation' && e.type === 'pulse' ? [voice.clock.toMs(e.date) + e.durationMs] : [],
+    );
+    const withN = pulses.filter((t) => onsets.some((o) => Math.abs(t - o) < 1)).length;
     assert.equal(consonants.filter((c) => c.sound === 'd').length, stops);
-    assert.equal(consonants.filter((c) => c.sound === 'n').length, pulses);
+    assert.equal(consonants.filter((c) => c.sound === 'n').length, withN);
     assert.ok(consonants.length >= 10);
     // the tongue tip alone, moved in the tract states: no consonant gesture moves the whole mouth
     // (beside them the tongue's way to the "a" where the mouth opens)
@@ -171,10 +179,36 @@ describe('the voice', () => {
     ].map((m) => ({ st: Number(m[1]), slope: Number(m[2]), tauMs: Number(m[3]) * 1000 }));
   };
 
-  it('holds every pitch target still: a sliding one would carry the pitch past the next', () => {
+  it('holds every pitch target still but where it scoops up out of a roll: a sliding one would carry the pitch past the next', () => {
     const targets = pitchTargets(voice);
     assert.ok(targets.length > 500);
-    assert.ok(targets.every((g) => g.slope === 0));
+    // out of a roll one target slides up to the note, not so steep that the score would cut it short
+    const scoops = voice.events.filter((e) => e.tag === 'pitch' && e.scoopSt !== undefined).length;
+    const sliding = targets.filter((g) => g.slope !== 0);
+    assert.equal(sliding.length, scoops);
+    assert.ok(sliding.every((g) => g.slope > 0 && g.slope < 80));
+  });
+
+  it('scoops up into a note out of a chord rolled up to it from the same pitch or below, struck without an n', () => {
+    const pitches = voice.events.flatMap((e) => (e.tag === 'pitch' ? [e] : []));
+    const consonant = (sound: string): number[] =>
+      voice.events.flatMap((e) => (e.tag === 'consonant' && e.sound === sound ? [e.date] : []));
+    const [ns, ds] = [consonant('n'), consonant('d')];
+    let scooped = 0;
+    pitches.forEach((p, i) => {
+      const up = i > 0 && p.pitch >= pitches[i - 1].pitch;
+      if (p.scoopSt === undefined) {
+        // but a detached note, which begins with a 'd'
+        assert.ok(!(p.portamento && up) || ds.includes(p.date), p.id);
+        return;
+      }
+      scooped++;
+      // the longer the roll the further, as far as the deepest scoop after a breath at the most
+      assert.ok(p.portamento && up, p.id);
+      assert.ok(p.scoopSt > 0 && p.scoopSt <= 1.5, p.id);
+      assert.ok(!ns.includes(p.date), p.id);
+    });
+    assert.ok(scooped >= 3);
   });
 
   it('keeps as loosely to the pitch as the elaboration has it: closer where the table has it closer', () => {

@@ -80,7 +80,7 @@ interface PitchEvent {
   /** The pitch in semitones above 1 Hz, as VocalTractLab counts. */
   readonly st: number;
   readonly glide: readonly [Ms, Ms] | null;
-  /** Out of a spread chord from the same pitch or below: how far below the note the voice scoops up from. */
+  /** Out of a chord rolled up to the note from the same pitch or below: how far below it the voice scoops from. */
   readonly scoopSt: number | null;
   /** Where the voice falls silent before a step too wide to slide, or null. */
   readonly silentFrom: Ms | null;
@@ -358,10 +358,12 @@ function effort(
 /**
  * The pitch line: for each sung note a target that holds still (a moving one would carry the pitch
  * past the next), taking over so that the pitch is half way there when the note is heard, or in the
- * middle of a slide. A breath-led note scoops up from below; a note lands a little off its pitch,
- * settles nearer it and, held, comes back to it, as a voice does that hears itself against the piano;
- * the pitch wobbles about it; a phrase's last note falls as the voice lets go of it. `approximateness`,
- * from 0 to 1, makes all of it later, further off, slower to settle and wider.
+ * middle of a slide. A breath-led note scoops up from below, and so does one out of a chord rolled up
+ * to it from the same pitch or below, its target held low as the roll begins and then moving up to
+ * the note as long as the roll lasts; a note lands a little off its pitch, settles nearer it and,
+ * held, comes back to it, as a voice does that hears itself against the piano; the pitch wobbles about
+ * it; a phrase's last note falls as the voice lets go of it. `approximateness`, from 0 to 1, makes all
+ * of it later, further off, slower to settle and wider.
  */
 function pitchLine(
   pitches: readonly PitchEvent[],
@@ -395,8 +397,7 @@ function pitchLine(
   const takeover: Ms[] = [];
   const letGo: Ms[] = [];
   for (const p of pitches) {
-    const scoopFrom = p.scoopSt !== null && p.glide && process.env['SCOOP_AT'] !== 'note' ? p.glide[0] : null;
-    const heard = scoopFrom ?? (p.scoopSt !== null ? p.on : p.glide ? (p.glide[0] + p.glide[1]) / 2 : p.on);
+    const heard = p.glide ? (p.scoopSt !== null ? p.glide[0] : (p.glide[0] + p.glide[1]) / 2) : p.on;
     const at = heard + LATENCY_MS + follow + random.normal(0, 1) * lateness - lead;
     const silent =
       p.silentFrom === null
@@ -429,9 +430,7 @@ function pitchLine(
       // up from below the note (or from the note before, where that is lower), as long as the roll
       // lasts, so that the pitch is there with the note
       const low = Math.min(i > 0 ? pitches[i - 1].st : p.st, p.st - p.scoopSt);
-      const ms =
-        process.env['SCOOP_AT'] === 'note' ? clip(0.5 * (p.on - p.glide[0]), 120, 300) : p.on - p.glide[0];
-      const there = Math.min(next, t + ms);
+      const there = Math.min(next, t + p.on - p.glide[0]);
       // held low a third of the way, else the pitch, a target's lag behind it, would hardly go down
       const bottom = t + (there - t) / 3;
       hold(t, bottom, low);

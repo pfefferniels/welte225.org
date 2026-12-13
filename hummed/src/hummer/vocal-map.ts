@@ -60,9 +60,10 @@ const STOP_LEAST: Ms = 30;
  * A note struck at the top of a chord rolled up to it, from the same pitch or from below, the voice
  * going on into it: as the pianist's arpeggio stands for the singer's gliding pitch (Sprau 2023, p. 32
  * f.), the voice scoops up into it, from `perS` semitones below it for each second of the roll, at most
- * `most` (or from the note before, where that is lower), as the roll begins, sliding up to it as the
- * roll goes up and arriving with it. It strikes the note again with a pulse of breath alone, as the
- * roll begins: no 'n', the tongue keeping still and the mouth as it is.
+ * `most`, about as far as the deepest scoop after a breath (or from the note before, where that is
+ * lower), as the roll begins, sliding up to it as the roll goes up and arriving with it. It strikes
+ * the note again with a pulse of breath alone, as the roll begins: no 'n', the tongue keeping still
+ * and the mouth as it is. A note out of a roll from above goes on sliding down to it (`portamento`).
  */
 const ROLL_SCOOP = { perS: 3, most: 1.5 } as const;
 
@@ -334,22 +335,22 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
     }
 
     let portamento = false;
+    let rollMs: Ms = 0;
     let glideMs: Ms | undefined;
     const chord = byDate.get(date) ?? [];
     if (n.ornamented && chord.length > 1 && k > 0 && !v.breathBefore && !leap) {
-      const first = Math.min(...chord.map((c) => c.onMs));
-      portamento = n.onsetMs - first > 25;
+      rollMs = n.onsetMs - Math.min(...chord.map((c) => c.onMs));
+      portamento = rollMs > 25;
     }
     let scoopSt: number | undefined;
     if (k > 0 && !v.breathBefore) {
       const before = melody[k - 1];
       const gap = n.onsetMs - before.keyOffMs;
       const same = n.pitch === before.pitch;
-      const rollMs = n.onsetMs - Math.min(...chord.map((c) => c.onMs));
       if (portamento && gap < STOP_FROM && n.pitch >= before.pitch)
         scoopSt = fixed(Math.min(ROLL_SCOOP.most, (ROLL_SCOOP.perS * rollMs) / 1000), 2);
       // where the voice strikes the note: as the roll begins where it scoops up into the note
-      const at = scoopSt === undefined || process.env['SCOOP_AT'] === 'note' ? onMs : onMs - rollMs;
+      const at = scoopSt === undefined ? onMs : onMs - rollMs;
       if (gap >= STOP_FROM) {
         // detached: the lungs stop, then push again behind the tongue, which lets go with a 'd'
         add({
