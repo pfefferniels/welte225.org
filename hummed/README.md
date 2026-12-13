@@ -358,8 +358,9 @@ either is to be carried over there.
 `research/` is the record of the research behind the voice, used by nothing in the build: a report on
 synthesising humming from a score, with four literature surveys and the experiments (`report/`); the
 offline pipeline that rendered the melody with many synthesisers and fitted VocalTractLab to a
-recorded hum, and its data (`scripts/`, `data/`); and a study of VocalTractLab's speed in WebAssembly
-(`wasm-feasibility/`). `figures/elaboration.tex` is the elaboration table drawn as TikZ for the
+recorded hum, and its data (`scripts/`, `data/`); a study of VocalTractLab's speed in WebAssembly
+(`wasm-feasibility/`); and a bench of pianistic situations hummed to, against which the voice's
+consonants are fitted (`situations/`). `figures/elaboration.tex` is the elaboration table drawn as TikZ for the
 dissertation (`npm run figure`; it needs the dissertation's `keynotefigures.sty`).
 
 ## Licences
