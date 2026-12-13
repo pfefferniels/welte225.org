@@ -628,7 +628,10 @@ describe('the captions', () => {
     assert.match(said.where, /shifted by [−+][\d.]+ to [\d.]+\.$/);
     // a shift is named as its instruction is where the call was read, else alike
     assert.match(said.buttons[0].label, /^Velocity [−+]\d+$/);
-    assert.match(said.buttons[0].title, /: open in MPM Desk · (bar \d+|the whole piece|\d+ notes? named)/);
+    assert.match(
+      said.buttons[0].title,
+      /: open in MPM Desk \((bar \d+|the whole piece|\d+ notes? named)[^)]*\)$/,
+    );
     const asRead = correctedNote(named(shifted, bars), layer, layers, bars, () => 'Velocity −6');
     assert.equal(asRead.buttons[0].label, 'Velocity −6');
     assert.match(correctedNote(named(plain, bars), layerAt(plain.id), layers, bars).where, /not shifted\.$/);
@@ -644,7 +647,7 @@ describe('the captions', () => {
     const one = hullOf(alone);
     const single = correctedShift(one.shift, shiftedNotes(one, layerOf, layers.corrections.shifts), bars);
     assert.match(single.said, /^Velocity −\d+$/);
-    assert.match(single.at ?? '', /^1 note · bar \d+(, beat [\d.]+)?$/);
+    assert.match(single.at ?? '', /^1 note, bar \d+(, beat [\d.]+)?$/);
     assert.match(single.where, /^1 note at bar \d+(, beat [\d.]+)?: shifted by −\d+\.$/);
     assert.deepEqual(
       single.buttons.map(({ under, label, href }) => [under, label, href]),

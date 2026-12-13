@@ -222,7 +222,7 @@ export function paintCaption(
       ? [
           {
             words:
-              fitted(parts.map(({ words }) => words).join(' · '), most, (one) => c.measureText(one).width) ??
+              fitted(parts.map(({ words }) => words).join('; '), most, (one) => c.measureText(one).width) ??
               '',
             keyed: null,
             w: Math.min(figures, most),

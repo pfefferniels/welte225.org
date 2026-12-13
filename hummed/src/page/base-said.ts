@@ -234,8 +234,8 @@ export function correctedShift(
   return {
     said: text?.text ?? label,
     draft: text?.draft === true,
-    at: `${count} · ${span}`,
-    head: { name: label, at: `${count} · ${span}` },
+    at: `${count}, ${span}`,
+    head: { name: label, at: `${count}, ${span}` },
     where: `${count} ${first === last ? 'at' : 'from'} ${span}: shifted by ${signed(change)}${mapping ? ' after the mapping' : ''}${too}.`,
     buttons: [callButton(CORRECTIONS_ROW, label, call, reachOf(reach, bars))],
     tip: [
@@ -391,7 +391,7 @@ export function readNote({ name, place }: Named, layer: LayerNote, names: readon
       ),
     tip: read.map(({ reading, take }, k) => [
       names[take],
-      alike ? (k === 0 ? heard(reading) : 'the same') : `${heard(reading)} · ${standing(take)}`,
+      alike ? (k === 0 ? heard(reading) : 'the same') : `${heard(reading)}, ${standing(take)}`,
     ]),
   };
 }

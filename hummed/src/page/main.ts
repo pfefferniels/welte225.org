@@ -182,10 +182,6 @@ function showOwn(glide: boolean): void {
 
 /* ---------- what is said ---------- */
 
-/** Whether anything was pointed at, chosen, played or moved yet: until then the page says how to begin. */
-let begun = false;
-const TOUCH = window.matchMedia('(hover: none)');
-
 function showState(): void {
   const on = transport.state !== 'stopped';
   if (on) audition.stop();
@@ -195,19 +191,11 @@ function showState(): void {
   showStatus();
 }
 
-/**
- * Beside the play button: what went wrong, that a passage is being prepared, and to begin with what
- * to do.
- */
+/** Beside the play button: what went wrong, or that a passage is being prepared. */
 function showStatus(): void {
   const { state, bringing, failed } = transport;
-  begun ||= state !== 'stopped' || view.chosen !== null || view.pointed !== null || stop !== IDEAS;
   if (failed) ui.status.textContent = failed;
   else if (bringing && state === 'preparing') ui.status.textContent = 'Preparing …';
-  else if (!begun && described)
-    ui.status.textContent = TOUCH.matches
-      ? 'Tap an idea for its notes and to hear it.'
-      : 'Point at an idea for its notes; click it to hear it.';
   else ui.status.textContent = '';
 }
 

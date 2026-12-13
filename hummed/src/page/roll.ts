@@ -866,7 +866,7 @@ export class RollView {
           figures: [
             ...COPIES.map((copy, take) => ({
               colour: copyColour(this.#sheet, take),
-              label: `${copy.for} · ${copy.copy}${take === preferred ? ', taken' : ''}`,
+              label: `${copy.for} on ${copy.copy}${take === preferred ? ', taken' : ''}`,
             })),
             { colour: palette.faint, label: 'read alike' },
           ],

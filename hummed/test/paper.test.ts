@@ -158,7 +158,7 @@ describe('a copy’s captions', () => {
   const { spelledAt } = described.roll;
   it('say what paper it is, what is marked on it, and whose the scan is', () => {
     const upper = copyIdle(st2, false);
-    assert.equal(upper.said, 'R4 · St2');
+    assert.equal(upper.said, 'R4 on St2');
     assert.equal(
       upper.where,
       'St2 shows R4: 953 holes. Yellow: the 303 that came since r1, which R1.1 has not. Blue: the 4 of r1’s that R1.1 has not.',
@@ -168,7 +168,7 @@ describe('a copy’s captions', () => {
       [['Scan: Stanford University Libraries', 'https://purl.stanford.edu/wv912mm2332']],
     );
     const lower = copyIdle(wi1, false);
-    assert.equal(lower.said, 'R1.1 · Wi1');
+    assert.equal(lower.said, 'R1.1 on Wi1');
     assert.equal(
       lower.where,
       'Wi1 shows R1.1: 724 holes. Yellow: the 12 that came since r1, which R4 has not. Blue: the 66 of r1’s that R4 has not.',

@@ -52,7 +52,7 @@ export const callButton = (under: string, label: string, call: string, more = ''
   under,
   label,
   href: mpmDeskUrl(call),
-  title: `${instructionIri(call.slice(0, 8))}: open in MPM Desk${more && ` · ${more}`}`,
+  title: `${instructionIri(call.slice(0, 8))}: open in MPM Desk${more && ` (${more})`}`,
 });
 
 /** A count of things, in the singular or the plural. */
@@ -164,7 +164,7 @@ export function putSaid(
 /** A note's name and its place in short, for the tip. */
 export const headOf = (note: RollNote, bars: readonly Bar[]): { name: string; at: string } => ({
   name: nameOf(note),
-  at: `${where(bars, note.date)} · ${handOf(note.part)}`,
+  at: `${where(bars, note.date)}, ${handOf(note.part)}`,
 });
 
 /**
@@ -182,7 +182,7 @@ export function putTip(
   const head = document.createElement('div');
   const bold = document.createElement('b');
   bold.textContent = name;
-  head.append(bold, at === '' ? '' : ` · ${at}`);
+  head.append(bold, at === '' ? '' : `, ${at}`);
   tip.replaceChildren(
     head,
     ...lines.map(([label, text]) => {

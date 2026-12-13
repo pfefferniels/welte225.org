@@ -194,6 +194,11 @@ body {
 .card .byline {
   color: var(--muted);
 }
+.card .links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.2em;
+}
 .card .credits {
   color: var(--muted);
   font-size: 11px;

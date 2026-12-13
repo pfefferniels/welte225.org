@@ -61,7 +61,7 @@ export function copyIdle(copy: PaperCopy, failed: boolean): Said {
       ? `${siglum} shows ${shows}: ${plural(counts.holes, 'hole')}.`
       : `No copy shows ${stands} itself: ${siglum} shows ${shows}, ${plural(counts.edits, 'edit')} on, with ${counts.carried} of ${stands}’s ${plural(counts.of, 'hole')}.`;
   return {
-    said: `${stands} · ${siglum}`,
+    said: `${stands} on ${siglum}`,
     where: `${what}${marked}${failed ? ' Its scan could not be fetched: the holes are drawn without their paper.' : ''}`,
     buttons: [creditButton(copy)],
     tip: [],
