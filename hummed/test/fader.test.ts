@@ -13,6 +13,7 @@ import {
   IDEAS,
   INNER,
   LAST as END,
+  markedAt,
   nearest,
   pedalsOf,
   PIECE as PLAYED_PIECE,
@@ -129,10 +130,9 @@ describe('the fader’s table', () => {
         ],
         ['Base Text', 'base-text', 'Roll Text', 'base'],
         ['Emulation', 'emulation', 'Roll Text', 'emulated'],
-        // each version a group of its own, named by its siglum, the latest first
+        // each take's version a group of its own, named by its siglum, the latest first; those
+        // between have no stop
         ['R4', 'r4', 'R4', 'version'],
-        ['r3', 'r3', 'r3', 'version'],
-        ['R2', 'r2', 'R2', 'version'],
         ['R1.1', 'r1-1', 'R1.1', 'version'],
       ],
     );
@@ -159,6 +159,7 @@ describe('the fader’s table', () => {
         'rescaling',
         'base-text',
         'nowhere',
+        'r4',
         'r3',
         // the copies' stops, while the track forked to them: their versions'
         'st2',
@@ -175,7 +176,8 @@ describe('the fader’s table', () => {
         -1,
         CORRECTED + STEPS.length,
         -1,
-        FIRST_VERSION + 1,
+        FIRST_VERSION,
+        -1,
         FIRST_VERSION,
         END,
       ],
@@ -235,15 +237,14 @@ describe('the fader’s table', () => {
       ],
     );
   });
-  it('keeps the line of versions as data: back in time from the preferred take’s version to the other take’s, the earliest', () => {
+  it('keeps the line of versions as data: back in time from the preferred take’s version to the other take’s, a stop at either end', () => {
     assert.deepEqual(VERSIONS, ['R4', 'r3', 'R2', 'R1.1']);
     assert.deepEqual(TAKEN, ['R4', 'R1.1']);
     assert.deepEqual([TAKEN[0], TAKEN.at(-1)], [VERSIONS[0], VERSIONS.at(-1)]);
-    assert.deepEqual([EMULATION, FIRST_VERSION, END], [7, 8, 11]);
+    assert.deepEqual([EMULATION, FIRST_VERSION, END], [7, 8, 9]);
     assert.equal(END, STOPS.length - 1);
-    VERSIONS.forEach((siglum, place) => {
-      assert.deepEqual(STOPS[FIRST_VERSION + place].shows, { the: 'version', siglum, place });
-    });
+    assert.deepEqual(STOPS[FIRST_VERSION].shows, { the: 'version', siglum: 'R4', place: 0 });
+    assert.deepEqual(STOPS[END].shows, { the: 'version', siglum: 'R1.1', place: 3 });
   });
   it('has a way from each stop to the next, one line from end to end', () => {
     assert.equal(WAYS.length, END);
@@ -258,7 +259,7 @@ describe('the fader’s table', () => {
     const ways = places.slice(1).map((place, i) => place - places[i]);
     const [inner, ideas] = ways;
     const steps = ways.slice(CORRECTED, CORRECTED + STEPS.length - 1);
-    const [toBase, base, across, ...back] = ways.slice(CORRECTED + STEPS.length - 1);
+    const [toBase, base, across, back] = ways.slice(CORRECTED + STEPS.length - 1);
     // the way along which the piece is played ever less exaggerated has a quarter of the track and more
     assert.ok(ideas > 1 / 4 && ideas > inner && ideas > across);
     // the corrections are one group, their stops closer together than the others: steps of one thing
@@ -267,9 +268,8 @@ describe('the fader’s table', () => {
     // corrections, and the paper a little apart from them
     assert.ok(Math.abs(toBase - across) < 1e-12);
     assert.ok(across > base * 1.2);
-    // the versions as far apart as the groups, each one of its own
-    assert.equal(back.length, VERSIONS.length - 1);
-    for (const way of back) assert.ok(Math.abs(way - across) < 1e-12);
+    // the way back in time as wide as a way for each version's changes undone on it
+    assert.ok(Math.abs(back / base - (VERSIONS.length - 1)) < 1e-9);
     // stops of one group stand closer together than stops of two
     const within = placesOf([
       { group: 'a', shows: { the: 'base' } },
@@ -427,9 +427,8 @@ describe('what the roll shows along the fader, and what is played', () => {
     const all = STEPS.length;
     assert.deepEqual(restsAt(stageAt(BASE)), restsOf({ undone: all }));
     assert.deepEqual(restsAt(stageAt(EMULATED)), restsOf({ undone: all, apart: 1, choice: 1 }));
-    VERSIONS.forEach((_, place) => {
-      assert.deepEqual(restsAt(stageAt(FIRST_VERSION + place)), versionAt(place), `at ${place}`);
-    });
+    assert.deepEqual(restsAt(stageAt(FIRST_VERSION)), versionAt(0));
+    assert.deepEqual(restsAt(stageAt(END)), versionAt(VERSIONS.length - 1));
   });
   it('leads from the emulation to the preferred take’s version, its readings becoming the holes, and then marks what it changed', () => {
     const half = stageAt(EMULATION + 0.5);
@@ -451,27 +450,40 @@ describe('what the roll shows along the fader, and what is played', () => {
     }
     assert.ok(stageAt(EMULATION + 0.5).rests.holes > 0.3 && stageAt(EMULATION + 0.5).rests.holes < 0.7);
   });
-  it('goes back along the line a version at a time, under the marks of what the later one changed, the earlier’s coming once it is undone', () => {
-    VERSIONS.slice(1).forEach((_, place) => {
-      const stop = FIRST_VERSION + place;
-      let before = stageAt(stop);
-      for (let k = 1; k <= 100; k++) {
-        const gone = k / 100;
-        const stage = stageAt(stop + gone - (k === 100 ? 1e-9 : 0));
-        const { line, holes, alone, said } = stage.rests;
-        assert.deepEqual([holes, alone, said.choice], [1, 1, 0], `at ${stop + gone}`);
-        assert.ok(line >= before.rests.line && line - before.rests.line < 0.05, `at ${stop + gone}`);
-        assert.ok(line >= place && line <= place + 1, `at ${stop + gone}`);
-        // undone under its own marks; the earlier version's come once it is
-        if (line > place && line < place + 1) assert.equal(said.changes[place], 1, `at ${stop + gone}`);
-        if (said.changes[place + 1] > 0) assert.equal(line, place + 1, `at ${stop + gone}`);
-        said.changes.forEach((amount, other) => {
-          if (other !== place && other !== place + 1) assert.equal(amount, 0, `at ${stop + gone}, ${other}`);
-        });
-        before = stage;
-      }
-      assert.deepEqual(restsAt(before), versionAt(place + 1));
-    });
+  it('goes back in time to the other take’s version through those between, under the marks of what each changed, the earlier’s coming once it is undone', () => {
+    let before = stageAt(FIRST_VERSION);
+    const marks: number[] = [];
+    /** How long the line rests at each version, its own marks whole. */
+    const resting = VERSIONS.map(() => 0);
+    for (let k = 1; k <= 1000; k++) {
+      const gone = k / 1000;
+      const stage = stageAt(FIRST_VERSION + gone - (k === 1000 ? 1e-9 : 0));
+      const { line, holes, alone, said } = stage.rests;
+      assert.deepEqual([holes, alone, said.choice], [1, 1, 0], `at ${gone}`);
+      assert.ok(line >= before.rests.line && line - before.rests.line < 0.02, `at ${gone}`);
+      // a version's changes undone under its own marks; the earlier version's come once they are
+      const step = Math.floor(line);
+      if (line > step && line < step + 1) assert.equal(said.changes[step], 1, `at ${gone}`);
+      said.changes.forEach((amount, place) => {
+        if (amount > 0 && place > 0) assert.ok(line >= place, `at ${gone}, ${place}`);
+        if (amount > 0) assert.ok(Math.abs(place - line) <= 1, `at ${gone}: ${place}`);
+      });
+      const marked = markedAt(stage.rests);
+      if (marked !== null && marked !== marks.at(-1)) marks.push(marked);
+      if (Number.isInteger(line) && said.changes[line] === 1) resting[line]++;
+      before = stage;
+    }
+    assert.deepEqual(restsAt(before), versionAt(VERSIONS.length - 1));
+    // every version's marks in turn, the latest first, and a stretch at each where it rests as it is,
+    // its marks whole, before they are undone: a twenty-fifth of the way and more at those between
+    assert.deepEqual(marks, [0, 1, 2, 3]);
+    assert.ok(
+      resting.slice(1, -1).every((stretch) => stretch > 40),
+      resting.join(', '),
+    );
+    // the stop nearest is the later version up to half way, then the earlier
+    assert.equal(nearest(FIRST_VERSION + 0.49), FIRST_VERSION);
+    assert.equal(nearest(FIRST_VERSION + 0.51), END);
   });
   it('holds the ideas over the way from them, the piece ever less exaggerated and ever more quietly hummed over, until it is his', () => {
     let before = stageAt(IDEAS).played;

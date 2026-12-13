@@ -18,12 +18,14 @@ import {
   IDEAS,
   INNER,
   LAST,
+  markedAt,
   nearest,
   placesOf,
   stageAt,
   stopNamed,
   STOPS,
   TURNS,
+  VERSIONS,
   WORDS_SHOWN,
   type Stage,
 } from './fader.ts';
@@ -402,6 +404,12 @@ function moved(place: number): void {
   // what a stop shows is made or asked for once the fader is on its way there
   beneath.want(STOPS[stage.left.stop].shows);
   if (place > stage.left.stop) beneath.want(STOPS[stage.right.stop].shows);
+  // on the way back in time the changes marked are another version's: what is pointed at speaks of them
+  const marked = markedAt(stage.rests);
+  if (marked !== beneath.marked) {
+    beneath.marked = marked;
+    if (noted) showFocus();
+  }
   showNote(stage);
   lines.showPlayed(true);
   lines.showInner();
@@ -412,12 +420,34 @@ function moved(place: number): void {
   }
 }
 
+/** What the roll was last framed for: a stop, and the version whose changes were marked there. */
+let framedFor = '';
+
+/**
+ * Frames the roll for where the fader has come to rest nearest `next` (roll.ts, `frame`): for the
+ * places the stop's text is about; on the way back in time, for the changes marked there, whichever
+ * version's they are.
+ */
+function frameAt(next: number): void {
+  const marked = markedAt(view.stage.rests);
+  const { shows } = STOPS[next];
+  const key = `${next} ${marked ?? ''}`;
+  if (key === framedFor) return;
+  framedFor = key;
+  view.frame(
+    shows.the === 'version' && marked !== null
+      ? { the: 'version', siglum: VERSIONS[marked] ?? shows.siglum, place: marked }
+      : shows,
+  );
+}
+
 /**
  * The thumb has come to rest, nearest `next`. Once it has rested a moment, what is played there is
  * asked for, and what plays goes on as the fader now has it.
  */
 function settled(next: number): void {
   clearTimeout(resting);
+  frameAt(next);
   resting = setTimeout(() => {
     lines.showPlayed(true, true);
     lines.showInner(true);
@@ -436,7 +466,6 @@ function settled(next: number): void {
   // the page's own address with the stop's key: a bare #key would be read against the base, /hummed/
   const here = location.pathname + location.search;
   history.replaceState(null, '', next === LAST ? here : `${here}#${STOPS[next].key}`);
-  view.frame(STOPS[next].shows);
   const marked = view.chosen;
   if (marked && transport.unlocked) void transport.bring(marked);
   else if (transport.fromLine) void transport.playOn(view.playheadMs);

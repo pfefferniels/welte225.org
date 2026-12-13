@@ -89,6 +89,8 @@ export class Under {
   } | null = null;
   /** When the rolls were asked for, and whether that failed. */
   #asked: number | null = null;
+  /** The place on the line of versions whose changes are marked where the fader is (fader.ts, `markedAt`). */
+  marked: number | null = null;
   #failed = false;
   /** A correction's text, by its call. */
   readonly #textOf: TextOf = (call) => this.#described?.corrections.get(call);
@@ -188,16 +190,16 @@ export class Under {
   }
 
   /**
-   * The change spoken of with what is pointed at, by its edit's id: at a version's stop, one it
-   * marks, pointed at or a hole in it.
+   * The change spoken of with what is pointed at, by its edit's id: at a version's stop or on the way
+   * between, one of those marked there (`marked`), pointed at or a hole in it.
    */
   changeOf(stop: number, pointed: Pointed | null): string | null {
-    const { shows } = STOPS[stop];
-    if (shows.the !== 'version' || !pointed || !isThing(pointed)) return null;
+    const place = this.marked;
+    if (STOPS[stop].shows.the !== 'version' || place === null || !pointed || !isThing(pointed)) return null;
     const line = this.#timeline;
-    if (pointed.kind === 'change') return line?.changes.at(shows.place)?.has(pointed.id) ? pointed.id : null;
+    if (pointed.kind === 'change') return line?.changes.at(place)?.has(pointed.id) ? pointed.id : null;
     if (pointed.kind !== 'hole') return null;
-    return line?.holes.at(shows.place)?.get(pointed.id)?.edit.id ?? null;
+    return line?.holes.at(place)?.get(pointed.id)?.edit.id ?? null;
   }
 
   /** What a shift did, of its hull, the note `pointed` at in it marked. */
@@ -265,7 +267,7 @@ export class Under {
       if (!pointed) return versionIdle(version, line.all);
       // a hole no change marks here is like the rest: nothing is said of it
       const change = this.changeOf(stop, pointed);
-      const marked = change === null ? undefined : line.changes.at(shows.place)?.get(change);
+      const marked = change === null ? undefined : line.changes.at(this.marked ?? -1)?.get(change);
       return marked ? changeSaid(marked, line.all, bars) : null;
     }
     const names = takeNames(layers.all, this.#rolls);

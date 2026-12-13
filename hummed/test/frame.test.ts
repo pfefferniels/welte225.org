@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble } from '../src/page/assemble.ts';
 import { baseOf, callsOfSteps } from '../src/page/base.ts';
-import { STEPS, STOPS, VERSIONS } from '../src/page/fader.ts';
+import { STEPS, STOPS, TAKEN, VERSIONS } from '../src/page/fader.ts';
 import { EDGE, frameOf, placesAt } from '../src/page/frame.ts';
 import { FARTHEST } from '../src/page/geometry.ts';
 import { layersOf } from '../src/page/layers/layers.ts';
@@ -47,7 +47,7 @@ describe('the places a stop’s text is about', () => {
       ['corrected', 'base', 'emulated'].includes(shows.the),
     ))
       assert.equal(placesAt(shows, null, timeline), null);
-    for (const siglum of VERSIONS)
+    for (const siglum of TAKEN)
       assert.equal(placesAt(shown(siglum.toLowerCase().replace('.', '-')), base, null), null);
   });
   it('are a correction’s shifts, every note they reach', () => {
@@ -68,9 +68,9 @@ describe('the places a stop’s text is about', () => {
     const otherwise = placesAt(shown('emulation'), base, timeline);
     assert.equal(otherwise?.length, base.readings.notes.filter(({ differs }) => differs.length > 0).length);
   });
-  it('are at a version what it changed since the one before it', () => {
+  it('are at a version what it changed since the one before it; on the way back in time, the version’s whose changes are marked', () => {
     assert.deepEqual(placesAt(shown('r4'), base, timeline), timeline.versions[0].changes.map(spanOf));
-    assert.equal(placesAt(shown('r2'), base, timeline)?.length, 142);
+    assert.equal(placesAt({ the: 'version', siglum: 'R2', place: 2 }, base, timeline)?.length, 142);
   });
 });
 

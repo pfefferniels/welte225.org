@@ -51,8 +51,12 @@ function counted(change: Change): string {
   ].join(', ');
 }
 
-/** What is said of a version's stop while nothing is pointed at. */
-export function versionIdle(version: LineVersion, timeline: Pick<Timeline, 'siglumOf'>): Said {
+/**
+ * What is said of a version's stop while nothing is pointed at: of the earliest, how many holes it
+ * has; of a later one, how many too, and what each version changed on the way back to the earliest,
+ * the latest first, as it is undone there.
+ */
+export function versionIdle(version: LineVersion, timeline: Pick<Timeline, 'siglumOf' | 'versions'>): Said {
   const siglum = version.version.siglum;
   const button = siteButton(`${siglum} in the edition`, entityIri(version.version.id));
   if (version.since === null) {
@@ -64,27 +68,18 @@ export function versionIdle(version: LineVersion, timeline: Pick<Timeline, 'sigl
       tip: [],
     };
   }
-  const all = version.changes.map(movesOf);
-  const sum = (count: (one: ReturnType<typeof movesOf>) => number): number =>
-    all.reduce((total, one) => total + count(one), 0);
-  const [added, removed, moved] = [
-    sum((one) => one.added.length),
-    sum((one) => one.removed.length),
-    sum((one) => one.moved.length),
-  ];
-  const what = [
-    ...(added > 0 ? [`${plural(added, 'hole')} added`] : []),
-    ...(removed > 0 ? [`${plural(removed, 'hole')} taken away`] : []),
-    ...(moved > 0 ? [`${plural(moved, 'hole')} moved`] : []),
-  ].join(', ');
-  const undone = version.changes.filter((change) => change.undone).length;
-  const lacks =
-    undone > 0
-      ? ` It lacks ${plural(undone, 'edit')} of ${version.since.siglum}’s own, which it does not descend from.`
-      : '';
+  const back = timeline.versions.slice(version.place, -1);
+  const earliest = timeline.versions.at(-1)?.version.siglum ?? '';
+  const steps = back.map(({ version: one, since, changes }, k) =>
+    k === 0
+      ? `${plural(changes.length, 'change')} of ${one.siglum} since ${since?.siglum ?? ''}`
+      : `${changes.length} of ${one.siglum} since ${since?.siglum ?? ''}`,
+  );
+  const listed =
+    steps.length > 1 ? `${steps.slice(0, -1).join(', ')} and ${steps.at(-1) ?? ''}` : (steps[0] ?? '');
   return {
     said: siglum,
-    where: `Since ${version.since.siglum}: ${plural(version.changes.length, 'change')}, ${what}.${lacks}`,
+    where: `Of ${plural(version.size, 'hole')}. On the way to ${earliest} what each version changed is undone, the latest first: ${listed}.`,
     buttons: [button],
     tip: [],
   };

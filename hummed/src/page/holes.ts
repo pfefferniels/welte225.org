@@ -1,7 +1,8 @@
 // The versions of the roll drawn (versions.ts): the tracker bar's tracks across the sheet, bass at
-// the bottom, and the holes on them, notes dark and expression grey, as the place on the line of
-// versions has them, a hole one version has and the next has not fading as the fader goes from the
-// one to the other. What a version changed since the one before it on the line is marked as Roll
+// the bottom, and the holes on them, as the place on the line of versions has them, a hole one
+// version has and the next has not fading as the fader goes from the one to the other: the
+// expression's grey, the notes in the colour of the copy whose take emulates the version (R4 red,
+// R1.1 green), those of the versions between on the way from the one colour to the other. What a version changed since the one before it on the line is marked as Roll
 // Desk marks a version's edits: a green hull round what an edit added, a red one round what it took
 // away, drawn dashed where it stood; a hole an edit moved along its track, dashed where it stood,
 // with an arrow to where it went. Coming from the emulation, the readings of the preferred take, alone
@@ -18,7 +19,7 @@ import type { Track } from './layers/types.ts';
 import { soft } from './marks.ts';
 import type { ThingAt } from './pointer.ts';
 import type { Sheet } from './sheet.ts';
-import { movesOf, type Change, type Hole, type Timeline } from './versions.ts';
+import { movesOf, takesAlong, type Change, type Hole, type Timeline } from './versions.ts';
 
 /** The tracks the band spans: the tracker bar's hundred and the roll's edges beyond them. */
 const FIRST = -1.5;
@@ -254,8 +255,12 @@ export function paintVersions(
     h: tall,
   });
   const seen = (r: Rect): boolean => sheet.seen(r.x - 4, r.x + r.w + 4) && r.y <= bottom && r.y + r.h >= top;
-  const inkOf = (hole: Hole): readonly [string, number] =>
-    hole.key ? [palette.ink, 0.85] : [palette.muted, 0.62];
+  // the notes in the colour of the copy whose take emulates the version, as at the emulation
+  const takes = takesAlong(timeline.versions, rests.line);
+  const notes = takes
+    ? sheet.mix(copyColour(sheet, takes.from), copyColour(sheet, takes.to), takes.t)
+    : palette.ink;
+  const inkOf = (hole: Hole): readonly [string, number] => (hole.key ? [notes, 0.85] : [palette.muted, 0.62]);
 
   // where on the line: between the version at `at` and the one before it
   const last = timeline.versions.length - 1;

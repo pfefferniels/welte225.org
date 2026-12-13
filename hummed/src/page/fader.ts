@@ -15,7 +15,8 @@ import { work } from './work.ts';
 
 /**
  * The takes' versions, the preferred take's first, as their sigla: the copies whose takes emulate
- * them (St2 R4, Wi1 R1.1) are coloured as MPM Desk colours them.
+ * them (St2 R4, Wi1 R1.1) are coloured as MPM Desk colours them, and so are their versions' holes.
+ * Each has a stop after the emulation.
  */
 export const TAKEN: readonly string[] = ['R4', 'R1.1'];
 
@@ -23,7 +24,9 @@ export const TAKEN: readonly string[] = ['R4', 'R1.1'];
  * The versions of the roll after the emulation, by their sigla, the latest first: one line in time,
  * back from the preferred take's version to the earliest any copy shows, the other take's. Each is
  * shown as its holes, with what changed since the one after it here marked as Roll Desk marks a
- * version's edits; the first of them, R1.1, marks none. Copies and their scans are left to Roll Desk.
+ * version's edits; the last of them, R1.1, marks none. Only the takes' versions have stops: the way
+ * from one to the other goes through those between, a step each. Copies and their scans are left to
+ * Roll Desk.
  */
 export const VERSIONS: readonly string[] = ['R4', 'r3', 'R2', 'R1.1'];
 
@@ -130,20 +133,19 @@ export const STOPS: readonly Stop[] = [
   })),
   { key: 'base-text', label: 'Base Text', group: ROLL_TEXT, shows: { the: 'base' } },
   { key: 'emulation', label: 'Emulation', group: ROLL_TEXT, shows: { the: 'emulated' } },
-  // each version named on the track by its siglum
-  ...VERSIONS.map((siglum, place): Stop => ({
-    key: keyOf(siglum),
-    label: siglum,
-    group: siglum,
-    shows: { the: 'version', siglum, place },
-  })),
+  // each take's version named on the track by its siglum
+  ...VERSIONS.flatMap((siglum, place): Stop[] =>
+    TAKEN.includes(siglum)
+      ? [{ key: keyOf(siglum), label: siglum, group: siglum, shows: { the: 'version', siglum, place } }]
+      : [],
+  ),
 ];
 
 /** The last stop, where the page opens: the earliest version. Places are counted in stops along the track. */
 export const LAST = STOPS.length - 1;
 /** The ideas' stop. */
 export const IDEAS = STOPS.findIndex(({ shows }) => shows.the === 'ideas');
-/** The emulation's stop, and the first version's after it. */
+/** The emulation's stop, and the first version's after it, the preferred take's. */
 export const EMULATION = STOPS.findIndex(({ shows }) => shows.the === 'emulated');
 export const FIRST_VERSION = EMULATION + 1;
 /** The first correction's stop: a correction's place among them is its stop's after this one. */
@@ -167,11 +169,17 @@ export const stopNamed = (name: string): number => {
 
 /**
  * How much wider than the others the way between two groups is on the track; the way from the inner
- * voice, wider still for its region to have room for its name; and the way from the ideas, wider still: a third of the track and more.
+ * voice, wider still for its region to have room for its name; the way from the ideas, wider still:
+ * a quarter of the track and more; and the way back in time from the preferred take's version to the
+ * other's, as wide as a way for each step of it.
  * The corrections stand closer together than other stops of a group: they are steps of one thing.
  */
 const APART = 1.35;
-const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = { inner: 2.2, ideas: 4 };
+const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = {
+  inner: 2.2,
+  ideas: 4,
+  version: VERSIONS.length - 1,
+};
 const STEPPED = 0.6;
 
 /** Where the stops stand on the track, from 0 to 1. */
@@ -237,7 +245,8 @@ interface RestsWay {
   readonly apart: Ramp;
   readonly alone: Ramp;
   readonly holes: Ramp;
-  readonly line: Ramp;
+  /** The steps along the line, added up. */
+  readonly line: readonly Ramp[];
   readonly said: {
     readonly steps: readonly Ramp[];
     readonly choice: Ramp;
@@ -279,7 +288,7 @@ const NOTHING_RESTS: RestsWay = {
   apart: held(0),
   alone: held(0),
   holes: held(0),
-  line: held(0),
+  line: [held(0)],
   said: { steps: eachStep(() => held(0)), choice: held(0), changes: NO_CHANGES },
 };
 /** Every correction undone, and nothing said of any. */
@@ -406,7 +415,7 @@ function fromStep(step: number): Way {
       apart: held(0),
       alone: held(0),
       holes: held(0),
-      line: held(0),
+      line: [held(0)],
       said: {
         changes: NO_CHANGES,
         steps: eachStep((other) =>
@@ -436,7 +445,7 @@ const FROM_BASE: Way = {
     apart: { from: 0, to: 1, over: [STILL + QUICK, 1 - STILL] },
     alone: held(0),
     holes: held(0),
-    line: held(0),
+    line: [held(0)],
     said: {
       steps: ALL_UNDONE.steps,
       choice: { from: 0, to: 1, over: [STILL, STILL + QUICK] },
@@ -465,7 +474,7 @@ const FROM_EMULATION: Way = {
     apart: held(1),
     alone: { from: 0, to: 1, over: [STILL, ALONE_OUT] },
     holes: { from: 0, to: 1, over: [ALONE_OUT, HOLES_IN] },
-    line: held(0),
+    line: [held(0)],
     said: {
       steps: ALL_UNDONE.steps,
       choice: { from: 1, to: 0, over: [STILL, ALONE_OUT] },
@@ -476,44 +485,61 @@ const FROM_EMULATION: Way = {
   },
 };
 
+/** How many steps the way back in time from the preferred take's version to the other's takes: a version's changes each. */
+const BACK = VERSIONS.length - 1;
+/** Each step's part of that way, between the still stretches at either end. */
+const PART = (1 - 2 * STILL) / BACK;
 /**
- * From a version to the one before it on the line, back in time: once the thumb has left it a
- * little, what it changed is undone under its marks, the holes it added going and those it took away
- * coming back, each moved hole back where it was; then its marks go and the earlier one's come.
+ * Where in its part a step is undone, after a while at the version as it is; where its marks go, and
+ * where the earlier version's come.
  */
-function fromVersion(place: number): Way {
-  return {
-    ...ACROSS,
-    rests: {
-      shown: held(1),
-      undone: ALL_UNDONE.undone,
-      apart: held(1),
-      alone: held(1),
-      holes: held(1),
-      line: { from: place, to: place + 1, over: [STILL, UNDONE] },
-      said: {
-        steps: ALL_UNDONE.steps,
-        choice: held(0),
-        changes: eachVersion((other) =>
-          other === place
-            ? { from: 1, to: 0, over: [UNDONE, UNDONE + QUICK] }
-            : other === place + 1
-              ? { from: 0, to: 1, over: [UNDONE + QUICK, UNDONE + 2 * QUICK] }
-              : held(0),
-        ),
-      },
-    },
-  };
-}
+const UNDO = [0.15, 0.6] as const;
+const MARKS_GO = [0.6, 0.78] as const;
+const MARKS_COME = [0.78, 0.98] as const;
+/** A stretch of a step's part, as a stretch of the way. */
+const inStep = (step: number, [from, to]: readonly [number, number]): readonly [number, number] => [
+  STILL + (step + from) * PART,
+  STILL + (step + to) * PART,
+];
 
-/** The ways from each stop to the next, the last from the next to last version to the earliest. */
+/**
+ * From the preferred take's version back in time to the other take's, along the line: a step for each
+ * version, the latest first, through those between, which have no stop. Once the thumb has left a
+ * version a little, what it changed since the one before it is undone under its marks, the holes it
+ * added going and those it took away coming back, each moved hole back where it was; then its marks
+ * go and the earlier one's come.
+ */
+const BACK_IN_TIME: Way = {
+  ...ACROSS,
+  rests: {
+    shown: held(1),
+    undone: ALL_UNDONE.undone,
+    apart: held(1),
+    alone: held(1),
+    holes: held(1),
+    line: Array.from({ length: BACK }, (_, step) => ({ from: 0, to: 1, over: inStep(step, UNDO) })),
+    said: {
+      steps: ALL_UNDONE.steps,
+      choice: held(0),
+      changes: eachVersion((place): Ramp => {
+        if (place === 0) return { from: 1, to: 0, over: inStep(0, MARKS_GO) };
+        const come = inStep(place - 1, MARKS_COME);
+        return place < BACK
+          ? { from: 0, to: 1, over: come, back: inStep(place, MARKS_GO) }
+          : { from: 0, to: 1, over: come };
+      }),
+    },
+  },
+};
+
+/** The ways from each stop to the next, the last back in time from the latest version to the earliest. */
 export const WAYS: readonly Way[] = [
   FROM_INNER_VOICE,
   FROM_IDEAS,
   ...STEPS.map((_, step) => fromStep(step)),
   FROM_BASE,
   FROM_EMULATION,
-  ...VERSIONS.slice(1).map((_, place) => fromVersion(place)),
+  BACK_IN_TIME,
 ];
 
 /** The ideas' words can be pointed at, and an idea chosen, while at least this much of them is shown. */
@@ -631,7 +657,7 @@ export function stageAt(at: number): Stage {
       apart: along(way.rests.apart, gone),
       alone: along(way.rests.alone, gone),
       holes: along(way.rests.holes, gone),
-      line: along(way.rests.line, gone),
+      line: way.rests.line.reduce((sum, ramp) => sum + along(ramp, gone), 0),
       said: {
         steps: way.rests.said.steps.map((ramp) => along(ramp, gone)),
         choice: along(way.rests.said.choice, gone),
@@ -646,6 +672,15 @@ export function stageAt(at: number): Stage {
  * (no pedal is corrected), up to the emulation. A version's pedals are holes on its tracks.
  */
 const PEDALLED: ReadonlySet<Shows['the']> = new Set(['corrected', 'base', 'emulated']);
+
+/**
+ * The place on the line of versions whose changes are marked at a stage, the most marked; null where
+ * none is half marked. On the way back in time it is that of the version undone, though no stop is.
+ */
+export function markedAt({ said }: Pick<Rests, 'said'>): number | null {
+  const most = Math.max(0, ...said.changes);
+  return most >= 0.5 ? said.changes.indexOf(most) : null;
+}
 
 /**
  * How much of the pedals the stops show at a stage: from the way to the corrections on, until the

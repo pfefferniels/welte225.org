@@ -18,7 +18,7 @@ import {
   versionCaption,
   versionIdle,
 } from '../src/page/versions-said.ts';
-import { movesOf, spanOf, timelineOf, type Change, type Hole } from '../src/page/versions.ts';
+import { movesOf, spanOf, takesAlong, timelineOf, type Change, type Hole } from '../src/page/versions.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
@@ -45,21 +45,24 @@ const lineOf = (siglum: string): string[] => {
 const ids = (holes: readonly Hole[]): string[] => holes.map(({ symbol }) => symbol.id).sort();
 
 describe('the line of versions', () => {
-  it('goes back in time from R4 by r3 and R2 to R1.1, each held against the next', () => {
+  it('goes back in time from R4 by r3 and R2 to R1.1, each held against the next, the takes’ versions knowing their takes', () => {
     assert.deepEqual(
-      timeline.versions.map(({ version, place, size, since }) => [
+      timeline.versions.map(({ version, place, take, size, since }) => [
         version.siglum,
         place,
+        take,
         size,
         since?.siglum,
       ]),
       [
-        ['R4', 0, 953, 'r3'],
-        ['r3', 1, 844, 'R2'],
-        ['R2', 2, 829, 'R1.1'],
-        ['R1.1', 3, 724, undefined],
+        ['R4', 0, 0, 953, 'r3'],
+        ['r3', 1, null, 844, 'R2'],
+        ['R2', 2, null, 829, 'R1.1'],
+        ['R1.1', 3, 1, 724, undefined],
       ],
     );
+    for (const { take, version } of timeline.versions)
+      if (take !== null) assert.equal(layers.takes[take].version, version.id);
     // the earliest changed nothing since an earlier one here
     assert.deepEqual(r11.changes, []);
   });
@@ -198,6 +201,26 @@ describe('a change', () => {
   });
 });
 
+describe('the notes’ colour along the line', () => {
+  it('is the colour of the copy whose take emulates the version, as at the emulation: R4’s St2’s, R1.1’s Wi1’s', () => {
+    assert.deepEqual(takesAlong(timeline.versions, 0), { from: 0, to: 0, t: 0 });
+    assert.deepEqual(takesAlong(timeline.versions, 3), { from: 1, to: 1, t: 0 });
+  });
+  it('goes from one to the other along the line, the versions between, which no take emulates, on the way', () => {
+    assert.deepEqual(takesAlong(timeline.versions, 1), { from: 0, to: 1, t: 1 / 3 });
+    assert.deepEqual(takesAlong(timeline.versions, 2.25), { from: 0, to: 1, t: 0.75 });
+    // one take's version alone has its colour all along; with none, the notes have none
+    const lone = [
+      { place: 0, take: null },
+      { place: 1, take: 1 },
+      { place: 2, take: null },
+    ];
+    assert.deepEqual(takesAlong(lone, 0), { from: 1, to: 1, t: 0 });
+    assert.deepEqual(takesAlong(lone, 2), { from: 1, to: 1, t: 0 });
+    assert.equal(takesAlong([{ place: 0, take: null }], 0), null);
+  });
+});
+
 describe('the roll’s band on the sheet', () => {
   const sheet = { height: 750, top: 70, ppt: 0.06, down: 0, under: 100 };
   /** The room under the ruler: clear of the stop's panel above and the controls below. */
@@ -263,19 +286,25 @@ describe('a moved hole’s arrows', () => {
 describe('what is said at the versions', () => {
   const { bars } = described.piece;
   const palette = { addedLine: 'green', removedLine: 'red', moved: 'grey' } as Palette;
-  it('says of a version what changed since the one before it, and links it in the edition', () => {
+  it('says of a version what each changed on the way back to the earliest, the latest first, and links it in the edition', () => {
     const latest = versionIdle(r4, timeline);
     assert.equal(latest.said, 'R4');
-    assert.equal(latest.where, 'Since r3: 73 changes, 116 holes added, 7 holes taken away, 9 holes moved.');
+    assert.equal(
+      latest.where,
+      'Of 953 holes. On the way to R1.1 what each version changed is undone, the latest first: 73 changes of R4 since r3, 9 of r3 since R2 and 142 of R2 since R1.1.',
+    );
     assert.deepEqual(
       latest.buttons.map(({ label, href }) => [label, href]),
       [['R4 in the edition', entityIri(r4.version.id)]],
     );
     assert.match(latest.buttons[0].href, /^https:\/\/welte225\.org\/[0-9a-f]{8}$/);
-    assert.equal(versionIdle(r3, timeline).where, 'Since R2: 9 changes, 16 holes added, 1 hole taken away.');
+    assert.equal(
+      versionIdle(r3, timeline).where,
+      'Of 844 holes. On the way to R1.1 what each version changed is undone, the latest first: 9 changes of r3 since R2 and 142 of R2 since R1.1.',
+    );
     assert.equal(
       versionIdle(r2, timeline).where,
-      'Since R1.1: 142 changes, 134 holes added, 29 holes taken away, 42 holes moved. It lacks 9 edits of R1.1’s own, which it does not descend from.',
+      'Of 829 holes. On the way to R1.1 what each version changed is undone, the latest first: 142 changes of R2 since R1.1.',
     );
     assert.equal(
       versionIdle(r11, timeline).where,

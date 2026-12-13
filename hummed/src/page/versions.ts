@@ -52,6 +52,8 @@ export interface Change {
 export interface LineVersion {
   readonly version: Version;
   readonly place: number;
+  /** The take that emulates it, by its place in `Layers.takes`, whose copy's colour its notes have; null for none. */
+  readonly take: number | null;
   /** How many holes it has. */
   readonly size: number;
   /** The earlier version it is held against, the next on the line; null for the last, the earliest. */
@@ -141,7 +143,9 @@ export function timelineOf(
 
   const lined = versions.map((version, place): LineVersion => {
     const size = holes.filter((hole) => hole.in[place]).length;
-    if (place + 1 >= versions.length) return { version, place, size, since: null, changes: [] };
+    const emulating = layers.takes.findIndex((one) => one.version === version.id);
+    const take = emulating < 0 ? null : emulating;
+    if (place + 1 >= versions.length) return { version, place, take, size, since: null, changes: [] };
     const [later, earlier] = [lines[place], lines[place + 1]];
     const has = (id: string, at: number): boolean => byId.get(id)?.in[at] === true;
     const of = (ids: readonly string[], present: number, absent: number): Hole[] =>
@@ -162,7 +166,7 @@ export function timelineOf(
     const first = (change: Change): Ms =>
       Math.min(...[...change.added, ...change.removed].map((hole) => hole.ms));
     changes.sort((a, b) => first(a) - first(b));
-    return { version, place, size, since: versions[place + 1], changes };
+    return { version, place, take, size, since: versions[place + 1], changes };
   });
 
   const readFrom = new Map(
@@ -211,4 +215,23 @@ export function movesOf({ added, removed }: Pick<Change, 'added' | 'removed'>): 
     else moved.push([was, ...left.splice(k, 1)] as [Hole, Hole]);
   }
   return { moved, added: left, removed: gone };
+}
+
+/**
+ * The takes whose colours the notes' holes have at a place on the line, and how far from the first to
+ * the second: a take's version in its copy's colour, between two of them mixed as far as the line has
+ * gone from one to the other, so that the versions between, which no take emulates, are on the way
+ * from one colour to the other; null where no take emulates a version on the line.
+ */
+export function takesAlong(
+  versions: readonly Pick<LineVersion, 'place' | 'take'>[],
+  line: number,
+): { readonly from: number; readonly to: number; readonly t: number } | null {
+  const emulated = versions.flatMap(({ place, take }) => (take === null ? [] : [{ place, take }]));
+  const first = emulated.at(0);
+  if (!first) return null;
+  const before = emulated.findLast(({ place }) => place <= line) ?? first;
+  const after = emulated.find(({ place }) => place >= line) ?? before;
+  const t = after.place === before.place ? 0 : (line - before.place) / (after.place - before.place);
+  return { from: before.take, to: after.take, t };
 }
