@@ -1,6 +1,6 @@
 // From the voice's decisions (vocal-map.ts) to gestural tiers: the pitch line, the mouth, the effort;
 // and the articulators to move in the tract states, the lips' opening, and the silences to cut at.
-import { clip, ease, interp, seededRandom } from '../shared/math.ts';
+import { clip, ease, groupBy, interp, seededRandom } from '../shared/math.ts';
 import { PAD_MS, type Ms } from '../shared/units.ts';
 import { TONGUE_A, TONGUE_TIP_CLOSURE, VELUM_SHUT, type ArticulatorMove } from './articulators.ts';
 import type { Calibration, HumStyle } from './style.ts';
@@ -79,13 +79,7 @@ interface PitchEvent {
   readonly on: Ms;
   /** The pitch in semitones above 1 Hz, as VocalTractLab counts. */
   readonly st: number;
-  /** A short slide across an overlap with the note before, from and to. */
   readonly glide: readonly [Ms, Ms] | null;
-  /**
-   * Out of a chord rolled up to the note: where in the roll the voice goes over to the note, and how
-   * far below it sinks on the way (vibrar la voce, on a repeated pitch).
-   */
-  readonly roll: { readonly from: Ms; readonly dipSt: number } | null;
   /** Where the voice falls silent before a step too wide to slide, or null. */
   readonly silentFrom: Ms | null;
   readonly note: Note;
@@ -362,13 +356,10 @@ function effort(
 /**
  * The pitch line: for each sung note a target that holds still (a moving one would carry the pitch
  * past the next), taking over so that the pitch is half way there when the note is heard, or in the
- * middle of a slide. Out of a rolled chord the target moves instead, from where the pitch is to the
- * note's, as the voice goes over late in the roll, and stops on the note; to the same pitch it sinks a
- * little and comes back up (vibrar la voce). A breath-led note scoops up from below; a note lands a
- * little off its pitch, settles nearer it and, held, comes back to it, as a voice does that hears
- * itself against the piano; the pitch wobbles about it; a phrase's last note falls as the voice lets go
- * of it. `approximateness`, from 0 to 1, makes all of it later, further off, slower to settle and
- * wider.
+ * middle of a slide. A breath-led note scoops up from below; a note lands a little off its pitch,
+ * settles nearer it and, held, comes back to it, as a voice does that hears itself against the piano;
+ * the pitch wobbles about it; a phrase's last note falls as the voice lets go of it. `approximateness`,
+ * from 0 to 1, makes all of it later, further off, slower to settle and wider.
  */
 function pitchLine(
   pitches: readonly PitchEvent[],
@@ -402,7 +393,7 @@ function pitchLine(
   const takeover: Ms[] = [];
   const letGo: Ms[] = [];
   for (const p of pitches) {
-    const heard = p.roll ? p.roll.from : p.glide ? (p.glide[0] + p.glide[1]) / 2 : p.on;
+    const heard = p.glide ? (p.glide[0] + p.glide[1]) / 2 : p.on;
     const at = heard + LATENCY_MS + follow + random.normal(0, 1) * lateness - lead;
     const silent =
       p.silentFrom === null
@@ -420,10 +411,6 @@ function pitchLine(
     f0.push(fast ? { ...segment(t0, t1, st), timeConstantMs: TIME_CONSTANT_MS.leap } : segment(t0, t1, st));
     fast = false;
   };
-  // a target moving straight from one pitch to another
-  const slide = (t0: Ms, t1: Ms, st0: number, st1: number): void => {
-    if (t1 > t0) f0.push(segment(t0, t1, st0, ((st1 - st0) * 1000) / (t1 - t0)));
-  };
   pitches.forEach((p, i) => {
     fast = p.silentFrom !== null;
     const start = Math.max(0, takeover[i]);
@@ -431,23 +418,6 @@ function pitchLine(
     const nextOn = i + 1 < pitches.length ? pitches[i + 1].on : endMs;
     const off = random.normal(0, 1) * landSd;
     let t = start;
-    if (p.roll) {
-      // from where the pitch is, as long as the voice goes over, so that the pitch is there with the
-      // note; to the same pitch a little down by two fifths of the way, as the breath comes back
-      // after its pulse, and back up, slowing as it comes to the pitch
-      const last = f0.at(-1);
-      const from = last ? last.value + (last.slope * (last.end - last.start)) / 1000 : p.st;
-      const there = Math.min(next, t + p.on - p.roll.from);
-      const dip = p.roll.dipSt;
-      if (dip > 0) {
-        const low = t + 0.4 * (there - t);
-        const near = t + 0.7 * (there - t);
-        slide(t, low, from, p.st - dip);
-        slide(low, near, p.st - dip, p.st - dip / 4);
-        slide(near, there, p.st - dip / 4, p.st);
-      } else slide(t, there, from, p.st);
-      t = there;
-    }
     const scoop = inflections.find(([at, e]) => e.type === 'scoop' && p.on - 300 <= at && at <= p.on + 50);
     if (scoop) {
       const low = Math.min(next, letGo[i] + 0.45 * scoop[1].durationMs);
@@ -492,14 +462,18 @@ export function gestures(input: GesturesInput): Gestures {
   let endMs = 0;
   for (const n of notes) endMs = Math.max(endMs, n.endMs, n.onMs);
   endMs += PAD_MS + 1500;
+  const chords = groupBy(notes, (n) => n.date);
 
   const pitches: PitchEvent[] = eventsOf(events, 'pitch').map((e) => {
     const st = 12 * Math.log2(440 * Math.pow(2, (e.pitch - 69) / 12));
     const on = e.note.onMs + PAD_MS - LATENCY_MS;
-    const glide: [Ms, Ms] | null = e.glideMs ? [on - e.glideMs / 2, on + e.glideMs / 2] : null;
-    const roll = e.roll ? { from: on - e.roll.ms, dipSt: e.roll.dipSt } : null;
+    let glide: [Ms, Ms] | null = null;
+    if (e.portamento) {
+      const chord = chords.get(e.note.date) ?? [e.note];
+      glide = [Math.min(...chord.map((c) => c.onMs)) + PAD_MS - LATENCY_MS, on];
+    } else if (e.glideMs) glide = [on - e.glideMs / 2, on + e.glideMs / 2];
     const silentFrom = e.breakMs === undefined ? null : on - e.breakMs;
-    return { id: e.id, on, st, glide, roll, silentFrom, note: e.note };
+    return { id: e.id, on, st, glide, silentFrom, note: e.note };
   });
 
   const mouth = postures(timed('posture'), endMs);
@@ -546,21 +520,15 @@ export function gestures(input: GesturesInput): Gestures {
   for (const e of eventsOf(events, 'air')) sigh(tiers, T(e.date), T(e.date + e.durationTicks), e.depth);
 
   // consonants: the tongue tip closes at the ridge behind the teeth and lets go as the note begins,
-  // moved in the tract states (articulators.ts). For an 'n' the velum stays low, or lowers where the
-  // lips are parted (their tube has it shut), and the voice goes on through the nose, as in "na": else
-  // the tongue would shut the voice off behind the open lips; for a 'd' the velum closes (its target
-  // early by its lag), so that the air pressed behind the tongue bursts out as it lets go. The
-  // tongue's way to the "a" comes first, so that a consonant's tongue tip still closes on top of it.
+  // moved in the tract states (articulators.ts). For an 'n' the velum stays low and the voice goes on
+  // through the nose; for a 'd' the velum closes (its target early by its lag), so that the air
+  // pressed behind the tongue bursts out as it lets go. The tongue's way to the "a" comes first, so
+  // that a consonant's tongue tip still closes on top of it.
   const moves: ArticulatorMove[] = tongueMoves(timed('mouth'));
-  const nose = (t: Ms): number => velum.findLast(([at]) => at <= t)?.[1].value ?? 0;
   for (const e of eventsOf(events, 'consonant')) {
     const on = T(e.date);
     const close = on - e.durationMs;
-    moves.push({
-      to: e.sound === 'n' ? { ...TONGUE_TIP_CLOSURE, VO: nose(close) } : TONGUE_TIP_CLOSURE,
-      from: close,
-      until: on,
-    });
+    moves.push({ to: TONGUE_TIP_CLOSURE, from: close, until: on });
     if (e.sound !== 'd') continue;
     const velum = lagOf(TIME_CONSTANT_MS.velum);
     tiers.velic = splice(tiers.velic, close - 20 - velum, on + 15 - velum, 0);

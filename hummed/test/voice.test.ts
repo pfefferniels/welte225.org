@@ -109,29 +109,16 @@ describe('the voice', () => {
     const stops = voice.events.filter(
       (e) => e.tag === 'articulation' && e.type === 'stop' && !e.breaks,
     ).length;
-    // a pulse with an 'n', but out of a rolled chord the pulse alone
-    const rolled = voice.events.flatMap((e) =>
-      e.tag === 'pitch' && e.roll ? [e.note.onMs - e.roll.ms] : [],
-    );
-    const pulses = voice.events.filter(
-      (e) =>
-        e.tag === 'articulation' &&
-        e.type === 'pulse' &&
-        !rolled.some((b) => Math.abs(voice.clock.toMs(e.date) + e.durationMs - b) < 1),
-    ).length;
+    const pulses = voice.events.filter((e) => e.tag === 'articulation' && e.type === 'pulse').length;
     assert.equal(consonants.filter((c) => c.sound === 'd').length, stops);
     assert.equal(consonants.filter((c) => c.sound === 'n').length, pulses);
     assert.ok(consonants.length >= 10);
-    // the tongue tip alone, moved in the tract states, and for an 'n' the velum, low so that the voice
-    // goes on through the nose where the lips are parted: no consonant gesture moves the whole mouth
+    // the tongue tip alone, moved in the tract states: no consonant gesture moves the whole mouth
     // (beside them the tongue's way to the "a" where the mouth opens)
     const tips = voice.moves.filter((m) => m.to !== TONGUE_A && m.to !== VELUM_SHUT);
     assert.equal(tips.length, consonants.length);
     assert.doesNotMatch(voice.closedScore, /tt-alveolar-closure/);
-    assert.ok(tips.every((m) => Object.keys(m.to).every((p) => ['TTX', 'TTY', 'TS3', 'VO'].includes(p))));
-    const nasal = tips.filter((m) => m.to.VO !== undefined);
-    assert.equal(nasal.length, consonants.filter((c) => c.sound === 'n').length);
-    assert.ok(nasal.every((m) => (m.to.VO ?? 0) > 0));
+    assert.ok(tips.every((m) => Object.keys(m.to).every((p) => ['TTX', 'TTY', 'TS3'].includes(p))));
   });
 
   it('slides no further than a fourth: a wider step it breaks, silent before the note', () => {
@@ -145,17 +132,11 @@ describe('the voice', () => {
       }
       wide++;
       assert.ok(p.breakMs !== undefined && p.breakMs > 0, p.id);
-      assert.ok(p.roll === undefined && p.glideMs === undefined, p.id);
+      assert.ok(!p.portamento && p.glideMs === undefined, p.id);
     });
     // a detached step is silent already, behind its 'd'; any other the voice breaks
     const detached = pitches.filter((p) =>
-      voice.events.some(
-        (e) =>
-          e.tag === 'consonant' &&
-          e.sound === 'd' &&
-          Math.abs(voice.clock.toMs(e.date) - p.note.onMs) < 1 &&
-          p.breakMs,
-      ),
+      voice.events.some((e) => e.tag === 'consonant' && e.sound === 'd' && e.date === p.date && p.breakMs),
     );
     assert.ok(wide >= 9);
     assert.equal(breaks.length, wide - detached.length);
@@ -190,48 +171,10 @@ describe('the voice', () => {
     ].map((m) => ({ st: Number(m[1]), slope: Number(m[2]), tauMs: Number(m[3]) * 1000 }));
   };
 
-  it('holds every pitch target still but across a roll: a sliding one would carry the pitch past the next', () => {
+  it('holds every pitch target still: a sliding one would carry the pitch past the next', () => {
     const targets = pitchTargets(voice);
     assert.ok(targets.length > 500);
-    // across a roll one target slides to the note, or three down and up again, slowing, to the same
-    // pitch, none so steep that the score would cut it short of where it is going
-    const rolls = voice.events.flatMap((e) => (e.tag === 'pitch' && e.roll ? [e.roll] : []));
-    const sliding = targets.filter((g) => g.slope !== 0);
-    assert.ok(rolls.length >= 10);
-    assert.equal(sliding.length, rolls.length + 2 * rolls.filter((r) => r.dipSt > 0).length);
-    assert.ok(sliding.every((g) => Math.abs(g.slope) < 80));
-  });
-
-  it('goes over to a note out of a rolled chord late in the roll: a little down and up again to the same pitch', () => {
-    const pitches = voice.events.flatMap((e) => (e.tag === 'pitch' ? [e] : []));
-    pitches.forEach((p, i) => {
-      if (!p.roll) return;
-      const before = pitches[i - 1];
-      const same = before.pitch === p.pitch;
-      // a slight undershoot, half a semitone at the most: the voice hums to itself (Sprau 2023, p. 137)
-      assert.ok(same ? p.roll.dipSt > 0 && p.roll.dipSt <= 0.5 : p.roll.dipSt === 0, p.id);
-      assert.ok(p.roll.ms > 25, p.id);
-      // and keeps to the note before for three quarters of it at least
-      const span = p.note.onMs - before.note.onMs;
-      assert.ok(p.roll.ms <= 0.25 * span + 1, p.id);
-    });
-    // struck again where the voice goes over, not at the roll's top, and with a pulse of breath
-    // alone: every pulse ends where a note begins or the voice goes over to it, a repeated note's
-    // where the voice goes over, and no 'n' where it does
-    const begins = pitches.map((p) => p.note.onMs - (p.roll?.ms ?? 0));
-    const pulses = voice.events.flatMap((e) =>
-      e.tag === 'articulation' && e.type === 'pulse' ? [voice.clock.toMs(e.date) + e.durationMs] : [],
-    );
-    const ns = voice.events.flatMap((e) =>
-      e.tag === 'consonant' && e.sound === 'n' ? [voice.clock.toMs(e.date)] : [],
-    );
-    const near = (ts: number[], b: number): boolean => ts.some((t) => Math.abs(t - b) < 1);
-    assert.ok(pulses.every((t) => near(begins, t)));
-    pitches.forEach((p, i) => {
-      if (!p.roll) return;
-      assert.ok(!near(ns, begins[i]), p.id);
-      if (p.roll.dipSt > 0) assert.ok(near(pulses, begins[i]), p.id);
-    });
+    assert.ok(targets.every((g) => g.slope === 0));
   });
 
   it('keeps as loosely to the pitch as the elaboration has it: closer where the table has it closer', () => {
