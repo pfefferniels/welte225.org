@@ -57,7 +57,7 @@ const layerAt = (id: string): LayerNote => {
   return found;
 };
 const preferred = layers.takes.findIndex((take) => take.preferred);
-const names = takeNames(layers, rollsFrom(JSON.parse(file('hummed/data/rolls.json'))));
+const names = takeNames(layers, rollsFrom(JSON.parse(file('app/data/rolls.json'))));
 /** A note for made-up cases: middle C, struck at its date. */
 const levelNote = (key: string, date: number): LevelNote => ({
   key,

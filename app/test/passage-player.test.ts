@@ -149,9 +149,9 @@ class Context {
 /** The files a page finds: what is hummed and the piano's samples; no recording of voice or piano. */
 const found = (url: string): object => {
   const path = new URL(url).pathname;
-  if (path === '/hummed/reduction/reduction.mei')
+  if (path === '/app/reduction/reduction.mei')
     return { ok: true, status: 200, text: () => Promise.resolve(mei) };
-  if (/^\/hummed\/piano\/p\d+v\d+\.mp3$/.test(path))
+  if (/^\/app\/piano\/p\d+v\d+\.mp3$/.test(path))
     return { ok: true, status: 200, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) };
   return { ok: false, status: 404 };
 };
@@ -716,15 +716,15 @@ describe('the passage player', () => {
     Object.assign(globalThis, {
       fetch: (url: string) => {
         const path = new URL(url).pathname;
-        if (path === '/hummed/voice/manifest.json')
+        if (path === '/app/voice/manifest.json')
           return Promise.resolve({
             ok: true,
             status: 200,
             json: () => Promise.resolve(JSON.parse(manifest)),
           });
-        if (path === '/hummed/voice/e090.json')
+        if (path === '/app/voice/e090.json')
           return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
-        if (path === '/hummed/voice/e090.mp3')
+        if (path === '/app/voice/e090.mp3')
           return Promise.resolve({
             ok: true,
             status: 200,

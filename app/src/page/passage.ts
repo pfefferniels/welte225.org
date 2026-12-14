@@ -181,7 +181,7 @@ interface Playing {
 }
 
 class Passages implements PassagePlayer {
-  /** Where the site's files lie (hummed/). */
+  /** Where the site's files lie (app/). */
   readonly #base: string;
   readonly #performer: Performer;
   readonly #drawings: VoiceDrawings;
@@ -646,7 +646,7 @@ class Passages implements PassagePlayer {
   }
 }
 
-/** The passage player, with the site's files where `<base href="/hummed/">` has them. */
+/** The passage player, with the site's files where `<base href="/app/">` has them. */
 export function createPassagePlayer(): PassagePlayer {
-  return new Passages(new URL('/hummed/', location.href).href);
+  return new Passages(new URL('/app/', location.href).href);
 }

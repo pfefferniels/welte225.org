@@ -100,7 +100,7 @@ try {
     undefined,
     { timeout: 10000 },
   );
-  const voice = `/hummed/${VOICE_DIRECTORY}`;
+  const voice = `/app/${VOICE_DIRECTORY}`;
   await roll.waitForFunction(
     `performance.getEntriesByType('resource').some((r) => new URL(r.name).pathname.startsWith('${voice}e'))`,
     undefined,

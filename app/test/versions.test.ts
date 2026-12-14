@@ -25,7 +25,7 @@ const described = assemble({
   work,
 });
 const layers = layersOf({ msm, mei, work });
-const rolls = rollsFrom(JSON.parse(file('hummed/data/rolls.json')));
+const rolls = rollsFrom(JSON.parse(file('app/data/rolls.json')));
 const made = timelineOf(rolls, layers, VERSIONS, described.laid.dateAt);
 assert.ok(made);
 const timeline = made;

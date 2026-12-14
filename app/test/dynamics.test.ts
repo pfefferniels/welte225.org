@@ -28,7 +28,7 @@ const mei = file('mpm/transcription.mei');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] };
 const described = assemble({ msm, mei, mpm: file('mpm/performance.mpm'), work });
 const layers = layersOf({ msm, mei, work });
-const rolls = rollsFrom(JSON.parse(file('hummed/data/rolls.json')));
+const rolls = rollsFrom(JSON.parse(file('app/data/rolls.json')));
 const made = timelineOf(rolls, layers, VERSIONS, described.laid.dateAt);
 assert.ok(made);
 const timeline = made;

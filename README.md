@@ -10,7 +10,7 @@ repository as it is.
 | Path             | Content                                                                                                                                      |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `index.html`     | the front page: the reconstruction as a piano roll with its ideas, played with a pianist's inner voice humming along                         |
-| `hummed/`        | the front page's code and data, and the research behind its voice ([`hummed/README.md`](hummed/README.md))                                   |
+| `app/`          | the front page's code and data, and the research behind its voice ([`app/README.md`](app/README.md))                                   |
 | `edition.jsonld` | the edition of the roll in the Roll Edition Format, exported from Roll Desk                                                                  |
 | `rules.html`     | the editorial principles the edition follows, served as `/rules`, one section and anchor per principle                                       |
 | `mpm/`           | the reconstruction of the roll's performance as Music Performance Markup, saved by MPM Desk                                                  |
@@ -35,7 +35,7 @@ repository hides an entity of that id. Add nothing there that could be one; a fu
 
 These addresses are cited by the edition, the dissertation and the two desks, and do not move: `/`,
 `/edition.jsonld`, `/rules`, `/mpm/` and its four files, `/overview/`. The dissertation also cites
-`hummed/` on GitHub.
+`app/` on GitHub.
 
 ## Publishing the edition
 
@@ -64,14 +64,14 @@ calls' identifiers must not change between exports.
 
 After a change to the chain, `scripts/recordOutcomes.ts` in mpm-desk rewrites the last three in a
 checkout of this repository, and mpm-desk's tests read that checkout. The front page reads these files
-too: after a change, run the checks in `hummed/`, which say what has to be rendered again
-([`hummed/README.md`](hummed/README.md#after-a-change)). CI runs them on every change to `mpm/`.
+too: after a change, run the checks in `app/`, which say what has to be rendered again
+([`app/README.md`](app/README.md#after-a-change)). CI runs them on every change to `mpm/`.
 
 ## The front page
 
-`index.html` sets `<base href="/hummed/">` and loads its code and data from there. Its bundles are
+`index.html` sets `<base href="/app/">` and loads its code and data from there. Its bundles are
 committed, since Pages serves the repository as it is. Building, testing and serving it locally are
-described in [`hummed/README.md`](hummed/README.md).
+described in [`app/README.md`](app/README.md).
 
 ## Hosting
 
@@ -86,4 +86,4 @@ GitHub Pages serves `main` from the root under the custom domain in `CNAME`. Clo
 ## Licence
 
 The texts and data are CC BY 4.0 (`LICENSE`). The front page's code is GPL-3.0-only; its licences are
-listed in [`hummed/README.md`](hummed/README.md#licences).
+listed in [`app/README.md`](app/README.md#licences).

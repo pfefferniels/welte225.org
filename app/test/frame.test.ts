@@ -26,7 +26,7 @@ const base = baseOf(
   described.laid.dateAt,
   callsOfSteps(STEPS, described.corrections),
 );
-const rolls = rollsFrom(JSON.parse(file('hummed/data/rolls.json')));
+const rolls = rollsFrom(JSON.parse(file('app/data/rolls.json')));
 const timeline = timelineOf(rolls, layers, VERSIONS, described.laid.dateAt);
 assert.ok(timeline);
 const shown = (key: string): (typeof STOPS)[number]['shows'] => {
