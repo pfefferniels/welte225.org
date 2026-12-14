@@ -220,7 +220,7 @@ describe('the ideas of the work file', () => {
     // a press of a pedal is one call today, where it was two; four presses are of two remarks, and
     // so is the arpeggio of "verzögern", which "Nachlauschen" takes up
     const named = remarks.flatMap((remark) => remark.calls);
-    assert.equal(new Set(named).size, 403);
+    assert.equal(new Set(named).size, 404);
     const twice = [...new Set(named)].filter((id) => named.filter((other) => other === id).length > 1);
     assert.deepEqual(
       twice.map((id) => calls.get(id)?.name),
