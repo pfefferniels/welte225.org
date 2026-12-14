@@ -3,6 +3,7 @@
 // over what remains of the emulation (base-roll.ts).
 import { paintRests, type Found, type Hung, type RestsFrame } from './base-roll.ts';
 import type { Base } from './base.ts';
+import { Curves } from './dynamics.ts';
 import type { Stage } from './fader.ts';
 import { clamp } from './geometry.ts';
 import { bandOf, MIDDLE, paintVersions, type Band } from './holes.ts';
@@ -29,6 +30,9 @@ export class VersionsOnRoll {
   readonly #scroller: HTMLElement;
   readonly #spacer: HTMLElement;
   #timeline: Timeline | null = null;
+  /** The versions' dynamics, each worked out when first drawn or, the rest, when the page is idle. */
+  #curves: Curves | null = null;
+  #warming = false;
   /** The hole pointed at, by its symbol's id; the change pointed at, by its edit's id. */
   hole: string | null = null;
   change: string | null = null;
@@ -48,6 +52,23 @@ export class VersionsOnRoll {
   }
   set timeline(timeline: Timeline | null) {
     this.#timeline = timeline;
+    this.#curves = timeline && new Curves(timeline);
+  }
+
+  /** Works out the dynamics of the versions not yet drawn, one at a time while the page is idle. */
+  #warm(): void {
+    const curves = this.#curves;
+    const next = curves?.pending ?? null;
+    if (!curves || next === null || this.#warming) return;
+    this.#warming = true;
+    const go = (): void => {
+      this.#warming = false;
+      if (this.#curves !== curves) return;
+      curves.at(next);
+      this.#warm();
+    };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 3000 });
+    else setTimeout(go, 300);
   }
 
   /** Whether the versions show at a stage: once the readings begin to turn into holes, and the readings (`based`) exist. */
@@ -136,7 +157,9 @@ export class VersionsOnRoll {
       base,
       pointed: this.hole,
       lit: this.change,
+      curves: this.#curves,
     });
+    this.#warm();
     return { rects: readings.rects, things: [...readings.things, ...drawn.things], hung: readings.hung };
   }
 }

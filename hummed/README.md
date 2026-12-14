@@ -101,7 +101,7 @@ browser code in Node.
   (`?silent`), `audition.ts` (a correction heard); what the roll draws of it: `local.ts` (the chosen
   idea's passage), `line-levels.ts` (the piece from the line), `levels.ts`, `level-*.ts`,
   `pictures.ts`, `kept.ts`.
-- **Past the ideas**: `under.ts`, `base*.ts`, `versions*.ts`, `holes.ts`, and `layers/`: the
+- **Past the ideas**: `under.ts`, `base*.ts`, `versions*.ts`, `holes.ts`, `dynamics.ts`, and `layers/`: the
   edition, the takes, the corrections and the rolls under the reconstruction.
 - **Panels and input**: `said.ts`, `panels.ts`, `input.ts`.
 
@@ -216,6 +216,19 @@ button into the edition. A hole pointed at that the version shown, or being made
 (`fader.ts`, `changedAt`) says why the edit was made, in the edition's words where it has them
 (`versions-said.ts`), where it is and what it did, the other holes of that edit outlined with it. Of
 another hole nothing is said. The copies and their scans are left to Roll Desk.
+Each version's dynamics are drawn under its holes, the treble's and the bass's, as the Welte-Mignon
+T-100 plays them (`dynamics.ts`): welte-mignon-emulator runs the nuancing bellows of the consensus
+instrument on the version's expression holes, the paper going under the tracker bar as Welte's spool
+takes it up, and maps their travel between the rails to velocity as linked-rolls does, piano 35 at
+the bottom rail, mezzoforte 60 at the Mezzoforte hook and forte 90 at the top, which is how Roll
+Desk's emulation plays a version. Each half's curve lies inside the keys by that half's expression
+tracks, where this roll has no notes (`holes.ts`, `CURVE_TRACKS`: the treble's under the treble's,
+the bass's over the bass's), louder upward, over faint rules at p, mf (dashed) and f, in the colour
+of the version's notes; at each pixel across it is as loud as the loudest row of paper there, so a
+sforzando shows however far out. From one version to the next the earlier's curves go as the
+later's come, over most of the way together (`CURVE_GOES`, `CURVE_COMES`), so that how they differ
+is seen. A version's dynamics take a tenth of a second or so to work out: the one shown first, the
+others once the page is idle (`Curves`).
 The work file corrects no timing, so there is no step for it. The base text is the preferred take's
 reading of each note, but where a choice of take over a stretch or of some notes (`MakeChoice` with an
 `aspect`) takes the other take's loudness or timing, as MPM Desk takes it: R1.1's loudness for some
@@ -249,14 +262,14 @@ whose places fit again, or that has none, as the ideas, back to the reader's own
 it was or where the reader has scrolled to since. Zooming by hand makes that zoom the reader's own.
 Nothing is framed while the piece plays.
 
-| Stop                    | The roll shows                                                                                                                                                                                                                                 | Played from the line                                                                                                                                                                                      |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Inner voice             | the voice alone, as it sounds                                                                                                                                                                                                                  | the accompaniment (`reduction/harmonies.mei`) with the melody sung over it two octaves down: the elaboration table's point `INNER`                                                                        |
-| Ideas                   | the ideas' words over their passages, as large as the piece is exaggerated, over the inner voice's sound, faint; an idea's notes when it is pointed at or chosen                                                                               | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to the corrections |
-| Editorial Modifications | the roll's notes with the corrections made as far as the stop's, its shifts' notes in hulls under their texts, dotted where they were before, each with its change of velocity written after it; or the mapping's text; the base text's pedals | the piece as Grünfeld plays it                                                                                                                                                                            |
-| Base Text               | the roll's notes as they were read, before any correction                                                                                                                                                                                      | the same                                                                                                                                                                                                  |
-| Emulation               | each take's reading of each note in the colour of its copy, grey where they read it alike; each take's pedals                                                                                                                                  | the same                                                                                                                                                                                                  |
-| R1.1, R4                | R1.1's take's emulation alone, in its copy's colour, turning into R1.1's holes in the same green; then on in time through R2 and r3 to R4's holes in red, each version's changes made in turn, holes fading out, moving and fading in          | the same                                                                                                                                                                                                  |
+| Stop                    | The roll shows                                                                                                                                                                                                                                                                                                                                   | Played from the line                                                                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Inner voice             | the voice alone, as it sounds                                                                                                                                                                                                                                                                                                                    | the accompaniment (`reduction/harmonies.mei`) with the melody sung over it two octaves down: the elaboration table's point `INNER`                                                                        |
+| Ideas                   | the ideas' words over their passages, as large as the piece is exaggerated, over the inner voice's sound, faint; an idea's notes when it is pointed at or chosen                                                                                                                                                                                 | the piece (`PIECE`) with every instruction exaggerated ×1.9 and hummed over as loud as the inner voice sings, both falling linearly to ×1 and silence at `GIVING_WAY`, 0.86 of the way to the corrections |
+| Editorial Modifications | the roll's notes with the corrections made as far as the stop's, its shifts' notes in hulls under their texts, dotted where they were before, each with its change of velocity written after it; or the mapping's text; the base text's pedals                                                                                                   | the piece as Grünfeld plays it                                                                                                                                                                            |
+| Base Text               | the roll's notes as they were read, before any correction                                                                                                                                                                                                                                                                                        | the same                                                                                                                                                                                                  |
+| Emulation               | each take's reading of each note in the colour of its copy, grey where they read it alike; each take's pedals                                                                                                                                                                                                                                    | the same                                                                                                                                                                                                  |
+| R1.1, R4                | R1.1's take's emulation alone, in its copy's colour, turning into R1.1's holes in the same green; then on in time through R2 and r3 to R4's holes in red, each version's changes made in turn, holes fading out, moving and fading in; each version's treble and bass dynamics as the T-100 plays them, crossfading from one version to the next | the same                                                                                                                                                                                                  |
 
 An idea's passage, chosen or pointed at, is played as the table's point `SIXTEENTHS` has it (the piece
 with its melody struck again on every sixteenth), brought out by contrast: what the idea's own
@@ -420,7 +433,8 @@ dissertation (`npm run figure`; it needs the dissertation's `keynotefigures.sty`
 ## Licences
 
 - The code is GPL-3.0-only (`LICENSE`). `page.js` and `worker.js` bundle
-  espressivo (GPL-3.0-only); `vtl.js` is VocalTractLab 2.4.2 (GPL-3.0, Peter Birkholz et al.), built
+  espressivo (GPL-3.0-only); `page.js` also bundles welte-mignon-emulator 1.1.0, whose package names
+  no licence; `vtl.js` is VocalTractLab 2.4.2 (GPL-3.0, Peter Birkholz et al.), built
   from the vocaltractlab-cython 0.0.17 sdist on PyPI with `vtl/vocaltractlab.patch` applied.
 - The reductions, the data and the texts are CC BY 4.0, like the rest of the site (`../LICENSE`).
 - The piano samples are from the Salamander Grand Piano by Alexander Holm, CC BY 3.0, trimmed and

@@ -8,9 +8,15 @@
 // the earliest version's take, alone and each in its copy's colour, turn into its holes: as long as
 // the holes, as tall as one another; a reading no hole stands for fades as the tracks come.
 //
+// Inside the keys' tracks, where this roll has no notes, each half's dynamics as the version plays
+// them (dynamics.ts) are drawn from piano to forte, the treble's under the treble's expression
+// tracks and the bass's over the bass's, in the colour of the version's notes; from one version to
+// the next the earlier's curves go as the later's come, the two seen together for most of the way.
+//
 // The band fills the sheet's height until, zoomed in, a millimetre across would be drawn smaller
 // than one along; from there it keeps the roll's proportions and scrolls vertically.
 import { ASIDE, comeForward, copyColour, lookOf, readingRect } from './base-roll.ts';
+import { HALVES, LEVELS, rowAtMm, type Curves } from './dynamics.ts';
 import type { Base } from './base.ts';
 import type { Rests } from './fader.ts';
 import { clamp, lerp, smoothstep, type Rect } from './geometry.ts';
@@ -160,6 +166,127 @@ function paintTracks(sheet: Sheet, band: Band, amount: number): void {
   c.globalAlpha = 1;
 }
 
+/**
+ * The tracks each half's dynamics are drawn over, from piano to forte: inside the keys, by the half's
+ * expression tracks, where the notes of this roll do not go (its keys reach from track 21 to 69).
+ */
+export const CURVE_TRACKS: Readonly<Record<'treble' | 'bass', readonly [number, number]>> = {
+  treble: [81, 89.5],
+  bass: [11.5, 20],
+};
+/**
+ * Over which part of a step from one version to the next the earlier's curves go and the later's
+ * come: overlapping most of the way, so that the two are seen together and how they differ.
+ */
+export const CURVE_GOES: readonly [number, number] = [0.4, 1];
+export const CURVE_COMES: readonly [number, number] = [0, 0.6];
+
+/** How strongly the versions' curves are drawn a share `t` of the way from one to the next: the earlier's, the later's. */
+export const curvesAt = (t: number): readonly [number, number] => [
+  1 - smoothstep(CURVE_GOES[0], CURVE_GOES[1], t),
+  smoothstep(CURVE_COMES[0], CURVE_COMES[1], t),
+];
+
+/** The height of a velocity in a half's curve. */
+const curveY = (band: Band, half: 'treble' | 'bass', velocity: number): number => {
+  const [foot, head] = CURVE_TRACKS[half];
+  return band.y(foot + ((velocity - LEVELS.piano) / (LEVELS.forte - LEVELS.piano)) * (head - foot));
+};
+
+/** The colour the notes' holes have at a place on the line, as the takes' copies have theirs. */
+const notesColour = (sheet: Sheet, timeline: Timeline, line: number): string => {
+  const takes = takesAlong(timeline.versions, line);
+  return takes
+    ? sheet.mix(copyColour(sheet, takes.from), copyColour(sheet, takes.to), takes.t)
+    : sheet.palette.ink;
+};
+
+/**
+ * Each half's dynamics as the versions at `at` and the next play them, a share `t` of the way from
+ * the one to the other (`curvesAt`), over faint rules at piano, mezzoforte (dashed) and forte; at
+ * each pixel across, the loudest the curve is there, so that a sforzando shows however far out.
+ */
+function paintDynamics(
+  sheet: Sheet,
+  band: Band,
+  timeline: Timeline,
+  curves: Curves,
+  { at, t, show }: { readonly at: number; readonly t: number; readonly show: number },
+): void {
+  const { c, palette, width } = sheet;
+  if (show <= 0.01) return;
+  const last = timeline.versions.length - 1;
+  const [going, coming] = curvesAt(t);
+  const lines = (
+    last === 0
+      ? [[0, 1]]
+      : [
+          [at, going],
+          [at + 1, coming],
+        ]
+  ).filter(([, amount]) => amount > 0.01);
+  // the rows of paper at each pixel's edge
+  const { paper } = curves;
+  const edges = Float64Array.from({ length: width + 2 }, (_, x) =>
+    rowAtMm(paper, timeline.mmAt(sheet.msAt(x))),
+  );
+
+  c.save();
+  c.lineWidth = 1;
+  const marks = [
+    [LEVELS.piano, 'p'],
+    [LEVELS.mezzoforte, 'mf'],
+    [LEVELS.forte, 'f'],
+  ] as const;
+  c.strokeStyle = palette.faint;
+  for (const half of HALVES)
+    for (const [velocity] of marks) {
+      const y = Math.round(curveY(band, half, velocity)) + 0.5;
+      c.globalAlpha = 0.6 * show;
+      c.setLineDash(velocity === LEVELS.mezzoforte ? [3, 3] : []);
+      sheet.line(0, y, width, y);
+    }
+  c.setLineDash([]);
+  // each rule marked at the left, as a score marks the dynamics, cleared of the rule by the ground
+  c.font = `italic 600 10px ${palette.serif}`;
+  c.textBaseline = 'middle';
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
+  c.strokeStyle = palette.roll;
+  c.fillStyle = palette.muted;
+  c.globalAlpha = 0.9 * show;
+  for (const half of HALVES)
+    for (const [velocity, mark] of marks) {
+      const y = curveY(band, half, velocity);
+      c.strokeText(mark, 4, y);
+      c.fillText(mark, 4, y);
+    }
+  c.lineWidth = 1.5;
+  c.lineJoin = 'round';
+  for (const [place, amount] of lines) {
+    const dynamics = curves.at(place);
+    c.strokeStyle = notesColour(sheet, timeline, place);
+    c.globalAlpha = 0.9 * show * amount;
+    for (const half of HALVES) {
+      const curve = dynamics[half];
+      const most = curve.length - 1;
+      c.beginPath();
+      for (let x = 0; x <= width; x++) {
+        const from = clamp(Math.floor(edges[x]), 0, most);
+        const to = clamp(Math.ceil(edges[x + 1]), from + 1, most + 1);
+        let loudest = curve[from];
+        for (let row = from + 1; row < to; row++) if (curve[row] > loudest) loudest = curve[row];
+        const y = curveY(band, half, loudest);
+        if (x === 0) c.moveTo(x, y);
+        else c.lineTo(x, y);
+      }
+      c.stroke();
+    }
+  }
+  c.restore();
+  c.globalAlpha = 1;
+}
+
 /** What a frame of the versions needs besides the timeline. */
 export interface VersionsFrame {
   /** What the stops after the emulation show (`Rests`): how far the readings are holes, and where on the line. */
@@ -169,6 +296,8 @@ export interface VersionsFrame {
   /** The hole pointed at, by its symbol's id; the change it is of, by its edit's id, whose holes are outlined too. */
   readonly pointed: string | null;
   readonly lit: string | null;
+  /** The versions' dynamics, drawn as curves; none, where they are not drawn. */
+  readonly curves: Curves | null;
 }
 
 /**
@@ -197,7 +326,7 @@ export function paintVersions(
   sheet: Sheet,
   band: Band,
   timeline: Timeline,
-  { rests, base, pointed, lit }: VersionsFrame,
+  { rests, base, pointed, lit, curves }: VersionsFrame,
 ): { things: ThingAt[] } {
   const { c, palette, width } = sheet;
   const show = rests.holes;
@@ -215,10 +344,7 @@ export function paintVersions(
   });
   const seen = (r: Rect): boolean => sheet.seen(r.x - 4, r.x + r.w + 4) && r.y <= bottom && r.y + r.h >= top;
   // the notes in the colour of the copy whose take emulates the version, as at the emulation
-  const takes = takesAlong(timeline.versions, rests.line);
-  const notes = takes
-    ? sheet.mix(copyColour(sheet, takes.from), copyColour(sheet, takes.to), takes.t)
-    : palette.ink;
+  const notes = notesColour(sheet, timeline, rests.line);
   const inkOf = (hole: Hole): readonly [string, number] => (hole.key ? [notes, 0.85] : [palette.muted, 0.62]);
   // the hole pointed at, and the others of the change it is of
   const outlined = new Set<string>(pointed === null ? [] : [pointed]);
@@ -240,6 +366,16 @@ export function paintVersions(
   const moving = timeline.versions.at(at + 1)?.moved ?? [];
   const goes = new Set(moving.flatMap((pair) => pair));
   const gone = smoothstep(MOVE[0], MOVE[1], t);
+
+  // the dynamics under the holes, within the band
+  if (curves) {
+    c.save();
+    c.beginPath();
+    c.rect(0, top, width, bottom - top);
+    c.clip();
+    paintDynamics(sheet, band, timeline, curves, { at, t, show });
+    c.restore();
+  }
 
   // the readings of the earliest version's take move to their holes and become them; one without a
   // hole fades
