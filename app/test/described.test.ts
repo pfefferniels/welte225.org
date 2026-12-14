@@ -218,13 +218,22 @@ describe('the ideas of the work file', () => {
       for (const id of remark.calls) assert.ok(calls.has(id), `${remark.text}: ${id}`);
     }
     // a press of a pedal is one call today, where it was two; four presses are of two remarks, and
-    // so is the arpeggio of "verzögern", which "Nachlauschen" takes up
+    // so is the arpeggio of "verzögern", which "Nachlauschen" takes up, and the rubato on the 1 and
+    // the press after it, which "Eins dehnen" takes up from "Inegal" and the tenor's legato
     const named = remarks.flatMap((remark) => remark.calls);
     assert.equal(new Set(named).size, 404);
     const twice = [...new Set(named)].filter((id) => named.filter((other) => other === id).length > 1);
     assert.deepEqual(
       twice.map((id) => calls.get(id)?.name),
-      ['InsertPedal', 'InsertTemporalSpread', 'InsertPedal', 'InsertPedal', 'InsertPedal'],
+      [
+        'InsertPedal',
+        'InsertTemporalSpread',
+        'InsertRubato',
+        'InsertPedal',
+        'InsertPedal',
+        'InsertPedal',
+        'InsertPedal',
+      ],
     );
   });
   it('name notes of the score: none for a passage, two for an arrow', () => {
