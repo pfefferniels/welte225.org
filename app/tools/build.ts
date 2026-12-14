@@ -4,7 +4,7 @@
 import { build, type BuildOptions } from 'esbuild';
 
 const banner = (what: string): string =>
-  `/*! Träumerei, hummed: ${what}. GPL-3.0-only. Source: https://github.com/pfefferniels/welte225.org/tree/main/hummed */`;
+  `/*! Träumerei, hummed: ${what}. GPL-3.0-only. Source: https://github.com/pfefferniels/welte225.org/tree/main/app */`;
 
 const common: BuildOptions = {
   bundle: true,

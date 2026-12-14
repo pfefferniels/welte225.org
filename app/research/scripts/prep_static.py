@@ -1,5 +1,5 @@
 """The live page's data from the offline pipeline (run with its working directory as WORKDIR, and
-HUMMED as the hummed/ directory): the speaker with a lattice of mouth shapes (data/hummer.speaker.xml),
+APP as the app/ directory): the speaker with a lattice of mouth shapes (data/hummer.speaker.xml),
 the hum style measured from the recording (data/hum-style.json) and trimmed piano samples (piano/).
 The score and the MPM are the site's own (/mpm/); `npm run calibrate` then sets data/calibration.json."""
 import json, os, subprocess, sys
@@ -7,7 +7,7 @@ import numpy as np
 S = os.environ.get('WORKDIR', '.') + '/'   # the offline pipeline's working directory
 sys.path.insert(0, S + 'work_rec'); sys.path.insert(0, S + 'work')
 import hummer as H, vtlfit as V
-OUT = os.environ.get('HUMMED', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')) + '/'
+OUT = os.environ.get('APP', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')) + '/'
 profile = json.load(open(S + 'work_rec/profile.json'))
 pal = np.load(S + 'work_rec/palette.npz'); P = dict(zip(pal['names'], pal['shapes']))
 hums = ['hum1', 'hum2', 'hum3']; towards = ['open2', 'open4', 'open1']

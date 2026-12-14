@@ -446,7 +446,7 @@ function settled(next: number): void {
   stop = next;
   pointing = null;
   showOwn(false);
-  // the page's own address with the stop's key: a bare #key would be read against the base, /hummed/
+  // the page's own address with the stop's key: a bare #key would be read against the base, /app/
   const here = location.pathname + location.search;
   history.replaceState(null, '', next === LAST ? here : `${here}#${STOPS[next].key}`);
   const marked = view.chosen;
