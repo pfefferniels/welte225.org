@@ -9907,18 +9907,16 @@
           "pattern-11f29f66",
           "pattern-853eb85f",
           "pattern-d265f253",
-          "pattern-18332938",
-          "pattern-ebf5a34d"
+          "pattern-18332938"
         ],
-        "into": "good-bad-experimental",
+        "into": "bad-good-experimental",
         "scope": "global"
       },
       "elements": [
         "accentuationPattern_6480",
         "accentuationPattern_7200",
         "accentuationPattern_7920",
-        "accentuationPattern_8640",
-        "accentuationPattern_9360"
+        "accentuationPattern_8640"
       ]
     },
     {
