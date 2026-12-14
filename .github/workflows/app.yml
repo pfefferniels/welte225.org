@@ -1,15 +1,15 @@
-# Checks /hummed/ whenever it, the page it serves (the front page), or the reconstruction
+# Checks /app/ whenever it, the page it serves (the front page), or the reconstruction
 # and edition it reads change: types, lint, formatting, tests (the voice's fingerprint among them),
 # and that the committed bundles, which GitHub Pages serves as they are, are what the sources build to.
 
-name: Check the hummed page
+name: Check the front page
 
 on:
   push:
     branches: [main]
-    paths: ['hummed/**', 'index.html', 'mpm/**', 'edition.jsonld', '.github/workflows/hummed.yml']
+    paths: ['app/**', 'index.html', 'mpm/**', 'edition.jsonld', '.github/workflows/app.yml']
   pull_request:
-    paths: ['hummed/**', 'index.html', 'mpm/**', 'edition.jsonld', '.github/workflows/hummed.yml']
+    paths: ['app/**', 'index.html', 'mpm/**', 'edition.jsonld', '.github/workflows/app.yml']
   workflow_dispatch:
 
 permissions:
@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: hummed
+        working-directory: app
     steps:
       - uses: actions/checkout@v7
 
@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: hummed/package-lock.json
+          cache-dependency-path: app/package-lock.json
 
       - run: npm ci
       - run: npm run check

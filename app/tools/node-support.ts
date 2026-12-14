@@ -38,7 +38,7 @@ import {
 } from '../src/worker/prepare.ts';
 import { maxStatesOf, scoreStates } from '../src/worker/voice-states.ts';
 
-/** The hummed/ directory. */
+/** The app/ directory. */
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path: string): string => readFileSync(join(ROOT, path), 'utf8');
 

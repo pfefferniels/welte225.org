@@ -21,7 +21,7 @@ export interface Recorded {
 }
 
 export class RecordedVoices {
-  /** Where the site's files lie (hummed/). */
+  /** Where the site's files lie (app/). */
   readonly #base: string;
   #manifest: Promise<VoiceManifest | null> | null = null;
   #kept: Recorded | null = null;

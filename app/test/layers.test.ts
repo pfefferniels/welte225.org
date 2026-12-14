@@ -65,7 +65,7 @@ const R11_TIMED = ['n1qopko1-rend2', 'n1w4q0p7', 'n2oaybz'];
 
 describe('the file the page fetches', () => {
   it('is what the published files give (npm run layers writes it)', () => {
-    assert.equal(file('hummed/data/rolls.json'), serialize(rolls), 'hummed/data/rolls.json is stale');
+    assert.equal(file('app/data/rolls.json'), serialize(rolls), 'app/data/rolls.json is stale');
   });
   it('is read back as it was made', () => {
     assert.deepEqual(rollsFrom(JSON.parse(serialize(rolls))), JSON.parse(JSON.stringify(rolls)));
