@@ -1,38 +1,28 @@
 // The stops after the ideas: the corrections and the takes' readings (page/base.ts), what is heard
-// of a shift, and their captions (base-said.ts).
+// of a shift, and their panels (base-said.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble } from '../src/page/assemble.ts';
 import { keptNear, significance, signedSteps } from '../src/page/base-roll.ts';
-import {
-  baseIdle,
-  correctionIdle,
-  named,
-  readingsIdle,
-  readNote,
-  symbolIri,
-  takeNames,
-} from '../src/page/base-said.ts';
+import { choiceIdle, correctionIdle } from '../src/page/base-said.ts';
 import {
   baseOf,
   basedPresses,
   callsOfSteps,
-  correctionSaid,
   heardOf,
   hulledOf,
   innermost,
-  readingsSaid,
   type BasedPress,
 } from '../src/page/base.ts';
 import { STEPS } from '../src/page/fader.ts';
 import { mapped } from '../src/page/layers/corrections.ts';
 import { layersOf } from '../src/page/layers/layers.ts';
-import { rollsFrom } from '../src/page/layers/read.ts';
 import type { LayerNote, Layers, Mapping, Shift } from '../src/page/layers/types.ts';
 import type { LevelNote } from '../src/page/levels.ts';
 import { readRemarks, type Remark } from '../src/page/remarks.ts';
+import type { Said } from '../src/page/said.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
@@ -49,7 +39,6 @@ const { roll } = described;
 const layers = layersOf({ msm, mei, work });
 const steps = callsOfSteps(STEPS, described.corrections);
 const base = baseOf(roll, layers, described.laid.dateAt, steps);
-const ALL = layers.corrections.shifts.map(({ call }) => call);
 const layerOf = new Map(layers.notes.map((note) => [note.id, note]));
 const layerAt = (id: string): LayerNote => {
   const found = layerOf.get(id);
@@ -57,7 +46,6 @@ const layerAt = (id: string): LayerNote => {
   return found;
 };
 const preferred = layers.takes.findIndex((take) => take.preferred);
-const names = takeNames(layers, rollsFrom(JSON.parse(file('hummed/data/rolls.json'))));
 /** A note for made-up cases: middle C, struck at its date. */
 const levelNote = (key: string, date: number): LevelNote => ({
   key,
@@ -133,7 +121,7 @@ describe('the corrections', () => {
         shifted++;
       }
     }
-    assert.equal(shifted, correctionSaid(layers, ALL).shifted);
+    assert.equal(shifted, 87);
   });
   it('are each made at a stop of its own, the shifts in groups, each as its text names them', () => {
     const { steps: made } = corrected;
@@ -423,9 +411,8 @@ describe('the takes’ readings', () => {
   });
   it('has each played note once with a reading per take, and the rest as unplayed', () => {
     const { notes, unplayed, takes, preferred: first } = base.readings;
-    const said = readingsSaid(layers);
-    assert.equal(notes.length, said.played);
-    assert.equal(unplayed.length, said.unplayed);
+    assert.equal(notes.length, 463);
+    assert.equal(unplayed.length, 26);
     assert.equal(notes.length + unplayed.length, layers.notes.length);
     assert.equal(new Set(notes.map(({ id }) => id)).size, notes.length);
     assert.equal(takes, layers.takes.length);
@@ -436,7 +423,7 @@ describe('the takes’ readings', () => {
     }
     assert.equal(notes.filter(({ note }) => note).length, roll.notes.length);
     assert.equal(notes.filter(({ note }) => !note).length, roll.graces.length);
-    assert.equal(unplayed.filter(({ double }) => double !== null).length, said.doubles);
+    assert.equal(unplayed.filter(({ double }) => double !== null).length, 18);
   });
   it('puts each reading on the page’s clock, from the take’s first note', () => {
     for (const note of base.readings.notes) {
@@ -473,138 +460,29 @@ describe('the takes’ readings', () => {
   });
 });
 
-describe('the captions', () => {
+describe('the stops’ panels', () => {
   const bars = described.roll.bars;
-  it('count each correction and the readings', () => {
-    // below the pp threshold, after the recording of 1913, as the parallel passage, within the chord
+  const link = (call: string): string => `https://mpmdesk.welte225.org/#${call}`;
+  const buttonsOf = (said: Said | null): (readonly [string, string])[] | null =>
+    said?.buttons.map(({ label, href }) => [label, href] as const) ?? null;
+  it('link the mapping and a few shifts at each correction, and the choice of take at the base text and the emulation', () => {
     assert.deepEqual(
-      steps.map((calls) => {
-        const { mappings, shifts, shifted, changes } = correctionSaid(layers, calls);
-        return [mappings.length, shifts, shifted, changes];
-      }),
+      steps.map((calls) => buttonsOf(correctionIdle(layers, calls, { bars }))),
       [
-        [0, 28, 72, [-10, -6, -5, -4, -2]],
-        [0, 2, 8, [-6]],
-        [0, 1, 1, [-4]],
-        [0, 6, 6, [-4, -2, -1]],
-      ],
-    );
-    assert.equal(correctionSaid(layers, ALL).shifted, 87);
-    // a mapping is counted by its points
-    assert.deepEqual(correctionSaid(remapped, [mapping.call]), {
-      mappings: [{ call: mapping.call, points: mapping.points }],
-      shifts: 0,
-      shifted: 0,
-      changes: [],
-      from: null,
-      to: null,
-    });
-    assert.deepEqual(readingsSaid(layers), {
-      played: 463,
-      agree: 163,
-      differ: 300,
-      in: { hole: 8, onset: 8, duration: 8, velocity: 297 },
-      unplayed: 26,
-      doubles: 18,
-    });
-  });
-  it('name the takes by the versions they emulate, or by preference', () => {
-    assert.deepEqual(names, ['R4', 'R1.1']);
-    assert.deepEqual(takeNames(layers, null), ['the preferred take', 'the other take']);
-  });
-  it('sum up each correction, linking the mapping and a few shifts; the choice of take goes with the base text and the emulation', () => {
-    const said = steps.map((calls, step) => correctionIdle(layers, calls, { bars, first: step === 0 }));
-    assert.deepEqual(
-      said.map(({ where }) => where),
-      [
-        '72 notes shifted in 28 places by −2 to −10. With it every modification is made: the roll as the performance is fitted to it.',
-        '8 notes shifted in 2 places by −6 (bar 6, beat 3.5 to bar 7, beat 1.5).',
-        '1 note shifted by −4 (bar 28, beat 3.5).',
-        '6 notes shifted in 6 places by −1 to −4.',
-      ],
-    );
-    const link = (call: string): string => `https://mpmdesk.welte225.org/#${call}`;
-    assert.deepEqual(
-      said.map(({ buttons }) => buttons.map(({ label, href }) => [label, href])),
-      [
-        [],
+        null,
         steps[1].map((call) => ['Velocity −6', link(call)]),
         steps[2].map((call) => ['Velocity −4', link(call)]),
-        [],
+        null,
       ],
     );
-    // where every loudness is mapped, the mapping says so, and the shifts are made after it
-    const map = correctionIdle(remapped, [mapping.call]);
-    assert.equal(map.where, 'Every loudness mapped (35 → 20, 54 → 46), before any shift.');
-    assert.deepEqual(
-      map.buttons.map(({ label, href }) => [label, href]),
-      [['The mapping', link(mapping.call)]],
-    );
-    assert.equal(
-      correctionIdle(remapped, steps[2], { bars }).where,
-      '1 note shifted after the mapping, by −4 (bar 28, beat 3.5).',
-    );
-    const choice = [
-      ['The choice of take', `https://mpmdesk.welte225.org/#${layers.corrections.choice?.call}`],
-    ];
-    for (const idle of [baseIdle, readingsIdle])
-      assert.deepEqual(
-        idle(layers, names).buttons.map(({ label, href }) => [label, href]),
-        choice,
-      );
+    assert.deepEqual(buttonsOf(correctionIdle(remapped, [mapping.call])), [
+      ['The mapping', link(mapping.call)],
+    ]);
+    assert.deepEqual(buttonsOf(choiceIdle(layers)), [
+      ['The choice of take', link(layers.corrections.choice?.call ?? '')],
+    ]);
   });
-  it('say what the base text is: the roll as read, each note as the preferred take reads it, but where a choice takes the other’s', () => {
-    assert.equal(
-      baseIdle(layers, names).where,
-      'The roll as it was read, before any modification: 463 notes as R4 reads them, but the loudness of 53 notes and the onset and length of 3 notes as R1.1 reads them.',
-    );
-    assert.match(
-      readingsIdle(layers, names).where,
-      /^As emulated, R4 and R1\.1 read 463 notes: 163 alike, 300 otherwise /,
-    );
-  });
-  it('say how far the takes agree, and how each reads a note, linking its hole', () => {
-    const idle = readingsIdle(layers, names);
-    assert.equal(
-      idle.where,
-      'As emulated, R4 and R1.1 read 463 notes: 163 alike, 300 otherwise (loudness 297, hole 8, onset 8, length 8); 26 the roll does not play.',
-    );
-    assert.match(
-      readingsIdle(layers, takeNames(layers, null)).where,
-      /^As emulated, the preferred take and the other take read /,
-    );
-    const differing = roll.notes.find((note) => layerOf.get(note.id)?.differs.includes('velocity'));
-    const alike = roll.notes.find((note) => layerOf.get(note.id)?.choice === 'agree');
-    const twoHoles = roll.notes.find((note) => layerOf.get(note.id)?.differs.includes('hole'));
-    assert.ok(differing && alike && twoHoles);
-    const said = readNote(named(differing, bars), layerAt(differing.id), names);
-    assert.match(
-      said.where,
-      /R4 reads velocity \d+ \(taken\), R1\.1 reads velocity \d+ \(set aside\)\. They differ in how loud/,
-    );
-    assert.deepEqual(
-      said.tip.map(([name]) => name),
-      ['R4', 'R1.1'],
-    );
-    // a note whose loudness a choice takes from the other take than its timing
-    const parted = roll.notes.find((note) => note.id === 'n1nv0ztz');
-    assert.ok(parted);
-    assert.match(
-      readNote(named(parted, bars), layerAt(parted.id), names).where,
-      /: R4 reads velocity 41 \(its onset and length taken\), R1\.1 reads velocity 53 \(its loudness taken\)\./,
-    );
-    const same = readNote(named(alike, bars), layerAt(alike.id), names);
-    assert.match(same.where, /: R4 and R1\.1 read it alike, velocity \d+, \d+ ms long\.$/);
-    assert.deepEqual(same.tip[1], ['R1.1', 'the same']);
-    assert.equal(readNote(named(alike, bars), layerAt(alike.id), names).buttons.length, 1);
-    const holes = readNote(named(twoHoles, bars), layerAt(twoHoles.id), names).buttons;
-    assert.deepEqual(
-      holes.map(({ label }) => label),
-      ['The hole R4 reads', 'The hole R1.1 reads'],
-    );
-    for (const { href } of holes) assert.match(href, /^https:\/\/welte225\.org\/symbol_[0-9a-f]{8}$/);
-  });
-  it('head what is said of a correction with its text', () => {
+  it('hold the work file’s text for the choice of take, a correction’s only in the bubble, and no words of their own', () => {
     const { choice } = layers.corrections;
     const hull = base.corrected.shifts[0];
     const step = (text: string, call: string): unknown => ({
@@ -628,26 +506,14 @@ describe('the captions', () => {
       }).map((remark) => [remark.calls[0], remark]),
     );
     const textOf = (call: string): Remark | undefined => texts.get(call);
-
-    const idle = correctionIdle(layers, steps[0], { textOf });
-    assert.deepEqual(
-      [idle.said, idle.where],
-      ['Differenzierung unterhalb der pp-Schwelle', correctionIdle(layers, steps[0]).where],
-    );
-    assert.equal(correctionIdle(layers, steps[0]).said, '');
-    const takes = readingsIdle(layers, names, textOf);
-    assert.equal(takes.said, 'Dynamisch differenzierte Fassung (R4) als Grundlage');
-
+    assert.equal(correctionIdle(layers, steps[0]), null);
+    assert.equal(correctionIdle(layers, steps[1])?.said, '');
+    assert.equal(choiceIdle(layers, textOf)?.said, 'Dynamisch differenzierte Fassung (R4) als Grundlage');
+    assert.equal(choiceIdle(layers)?.said, '');
     // the corrections' texts the page reads: that of the notes below the pp threshold
     assert.equal(
       described.corrections.get(hull.shift.call)?.text,
       'Differenzierung unterhalb der pp-Schwelle',
-    );
-  });
-  it('name a symbol by the first eight characters of its id', () => {
-    assert.equal(
-      symbolIri('symbol_0d980541-1111-2222-3333-444444444444'),
-      'https://welte225.org/symbol_0d980541',
     );
   });
 });

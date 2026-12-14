@@ -28,25 +28,21 @@ function inOneRow(calls: HTMLElement): () => void {
   return more;
 }
 
-/** A panel's elements: the panel, the name in it, and its row of buttons. */
-export interface IdeaPanel {
+/** A panel's elements: the panel, the words in it, and its row of buttons. */
+export interface Panel {
   readonly panel: HTMLElement;
   readonly said: HTMLElement;
   readonly calls: HTMLElement;
 }
-/** The stop's panel has room for a sentence as well. */
-export interface StopPanel extends IdeaPanel {
-  readonly where: HTMLElement;
-}
 
 export class Panels {
-  readonly #idea: IdeaPanel;
-  readonly #stop: StopPanel;
+  readonly #idea: Panel;
+  readonly #stop: Panel;
   readonly #moreOfIdea: () => void;
   readonly #moreOfStop: () => void;
   #going: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(idea: IdeaPanel, stop: StopPanel, view: Pick<RollView, 'line' | 'lineAt' | 'chosen'>) {
+  constructor(idea: Panel, stop: Panel, view: Pick<RollView, 'line' | 'lineAt' | 'chosen'>) {
     this.#idea = idea;
     this.#stop = stop;
     this.#moreOfIdea = inOneRow(idea.calls);
@@ -84,7 +80,7 @@ export class Panels {
     }
   }
 
-  /** Show what is said of the stop, or of what is pointed at there; with null, nothing. */
+  /** Show the stop's text and buttons; with null, nothing. */
   showStop(said: Said | null): void {
     this.#stop.panel.hidden = !said;
     if (!said) return;

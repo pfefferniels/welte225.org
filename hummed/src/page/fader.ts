@@ -57,8 +57,6 @@ export interface Stop {
    * the other, and the roll text. Its stops are places in it, without a tick.
    */
   readonly region?: boolean;
-  /** Whether it is named on the track over its place, within its group: the versions, by their sigla. */
-  readonly named?: boolean;
   readonly shows: Shows;
 }
 
@@ -138,7 +136,7 @@ export const STOPS: readonly Stop[] = [
   })),
   { key: 'base-text', label: 'Base Text', group: ROLL_TEXT, shows: { the: 'base' }, region: true },
   { key: 'emulation', label: 'Emulation', group: ROLL_TEXT, shows: { the: 'emulated' }, region: true },
-  // each take's version, of the roll's text too, named on the track by its siglum
+  // each take's version, of the roll's text too; the bubble names it by its siglum
   ...VERSIONS.flatMap((siglum, place): Stop[] =>
     TAKEN.includes(siglum)
       ? [
@@ -147,7 +145,6 @@ export const STOPS: readonly Stop[] = [
             label: siglum,
             group: ROLL_TEXT,
             region: true,
-            named: true,
             shows: { the: 'version', siglum, place },
           },
         ]

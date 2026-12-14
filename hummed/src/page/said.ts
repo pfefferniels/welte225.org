@@ -1,7 +1,6 @@
-// What the page says in its panels and its tip (`Said`): a name, at most one sentence, and a button
-// for each call of the reconstruction it comes of, opening MPM Desk there. This makes it for an idea
-// and for a note as the MPM renders it, and puts it into the page; base-said.ts and versions-said.ts
-// make it for the stops past the ideas.
+// What the page's panels hold (`Said`): words, and a button for each call of the reconstruction they
+// come of, opening MPM Desk there. This makes it for an idea and puts it into the page; base-said.ts
+// makes it for the stops past the ideas, of the work file's own texts.
 import {
   CORRECTIONS,
   INSTRUCTION_KINDS,
@@ -10,10 +9,9 @@ import {
   type Instruction,
   type InstructionKind,
 } from '../shared/instructions.ts';
-import { clamp } from './geometry.ts';
 import { stretch, where, type Bar } from './piece.ts';
 import { nameOf } from './staff.ts';
-import type { Marked, RollNote } from './types.ts';
+import type { Marked } from './types.ts';
 
 /** A button: what it is listed under (a dimension of the performance, or ''), its words, where it opens. */
 export interface Button {
@@ -23,20 +21,11 @@ export interface Button {
   readonly title: string;
 }
 
-/** What is said: a name, a sentence, buttons, and lines for the tip beside the pointer. */
+/** What a panel holds: words, buttons, and where an idea is about, for the words' title. */
 export interface Said {
   readonly said: string;
-  readonly where: string;
   readonly buttons: readonly Button[];
-  /** The tip's lines: a label and what it is. */
-  readonly tip: readonly (readonly [string, string])[];
-  /** Where it is, in short, for the tip; a note of the roll says its own. */
   readonly at?: string;
-  /**
-   * The tip's head where it is not the name: a shift's label over its numbers, also for a note it
-   * changes.
-   */
-  readonly head?: { readonly name: string; readonly at: string };
 }
 
 /** The dimensions the calls are listed under (shared/instructions.ts), in order, the corrections last. */
@@ -86,24 +75,21 @@ export function remarkSaid(
     .sort((a, b) => rowOf(a).order - rowOf(b).order || a.from - b.from);
   return {
     said: marked.remark.text,
-    where: '',
     at: whereOf(marked, bars),
     buttons: wrote.map((instruction) =>
       callButton(rowOf(instruction).name, instruction.label, instruction.id),
     ),
-    tip: [],
   };
 }
 
-/** Put what is said into a panel: the name, the sentence where it has room for one, the buttons grouped. */
+/** Put what is said into a panel: the words, the buttons grouped. */
 export function putSaid(
-  line: { readonly said: HTMLElement; readonly where?: HTMLElement; readonly calls: HTMLElement },
-  { said, where: sentence, buttons, at }: Said,
+  line: { readonly said: HTMLElement; readonly calls: HTMLElement },
+  { said, buttons, at }: Said,
 ): void {
   line.said.textContent = said;
   // the roll shows where an idea is; its title says it too
-  line.said.title = at && sentence === '' ? `${said} (${at})` : said;
-  if (line.where) line.where.textContent = sentence;
+  line.said.title = at ? `${said} (${at})` : said;
   const groups: HTMLElement[] = [];
   let last: string | null = null;
   for (const { under, label, href, title } of buttons) {
@@ -129,44 +115,4 @@ export function putSaid(
   }
   line.calls.replaceChildren(...groups);
   line.calls.scrollLeft = 0;
-}
-
-/** A note's name and its place in short, for the tip. */
-export const headOf = (note: RollNote, bars: readonly Bar[]): { name: string; at: string } => ({
-  name: nameOf(note),
-  at: `${where(bars, note.date)}, ${handOf(note.part)}`,
-});
-
-/**
- * Show the tip beside the pointer: a name and place, and lines under them; `frame` is what it stays
- * within.
- */
-export function putTip(
-  tip: HTMLElement,
-  frame: { readonly gutter: number; readonly width: number; readonly height: number },
-  { name, at }: { readonly name: string; readonly at: string },
-  lines: readonly (readonly [string, string])[],
-  x: number,
-  y: number,
-): void {
-  const head = document.createElement('div');
-  const bold = document.createElement('b');
-  bold.textContent = name;
-  head.append(bold, at === '' ? '' : `, ${at}`);
-  tip.replaceChildren(
-    head,
-    ...lines.map(([label, text]) => {
-      const row = document.createElement('div');
-      const key = document.createElement('span');
-      key.className = 'k';
-      key.textContent = label;
-      row.append(key, text);
-      return row;
-    }),
-  );
-  tip.hidden = false;
-  const left = clamp(x + 14, frame.gutter, frame.width - tip.offsetWidth - 8);
-  const top = y + 16 + tip.offsetHeight > frame.height ? y - tip.offsetHeight - 10 : y + 16;
-  tip.style.left = `${left}px`;
-  tip.style.top = `${top}px`;
 }

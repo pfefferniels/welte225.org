@@ -195,7 +195,6 @@ describe('the chosen idea’s panel line', () => {
     for (const marked of described.marked) {
       const said = remarkSaid(marked, bars, instructions);
       assert.equal(said.said, marked.remark.text);
-      assert.equal(said.where, '');
       assert.ok(said.at);
       assert.equal(said.buttons.length, marked.remark.calls.length, marked.remark.text);
       assert.deepEqual(

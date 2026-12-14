@@ -38,7 +38,7 @@ import { Panels } from './panels.ts';
 import { createPassagePlayer, type PassagePlayer } from './passage.ts';
 import { Pictures } from './pictures.ts';
 import { RollView } from './roll.ts';
-import { remarkSaid, type Said } from './said.ts';
+import { remarkSaid } from './said.ts';
 import { silentPlayer } from './sound.ts';
 import { Track } from './track.ts';
 import { Transport } from './transport.ts';
@@ -57,14 +57,12 @@ const ui = {
   roll: element('roll', HTMLCanvasElement),
   scroll: element('scroll', HTMLElement),
   spacer: element('spacer', HTMLElement),
-  tip: element('tip', HTMLElement),
   loading: element('loading', HTMLElement),
   line: element('line', HTMLElement),
   said: element('said', HTMLElement),
   calls: element('calls', HTMLElement),
   caption: element('caption', HTMLElement),
   noteSaid: element('note-said', HTMLElement),
-  where: element('where', HTMLElement),
   noteCalls: element('note-calls', HTMLElement),
   controls: element('controls', HTMLElement),
   fader: element('fader', SVGSVGElement),
@@ -102,8 +100,8 @@ const player: PassagePlayer = new URLSearchParams(location.search).has('silent')
 let instructions = new Map<string, Instruction>();
 /** The stop the fader is nearest: at first the last, the earliest version. */
 let stop = LAST;
-/** What was pointed at last past the ideas: the stop's panel speaks of it. */
-let noted: Pointed | null = null;
+/** What the pointer is on past the ideas: the roll brings it out, and a correction there is heard. */
+let pointing: Pointed | null = null;
 const atIdeas = (): boolean => STOPS[stop].shows.the === 'ideas';
 
 const beneath = new Under(
@@ -116,7 +114,7 @@ const beneath = new Under(
 
 const panels = new Panels(
   { panel: ui.line, said: ui.said, calls: ui.calls },
-  { panel: ui.caption, said: ui.noteSaid, where: ui.where, calls: ui.noteCalls },
+  { panel: ui.caption, said: ui.noteSaid, calls: ui.noteCalls },
   view,
 );
 const lines = new LineLevels(player, view);
@@ -146,8 +144,6 @@ const audition = new Audition({
   free: () => transport.unlocked && transport.state === 'stopped',
   changed: () => {
     view.heard = audition.heard;
-    input.retell();
-    showFocus();
   },
 });
 
@@ -190,25 +186,25 @@ function showStatus(): void {
   else ui.status.textContent = '';
 }
 
-/** What is said past the ideas of what is pointed at there, or of the stop. */
-function saidOf(on: Pointed | null): Said | null {
-  return beneath.said(stop, on);
-}
-
-/** The panels: of the chosen idea, and of the stop or of what is pointed at there. */
+/** The panels: of the chosen idea, and the stop's text and buttons. */
 function showFocus(): void {
   const marked = described ? view.chosen : null;
   panels.showIdea(marked && described ? remarkSaid(marked, described.piece.bars, instructions) : null);
-  // the note last pointed at is spoken of until another is, or the fader goes on
-  panels.showStop((noted ? saidOf(noted) : null) ?? saidOf(null));
-  // the hole of a version that the panel speaks of stays outlined, the hull of a shift or of a
-  // version's change emphasized
-  view.pointAtVersions(
-    noted && 'kind' in noted && noted.kind === 'hole' ? noted.id : null,
-    beneath.changeOf(stop, noted),
-  );
-  view.shift = beneath.shiftOf(stop, noted);
+  panels.showStop(beneath.said(stop));
+  showPointed();
   showStatus();
+}
+
+/**
+ * What the pointer is on past the ideas, brought out: a version's hole outlined, with the others of
+ * the change it is of; a shift's hull emphasized.
+ */
+function showPointed(): void {
+  view.pointAtVersions(
+    pointing && 'kind' in pointing && pointing.kind === 'hole' ? pointing.id : null,
+    beneath.changeOf(stop, pointing),
+  );
+  view.shift = beneath.shiftOf(stop, pointing);
 }
 
 /* ---------- the layout ---------- */
@@ -279,7 +275,7 @@ ui.info.addEventListener(
 /** Choose an idea and play its passage, or with null let go of the one chosen. */
 function choose(marked: Marked | null): void {
   const before = view.chosen;
-  noted = null;
+  pointing = null;
   view.choose(marked);
   view.stand(marked ? standingTo(marked) : null);
   if (marked) own.prepare();
@@ -308,23 +304,20 @@ const input = new RollInput(ui, view, {
   leaveLine: (ms) => {
     transport.leaveLine(ms);
   },
-  said: saidOf,
-  note: (on) => {
-    if (noted?.id === on.id) return;
-    noted = on;
-    showFocus();
-  },
   over: (on) => {
     audition.want(on && beneath.shiftOf(stop, on));
+    if (on === pointing) return;
+    pointing = on;
+    showPointed();
   },
   tapped: (on) => beneath.shiftOf(stop, on) !== null || beneath.changeOf(stop, on) !== null,
   opens: (on) => beneath.linkOf(stop, on),
   escape: () => {
-    // first the note spoken of, then the idea
-    if (noted) {
-      noted = null;
+    // first what is pointed at, then the idea
+    if (pointing) {
+      pointing = null;
       audition.stop();
-      showFocus();
+      showPointed();
     } else if (view.chosen) choose(null);
   },
   toggle: () => {
@@ -399,12 +392,12 @@ function moved(place: number): void {
   // what a stop shows is made or asked for once the fader is on its way there
   beneath.want(STOPS[stage.left.stop].shows);
   if (place > stage.left.stop) beneath.want(STOPS[stage.right.stop].shows);
-  // on the way from one version to another the changes made are another's: what is pointed at
-  // speaks of them, and the roll is framed for them as they are made
+  // on the way from one version to another the changes made are another's: a hole pointed at
+  // brings out the change it is of there
   const changed = changedAt(stage.rests);
   if (changed !== beneath.changed) {
     beneath.changed = changed;
-    if (noted) showFocus();
+    if (pointing) showPointed();
   }
   showNote(stage);
   lines.showPlayed(true);
@@ -451,7 +444,7 @@ function settled(next: number): void {
   }, RESTING);
   if (next === stop) return;
   stop = next;
-  noted = null;
+  pointing = null;
   showOwn(false);
   // the page's own address with the stop's key: a bare #key would be read against the base, /hummed/
   const here = location.pathname + location.search;

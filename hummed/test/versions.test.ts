@@ -1,6 +1,6 @@
 // The versions of the roll on the fader's line after the emulation (page/versions.ts): their holes
 // on the page's clock and what changed from each to the next; where the roll lies on the sheet and
-// how a moved hole's arrows are drawn (holes.ts); and what is said of them (versions-said.ts).
+// how a moved hole's arrows are drawn (holes.ts); and where a hole opens in Roll Desk (layers/scan.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -10,8 +10,8 @@ import { VERSIONS } from '../src/page/fader.ts';
 import { bandOf, COME, GO, KEYS, MIDDLE, MOVE, presenceOf, TRACKS } from '../src/page/holes.ts';
 import { layersOf } from '../src/page/layers/layers.ts';
 import { isIn, lineTo, rollsFrom } from '../src/page/layers/read.ts';
-import { changeSaid, entityIri, motivationOf, rollDeskUrl } from '../src/page/versions-said.ts';
-import { movesOf, spanOf, takesAlong, timelineOf, type Change, type Hole } from '../src/page/versions.ts';
+import { rollDeskUrl } from '../src/page/layers/scan.ts';
+import { movesOf, spanOf, takesAlong, timelineOf, type Hole } from '../src/page/versions.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
@@ -287,44 +287,10 @@ describe('a change as it is made', () => {
   });
 });
 
-describe('what is said at the versions', () => {
-  const { bars } = described.piece;
-  it('opens a hole in Roll Desk at its symbol', () => {
+describe('a hole clicked at the versions', () => {
+  it('opens in Roll Desk at its symbol', () => {
     const hole = r4.changes[0].added[0] ?? r4.changes[0].removed[0];
     assert.equal(rollDeskUrl(hole.symbol.id), `https://rolldesk.welte225.org/${hole.symbol.id}`);
     assert.equal(rollDeskUrl('a b/c'), 'https://rolldesk.welte225.org/a%20b%2Fc');
-  });
-  it('says of a change why it was made, in the edition’s words where it has them, where it is and what it did', () => {
-    const worded = r4.changes.find((change) =>
-      Object.hasOwn(timeline.motivations, change.edit.motivation ?? ''),
-    );
-    assert.ok(worded);
-    const said = changeSaid(worded, timeline, bars);
-    assert.equal(said.said, motivationOf(worded, timeline));
-    assert.equal(said.said, timeline.motivations[worded.edit.motivation ?? '']);
-    assert.match(said.where, /^bar \d+.*: \d+ holes? (added|taken away|moved).* \(.+\), by an edit of R4\.$/);
-    assert.deepEqual(
-      said.buttons.map(({ label, href }) => [label, href]),
-      [['The edit of R4', entityIri(worded.edit.id)]],
-    );
-    assert.deepEqual(said.tip[0], ['edit', 'R4']);
-    // one said only to be technical
-    const technical = r4.changes.find((change) => change.edit.motivation?.endsWith('/technical'));
-    assert.ok(technical);
-    assert.equal(changeSaid(technical, timeline, bars).said, 'A technical change');
-  });
-  it('says of a change undone that it was the earlier version’s own', () => {
-    const undone = r2.changes.find((change) => change.undone);
-    assert.ok(undone);
-    const said = changeSaid(undone, timeline, bars);
-    assert.match(said.where, /by an edit of R1\.1’s own, which the later version lacks\.$/);
-    assert.deepEqual(said.tip[0], ['edit', 'R1.1’s, undone']);
-  });
-  it('names what an expression hole does in words', () => {
-    const expression = (change: Change): boolean =>
-      [...change.added, ...change.removed].some((hole) => !hole.key && hole.symbol.type !== undefined);
-    const change = r4.changes.find(expression);
-    assert.ok(change);
-    assert.match(changeSaid(change, timeline, bars).where, /\((.+, )?[a-z]+( [a-z]+)+(, .+)?\)/);
   });
 });

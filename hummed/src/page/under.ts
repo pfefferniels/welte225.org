@@ -1,5 +1,5 @@
-// What the stops past the ideas show, as the page comes to have it, what is said there, and what is
-// heard of a shift of the corrections. The layers (layers/) are made of the texts the page has, when
+// What the stops past the ideas show, as the page comes to have it, the work file's texts and desk
+// buttons there, where a click opens, and what is heard of a shift of the corrections. The layers (layers/) are made of the texts the page has, when
 // it is idle or the fader leaves the ideas, whichever comes first; the rolls' file is fetched when
 // the fader first goes past the corrections, or at once where the page opens past them, for the
 // names of the takes' versions and for the versions' holes (versions.ts). Nothing is waited for: a
@@ -7,45 +7,22 @@
 import { fetched } from '../shared/files.ts';
 import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
-import {
-  baseIdle,
-  correctionIdle,
-  named,
-  namedGrace,
-  readingsIdle,
-  readNote,
-  takeNames,
-  unplayedNote,
-  type TextOf,
-} from './base-said.ts';
+import { choiceIdle, correctionIdle, type TextOf } from './base-said.ts';
 import { baseOf, callsOfSteps, heardOf, innermost, type Base, type Hulled, type Struck } from './base.ts';
 import { CORRECTED, STEPS, STOPS, VERSIONS, type Shows } from './fader.ts';
 import { layersOf } from './layers/layers.ts';
 import { rollsFrom } from './layers/read.ts';
+import { rollDeskUrl } from './layers/scan.ts';
 import type { LayerNote, Layers, Rolls } from './layers/types.ts';
-import { where } from './piece.ts';
 import type { RollView } from './roll.ts';
 import type { Said } from './said.ts';
-import { nameOf } from './staff.ts';
 import type { RollNote, Thing } from './types.ts';
-import { changeSaid, rollDeskUrl } from './versions-said.ts';
 import { timelineOf, type Change, type Timeline } from './versions.ts';
 
 /** What is pointed at past the ideas: a note of the roll, or something else drawn there. */
 export type Pointed = RollNote | Thing;
 
 const isThing = (pointed: Pointed): pointed is Thing => 'kind' in pointed;
-
-/**
- * Whether a note is other than the rest at a stop, and so spoken of: at the base text where it is
- * not as the preferred take reads it, at the emulation where the takes read it otherwise or one
- * alone plays it. Of a note like the rest nothing is said.
- */
-function otherwise(layer: LayerNote, shows: Shows['the'], preferred: number): boolean {
-  const played = layer.readings.filter((reading) => reading !== null).length;
-  if (shows === 'emulated') return played < 2 || layer.differs.length > 0;
-  return played < 2 || layer.base !== preferred || layer.velocityFrom !== preferred;
-}
 
 /** How long after a failed fetch the rolls are asked for again, if still wanted. */
 const AGAIN: Ms = 15000;
@@ -86,7 +63,7 @@ export class Under {
   readonly #textOf: TextOf = (call) => this.#described?.corrections.get(call);
 
   /**
-   * `changed` is told when what is said may have changed; `labelOf` is a call's label, where the
+   * `changed` is told when what a stop shows may have changed; `labelOf` is a call's label, where the
    * page has one.
    */
   constructor(
@@ -129,6 +106,7 @@ export class Under {
       this.#base = baseOf(d.roll, all, d.laid.dateAt, this.#steps);
       this.#view.base = this.#base;
       this.#wantTimeline();
+      this.#changed();
     } catch (error) {
       console.warn('What the piece rests on could not be read.', error);
       this.#texts = null;
@@ -190,10 +168,20 @@ export class Under {
     return this.#timeline?.holes.at(place)?.get(pointed.id)?.edit.id ?? null;
   }
 
-  /** Where what is clicked opens: at a version, a hole in Roll Desk, at its symbol; anything else nowhere. */
+  /**
+   * Where what is clicked opens: Roll Desk, at a hole of a version, or at the hole a note or a grace
+   * note of the base text or the emulation is read from; anything else nowhere.
+   */
   linkOf(stop: number, pointed: Pointed | null): string | null {
-    if (STOPS[stop].shows.the !== 'version' || !pointed || !isThing(pointed)) return null;
-    return pointed.kind === 'hole' ? rollDeskUrl(pointed.id) : null;
+    const { the } = STOPS[stop].shows;
+    if (!pointed) return null;
+    if (the === 'version')
+      return isThing(pointed) && pointed.kind === 'hole' ? rollDeskUrl(pointed.id) : null;
+    if ((the !== 'base' && the !== 'emulated') || (isThing(pointed) && pointed.kind !== 'grace')) return null;
+    const layer = this.#layers?.notes.get(pointed.id);
+    const base = layer?.base ?? null;
+    const symbol = layer && base !== null ? layer.readings[base]?.symbol : undefined;
+    return symbol ? rollDeskUrl(symbol) : null;
   }
 
   /** A shift's stretch, by its call, each note without the shift and with it; null until it is drawn. */
@@ -225,67 +213,18 @@ export class Under {
   }
 
   /**
-   * What is said at a stop past the ideas, of the stop or of what is pointed at there; null at the
-   * inner voice and the ideas, and where nothing is said of what is pointed at.
+   * What a stop's panel holds: at a correction's stop its buttons into MPM Desk, at the Base Text and
+   * the Emulation the choice of take's text and button; nothing elsewhere, nor where there is none.
    */
-  said(stop: number, pointed: Pointed | null): Said | null {
-    const d = this.#described;
-    const { shows } = STOPS[stop];
+  said(stop: number): Said | null {
     const layers = this.#layers;
-    if (!d || !layers || shows.the === 'ideas' || shows.the === 'inner') return null;
-    const { bars } = d.piece;
-    if (shows.the === 'version') {
-      const line = this.#timeline;
-      if (!line) {
-        const waits = this.#failed
-          ? 'The rolls could not be fetched: the takes’ readings stay where the holes would be.'
-          : 'Reading the rolls …';
-        return pointed ? null : { said: STOPS[stop].label, where: waits, buttons: [], tip: [] };
-      }
-      // of a version as such nothing is said
-      if (!pointed) return null;
-      // a hole the version made here did not change is like the rest: nothing is said of it
-      const change = this.changeOf(stop, pointed);
-      const made = change === null ? undefined : line.changes.at(this.changed ?? -1)?.get(change);
-      return made ? changeSaid(made, line.all, bars) : null;
-    }
-    const names = takeNames(layers.all, this.#rolls);
-    const preferred = Math.max(
-      0,
-      layers.all.takes.findIndex((take) => take.preferred),
-    );
-    if (!pointed)
-      return shows.the === 'corrected'
-        ? correctionIdle(layers.all, this.#steps[stop - CORRECTED] ?? [], {
-            bars,
-            first: stop === CORRECTED,
-            textOf: this.#textOf,
-            labelOf: this.#labelOf,
-          })
-        : shows.the === 'base'
-          ? baseIdle(layers.all, names, this.#textOf)
-          : readingsIdle(layers.all, names, this.#textOf);
-    const layer = layers.notes.get(pointed.id);
-    if (!isThing(pointed)) {
-      // at a correction's stop nothing is said of a note or a shift: what a shift changed is written
-      // beside its notes, and pointing at it plays its stretch
-      if (!layer || shows.the === 'corrected') return null;
-      return otherwise(layer, shows.the, preferred) ? readNote(named(pointed, bars), layer, names) : null;
-    }
-    if (pointed.kind === 'grace') {
-      // no correction names a grace note: what is said of it is how the takes read it
-      const grace = this.#base?.readings.notes.find((one) => one.id === pointed.id);
-      return grace && layer && otherwise(layer, shows.the, preferred)
-        ? readNote(namedGrace(grace.written, grace.date, bars), layer, names)
-        : null;
-    }
-    if (pointed.kind !== 'unplayed') return null;
-    const unplayed = this.#base?.readings.unplayed.find((one) => one.id === pointed.id);
-    if (!unplayed) return null;
-    const twin = d.roll.notes.find((note) => note.id === unplayed.double);
-    return unplayedNote(
-      { name: nameOf(unplayed.written), place: where(bars, unplayed.date) },
-      twin ? named(twin, bars) : null,
-    );
+    const { the } = STOPS[stop].shows;
+    if (!layers) return null;
+    if (the === 'corrected')
+      return correctionIdle(layers.all, this.#steps[stop - CORRECTED] ?? [], {
+        bars: this.#described?.piece.bars ?? [],
+        labelOf: this.#labelOf,
+      });
+    return the === 'base' || the === 'emulated' ? choiceIdle(layers.all, this.#textOf) : null;
   }
 }

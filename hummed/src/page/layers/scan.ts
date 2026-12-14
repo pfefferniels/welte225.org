@@ -6,9 +6,13 @@
 import type { EditionCopy, Hole } from './edition.ts';
 import type { AxisMm, Copy, OwnMm, Px, Scan, Track } from './types.ts';
 
-/** Roll Desk, which serves the scans the edition names by a path of its own. */
-/** Where Roll Desk is served: the edition's entities open there at their ids. */
+/**
+ * Where Roll Desk is served: it serves the scans the edition names by a path of its own, and opens
+ * the edition's entities at their ids.
+ */
 export const ROLL_DESK = 'https://rolldesk.welte225.org';
+/** A symbol of the edition, a hole of the roll, opened in Roll Desk by its id. */
+export const rollDeskUrl = (id: string): string => `${ROLL_DESK}/${encodeURIComponent(id)}`;
 
 /**
  * The scans' resolution where the edition states none: Stanford's scanner's, which the edition's mm

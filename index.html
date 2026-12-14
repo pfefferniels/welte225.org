@@ -99,27 +99,8 @@
         color: var(--muted);
         background: var(--roll);
       }
-      .loading[hidden],
-      .tip[hidden] {
+      .loading[hidden] {
         display: none;
-      }
-      .tip {
-        position: absolute;
-        z-index: 2;
-        pointer-events: none;
-        max-width: 300px;
-        padding: 0.4rem 0.6rem;
-        border-radius: 4px;
-        background: var(--fg);
-        color: var(--bg);
-        font-size: 12px;
-        line-height: 1.4;
-        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
-      }
-      .tip .k {
-        display: inline-block;
-        min-width: 3.9rem;
-        opacity: 0.65;
       }
 
       /* the info card scrolls where the window is short */
@@ -284,9 +265,6 @@
         font-weight: 600;
         font-size: 15px;
       }
-      .where {
-        color: var(--muted);
-      }
       /* the chosen idea's words stand on the roll: its buttons have them for screen readers only */
       .line .said {
         position: absolute;
@@ -297,7 +275,6 @@
         white-space: nowrap;
       }
       .said:empty,
-      .where:empty,
       .calls:empty {
         display: none;
       }
@@ -394,7 +371,6 @@
         ></canvas>
         <div class="spacer" id="spacer"></div>
       </div>
-      <div class="tip" id="tip" hidden></div>
       <p class="loading" id="loading" role="status">Loading the roll …</p>
     </main>
 
@@ -406,7 +382,7 @@
       </button>
     </span>
 
-    <!-- the stop's panel: what it shows, or what is pointed at there -->
+    <!-- the stop's panel: the work file's text for it, and its buttons -->
     <section
       id="caption"
       class="panel caption"
@@ -416,7 +392,6 @@
     >
       <p>
         <span class="said" id="note-said"></span>
-        <span class="where" id="where"></span>
       </p>
       <div class="calls" id="note-calls"></div>
     </section>

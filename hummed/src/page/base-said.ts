@@ -1,26 +1,12 @@
-// What is said at the corrections', Base Text and Emulation stops: what a correction comes to; which
-// take the base text follows; how far the takes' emulations agree, and how each reads a note. A
-// correction's text, where it has one, heads what is said of it. A call's button opens MPM Desk at
-// it, a hole's opens the hole on the site.
-import type { Ticks } from '../shared/units.ts';
-import { correctionSaid, readingsSaid } from './base.ts';
-import type { Difference, LayerNote, Layers, Reach, Reading, Rolls } from './layers/types.ts';
+// What the panel holds at the corrections', Base Text and Emulation stops: a button into MPM Desk at
+// each call it is about, and at Base Text and Emulation the work file's text of the choice of take (a
+// correction's own text names its stop, in the bubble under the fader's thumb). The page says nothing
+// of its own there: what the reconstruction did is drawn on the roll.
+import type { Layers, Reach } from './layers/types.ts';
 import { where, type Bar } from './piece.ts';
 import type { Remark } from './remarks.ts';
-import { callButton, handOf, plural, type Button, type Said } from './said.ts';
-import { nameOf, type Spelled } from './staff.ts';
-import type { RollNote } from './types.ts';
+import { callButton, plural, type Said } from './said.ts';
 
-/** A symbol of the edition's address on the site: its id up to the first eight digits of its UUID. */
-export const symbolIri = (symbol: string): string =>
-  `https://welte225.org/${symbol.replace(/^((?:symbol_)?[0-9a-f]{8}).*$/, '$1')}`;
-/** The button of a hole of the roll, opening it on the site. */
-const holeButton = (label: string, symbol: string): Button => ({
-  under: '',
-  label,
-  href: symbolIri(symbol),
-  title: `${symbolIri(symbol)}: open this hole of the roll`,
-});
 const CHOICE = 'The choice of take';
 
 /** A correction's text, by its call, where it has one. */
@@ -29,21 +15,8 @@ const untold: TextOf = () => undefined;
 
 const figure = (value: number): string => String(Math.round(value * 10) / 10);
 const signed = (value: number): string => (value < 0 ? `−${figure(-value)}` : `+${figure(value)}`);
-const pointsOf = (points: readonly (readonly [number, number])[]): string =>
-  points.map(([from, to]) => `${from} → ${to}`).join(', ');
 
-/**
- * The takes' names: the sigla of the versions they emulate, once the rolls are read; else which is
- * preferred.
- */
-export function takeNames(layers: Layers, rolls: Pick<Rolls, 'versions'> | null): string[] {
-  return layers.takes.map(
-    (take) =>
-      rolls?.versions.find(({ id }) => id === take.version)?.siglum ??
-      (take.preferred ? 'the preferred take' : 'the other take'),
-  );
-}
-
+/** Where a call reaches, for its button's title. */
 const reachOf = (reach: Reach, bars: readonly Bar[]): string =>
   reach.kind === 'named'
     ? `${plural(reach.ids.length, 'note')} named`
@@ -53,232 +26,47 @@ const reachOf = (reach: Reach, bars: readonly Bar[]): string =>
         ? where(bars, reach.from)
         : `${where(bars, reach.from)} to ${where(bars, reach.to)}`;
 
-/** Whether the reconstruction maps every note's loudness, which every shift is made after. */
-const afterMapping = ({ corrections }: Layers): boolean =>
-  corrections.mappings.some(({ reach }) => reach.kind === 'piece');
-
-/** The most shifts a correction's stop has a button for each of; for more, their hulls have them. */
+/** The most shifts a correction's stop has a button for each of; for more, none. */
 const BUTTONED = 3;
 
 /**
- * What a correction comes to at its stop (its step's `calls`), headed by its text: every loudness
- * mapped, or so many notes shifted (after the mapping, where the reconstruction has one), by how
- * much, and for a few shifts where. At
- * the first of them (`first`), every modification is made. A shift's button has the call's label where
- * the page has one (`labelOf`).
+ * A correction's stop: a button for its mapping or for each of a few shifts, with the call's label
+ * where the page has one (`labelOf`); null where it has none.
  */
 export function correctionIdle(
   layers: Layers,
   calls: readonly string[],
   {
     bars = [],
-    first = false,
-    textOf = untold,
     labelOf = () => undefined,
   }: {
     readonly bars?: readonly Bar[];
-    readonly first?: boolean;
-    readonly textOf?: TextOf;
     readonly labelOf?: (call: string) => string | undefined;
   } = {},
-): Said {
-  const { mappings, shifts, shifted, changes, from, to } = correctionSaid(layers, calls);
-  const text = calls.map(textOf).find((one) => one !== undefined);
+): Said | null {
+  const mappings = layers.corrections.mappings.filter(({ call }) => calls.includes(call));
   const its = layers.corrections.shifts.filter(({ call }) => calls.includes(call));
-  const by =
-    changes.length === 0
-      ? ''
-      : changes.length === 1
-        ? ` by ${signed(changes[0])}`
-        : ` by ${signed(changes.at(-1) ?? 0)} to ${signed(changes[0])}`;
-  const place =
-    its.length <= BUTTONED && from !== null && to !== null && bars.length > 0
-      ? ` (${from === to ? where(bars, from) : `${where(bars, from)} to ${where(bars, to)}`})`
-      : '';
-  const done =
-    mappings.length > 0
-      ? `Every loudness mapped (${mappings.map((m) => pointsOf(m.points)).join('; ')}), before any shift.`
-      : `${plural(shifted, 'note')} shifted${shifts > 1 ? ` in ${plural(shifts, 'place')}` : ''}${afterMapping(layers) ? ' after the mapping,' : ''}${by}${place}.`;
-  return {
-    said: text?.text ?? '',
-    where: first
-      ? `${done} With it every modification is made: the roll as the performance is fitted to it.`
-      : done,
-    buttons: [
-      ...mappings.map(({ call }) => callButton('', 'The mapping', call)),
-      ...(its.length <= BUTTONED
-        ? its.map(({ call, change, reach }) =>
-            callButton('', labelOf(call) ?? `Velocity ${signed(change)}`, call, reachOf(reach, bars)),
-          )
-        : []),
-    ],
-    tip: [],
-  };
-}
-
-/** A note's name and where it is. */
-export interface Named {
-  readonly name: string;
-  readonly place: string;
-}
-
-export const named = (note: RollNote, bars: readonly Bar[]): Named => ({
-  name: nameOf(note),
-  place: `${where(bars, note.date)}, ${handOf(note.part)}`,
-});
-/** A grace note, which the score gives no date: where it is played. */
-export const namedGrace = (grace: Spelled, date: Ticks, bars: readonly Bar[]): Named => ({
-  name: nameOf(grace),
-  place: `${where(bars, date)}, a grace note`,
-});
-
-const IN: Readonly<Record<Difference, string>> = {
-  velocity: 'how loud',
-  hole: 'the hole read',
-  onset: 'when it is struck',
-  duration: 'how long it is held',
-};
-
-/** The same in a word, for counting them. */
-const COUNTED: Readonly<Record<Difference, string>> = {
-  velocity: 'loudness',
-  hole: 'hole',
-  onset: 'onset',
-  duration: 'length',
-};
-
-/**
- * Where choices of take over a stretch or of some notes take another take's loudness or timing of
- * notes the preferred take plays: how many notes, from which take; empty where none do.
- */
-function chosenFrom(layers: Layers, names: readonly string[], preferred: number): string {
-  const chosen = layers.takes.flatMap((_, take) => {
-    if (take === preferred) return [];
-    const of = (aspect: 'base' | 'velocityFrom'): number =>
-      layers.notes.filter((note) => note.readings[preferred] !== null && note[aspect] === take).length;
-    const [loud, timed] = [of('velocityFrom'), of('base')];
-    const what = [
-      ...(loud > 0 ? [`the loudness of ${plural(loud, 'note')}`] : []),
-      ...(timed > 0 ? [`the onset and length of ${plural(timed, 'note')}`] : []),
-    ];
-    return what.length > 0 ? [`${what.join(' and ')} as ${names[take] ?? 'the other take'} reads them`] : [];
-  });
-  return chosen.length > 0 ? `, but ${chosen.join(', and ')}` : '';
+  const buttons = [
+    ...mappings.map(({ call }) => callButton('', 'The mapping', call)),
+    ...(its.length <= BUTTONED
+      ? its.map(({ call, change, reach }) =>
+          callButton('', labelOf(call) ?? `Velocity ${signed(change)}`, call, reachOf(reach, bars)),
+        )
+      : []),
+  ];
+  return buttons.length > 0 ? { said: '', buttons } : null;
 }
 
 /**
- * The base text, shortly: the roll as it was read, before any correction, each note as the take the
- * choice prefers reads it, or the one that alone plays it. Headed by the text of the choice of take.
+ * The base text's and the emulation's stops: the text of the choice of take, and a button into MPM
+ * Desk at it; null where the reconstruction makes no choice.
  */
-export function baseIdle(layers: Layers, names: readonly string[], textOf: TextOf = untold): Said {
-  const preferred = Math.max(
-    0,
-    layers.takes.findIndex((take) => take.preferred),
-  );
-  const played = layers.notes.filter(({ base }) => base !== null);
-  const others = played.filter(({ readings }) => readings[preferred] === null).length;
+export function choiceIdle(layers: Layers, textOf: TextOf = untold): Said | null {
   const { choice } = layers.corrections;
-  const text = choice ? textOf(choice.call) : undefined;
-  const alone =
-    others > 0
-      ? `, and ${plural(others, 'note')} only the other take plays as it reads ${others === 1 ? 'it' : 'them'}`
-      : '';
-  return {
-    said: text?.text ?? '',
-    where: `The roll as it was read, before any modification: ${plural(played.length, 'note')} as ${names[preferred] ?? 'the preferred take'} reads them${alone}${chosenFrom(layers, names, preferred)}.`,
-    buttons: choice ? [callButton('', CHOICE, choice.call)] : [],
-    tip: [],
-  };
-}
-
-/**
- * How far the takes' emulations agree, shortly: the panel has to hold it on a narrow window too.
- * Headed by the text of the choice of take.
- */
-export function readingsIdle(layers: Layers, names: readonly string[], textOf: TextOf = untold): Said {
-  const { played, agree, differ, in: differs, unplayed } = readingsSaid(layers);
-  const how = (Object.keys(COUNTED) as Difference[])
-    .filter((difference) => differs[difference] > 0)
-    .map((difference) => `${COUNTED[difference]} ${differs[difference]}`)
-    .join(', ');
-  const none = unplayed > 0 ? `; ${unplayed} the roll does not play` : '';
-  const takes = names.join(' and ');
-  const { choice } = layers.corrections;
-  const text = choice ? textOf(choice.call) : undefined;
-  return {
-    said: text?.text ?? '',
-    where: `As emulated, ${takes} read ${plural(played, 'note')}: ${agree} alike, ${differ} otherwise (${how})${none}.`,
-    buttons: choice ? [callButton('', CHOICE, choice.call)] : [],
-    tip: [],
-  };
-}
-
-/** How each take reads one note. */
-export function readNote({ name, place }: Named, layer: LayerNote, names: readonly string[]): Said {
-  const read = layer.readings.flatMap((reading, take) => (reading ? [{ reading, take }] : []));
-  // where the takes read a note alike, none of the readings is set aside
-  const alike = read.length > 1 && layer.differs.length === 0;
-  // where a choice takes a note's velocity from one take and its time from another, each says which
-  const standing = (take: number): string =>
-    read.length < 2
-      ? 'alone'
-      : layer.base === layer.velocityFrom
-        ? take === layer.base
-          ? 'taken'
-          : 'set aside'
-        : take === layer.velocityFrom
-          ? 'its loudness taken'
-          : take === layer.base
-            ? 'its onset and length taken'
-            : 'set aside';
-  const heard = ({ velocity, duration }: Reading): string =>
-    `velocity ${figure(velocity)}, ${Math.round(duration)} ms long`;
-  const each = read
-    .map(
-      ({ reading, take }) => `${names[take]} reads velocity ${figure(reading.velocity)} (${standing(take)})`,
-    )
-    .join(', ');
-  const differ =
-    layer.differs.length > 0
-      ? ` They differ in ${layer.differs.map((difference) => IN[difference]).join(' and in ')}.`
-      : '';
-  const takes = read.map(({ take }) => names[take]).join(' and ');
-  return {
-    said: name,
-    at: place,
-    where: alike
-      ? `${place}: ${takes} read it alike, ${heard(read[0].reading)}.`
-      : `${place}: ${each}.${differ}`,
-    buttons: read
-      .filter(
-        ({ reading }, k) =>
-          reading.symbol !== '' && read.findIndex((other) => other.reading.symbol === reading.symbol) === k,
-      )
-      .map(({ reading, take }) =>
-        holeButton(
-          layer.differs.includes('hole') ? `The hole ${names[take]} reads` : 'Its hole',
-          reading.symbol,
-        ),
-      ),
-    tip: read.map(({ reading, take }, k) => [
-      names[take],
-      alike ? (k === 0 ? heard(reading) : 'the same') : `${heard(reading)}, ${standing(take)}`,
-    ]),
-  };
-}
-
-/**
- * A note of the score that no take plays: the score writes its key twice at one place, in two
- * voices, and the roll's one hole for it is read as the other note (`twin`).
- */
-export function unplayedNote({ name, place }: Named, twin: Named | null): Said {
-  return {
-    said: name,
-    at: place,
-    where: twin
-      ? `${place}: no take plays it. The score writes this key twice here, in two voices; the roll has one hole for it, which the takes read as the other (${twin.place}).`
-      : `${place}: no take plays it, and the roll has no hole that is read as it.`,
-    buttons: [],
-    tip: [['played', twin ? 'by no take: its key sounds as the other voice’s note' : 'by no take']],
-  };
+  return choice
+    ? {
+        said: textOf(choice.call)?.text ?? '',
+        buttons: [callButton('', CHOICE, choice.call)],
+      }
+    : null;
 }

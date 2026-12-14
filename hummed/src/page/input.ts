@@ -1,15 +1,13 @@
 // The pointer and the keys on the roll. At the ideas the pointer points at an idea's words and a
-// click chooses it; past them it points at a note, a hole or a correction's hull or text, which the
-// stop's panel speaks of, and a correction pointed at is heard (on touch, a tap on a hull or a note
-// in one). A click on a hole of a version opens it in Roll Desk; a click elsewhere leaves the line
-// there. The arrow keys go from idea to idea, Space plays
-// and pauses.
+// click chooses it; past them it points at a note, a hole or a correction's hull, which the roll
+// brings out, and a correction pointed at is heard (on touch, a tap on a hull or a note in one). A
+// click on a hole of a version, or on a note the takes read, opens it in Roll Desk; a click elsewhere
+// leaves the line there. The arrow keys go from idea to idea, Space plays and pauses.
 import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
 import { WORDS_SHOWN } from './fader.ts';
 import type { RollView } from './roll.ts';
-import { headOf, putTip, type Said } from './said.ts';
-import type { Hit, Marked } from './types.ts';
+import type { Marked } from './types.ts';
 import type { Pointed } from './under.ts';
 
 /**
@@ -32,17 +30,13 @@ export interface RollHandlers {
   point(marked: Marked | null): void;
   /** Leave the line at a place, on the roll's clock. */
   leaveLine(ms: Ms): void;
-  /** What is said, where the fader is, of what the pointer is on past the ideas. */
-  said(on: Pointed): Said | null;
-  /** The pointer is on something past the ideas that is spoken of. */
-  note(on: Pointed): void;
   /** What the pointer is on past the ideas as it moves, or nothing: it has left that, or the roll. */
   over(on: Pointed | null): void;
-  /** Whether a tap on it past the ideas speaks of it as pointing does: a correction's hull, or a note in one. */
+  /** Whether a tap on it past the ideas points at it as the pointer does: a correction's hull, or a note in one. */
   tapped(on: Pointed): boolean;
-  /** Where a click on it past the ideas opens, in a tab of its own: a version's hole, in Roll Desk; null for nowhere. */
+  /** Where a click on it past the ideas opens, in a tab of its own: a hole or a note read, in Roll Desk; null for nowhere. */
   opens(on: Pointed): string | null;
-  /** Escape: let go of what is spoken of, or of the chosen idea. */
+  /** Escape: let go of what is pointed at past the ideas, or of the chosen idea. */
   escape(): void;
   toggle(): void;
 }
@@ -51,10 +45,7 @@ export class RollInput {
   readonly #view: RollView;
   readonly #handlers: RollHandlers;
   readonly #roll: HTMLCanvasElement;
-  readonly #tip: HTMLElement;
   #pressed: { readonly x: number; readonly y: number } | null = null;
-  /** What the tip speaks of past the ideas, and where. */
-  #told: { readonly hit: Hit; readonly x: number; readonly y: number } | null = null;
   /** Another idea's words the pointer is on, inside a lit idea's passage, and what waits for it to rest. */
   #crossing: {
     readonly on: Marked;
@@ -66,8 +57,6 @@ export class RollInput {
   constructor(
     ui: {
       readonly roll: HTMLCanvasElement;
-      readonly tip: HTMLElement;
-      readonly scroll: HTMLElement;
       readonly fader: Element;
     },
     view: RollView,
@@ -76,12 +65,10 @@ export class RollInput {
     this.#view = view;
     this.#handlers = handlers;
     this.#roll = ui.roll;
-    this.#tip = ui.tip;
-    const { roll, tip } = ui;
+    const { roll } = ui;
     roll.addEventListener('pointerdown', (event) => {
       if (event.button > 0) return;
       this.#pressed = this.#local(event);
-      tip.hidden = true;
     });
     roll.addEventListener('pointerup', (event) => {
       this.#up(event);
@@ -93,22 +80,9 @@ export class RollInput {
       this.#move(event);
     });
     roll.addEventListener('pointerleave', (event) => {
-      // a finger leaves as it lifts: what its tap showed stays till a finger comes down again
-      if (event.pointerType !== 'touch') {
-        tip.hidden = true;
-        handlers.over(null);
-      }
+      // a finger leaves as it lifts: what its tap brought out stays till another tap
+      if (event.pointerType !== 'touch') handlers.over(null);
       this.letGo();
-    });
-    document.addEventListener(
-      'pointerdown',
-      (event) => {
-        if (event.pointerType === 'touch') tip.hidden = true;
-      },
-      { capture: true },
-    );
-    ui.scroll.addEventListener('scroll', () => {
-      tip.hidden = true;
     });
     roll.addEventListener(
       'wheel',
@@ -123,12 +97,6 @@ export class RollInput {
     document.addEventListener('keydown', (event) => {
       this.#key(event, ui.fader);
     });
-  }
-
-  /** Speak again of what the tip speaks of, where it shows: what is said of it has changed. */
-  retell(): void {
-    const told = this.#told;
-    if (told && !this.#tip.hidden) this.#tell(told.hit, told.x, told.y);
   }
 
   /** Let go of the idea pointed at, and of words the pointer was crossing. */
@@ -172,7 +140,7 @@ export class RollInput {
       else if (on && handlers.tapped(on)) {
         // a tap points anew: a correction tapped again is heard again
         handlers.over(null);
-        this.#speak(hit, x, y);
+        handlers.over(on);
       } else {
         handlers.over(null);
         leaveLine();
@@ -198,7 +166,7 @@ export class RollInput {
     if (!this.#wordsShown) {
       const on = hit.note ?? hit.thing;
       this.#roll.style.cursor = on && handlers.opens(on) ? 'pointer' : 'default';
-      this.#speak(hit, x, y);
+      handlers.over(on);
       return;
     }
     // the pointer stays with a lit idea over its passage: another's words there are only crossed
@@ -207,33 +175,6 @@ export class RollInput {
     this.#settle(crossed, x, y);
     handlers.point(marked);
     this.#roll.style.cursor = (direct ?? marked) ? 'pointer' : 'default';
-    // a note of the piece is like any other here: nothing is said of it
-    this.#tip.hidden = true;
-  }
-
-  /** Past the ideas, what is at a point is spoken of here and in the stop's panel. */
-  #speak(hit: Hit, x: number, y: number): void {
-    const on = hit.note ?? hit.thing;
-    this.#handlers.over(on);
-    if (this.#tell(hit, x, y) && on) this.#handlers.note(on);
-  }
-
-  /** The tip of what is at a point past the ideas. Returns whether anything is said of it. */
-  #tell(hit: Hit, x: number, y: number): boolean {
-    const { note, thing } = hit;
-    const d = this.#handlers.described();
-    const on = note ?? thing;
-    const said = on ? this.#handlers.said(on) : null;
-    this.#told = said && { hit, x, y };
-    if (!d || !said) {
-      this.#tip.hidden = true;
-      return false;
-    }
-    const head = said.head ?? (note ? headOf(note, d.piece.bars) : { name: said.said, at: said.at ?? '' });
-    // a hole is spoken of in the stop's panel alone: nothing lies over the photograph
-    if (!note && thing?.kind === 'hole') this.#tip.hidden = true;
-    else putTip(this.#tip, this.#view, head, said.tip, x, y);
-    return true;
   }
 
   /** The pointer is on another idea's words at a place, or with null on none: rested on, they take it. */

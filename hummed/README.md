@@ -116,7 +116,7 @@ bundled: a change to it shows when the page is opened again. The ideas
 are the work file's `Describe` steps, each with the calls it is about: those its steps resolved to,
 which it owns, and those made by hand it points to (`pointsTo`), which it does not; MPM Desk runs and
 keeps the latter as made by hand. A step every call of which is a correction (the choice of take, a
-`Modify` of the velocities) is no idea but that correction's text, which heads what is said of it.
+`Modify` of the velocities) is no idea but that correction's text, which names its stop.
 `assemble.ts` makes of these the roll: the score's notes as espressivo renders the MPM, the grace
 notes and pedals, the bars, and each idea with the notes it is about and the instructions its calls
 wrote (`shared/instructions.ts`; each opens MPM Desk at its call). The rendering is laid on the
@@ -139,9 +139,9 @@ show. Only the groups are named on the line, a click on a name going to its firs
 voice, the ideas, the corrections (Editorial Modifications) and the roll text are regions of the
 track rather than rows of stops (`region`): each is named over a bracket as long as the stretch where
 the thumb is nearest one of its stops, and its stops have no tick. Base Text, Emulation and the
-takes' versions of the roll are the region Roll Text, reaching to the right end; each version is named
-over where it stands by its siglum (`named`): R1.1, the earliest, then R4, the latest, on in time to the
-right; the versions between have no stop.
+takes' versions of the roll are the region Roll Text, reaching to the right end: R1.1, the earliest,
+then R4, the latest, on in time to the right; the versions between have no stop. The bubble names
+them, not the line.
 A bubble under the thumb says where it is: while the
 ideas last, what is played from the line (`melody and accompaniment`, or how much the piece is
 exaggerated, e.g. `1.37×`), and after them the correction the thumb is nearest, the base text or
@@ -211,13 +211,12 @@ worked out per edit of the edition: the edits in the later version's lineage and
 earlier's made them, and where the earlier is no forebear of the later (R1.1 of R2) its own edits
 are undone, what they inserted taken away and what they deleted back. Every hole that differs
 between two versions on the line is in one change; a hole an edit took away and one it added on the
-same track are one hole moved (`movesOf`). Of a version as such nothing is said: the panel is
-empty at the versions, and the bubble under the thumb names the version the roll shows most, R1.1,
-R2, r3 or R4 in turn (`fader.ts`, `versionShown`). A hole pointed at that the version shown, or
-being made, changed (`fader.ts`, `changedAt`) says why the edit was made, in the edition's words
-where it has them (`versions-said.ts`), where it is and what it did, the other holes of that edit
-outlined with it. Of another hole nothing is said. A hole clicked opens in Roll Desk, at its symbol
-(`rollDeskUrl`), in a tab of its own. The copies and their scans are left to Roll Desk.
+same track are one hole moved (`movesOf`). The page says nothing of a version or a change: the panel
+is empty at the versions, and the bubble under the thumb names the version the roll shows most, R1.1,
+R2, r3 or R4 in turn (`fader.ts`, `versionShown`). A hole pointed at is outlined, and where the
+version shown, or being made, changed it (`fader.ts`, `changedAt`), the other holes of that change
+with it. A hole clicked opens in Roll Desk, at its symbol (`layers/scan.ts`, `rollDeskUrl`), in a
+tab of its own. The copies and their scans are left to Roll Desk.
 Each version's dynamics are drawn under its holes, the treble's and the bass's, as the Welte-Mignon
 T-100 plays them (`dynamics.ts`): welte-mignon-emulator runs the nuancing bellows of the consensus
 instrument on the version's expression holes, the paper going under the tracker bar as Welte's spool
@@ -247,11 +246,14 @@ the pedals as the MPM moves them.
 A shift pointed at a moment is heard (`audition.ts`): its stretch played twice on the sampled grand as
 the roll played it, with its sustain pedal, first without the shift and then with it, its notes
 outlined and as loud as each sounds. It stops when the pointer leaves, the fader moves or the piece
-plays. The shift pointed at has its text in full and its hull emphasized; the panel goes on with the
-stop's own (a correction's own text heads the panel of its stop). Nothing is said at a correction's
-stop of a shift or of a note: what a shift changed is written beside its notes. Of a note like the
-rest nothing is said either: at the base text one as the preferred take reads it, at the emulation
-one the takes read alike; nor of a note at the ideas.
+plays. The shift pointed at has its hull emphasized.
+
+Past the ideas the page puts nothing into words of its own: there is no tip by the pointer, and what
+the roll shows is left to the drawing. A stop's panel holds only buttons into MPM Desk at its calls
+(`base-said.ts`): the mapping, and each of a correction's shifts where it has at most three; at Base
+Text and Emulation the choice of take, under the work file's text of it. A correction's own text names
+its stop in the bubble and is not repeated. Where there is nothing, there is no panel. A note clicked at Base Text or
+Emulation opens in Roll Desk the hole the base text reads it from (`under.ts`, `linkOf`).
 
 Arriving at a stop, the roll is framed so that the places its text is about are in view (`frame.ts`;
 `roll.ts`, `frame`): a correction's shifts, every note for a mapping; in the roll text, at Base

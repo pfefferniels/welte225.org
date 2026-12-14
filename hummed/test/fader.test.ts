@@ -131,8 +131,7 @@ describe('the fader’s table', () => {
         ],
         ['Base Text', 'base-text', 'Roll Text', 'base'],
         ['Emulation', 'emulation', 'Roll Text', 'emulated'],
-        // each take's version on in the roll text, named by its siglum over its stop, the earliest
-        // first; those between have no stop
+        // each take's version on in the roll text, the earliest first; those between have no stop
         ['R1.1', 'r1-1', 'Roll Text', 'version'],
         ['R4', 'r4', 'Roll Text', 'version'],
       ],
