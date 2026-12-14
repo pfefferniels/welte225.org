@@ -1,10 +1,11 @@
 // The dynamics a version of the roll plays: what the Welte-Mignon T-100's nuancing bellows make of
 // its expression holes, the treble's and the bass's, as welte-mignon-emulator models them with the
-// consensus instrument, which is how Roll Desk's emulation (linked-rolls, `welteT100System`) plays a
-// version. The paper runs under the tracker bar as Welte's spool takes it up; each scan row of it
-// has a velocity for either half of the keyboard, mapped from the bellows' travel between the rails
-// as linked-rolls maps it: piano at the bottom rail, mezzoforte at the Mezzoforte hook, forte at the
-// top rail.
+// regulated instrument: the consensus of the fitted instruments' shapes, regulated to the timings
+// of Welte's own control roll, the Skalarolle T 100. That is how Roll Desk's emulation
+// (linked-rolls, `welteT100System`) plays a version unless told otherwise. The paper runs under
+// the tracker bar as Welte's spool takes it up; each scan row of it has a velocity for either half
+// of the keyboard, mapped from the bellows' travel between the rails as linked-rolls maps it:
+// piano at the bottom rail, mezzoforte at the Mezzoforte hook, forte at the top rail.
 import {
   clamp,
   DEFAULT_PUNCH_MM,
@@ -19,8 +20,8 @@ import {
 } from 'welte-mignon-emulator';
 import {
   aperturePorts,
-  CONSENSUS,
   pneumaticModel,
+  REGULATED,
   type Action,
   type Control,
   type Half,
@@ -100,7 +101,7 @@ export const punchesOf = (
 /** A version's velocities, a row of paper each, for either half. */
 export type Dynamics = Readonly<Record<Half, Float32Array>>;
 
-/** What the consensus instrument plays from the expression holes among `symbols`, over `paper`. */
+/** What the regulated instrument plays from the expression holes among `symbols`, over `paper`. */
 export function dynamicsOf(
   symbols: readonly Pick<RollSymbol, 'kind' | 'type' | 'scope' | 'from' | 'to'>[],
   paper: Paper,
@@ -115,7 +116,7 @@ export function dynamicsOf(
     geometryInMm(DEFAULT_PUNCH_MM, TRACKER_BORE_MM),
   );
   const curveOf = (half: Half): Float32Array => {
-    const params = CONSENSUS[half];
+    const params = REGULATED[half];
     const travel = travelBetweenRails(pneumaticModel.run({ grid, half, ports }, params), params);
     const hook = clamp(mezzoforteTravel(params), 0.01, 0.99);
     return Float32Array.from(travel, (one) => velocityOf(one, hook));

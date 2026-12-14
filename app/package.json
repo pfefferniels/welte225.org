@@ -26,7 +26,7 @@
   },
   "dependencies": {
     "espressivo": "0.13.0",
-    "welte-mignon-emulator": "1.1.0"
+    "welte-mignon-emulator": "1.2.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
