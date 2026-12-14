@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import type { Note } from '../src/hummer/performance.ts';
+import { performMsmToData } from 'espressivo';
+import { readPerformance, type Note } from '../src/hummer/performance.ts';
 import { ELABORATION, MELODY_OCTAVES, shapeAt } from '../src/shared/shape.ts';
 import { performedParts } from '../src/worker/piano.ts';
 import { melodyLine, SHORTEST_STRIKE, strikesInOrder, topVoiceIds } from '../src/worker/repeats.ts';
@@ -189,5 +190,38 @@ describe('a note struck again, performed', () => {
           (spread('def_global_ornament_720') + spread('def_global_ornament_1440')) / 2,
       ) < 1e-3,
     );
+  });
+
+  it('rolls only the strikes again: a note struck for the first time is played as the piece plays it', () => {
+    const materials = loadMaterials();
+    const { mpm } = materials.piece('piece on sixteenths');
+    // each roll names its strikes, and no note struck there for the first time
+    for (const [, order] of mpm.matchAll(
+      /<ornament date="\d+" name\.ref="def_morph_\d+"[^>]*note\.order="([^"]*)"/g,
+    ))
+      for (const id of order.split(' ')) assert.match(id, /^#.+-r\d+$/, order);
+    // the bass under a melody struck again, wherever the piece's MPM rolls nothing (bar 4: the
+    // eighths under the held g' and e', 10440 to 11160), sounds as it does in the piece
+    const piece = materials.piece('piece');
+    const rolled = new Set(
+      [...piece.mpm.matchAll(/<ornament date="([\d.]+)"/g)].map(([, date]) => Number(date)),
+    );
+    const performed = (score: { msm: string; mpm: string }): Map<string, Note> =>
+      new Map(
+        readPerformance(performMsmToData(score, { expandOrnaments: false })).notes.map((n) => [n.id, n]),
+      );
+    const own = performed(piece);
+    let compared = 0;
+    for (const [id, note] of performed(materials.piece('piece on sixteenths'))) {
+      const was = own.get(id);
+      if (!was || rolled.has(note.date)) continue;
+      compared++;
+      assert.ok(Math.abs(note.onMs - was.onMs) < 1e-6, `${id}: ${note.onMs - was.onMs} ms`);
+      assert.ok(
+        Math.abs(note.velocity - was.velocity) < 1e-6,
+        `${id}: velocity ${note.velocity - was.velocity}`,
+      );
+    }
+    assert.ok(compared > 100, String(compared));
   });
 });

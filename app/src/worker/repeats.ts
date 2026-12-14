@@ -117,19 +117,25 @@ const dateOf = (tag: string): Ticks => Number(/\sdate="([^"]+)"/.exec(tag)?.[1])
 
 /**
  * The MPM for a piece struck again (`gridRepeat`): at every date where two or more notes are struck
- * again and the MPM rolls nothing, a roll in ascending pitch whose spread and velocities are morphed
- * between the chords rolled before and after, by how far it stands from each; after the last chord
- * rolled, that chord's roll.
+ * again and the MPM rolls nothing, a roll of those strikes in ascending pitch whose spread and
+ * velocities are morphed between the chords rolled before and after, by how far it stands from each;
+ * after the last chord rolled, that chord's roll. A note struck there for the first time is not
+ * rolled with them: it is played as the MPM has it, as a bass under a melody struck again is.
  */
 export function repeatedMpm(mpm: string, msm: string): string {
   const defs = new Map(
     [...mpm.matchAll(/<ornamentDef name="([^"]+)">([\s\S]*?)<\/ornamentDef>/g)].map((m) => [m[1], m[2]]),
   );
-  const tags = [...msm.matchAll(/<note\b[^>]*>/g)].map((m) => m[0]);
-  const sounding = new Map<Ticks, number>();
-  for (const tag of tags) sounding.set(dateOf(tag), (sounding.get(dateOf(tag)) ?? 0) + 1);
-  const repeated = [...new Set(tags.filter((tag) => /xml:id="[^"]*-r\d+"/.test(tag)).map(dateOf))]
-    .filter((date) => (sounding.get(date) ?? 0) >= 2)
+  // the strikes again by date, each as its id and pitch
+  const again = new Map<Ticks, { readonly id: string; readonly pitch: number }[]>();
+  for (const [tag] of msm.matchAll(/<note\b[^>]*>/g)) {
+    const id = /\sxml:id="([^"]*-r\d+)"/.exec(tag)?.[1];
+    if (id === undefined) continue;
+    const date = dateOf(tag);
+    again.set(date, [...(again.get(date) ?? []), { id, pitch: numberIn(tag, 'midi.pitch', 0) }]);
+  }
+  const repeated = [...again.keys()]
+    .filter((date) => (again.get(date)?.length ?? 0) >= 2)
     .sort((a, b) => a - b);
   const made: string[] = [];
   const out = mpm.replace(
@@ -159,8 +165,14 @@ export function repeatedMpm(mpm: string, msm: string): string {
             `<temporalSpread frame.offset="${at(a.offset, b.offset)}ticks" frameLength="${at(a.length, b.length)}ticks" intensity="${at(a.intensity, b.intensity)}"` +
             `${noteoff ? ` noteoff.shift="${noteoff}"` : ''} /></ornamentDef>`,
         );
+        // named, not "ascending pitch": that rolls every note at the date, and where a part has none
+        // there, espressivo takes that part's next note (a bass an eighth later) into the roll
+        const order = [...(again.get(date) ?? [])]
+          .sort((x, y) => x.pitch - y.pitch || (x.id < y.id ? -1 : 1))
+          .map(({ id }) => `#${id}`)
+          .join(' ');
         added.push(
-          `<ornament date="${date}" name.ref="${name}" scale="1" note.order="ascending pitch" xml:id="morph_${date}" />`,
+          `<ornament date="${date}" name.ref="${name}" scale="1" note.order="${order}" xml:id="morph_${date}" />`,
         );
       }
       // what is not an ornament (the style the ornaments' definitions are found in) stays first
