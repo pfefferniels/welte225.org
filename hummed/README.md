@@ -245,10 +245,11 @@ the pedals as the MPM moves them.
 A shift pointed at a moment is heard (`audition.ts`): its stretch played twice on the sampled grand as
 the roll played it, with its sustain pedal, first without the shift and then with it, its notes
 outlined and as loud as each sounds. It stops when the pointer leaves, the fader moves or the piece
-plays. The shift pointed at has its text in full, and heads the stop's panel with it (a correction's
-own text heads the panel of its stop); a note in its hull speaks of the shift. Of a note like the rest
-nothing is said: at a correction's stop one no shift of it reaches, at the base text one as the
-preferred take reads it, at the emulation one the takes read alike; nor of a note at the ideas.
+plays. The shift pointed at has its text in full and its hull emphasized; the panel goes on with the
+stop's own (a correction's own text heads the panel of its stop). Nothing is said at a correction's
+stop of a shift or of a note: what a shift changed is written beside its notes. Of a note like the
+rest nothing is said either: at the base text one as the preferred take reads it, at the emulation
+one the takes read alike; nor of a note at the ideas.
 
 Arriving at a stop, the roll is framed so that the places its text is about are in view (`frame.ts`;
 `roll.ts`, `frame`): a correction's shifts, every note for a mapping, at Base Text the notes it takes

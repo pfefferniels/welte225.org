@@ -9,7 +9,6 @@ import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
 import {
   baseIdle,
-  correctedShift,
   correctionIdle,
   named,
   namedGrace,
@@ -19,16 +18,7 @@ import {
   unplayedNote,
   type TextOf,
 } from './base-said.ts';
-import {
-  baseOf,
-  callsOfSteps,
-  heardOf,
-  innermost,
-  shiftedNotes,
-  type Base,
-  type Hulled,
-  type Struck,
-} from './base.ts';
+import { baseOf, callsOfSteps, heardOf, innermost, type Base, type Hulled, type Struck } from './base.ts';
 import { CORRECTED, STEPS, STOPS, VERSIONS, type Shows } from './fader.ts';
 import { layersOf } from './layers/layers.ts';
 import { rollsFrom } from './layers/read.ts';
@@ -200,20 +190,6 @@ export class Under {
     return this.#timeline?.holes.at(place)?.get(pointed.id)?.edit.id ?? null;
   }
 
-  /** What a shift did, of its hull, the note `pointed` at in it marked. */
-  #shiftSaid(hull: Hulled, pointed: string | null): Said | null {
-    const layers = this.#layers;
-    const d = this.#described;
-    if (!layers || !d) return null;
-    const notes = shiftedNotes(hull, layers.notes, layers.all.corrections.shifts);
-    return correctedShift(hull.shift, notes, d.piece.bars, {
-      labelOf: this.#labelOf,
-      textOf: this.#textOf,
-      pointed,
-      mapped: layers.all.corrections.mappings.some(({ reach }) => reach.kind === 'piece'),
-    });
-  }
-
   /** A shift's stretch, by its call, each note without the shift and with it; null until it is drawn. */
   heard(call: string): Struck[] | null {
     const layers = this.#layers;
@@ -286,18 +262,10 @@ export class Under {
           : readingsIdle(layers.all, names, this.#textOf);
     const layer = layers.notes.get(pointed.id);
     if (!isThing(pointed)) {
-      if (!layer) return null;
-      // at a correction's stop a note it changed speaks of its shift, the note marked; another says nothing
-      if (shows.the === 'corrected') {
-        const hulls = this.#hullsAt(stop);
-        const hull = hulls && innermost(hulls, pointed.id);
-        return hull ? this.#shiftSaid(hull, pointed.id) : null;
-      }
+      // at a correction's stop nothing is said of a note or a shift: what a shift changed is written
+      // beside its notes, and pointing at it plays its stretch
+      if (!layer || shows.the === 'corrected') return null;
       return otherwise(layer, shows.the, preferred) ? readNote(named(pointed, bars), layer, names) : null;
-    }
-    if (pointed.kind === 'shift') {
-      const hull = this.#base?.corrected.shifts.find(({ shift }) => shift.call === pointed.id);
-      return shows.the === 'corrected' && hull ? this.#shiftSaid(hull, null) : null;
     }
     if (pointed.kind === 'grace') {
       // no correction names a grace note: what is said of it is how the takes read it

@@ -89,34 +89,6 @@ export const innermost = (hulls: readonly Hulled[], id: string): Hulled | null =
       null,
     );
 
-/**
- * A note a shift changes, with its velocity on the way through the corrections (as read, as every
- * note is mapped, as the shifts leave it) and what the other shifts that reach it add.
- */
-export interface ShiftedNote {
-  readonly note: LevelNote;
-  readonly read: number;
-  readonly mapped: number;
-  readonly corrected: number;
-  readonly besides: number;
-}
-
-/** A hull's notes with their velocities; `layered` are the layers' notes by id, `shifts` all of them. */
-export function shiftedNotes(
-  { shift, notes }: Hulled,
-  layered: ReadonlyMap<string, LayerNote>,
-  shifts: readonly Shift[],
-): ShiftedNote[] {
-  return notes.flatMap((note) => {
-    const layer = layered.get(note.key);
-    if (!layer?.velocity) return [];
-    const besides = shifts
-      .filter(({ call }) => call !== shift.call && layer.calls.includes(call))
-      .reduce((sum, { change }) => sum + change, 0);
-    return [{ note, ...layer.velocity, besides }];
-  });
-}
-
 /** The dates notes are struck on, ascending. */
 const datesOf = (notes: readonly LevelNote[]): Ticks[] =>
   [...new Set(notes.map(({ date }) => date))].sort((a, b) => a - b);

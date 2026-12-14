@@ -13,7 +13,6 @@ import { parseManifest } from '../shared/recordings.ts';
 import type { Ms } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
 import { Audition, versionsOf } from './audition.ts';
-import { hearing } from './base-said.ts';
 import {
   IDEAS,
   INNER,
@@ -189,16 +188,9 @@ function showStatus(): void {
   else ui.status.textContent = '';
 }
 
-/**
- * What is said past the ideas of what is pointed at there, or of the stop; while a version of a
- * shift's stretch is heard, of the shift or a note in it, which.
- */
+/** What is said past the ideas of what is pointed at there, or of the stop. */
 function saidOf(on: Pointed | null): Said | null {
-  const said = beneath.said(stop, on);
-  const { heard } = audition;
-  return said && heard && on && beneath.shiftOf(stop, on) === heard.call
-    ? hearing(said, heard.version)
-    : said;
+  return beneath.said(stop, on);
 }
 
 /** The panels: of the chosen idea, and of the stop or of what is pointed at there. */

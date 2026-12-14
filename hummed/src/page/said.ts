@@ -43,7 +43,6 @@ export interface Said {
 const ROWS: ReadonlyMap<InstructionKind, { readonly name: string; readonly order: number }> = new Map(
   [...INSTRUCTION_KINDS, CORRECTIONS].map(([kind, name], order) => [kind, { name, order }]),
 );
-export const CORRECTIONS_ROW = CORRECTIONS[1];
 
 /** The button of a call, opening MPM Desk at it; `more` is added to its title. */
 export const callButton = (under: string, label: string, call: string, more = ''): Button => ({
