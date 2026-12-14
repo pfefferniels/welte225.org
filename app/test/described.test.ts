@@ -172,10 +172,10 @@ describe('the ideas of the work file', () => {
   const calls = new Map(work.provenance.map((call) => [call.id, call]));
   const scoreIds = new Set([...msm.matchAll(/<note\b[^>]*\sxml:id="([^"]*)"/g)].map((m) => m[1]));
 
-  it('are 111, each with its words and its place', () => {
-    assert.equal(describing.length, 122);
-    assert.equal(remarks.length, 111);
-    assert.equal(new Set(remarks.map((remark) => remark.id)).size, 111);
+  it('are 113, each with its words and its place', () => {
+    assert.equal(describing.length, 124);
+    assert.equal(remarks.length, 113);
+    assert.equal(new Set(remarks.map((remark) => remark.id)).size, 113);
     // said of what was made by hand, but one, turned into a step of its own, whose call it owns
     const owning = describing.filter((step) => step.options.calls.length > 0);
     assert.deepEqual(
@@ -195,9 +195,9 @@ describe('the ideas of the work file', () => {
       assert.ok(about.from >= 0 && about.to > about.from && about.to <= described.piece.end, text);
     }
     const kinds = remarks.map((remark) => remark.about.kind);
-    assert.equal(kinds.filter((kind) => kind === 'span').length, 72);
-    assert.equal(kinds.filter((kind) => kind === 'arrow').length, 35);
-    assert.equal(kinds.filter((kind) => kind === 'notes').length, 4);
+    assert.equal(kinds.filter((kind) => kind === 'span').length, 74);
+    assert.equal(kinds.filter((kind) => kind === 'arrow').length, 34);
+    assert.equal(kinds.filter((kind) => kind === 'notes').length, 5);
   });
   it('stand after every call, as MPM Desk writes remarks, each with the calls it owns right after it', () => {
     const first = work.provenance.findIndex((call) => call.name === 'Describe');
@@ -236,7 +236,7 @@ describe('the ideas of the work file', () => {
     }
   });
   it('are on the roll, each with notes it is about, an arrow between two of them', () => {
-    assert.equal(described.marked.length, 111);
+    assert.equal(described.marked.length, 113);
     for (const marked of described.marked) {
       assert.ok(marked.own.length > 0, marked.remark.text);
       if (marked.remark.about.kind !== 'arrow') continue;
@@ -465,6 +465,6 @@ describe('the corrections’ texts', () => {
     // none of them is an idea, and none of the ideas names a correction
     const ideas = new Set(described.marked.map(({ remark }) => remark.id));
     for (const { id } of texts) assert.ok(!ideas.has(id), id);
-    assert.equal(described.marked.length, 111);
+    assert.equal(described.marked.length, 113);
   });
 });

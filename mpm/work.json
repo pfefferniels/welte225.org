@@ -10806,18 +10806,43 @@
       }
     },
     {
-      "id": "018ee72f-65e0-4cc7-bb81-2b0c050ab60d",
+      "id": "9c2c5bca-d6f5-4f34-92af-1e590a1b02e6",
       "name": "Describe",
       "options": {
-        "text": "Hinspielen auf 1",
+        "text": "Inegal",
         "about": {
-          "kind": "arrow",
+          "kind": "span",
           "from": 5760,
-          "to": 6840,
-          "notes": [
-            "n1nv0ztz",
-            "n1i66osm"
-          ]
+          "to": 7200,
+          "notes": []
+        },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": [],
+        "pointsTo": [
+          "3e42e998-d096-4108-9ee7-8812e54e8b06",
+          "75cad33d-fe79-42e7-8e9b-6fafaaeaf3b6",
+          "5874fd63-6b6a-4739-abe5-c41b2738f292",
+          "5aea7c0e-2588-477f-b41b-b22aaa39102d",
+          "cdb39ae3-e1cc-4cc2-8685-b0db37d37d93"
+        ]
+      },
+      "range": {
+        "from": 5760,
+        "to": 7200
+      }
+    },
+    {
+      "id": "2a9b42be-c95c-4eab-8f73-548572520342",
+      "name": "Describe",
+      "options": {
+        "text": "verzögern",
+        "about": {
+          "kind": "span",
+          "from": 5760,
+          "to": 7200,
+          "notes": []
         },
         "model": null,
         "date": null,
@@ -10827,18 +10852,40 @@
           "0b1001e8-6b14-4891-9ede-d0223502570e",
           "88598cb0-fc30-4d72-b741-45c0d8e4833b",
           "2f6a7847-d776-44a9-85c9-c37cfc632f7a",
-          "a0505e93-e57b-4a4d-9157-143dc6e878b8",
-          "3e42e998-d096-4108-9ee7-8812e54e8b06",
-          "75cad33d-fe79-42e7-8e9b-6fafaaeaf3b6",
-          "5874fd63-6b6a-4739-abe5-c41b2738f292",
-          "5aea7c0e-2588-477f-b41b-b22aaa39102d",
-          "cdb39ae3-e1cc-4cc2-8685-b0db37d37d93",
+          "a0505e93-e57b-4a4d-9157-143dc6e878b8"
+        ]
+      },
+      "range": {
+        "from": 5760,
+        "to": 7200
+      }
+    },
+    {
+      "id": "e8b68bdc-75ea-4ebb-9322-8eb61d2e703a",
+      "name": "Describe",
+      "options": {
+        "text": "Tenor durch Legato hervorheben",
+        "about": {
+          "kind": "notes",
+          "from": 5760,
+          "to": 7200,
+          "notes": [
+            "n3tz9qd",
+            "n1yb3fgn",
+            "n1ml02qv"
+          ]
+        },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": [],
+        "pointsTo": [
           "dd4d687b-74f2-465f-aa82-452d6c543445",
           "b374d476-071d-43bf-8bc1-2ff1d8de7d20"
         ]
       },
       "range": {
-        "from": 5760,
+        "from": 6480,
         "to": 7426.7308
       }
     },
