@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scale video frame</title>
+<style>
+html,body{margin:0;background:#fff}
+svg{display:block;font-family:Helvetica,Arial,sans-serif}
+</style>
+</head>
+<body>
+<svg id="v" width="1280" height="720" viewBox="0 0 1280 720"></svg>
+<script>
+// One frame of the video (video.mjs): the piano roll of the piano and of the voice, the take heard
+// filled, the other dashed, the notes played so far dark, the playhead at the time heard.
+{
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('v');
+const INK = '#111', MUTE = '#5b6270', RULE = '#d4d4d4', VOICE = '#e0491f';
+const el = (name, attrs, text) => {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const held = notes => notes.slice(0, -1).map((n, i) => (n.off - n.on) / (notes[i + 1].on - n.on));
+const mean = xs => (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2);
+const stats = notes => {
+  const v = notes.map(n => n.velocity), h = held(notes);
+  return `velocity ${Math.min(...v)}–${Math.max(...v)} · held ${mean(h.slice(0, 7))} up, ${mean(h.slice(8))} down`;
+};
+
+window.frame = (data, take, audioMs) => {
+  svg.replaceChildren();
+  const ms = audioMs - data.padMs;
+  const own = data.voices[take], other = data.voices[1 - take];
+  const end = Math.max(...data.piano.map(n => n.off), ...data.voices.flatMap(v => v.notes.map(n => n.off))) + 250;
+  const L = 200, R = 1220, x = t => L + (t / end) * (R - L);
+
+  svg.append(el('text', { x: 64, y: 72, 'font-size': 30, 'font-weight': 600, fill: INK }, 'C major, piano and voice together'));
+  svg.append(el('text', { x: 64, y: 104, 'font-size': 18, fill: MUTE },
+    own.exaggeration === 1
+      ? 'The voice’s dynamics and articulation as exaggerated as the piano’s'
+      : `The voice keeps the piano’s timing; its dynamics and articulation ×${own.exaggeration}`));
+  svg.append(el('text', { x: 1216, y: 72, 'font-size': 30, 'font-weight': 600, fill: VOICE, 'text-anchor': 'end' },
+    `voice ×${own.exaggeration}`));
+
+  const lane = (top, low, name, notes) => {
+    const height = 230, unit = height / 14;
+    const y = p => top + height - ((p - low + 1) / 14) * height;
+    svg.append(el('line', { x1: L, x2: R, y1: top + height, y2: top + height, stroke: RULE }));
+    svg.append(el('text', { x: 64, y: top + 22, 'font-size': 20, 'font-weight': 600, fill: name === 'piano' ? INK : VOICE }, name));
+    svg.append(el('text', { x: 64, y: top + 46, 'font-size': 14, fill: MUTE }, stats(notes).split(' · ')[0]));
+    svg.append(el('text', { x: 64, y: top + 66, 'font-size': 14, fill: MUTE }, stats(notes).split(' · ')[1]));
+    svg.append(el('text', { x: L - 12, y: y(low) + 5, 'font-size': 14, fill: MUTE, 'text-anchor': 'end' }, `C${low / 12 - 1}`));
+    svg.append(el('text', { x: L - 12, y: y(low + 12) + 5, 'font-size': 14, fill: MUTE, 'text-anchor': 'end' }, `C${low / 12}`));
+    return { y, unit };
+  };
+  const bars = ({ y, unit }, notes, shift, color, dashed) => notes.forEach(n => {
+    const h = Math.max(3, (n.velocity / 127) * unit * 2.6);
+    const attrs = { x: x(n.on), y: y(n.pitch + shift) - h / 2, width: Math.max(3, x(n.off) - x(n.on)), height: h, rx: 2 };
+    if (dashed) svg.append(el('rect', { ...attrs, fill: 'none', stroke: MUTE, 'stroke-dasharray': '4 3' }));
+    else {
+      const sounding = n.on <= ms && ms <= n.off;
+      svg.append(el('rect', { ...attrs, fill: color, 'fill-opacity': n.on <= ms ? (sounding ? 1 : 0.8) : 0.18 }));
+    }
+  });
+  const piano = lane(140, 60, 'piano', data.piano);
+  bars(piano, data.piano, 0, INK, false);
+  const voice = lane(410, 48, 'voice', own.notes);
+  bars(voice, other.notes, -12, null, true);
+  bars(voice, own.notes, -12, VOICE, false);
+  svg.append(el('text', { x: R, y: 665, 'font-size': 13, fill: MUTE, 'text-anchor': 'end' }, `dashed: voice ×${other.exaggeration}`));
+
+  for (let s = 0; s * 1000 < end; s++)
+    svg.append(el('text', { x: x(s * 1000), y: 700, 'font-size': 14, fill: MUTE, 'text-anchor': 'middle' }, `${s} s`));
+  if (ms >= 0 && ms <= end) svg.append(el('line', { x1: x(ms), x2: x(ms), y1: 128, y2: 650, stroke: VOICE, 'stroke-width': 2 }));
+};
+}
+</script>
+</body>
+</html>
