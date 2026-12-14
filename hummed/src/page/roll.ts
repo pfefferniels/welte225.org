@@ -7,8 +7,8 @@ import type { Hearing } from './audition.ts';
 import { paintCaption, paintShiftTexts, type Caption, type Texts } from './base-reasons.ts';
 import { copyColour, paintRests, type Found, type RestsFrame } from './base-roll.ts';
 import type { Base } from './base.ts';
-import { pedalsOf, stageAt, STOPS, TAKEN, type Rests, type Stage } from './fader.ts';
-import { frameOf, placesAt, type Frame, type Framed } from './frame.ts';
+import { pedalsOf, stageAt, STOPS, TAKEN, type Rests, type Shows, type Stage } from './fader.ts';
+import { frameOf, placesAt, type Frame } from './frame.ts';
 import {
   clamp,
   FARTHEST,
@@ -129,7 +129,7 @@ export class RollView {
   /** What the reconstruction rests on, once built. */
   #base: Base | null = null;
   /** The stop whose places are to be framed once what they are found in is there. */
-  #framing: Framed | null = null;
+  #framing: Shows | null = null;
   /** The shift whose hull is emphasized at its correction's stop, by its call; which version of a shift is heard. */
   #shift: string | null = null;
   #heard: Hearing | null = null;
@@ -410,10 +410,10 @@ export class RollView {
    * the reader's own zoom at a stop whose places fit again, or that has none. Until what they are
    * found in is there, it waits for it. While the piece plays the playhead leads, and nothing is framed.
    */
-  frame(shows: Framed | null): void {
+  frame(shows: Shows | null): void {
     this.#framing = this.#playhead.playing ? null : shows;
     if (!this.#framing || !this.#data) return;
-    const places = placesAt(this.#framing, this.#base, this.#versions.timeline);
+    const places = placesAt(this.#framing, this.#base);
     if (places === null) return;
     this.#framing = null;
     const now = this.#framed;

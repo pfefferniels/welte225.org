@@ -1,17 +1,15 @@
-// Where the roll is framed at a stop of the fader (page/frame.ts): the places its text is about, and
-// the frame that shows them, at the reader's own zoom or zoomed out.
+// Where the roll is framed at a stop of the fader (page/frame.ts): the places its text is about, what
+// a stop is framed for, and the frame that shows them, at the reader's own zoom or zoomed out.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble } from '../src/page/assemble.ts';
 import { baseOf, callsOfSteps } from '../src/page/base.ts';
-import { STEPS, STOPS, TAKEN, VERSIONS } from '../src/page/fader.ts';
-import { EDGE, frameOf, placesAt } from '../src/page/frame.ts';
+import { STEPS, STOPS, TAKEN } from '../src/page/fader.ts';
+import { EDGE, frameKeyOf, frameOf, placesAt } from '../src/page/frame.ts';
 import { FARTHEST } from '../src/page/geometry.ts';
 import { layersOf } from '../src/page/layers/layers.ts';
-import { rollsFrom } from '../src/page/layers/read.ts';
-import { spanOf, timelineOf } from '../src/page/versions.ts';
 import { ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
@@ -26,9 +24,6 @@ const base = baseOf(
   described.laid.dateAt,
   callsOfSteps(STEPS, described.corrections),
 );
-const rolls = rollsFrom(JSON.parse(file('hummed/data/rolls.json')));
-const timeline = timelineOf(rolls, layers, VERSIONS, described.laid.dateAt);
-assert.ok(timeline);
 const shown = (key: string): (typeof STOPS)[number]['shows'] => {
   const stop = STOPS.find((one) => one.key === key);
   assert.ok(stop);
@@ -38,44 +33,52 @@ const extent = (places: readonly { from: number; to: number }[]): number =>
   Math.max(...places.map(({ to }) => to)) - Math.min(...places.map(({ from }) => from));
 
 describe('the places a stop’s text is about', () => {
-  it('are none at the inner voice and the ideas, and none of the earliest version’s changes, which changed nothing here', () => {
-    for (const key of ['inner-voice', 'ideas']) assert.deepEqual(placesAt(shown(key), base, timeline), []);
-    assert.deepEqual(placesAt({ the: 'changes', place: 0 }, base, timeline), []);
+  it('are none at the inner voice and the ideas', () => {
+    for (const key of ['inner-voice', 'ideas']) assert.deepEqual(placesAt(shown(key), base), []);
   });
   it('wait for what they are found in', () => {
-    for (const { shows } of STOPS.filter(({ shows }) =>
-      ['corrected', 'base', 'emulated'].includes(shows.the),
-    ))
-      assert.equal(placesAt(shows, null, timeline), null);
-    for (const place of VERSIONS.keys()) assert.equal(placesAt({ the: 'changes', place }, base, null), null);
+    for (const { shows } of STOPS.filter(({ shows }) => !['inner', 'ideas'].includes(shows.the)))
+      assert.equal(placesAt(shows, null), null);
   });
   it('are a correction’s shifts, every note they reach', () => {
     STEPS.forEach(({ key }, step) => {
       const { shifts, mappings } = base.corrected.steps[step];
-      const places = placesAt(shown(key), base, timeline);
+      const places = placesAt(shown(key), base);
       assert.ok(places);
       if (mappings.length > 0) assert.equal(places.length, base.readings.notes.length);
       else assert.equal(places.length, shifts.flatMap(({ notes }) => notes).length, key);
     });
     // the softest notes' are spread along the whole piece
-    const below = placesAt(shown('differenzierung-unterhalb-der-pp-schwelle'), base, timeline);
+    const below = placesAt(shown('differenzierung-unterhalb-der-pp-schwelle'), base);
     assert.ok(below && extent(below) > 0.8 * described.roll.total);
   });
-  it('are at the base text the notes taken from the other take, at the emulation those the takes read otherwise', () => {
-    const taken = placesAt(shown('base-text'), base, timeline);
-    assert.equal(taken?.length, 56);
-    const otherwise = placesAt(shown('emulation'), base, timeline);
-    assert.equal(otherwise?.length, base.readings.notes.filter(({ differs }) => differs.length > 0).length);
+  it('are in the roll text the whole roll, from its first note to the end of its last, at every stop alike', () => {
+    const notes = base.readings.notes.map(({ gave }) => gave);
+    const whole = [
+      { from: Math.min(...notes.map(({ ms }) => ms)), to: Math.max(...notes.map(({ msEnd }) => msEnd)) },
+    ];
+    for (const key of [
+      'base-text',
+      'emulation',
+      ...TAKEN.map((siglum) => siglum.toLowerCase().replace('.', '-')),
+    ])
+      assert.deepEqual(placesAt(shown(key), base), whole, key);
+    assert.ok(extent(whole) > 0.9 * described.roll.total);
   });
-  it('are none at a version as it is; on the way between, what the version being made changed since the one before it', () => {
-    for (const siglum of TAKEN)
-      assert.deepEqual(placesAt(shown(siglum.toLowerCase().replace('.', '-')), base, timeline), []);
-    assert.deepEqual(
-      placesAt({ the: 'changes', place: 3 }, base, timeline),
-      timeline.versions[3].changes.map(spanOf),
+});
+
+describe('what a stop is framed for', () => {
+  it('is in the roll text one frame for all its stops, so that it is not framed again as the thumb goes on there', () => {
+    const keys = STOPS.map((_, stop) => frameKeyOf(stop));
+    const text = STOPS.flatMap(({ shows }, stop) =>
+      ['base', 'emulated', 'version'].includes(shows.the) ? [keys[stop]] : [],
     );
-    assert.equal(placesAt({ the: 'changes', place: 1 }, base, timeline)?.length, 142);
-    assert.equal(placesAt({ the: 'changes', place: 1 }, base, null), null);
+    assert.equal(text.length, 2 + TAKEN.length);
+    assert.equal(new Set(text).size, 1);
+    // every other stop is framed for its own places
+    const others = keys.filter((key) => !text.includes(key));
+    assert.equal(new Set(others).size, others.length);
+    assert.equal(others.length, STOPS.length - text.length);
   });
 });
 

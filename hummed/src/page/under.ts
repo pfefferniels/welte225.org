@@ -28,7 +28,7 @@ import type { RollView } from './roll.ts';
 import type { Said } from './said.ts';
 import { nameOf } from './staff.ts';
 import type { RollNote, Thing } from './types.ts';
-import { changeSaid, versionIdle } from './versions-said.ts';
+import { changeSaid, rollDeskUrl } from './versions-said.ts';
 import { timelineOf, type Change, type Timeline } from './versions.ts';
 
 /** What is pointed at past the ideas: a note of the roll, or something else drawn there. */
@@ -190,6 +190,12 @@ export class Under {
     return this.#timeline?.holes.at(place)?.get(pointed.id)?.edit.id ?? null;
   }
 
+  /** Where what is clicked opens: at a version, a hole in Roll Desk, at its symbol; anything else nowhere. */
+  linkOf(stop: number, pointed: Pointed | null): string | null {
+    if (STOPS[stop].shows.the !== 'version' || !pointed || !isThing(pointed)) return null;
+    return pointed.kind === 'hole' ? rollDeskUrl(pointed.id) : null;
+  }
+
   /** A shift's stretch, by its call, each note without the shift and with it; null until it is drawn. */
   heard(call: string): Struck[] | null {
     const layers = this.#layers;
@@ -236,9 +242,8 @@ export class Under {
           : 'Reading the rolls …';
         return pointed ? null : { said: STOPS[stop].label, where: waits, buttons: [], tip: [] };
       }
-      const version = line.all.versions.at(shows.place);
-      if (!version) return null;
-      if (!pointed) return versionIdle(version, line.all);
+      // of a version as such nothing is said
+      if (!pointed) return null;
       // a hole the version made here did not change is like the rest: nothing is said of it
       const change = this.changeOf(stop, pointed);
       const made = change === null ? undefined : line.changes.at(this.changed ?? -1)?.get(change);

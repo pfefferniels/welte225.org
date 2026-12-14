@@ -136,16 +136,17 @@ unlit, and each stop's own drawing there is along the way from one stop to the n
 ideas how far each step of the chain is undone and how much of its reason is shown, `Rests`) and
 `playedAt` (what is played from the line at each place). `track.ts` draws it and knows nothing of what the stops
 show. Only the groups are named on the line, a click on a name going to its first stop. The inner
-voice, the ideas and the corrections (Editorial Modifications) are regions of the track rather than
-rows of stops (`region`): each is named over a bracket as long as the stretch where the thumb is
-nearest one of its stops, and its stops have no tick. Base Text, Emulation and the takes' versions
-of the roll are the group Roll Text, its bracket reaching to the right end; each version is named
-over its tick by its siglum (`named`): R1.1, the earliest, then R4, the latest, on in time to the
+voice, the ideas, the corrections (Editorial Modifications) and the roll text are regions of the
+track rather than rows of stops (`region`): each is named over a bracket as long as the stretch where
+the thumb is nearest one of its stops, and its stops have no tick. Base Text, Emulation and the
+takes' versions of the roll are the region Roll Text, reaching to the right end; each version is named
+over where it stands by its siglum (`named`): R1.1, the earliest, then R4, the latest, on in time to the
 right; the versions between have no stop.
 A bubble under the thumb says where it is: while the
 ideas last, what is played from the line (`melody and accompaniment`, or how much the piece is
 exaggerated, e.g. `1.37×`), and after them the correction the thumb is nearest, the base text or
-the emulation (`main.ts`, `showNote`). The page opens at the right end, R4.
+the emulation, or, nearest a version, the version the roll shows most on the way from R1.1 to R4
+(`main.ts`, `showNote`). The page opens at the right end, R4.
 
 On the way from Ideas the roll shows how the piece is played: up to `GIVING_WAY` the ideas' words
 are drawn as large and heavy as the piece is exaggerated (×1.9: 1.15 times as large and thickened by
@@ -210,12 +211,13 @@ worked out per edit of the edition: the edits in the later version's lineage and
 earlier's made them, and where the earlier is no forebear of the later (R1.1 of R2) its own edits
 are undone, what they inserted taken away and what they deleted back. Every hole that differs
 between two versions on the line is in one change; a hole an edit took away and one it added on the
-same track are one hole moved (`movesOf`). The panel at R4 says how many holes it has, how many
-changes each version's step makes and how they come; at R1.1, how many holes it has; each with a
-button into the edition. A hole pointed at that the version shown, or being made, changed
-(`fader.ts`, `changedAt`) says why the edit was made, in the edition's words where it has them
-(`versions-said.ts`), where it is and what it did, the other holes of that edit outlined with it. Of
-another hole nothing is said. The copies and their scans are left to Roll Desk.
+same track are one hole moved (`movesOf`). Of a version as such nothing is said: the panel is
+empty at the versions, and the bubble under the thumb names the version the roll shows most, R1.1,
+R2, r3 or R4 in turn (`fader.ts`, `versionShown`). A hole pointed at that the version shown, or
+being made, changed (`fader.ts`, `changedAt`) says why the edit was made, in the edition's words
+where it has them (`versions-said.ts`), where it is and what it did, the other holes of that edit
+outlined with it. Of another hole nothing is said. A hole clicked opens in Roll Desk, at its symbol
+(`rollDeskUrl`), in a tab of its own. The copies and their scans are left to Roll Desk.
 Each version's dynamics are drawn under its holes, the treble's and the bass's, as the Welte-Mignon
 T-100 plays them (`dynamics.ts`): welte-mignon-emulator runs the nuancing bellows of the consensus
 instrument on the version's expression holes, the paper going under the tracker bar as Welte's spool
@@ -252,15 +254,15 @@ rest nothing is said either: at the base text one as the preferred take reads it
 one the takes read alike; nor of a note at the ideas.
 
 Arriving at a stop, the roll is framed so that the places its text is about are in view (`frame.ts`;
-`roll.ts`, `frame`): a correction's shifts, every note for a mapping, at Base Text the notes it takes
-from the other take, at Emulation the notes the takes read otherwise; at a version as it is
-nothing, but on the way between, as soon as the thumb leaves a version's stop, what the version
-being made, or next to be, changed since the one before it, so that it is seen as it is made
-(`main.ts`, `frameAt`). Where they fit at the reader's own zoom, the roll keeps it and glides to
-them only where they are not in view, at least `EDGE` from either edge. Where they do not, as the
-softening below the pp threshold all along the piece, it zooms out until they all are; and at a stop
-whose places fit again, or that has none, as the ideas, back to the reader's own zoom, about where
-it was or where the reader has scrolled to since. Zooming by hand makes that zoom the reader's own.
+`roll.ts`, `frame`): a correction's shifts, every note for a mapping; in the roll text, at Base
+Text, Emulation and the versions alike, the whole roll. The roll text is framed once, as the thumb
+comes to rest in it, and not again while it goes on there (`frameKeyOf`; `main.ts`, `frameAt`), so
+that from Base Text to R4 the view stays as it is, or as the reader zooms it. Where the places fit at
+the reader's own zoom, the roll keeps it and glides to them only where they are not in view, at
+least `EDGE` from either edge. Where they do not, as the softening below the pp threshold all along
+the piece or the whole roll, it zooms out until they all are; and at a stop whose places fit again,
+or that has none, as the ideas, back to the reader's own zoom, about where it was or where the
+reader has scrolled to since. Zooming by hand makes that zoom the reader's own.
 Nothing is framed while the piece plays.
 
 | Stop                    | The roll shows                                                                                                                                                                                                                                                                                                                                   | Played from the line                                                                                                                                                                                      |

@@ -10,7 +10,7 @@ import { VERSIONS } from '../src/page/fader.ts';
 import { bandOf, COME, GO, KEYS, MIDDLE, MOVE, presenceOf, TRACKS } from '../src/page/holes.ts';
 import { layersOf } from '../src/page/layers/layers.ts';
 import { isIn, lineTo, rollsFrom } from '../src/page/layers/read.ts';
-import { changeSaid, entityIri, motivationOf, versionIdle } from '../src/page/versions-said.ts';
+import { changeSaid, entityIri, motivationOf, rollDeskUrl } from '../src/page/versions-said.ts';
 import { movesOf, spanOf, takesAlong, timelineOf, type Change, type Hole } from '../src/page/versions.ts';
 import { ROOT } from '../tools/node-support.ts';
 
@@ -29,7 +29,7 @@ const rolls = rollsFrom(JSON.parse(file('hummed/data/rolls.json')));
 const made = timelineOf(rolls, layers, VERSIONS, described.laid.dateAt);
 assert.ok(made);
 const timeline = made;
-const [r11, r2, r3, r4] = timeline.versions;
+const [r11, r2, , r4] = timeline.versions;
 const lineOf = (siglum: string): string[] => {
   const version = rolls.versions.find((one) => one.siglum === siglum);
   assert.ok(version);
@@ -289,30 +289,10 @@ describe('a change as it is made', () => {
 
 describe('what is said at the versions', () => {
   const { bars } = described.piece;
-  it('says of a version how each one’s changes come from the earliest on, and links it in the edition', () => {
-    const latest = versionIdle(r4, timeline);
-    assert.equal(latest.said, 'R4');
-    assert.equal(
-      latest.where,
-      'Of 953 holes. From R1.1 on, each version’s changes come in turn, 142 changes of R2, 9 of r3 and 73 of R4: the holes it took away fade out, those it moved go along their tracks, those it added fade in.',
-    );
-    assert.deepEqual(
-      latest.buttons.map(({ label, href }) => [label, href]),
-      [['R4 in the edition', entityIri(r4.version.id)]],
-    );
-    assert.match(latest.buttons[0].href, /^https:\/\/welte225\.org\/[0-9a-f]{8}$/);
-    assert.equal(
-      versionIdle(r3, timeline).where,
-      'Of 844 holes. From R1.1 on, each version’s changes come in turn, 142 changes of R2 and 9 of r3: the holes it took away fade out, those it moved go along their tracks, those it added fade in.',
-    );
-    assert.equal(
-      versionIdle(r2, timeline).where,
-      'Of 829 holes. From R1.1 on, each version’s changes come in turn, 142 changes of R2: the holes it took away fade out, those it moved go along their tracks, those it added fade in.',
-    );
-    assert.equal(
-      versionIdle(r11, timeline).where,
-      'The earliest version here, of 724 holes: r1, the first, with 9 edits of its own.',
-    );
+  it('opens a hole in Roll Desk at its symbol', () => {
+    const hole = r4.changes[0].added[0] ?? r4.changes[0].removed[0];
+    assert.equal(rollDeskUrl(hole.symbol.id), `https://rolldesk.welte225.org/${hole.symbol.id}`);
+    assert.equal(rollDeskUrl('a b/c'), 'https://rolldesk.welte225.org/a%20b%2Fc');
   });
   it('says of a change why it was made, in the edition’s words where it has them, where it is and what it did', () => {
     const worded = r4.changes.find((change) =>

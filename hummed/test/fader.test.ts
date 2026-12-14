@@ -26,6 +26,7 @@ import {
   TAKEN,
   TURNS,
   VERSIONS,
+  versionShown,
   WAYS,
   type Stage,
 } from '../src/page/fader.ts';
@@ -138,11 +139,8 @@ describe('the fader’s table', () => {
     );
     assert.equal(IDEAS, 1);
     assert.equal(CORRECTED, 2);
-    // the inner voice, the ideas and the corrections are regions of the track, their stops places in them
-    assert.deepEqual(
-      STOPS.flatMap(({ key, region }) => (region === true ? [key] : [])),
-      ['inner-voice', 'ideas', ...STEPS.map(({ key }) => key)],
-    );
+    // every group is a region of the track, its stops places in it without a tick
+    assert.ok(STOPS.every(({ region }) => region === true));
     assert.equal(new Set(STOPS.map(({ key }) => key)).size, STOPS.length);
     for (const { key } of STOPS) assert.match(key, /^[a-z][a-z0-9-]*$/);
     // the address names a stop by its key, or by the name it had while it stood, and the corrections
@@ -477,6 +475,16 @@ describe('what the roll shows along the fader, and what is played', () => {
     // the stop nearest is the earlier version up to half way, then the later
     assert.equal(nearest(FIRST_VERSION + 0.49), FIRST_VERSION);
     assert.equal(nearest(FIRST_VERSION + 0.51), END);
+  });
+  it('names under the thumb the version the roll shows most, from R1.1 to R4 each in turn', () => {
+    const named: string[] = [];
+    for (let k = 0; k <= 1000; k++) {
+      const shown = versionShown(stageAt(FIRST_VERSION + k / 1000 - (k === 1000 ? 1e-9 : 0)).rests);
+      if (shown !== named.at(-1)) named.push(shown);
+    }
+    assert.deepEqual(named, [...VERSIONS]);
+    assert.equal(versionShown(stageAt(FIRST_VERSION).rests), 'R1.1');
+    assert.equal(versionShown(stageAt(END).rests), 'R4');
   });
   it('holds the ideas over the way from them, the piece ever less exaggerated and ever more quietly hummed over, until it is his', () => {
     let before = stageAt(IDEAS).played;

@@ -1,7 +1,8 @@
 // The pointer and the keys on the roll. At the ideas the pointer points at an idea's words and a
 // click chooses it; past them it points at a note, a hole or a correction's hull or text, which the
 // stop's panel speaks of, and a correction pointed at is heard (on touch, a tap on a hull or a note
-// in one). A click elsewhere leaves the line there. The arrow keys go from idea to idea, Space plays
+// in one). A click on a hole of a version opens it in Roll Desk; a click elsewhere leaves the line
+// there. The arrow keys go from idea to idea, Space plays
 // and pauses.
 import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
@@ -39,6 +40,8 @@ export interface RollHandlers {
   over(on: Pointed | null): void;
   /** Whether a tap on it past the ideas speaks of it as pointing does: a correction's hull, or a note in one. */
   tapped(on: Pointed): boolean;
+  /** Where a click on it past the ideas opens, in a tab of its own: a version's hole, in Roll Desk; null for nowhere. */
+  opens(on: Pointed): string | null;
   /** Escape: let go of what is spoken of, or of the chosen idea. */
   escape(): void;
   toggle(): void;
@@ -160,6 +163,11 @@ export class RollInput {
     // past the ideas there is no idea to choose
     if (!this.#wordsShown) {
       const on = hit.note ?? hit.thing;
+      const link = on && handlers.opens(on);
+      if (link) {
+        window.open(link, '_blank', 'noopener');
+        return;
+      }
       if (event.pointerType !== 'touch') leaveLine();
       else if (on && handlers.tapped(on)) {
         // a tap points anew: a correction tapped again is heard again
@@ -188,7 +196,8 @@ export class RollInput {
     const hit = view.hit(x, y);
     const { direct, held } = hit;
     if (!this.#wordsShown) {
-      this.#roll.style.cursor = 'default';
+      const on = hit.note ?? hit.thing;
+      this.#roll.style.cursor = on && handlers.opens(on) ? 'pointer' : 'default';
       this.#speak(hit, x, y);
       return;
     }

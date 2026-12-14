@@ -5,9 +5,9 @@
 // Only the groups are named on the line, each over a bracket where it has more than one stop (a name
 // longer than its bracket runs on, and the next one moves aside), and a click on a name goes to its
 // first stop; a group of one stop is named over its tick, and so is a stop that is to be named in its
-// group, a click on its name going to it. A group can be a region rather than a row
-// of stops: its bracket is as long as the stretch where the thumb is nearest one of its stops, and
-// they have no tick. Under the thumb a word the page gives can stand in a bubble that points at it,
+// group, over where it stands, a click on its name going to it. A group can be a region rather than
+// a row of stops: its bracket is as long as the stretch where the thumb is nearest one of its stops,
+// and they have no tick. Under the thumb a word the page gives can stand in a bubble that points at it,
 // and goes with it: the stops are named there, if at all.
 import { clamp } from './geometry.ts';
 import { ease, GLIDE, glideTime } from './motion.ts';
@@ -17,7 +17,7 @@ export interface TrackStop {
   readonly group: string;
   /** Whether its group is a region, and it a place in it rather than a stop to be seen. */
   readonly region?: boolean;
-  /** Whether it is named over its tick, within its group's bracket. */
+  /** Whether it is named over where it stands, within its group's bracket. */
   readonly named?: boolean;
 }
 

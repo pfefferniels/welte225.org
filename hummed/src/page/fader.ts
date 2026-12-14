@@ -53,11 +53,11 @@ export interface Stop {
   readonly group: string;
   /**
    * Whether its group is a region of the track rather than a row of stops: the inner voice, the
-   * ideas, along whose way the piece comes to be played as it is, and the corrections, made one after
-   * the other. Its stops are places in it, without a tick.
+   * ideas, along whose way the piece comes to be played as it is, the corrections, made one after
+   * the other, and the roll text. Its stops are places in it, without a tick.
    */
   readonly region?: boolean;
-  /** Whether it is named on the track over its tick, within its group: the versions, by their sigla. */
+  /** Whether it is named on the track over its place, within its group: the versions, by their sigla. */
   readonly named?: boolean;
   readonly shows: Shows;
 }
@@ -136,8 +136,8 @@ export const STOPS: readonly Stop[] = [
     shows: { the: 'corrected', step },
     region: true,
   })),
-  { key: 'base-text', label: 'Base Text', group: ROLL_TEXT, shows: { the: 'base' } },
-  { key: 'emulation', label: 'Emulation', group: ROLL_TEXT, shows: { the: 'emulated' } },
+  { key: 'base-text', label: 'Base Text', group: ROLL_TEXT, shows: { the: 'base' }, region: true },
+  { key: 'emulation', label: 'Emulation', group: ROLL_TEXT, shows: { the: 'emulated' }, region: true },
   // each take's version, of the roll's text too, named on the track by its siglum
   ...VERSIONS.flatMap((siglum, place): Stop[] =>
     TAKEN.includes(siglum)
@@ -146,6 +146,7 @@ export const STOPS: readonly Stop[] = [
             key: keyOf(siglum),
             label: siglum,
             group: ROLL_TEXT,
+            region: true,
             named: true,
             shows: { the: 'version', siglum, place },
           },
@@ -689,6 +690,13 @@ export function changedAt({ holes, line }: Pick<Rests, 'holes' | 'line'>): numbe
   const place = Math.ceil(line - 1e-6);
   return place > 0 ? place : null;
 }
+
+/**
+ * The version the roll shows most at a stage on the line of versions, by its siglum: the one whose
+ * changes are half made or more, the latest such, and the earliest before any.
+ */
+export const versionShown = ({ line }: Pick<Rests, 'line'>): string =>
+  VERSIONS[clamp(Math.round(line), 0, VERSIONS.length - 1)];
 
 /**
  * How much of the pedals the stops show at a stage: from the way to the corrections on, until the

@@ -1,10 +1,14 @@
-// What is said at the versions on the fader's line: of a version, how many holes it has and how the
-// changes of each come, in short; of a change, the edit's motivation in the edition's words and what
-// it added, took away or moved, with a button into the site. Of a hole the version shown or being
-// made did not change nothing is said.
+// What is said at the versions on the fader's line: of a change, the edit's motivation in the
+// edition's words and what it added, took away or moved, with a button into the site. Of a version
+// as such nothing is said, nor of a hole the version shown or being made did not change; a hole
+// clicked opens in Roll Desk.
+import { ROLL_DESK } from './layers/scan.ts';
 import { where, type Bar } from './piece.ts';
 import { plural, type Button, type Said } from './said.ts';
-import { movesOf, type Change, type LineVersion, type Timeline } from './versions.ts';
+import { movesOf, type Change, type Timeline } from './versions.ts';
+
+/** A symbol of the edition, a hole of the roll, opened in Roll Desk by its id. */
+export const rollDeskUrl = (id: string): string => `${ROLL_DESK}/${encodeURIComponent(id)}`;
 
 /** An entity of the edition on the site, by its id: the first eight of its hex digits. */
 export const entityIri = (id: string): string => `https://welte225.org/${id.slice(0, 8)}`;
@@ -48,38 +52,6 @@ function counted(change: Change): string {
     ...(removed.length > 0 ? [`${plural(removed.length, 'hole')} taken away`] : []),
     ...(moved.length > 0 ? [`${plural(moved.length, 'hole')} moved`] : []),
   ].join(', ');
-}
-
-/**
- * What is said of a version's stop while nothing is pointed at: of the earliest, how many holes it
- * has; of a later one, how many too, and how what each version changed since the earliest comes on
- * the way from it, one after the other.
- */
-export function versionIdle(version: LineVersion, timeline: Pick<Timeline, 'siglumOf' | 'versions'>): Said {
-  const siglum = version.version.siglum;
-  const button = siteButton(`${siglum} in the edition`, entityIri(version.version.id));
-  if (version.since === null) {
-    const own = version.version.basedOn;
-    return {
-      said: siglum,
-      where: `The earliest version here, of ${plural(version.size, 'hole')}${own ? `: ${timeline.siglumOf(own)}, the first, with ${plural(version.version.changes.edits, 'edit')} of its own` : ''}.`,
-      buttons: [button],
-      tip: [],
-    };
-  }
-  const on = timeline.versions.slice(1, version.place + 1);
-  const earliest = timeline.versions.at(0)?.version.siglum ?? '';
-  const steps = on.map(({ version: one, changes }, k) =>
-    k === 0 ? `${plural(changes.length, 'change')} of ${one.siglum}` : `${changes.length} of ${one.siglum}`,
-  );
-  const listed =
-    steps.length > 1 ? `${steps.slice(0, -1).join(', ')} and ${steps.at(-1) ?? ''}` : (steps[0] ?? '');
-  return {
-    said: siglum,
-    where: `Of ${plural(version.size, 'hole')}. From ${earliest} on, each version’s changes come in turn, ${listed}: the holes it took away fade out, those it moved go along their tracks, those it added fade in.`,
-    buttons: [button],
-    tip: [],
-  };
 }
 
 /** What is said of a change: why the edit was made, where, and what it did. */

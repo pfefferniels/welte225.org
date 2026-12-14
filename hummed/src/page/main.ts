@@ -24,9 +24,11 @@ import {
   stopNamed,
   STOPS,
   TURNS,
+  versionShown,
   WORDS_SHOWN,
   type Stage,
 } from './fader.ts';
+import { frameKeyOf } from './frame.ts';
 import { wantMusicFont } from './glyphs.ts';
 import { RollInput } from './input.ts';
 import { standingTo, voicedOf, type Ground } from './levels.ts';
@@ -316,6 +318,7 @@ const input = new RollInput(ui, view, {
     audition.want(on && beneath.shiftOf(stop, on));
   },
   tapped: (on) => beneath.shiftOf(stop, on) !== null || beneath.changeOf(stop, on) !== null,
+  opens: (on) => beneath.linkOf(stop, on),
   escape: () => {
     // first the note spoken of, then the idea
     if (noted) {
@@ -375,13 +378,14 @@ function heardAt(stage: Stage): { readonly short: string; readonly words: string
 
 /**
  * Under the fader's thumb, what the piece is played as from the line, as long as the ideas have not
- * given way; after that the stop it is nearest, a correction, the base text or the emulation. The
- * versions are named by their groups, each its own.
+ * given way; after that the stop it is nearest, a correction, the base text or the emulation; nearest
+ * a version, the version the roll shows most, on the way from R1.1 to R4 each in turn.
  */
 function showNote(stage: Stage): void {
   const { shows, label } = STOPS[track.stop];
   const named = shows.the === 'corrected' || shows.the === 'base' || shows.the === 'emulated';
-  track.note = heardAt(stage)?.short ?? (named ? label : null);
+  track.note =
+    heardAt(stage)?.short ?? (shows.the === 'version' ? versionShown(stage.rests) : named ? label : null);
 }
 
 let resting: ReturnType<typeof setTimeout> | undefined;
@@ -402,7 +406,6 @@ function moved(place: number): void {
     beneath.changed = changed;
     if (noted) showFocus();
   }
-  if (STOPS[stage.left.stop].shows.the === 'version') frameAt(nearest(place), place);
   showNote(stage);
   lines.showPlayed(true);
   lines.showInner();
@@ -413,24 +416,19 @@ function moved(place: number): void {
   }
 }
 
-/** What the roll was last framed for: a stop, and the version whose changes were framed there. */
+/** What the roll was last framed for (frame.ts, `frameKeyOf`). */
 let framedFor = '';
 
 /**
- * Frames the roll for the fader at `place`, nearest `next` (roll.ts, `frame`): for the places the
- * stop's text is about; off the versions' stops, between them, for the changes of the version being
- * made, or of the next to be, so that they are seen as they are made; at a version as it is, for
- * nothing.
+ * Frames the roll for the stop `next` the thumb has come to rest nearest (roll.ts, `frame`): for the
+ * places the stop's text is about; in the roll text once, for the whole roll, as the thumb comes into
+ * it, so that the frame stays as it goes on there, or as the reader zooms it.
  */
-function frameAt(next: number, place: number): void {
-  const { shows } = STOPS[next];
-  const between =
-    shows.the === 'version' && STOPS[view.stage.left.stop].shows.the === 'version' && place !== next;
-  const making = between ? Math.max(1, changedAt(view.stage.rests) ?? 1) : null;
-  const key = `${next} ${making ?? ''}`;
+function frameAt(next: number): void {
+  const key = frameKeyOf(next);
   if (key === framedFor) return;
   framedFor = key;
-  view.frame(making === null ? shows : { the: 'changes', place: making });
+  view.frame(STOPS[next].shows);
 }
 
 /**
@@ -439,7 +437,7 @@ function frameAt(next: number, place: number): void {
  */
 function settled(next: number): void {
   clearTimeout(resting);
-  frameAt(next, track.at);
+  frameAt(next);
   resting = setTimeout(() => {
     lines.showPlayed(true, true);
     lines.showInner(true);
