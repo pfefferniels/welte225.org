@@ -33,6 +33,16 @@ export type ArticulatorTarget = Readonly<Partial<Record<TractParam, number>>>;
 /** The tongue tip closed at the ridge behind the teeth: the speaker's tt-alveolar-closure(u). */
 export const TONGUE_TIP_CLOSURE: ArticulatorTarget = { TTX: 4.57, TTY: -0.02, TS3: 0 };
 
+/** How far the velum is open while the voice hums (cm²): the hum goes out through the nose. */
+export const HUM_VELUM = 0.3;
+
+/**
+ * The velum open as the hum has it, for an 'n' where the lips are open: there the open score keeps
+ * the nose shut (the vowel is an "a", not a nasal one), and the tongue's closure would stop the voice
+ * as a 'd' does; through the nose it sounds on.
+ */
+export const VELUM_NASAL: ArticulatorTarget = { VO: HUM_VELUM };
+
 /**
  * The velum shut, as VocalTractLab's neutral has it: behind the closed lips the voice stops at once,
  * and starts again through the nose as the velum opens (its gestures would take some 85 ms to close it).

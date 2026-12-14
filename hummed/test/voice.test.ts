@@ -2,7 +2,6 @@
 // taken when the TypeScript port was shown to match the JavaScript it replaced byte for byte.
 // After an intended change:  UPDATE_GOLDEN=1 npm test
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
 import {
   Clock,
@@ -14,9 +13,16 @@ import {
   sungLine,
   type Voice,
 } from '../src/hummer/index.ts';
-import { TONGUE_A, VELUM_SHUT } from '../src/hummer/articulators.ts';
+import { TONGUE_A, TONGUE_TIP_CLOSURE, VELUM_NASAL, VELUM_SHUT } from '../src/hummer/articulators.ts';
 import { BREATHING, findBreaths, type MelodyNote } from '../src/hummer/melody.ts';
-import { loadReduction, loadScore, loadStyle, voicePerformance, voiceSource } from '../tools/node-support.ts';
+import {
+  loadReduction,
+  loadScore,
+  loadStyle,
+  voiceFingerprint,
+  voicePerformance,
+  voiceSource,
+} from '../tools/node-support.ts';
 import { ELABORATION } from '../src/shared/shape.ts';
 import { assertGolden } from './golden.ts';
 
@@ -27,12 +33,7 @@ const base = (elaboration?: number) => ({
   style: loadStyle(),
 });
 const render = (): Voice => renderVoice({ ...base(), calibration: { gain: 1, notes: {} } });
-const fingerprint = (v: Voice): string =>
-  createHash('sha256')
-    .update(v.closedScore)
-    .update(v.openScore)
-    .update(new Uint8Array(v.weight.buffer))
-    .digest('hex');
+const fingerprint = (v: Voice): string => voiceFingerprint(v);
 
 describe('the voice', () => {
   const voice = render();
@@ -122,8 +123,16 @@ describe('the voice', () => {
     assert.equal(consonants.filter((c) => c.sound === 'n').length, withN);
     assert.ok(consonants.length >= 10);
     // the tongue tip alone, moved in the tract states: no consonant gesture moves the whole mouth
-    // (beside them the tongue's way to the "a" where the mouth opens)
-    const tips = voice.moves.filter((m) => m.to !== TONGUE_A && m.to !== VELUM_SHUT);
+    // (beside them the tongue's way to the "a" where the mouth opens); with an 'n' the velum lowered
+    // as the hum has it, over the tongue's closure, so that it sounds through the nose with the lips open
+    const nasal = voice.moves.filter((m) => m.to === VELUM_NASAL);
+    const ns = voice.moves.filter(
+      (m, i) => m.to === TONGUE_TIP_CLOSURE && voice.moves[i + 1]?.to === VELUM_NASAL,
+    );
+    assert.equal(nasal.length, consonants.filter((c) => c.sound === 'n').length);
+    assert.equal(ns.length, nasal.length);
+    assert.ok(nasal.every((m, i) => m.from === ns[i].from && m.until === ns[i].until));
+    const tips = voice.moves.filter((m) => m.to !== TONGUE_A && m.to !== VELUM_SHUT && m.to !== VELUM_NASAL);
     assert.equal(tips.length, consonants.length);
     assert.doesNotMatch(voice.closedScore, /tt-alveolar-closure/);
     assert.ok(tips.every((m) => Object.keys(m.to).every((p) => ['TTX', 'TTY', 'TS3'].includes(p))));

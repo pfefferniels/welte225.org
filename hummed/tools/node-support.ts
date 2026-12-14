@@ -168,14 +168,18 @@ export function humAt(elaboration: number): Voice {
 }
 
 /**
- * The fingerprint of a voice's gestural scores and opening, as test/voice.test.ts takes it: what
- * VocalTractLab is given, and so what tells a rendering of the voice as it is now.
+ * The fingerprint of a voice's gestural scores, opening and articulator moves: what VocalTractLab is
+ * given, and so what tells a rendering of the voice as it is now. The moves are the consonants (and
+ * the tongue's way to the "a"), which no score holds.
  */
-export const voiceFingerprint = (voice: Pick<Voice, 'closedScore' | 'openScore' | 'weight'>): string =>
+export const voiceFingerprint = (
+  voice: Pick<Voice, 'closedScore' | 'openScore' | 'weight' | 'moves'>,
+): string =>
   createHash('sha256')
     .update(voice.closedScore)
     .update(voice.openScore)
     .update(new Uint8Array(voice.weight.buffer, voice.weight.byteOffset, voice.weight.byteLength))
+    .update(JSON.stringify(voice.moves))
     .digest('hex');
 
 /**

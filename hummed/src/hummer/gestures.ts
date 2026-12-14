@@ -2,7 +2,13 @@
 // and the articulators to move in the tract states, the lips' opening, and the silences to cut at.
 import { clip, ease, groupBy, interp, seededRandom } from '../shared/math.ts';
 import { PAD_MS, type Ms } from '../shared/units.ts';
-import { TONGUE_A, TONGUE_TIP_CLOSURE, VELUM_SHUT, type ArticulatorMove } from './articulators.ts';
+import {
+  TONGUE_A,
+  TONGUE_TIP_CLOSURE,
+  VELUM_NASAL,
+  VELUM_SHUT,
+  type ArticulatorMove,
+} from './articulators.ts';
 import type { Calibration, HumStyle } from './style.ts';
 import { runs, segment, splice, type Tier, type Tiers } from './tiers.ts';
 import type { Clock } from './clock.ts';
@@ -33,6 +39,8 @@ export const TIME_CONSTANT_MS = {
  */
 const MIDPOINT = 4.67;
 const lagOf = (timeConstantMs: Ms): Ms => MIDPOINT * timeConstantMs;
+/** How long before an 'n' closes the velum begins to lower where the lips are open. */
+const NASAL_LEAD: Ms = 40;
 /** The voice sounds this much before the piano note it follows. */
 const LATENCY_MS: Ms = 15;
 
@@ -539,16 +547,20 @@ export function gestures(input: GesturesInput): Gestures {
   for (const e of eventsOf(events, 'air')) sigh(tiers, T(e.date), T(e.date + e.durationTicks), e.depth);
 
   // consonants: the tongue tip closes at the ridge behind the teeth and lets go as the note begins,
-  // moved in the tract states (articulators.ts). For an 'n' the velum stays low and the voice goes on
-  // through the nose; for a 'd' the velum closes (its target early by its lag), so that the air
-  // pressed behind the tongue bursts out as it lets go. The tongue's way to the "a" comes first, so
-  // that a consonant's tongue tip still closes on top of it.
+  // moved in the tract states (articulators.ts). For an 'n' the velum is low and the voice goes on
+  // through the nose: the hum's own, and where the lips are open, lowered as far for the closure
+  // (`NASAL_LEAD` before it, as a speaker's velum leads the tongue); for a 'd' the velum closes (its
+  // target early by its lag), so that the air pressed behind the tongue bursts out as it lets go. The
+  // tongue's way to the "a" comes first, so that a consonant's tongue tip still closes on top of it.
   const moves: ArticulatorMove[] = tongueMoves(timed('mouth'));
   for (const e of eventsOf(events, 'consonant')) {
     const on = T(e.date);
     const close = on - e.durationMs;
     moves.push({ to: TONGUE_TIP_CLOSURE, from: close, until: on });
-    if (e.sound !== 'd') continue;
+    if (e.sound === 'n') {
+      moves.push({ to: VELUM_NASAL, from: close, until: on, inMs: NASAL_LEAD });
+      continue;
+    }
     const velum = lagOf(TIME_CONSTANT_MS.velum);
     tiers.velic = splice(tiers.velic, close - 20 - velum, on + 15 - velum, 0);
   }

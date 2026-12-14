@@ -2,6 +2,7 @@
 // mouth's posture and its rare opening, pulses, stops and consonants between notes, slides and
 // breaks, the effort over each phrase, and where the voice is heard.
 import type { Air } from '../reduction/types.ts';
+import { HUM_VELUM } from './articulators.ts';
 import { clip, fixed, groupBy, interp, seededRandom } from '../shared/math.ts';
 import { PEDAL_DOWN } from '../shared/piano.ts';
 import type { Ms, Seconds, Ticks } from '../shared/units.ts';
@@ -189,7 +190,7 @@ export interface VocalMapInput {
 }
 
 /** One opening of the mouth: when the lips begin to part, how far, and when they begin to close. */
-interface Opening {
+export interface Opening {
   readonly from: Ms;
   readonly inMs: Ms;
   readonly amount: number;
@@ -200,13 +201,21 @@ interface Opening {
  * Where the mouth opens: the stretches where the smoothed dynamics lie above `MOUTH.from` while the
  * voice is heard, each opened towards its peak and closed after it.
  */
-function openings(level: (t: Seconds) => number, end: Seconds, presence: Float32Array | null): Opening[] {
+export function openings(
+  level: (t: Seconds) => number,
+  end: Seconds,
+  presence: Float32Array | null,
+): Opening[] {
   const out: Opening[] = [];
   const step = 0.05;
   let start = -1;
   let peak = 0;
   let top = -Infinity;
-  for (let i = 0; i * step <= end + step; i++) {
+  // on to the first step past the end, where an opening still open closes; counted, as `end + step`
+  // compared in floating point stops a step short where the end lies on a step (6.05 > 6 + 0.05)
+  let past = Math.floor(end / step);
+  while (past * step <= end) past++;
+  for (let i = 0; i <= past; i++) {
     const t = i * step;
     const L = t <= end ? level(t) : -Infinity;
     if (L > MOUTH.from) {
@@ -324,7 +333,7 @@ export function vocalMap(input: VocalMapInput): VocalEvent[] {
       hum = nextHum();
       add({ tag: 'posture', date, hum, transitionMs: 400 });
     }
-    if (k === 0) add({ tag: 'velum', date, value: 0.3 });
+    if (k === 0) add({ tag: 'velum', date, value: HUM_VELUM });
     if (v.off - v.on >= 1.0) {
       hum = nextHum();
       add({
