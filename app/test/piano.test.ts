@@ -141,9 +141,10 @@ describe('the piano at an elaboration', async () => {
     const top = lastStrike(played[played.length - 1].piece);
     for (const [i, { piece }] of played.entries()) {
       // Grünfeld's length over the tempo, and longer by what the exaggeration slows (up to a fifth
-      // over the quarters, exaggerated most)
+      // over the quarters, exaggerated most); a little shorter where the last strike is the last
+      // chord's, which a roll exaggerated further begins sooner
       const ratio = (lastStrike(piece) * shapeAt(steps[i]).tempo) / top;
-      assert.ok(ratio > 1 - 1e-9 && ratio < 1.25, `${steps[i]}: ${ratio.toFixed(3)}`);
+      assert.ok(ratio > 0.995 && ratio < 1.25, `${steps[i]}: ${ratio.toFixed(3)}`);
     }
   });
 
@@ -170,12 +171,13 @@ describe('the piano at an elaboration', async () => {
 
 describe('a note struck again', async () => {
   const { performedParts } = await import('../src/worker/piano.ts');
-  const { loadPianoScore } = await import('../tools/node-support.ts');
+  const { loadMaterials, loadPianoScore } = await import('../tools/node-support.ts');
   const { ELABORATION, pianoPlays } = await import('../src/shared/shape.ts');
 
   it('divides what a roll leaves of it as it divides the whole note', () => {
     const at = ELABORATION.points.find((point) => pianoPlays(point) === 'piece on sixteenths') ?? 0;
-    const score = loadPianoScore(at);
+    // struck again as the table has it, whether or not the piano strikes it so now (STRUCK_AGAIN)
+    const score = { ...loadPianoScore(at), ...loadMaterials().piece('piece on sixteenths') };
     // exaggerated as the ideas have it, where the rolls of bars 3 and 4 strike the melody late
     const shape = { ...shapeAt(at), pianoExaggeration: 1.9 };
     const strikes = (mpm: string): Map<string, Note[]> => {

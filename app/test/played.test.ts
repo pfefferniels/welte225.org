@@ -12,7 +12,7 @@ import type { Key } from '../src/shared/piano.ts';
 import type { Picture, PictureClock, PictureNote } from '../src/shared/played.ts';
 import type { PlanBody } from '../src/shared/protocol.ts';
 import { settingName } from '../src/shared/recordings.ts';
-import { ELABORATION } from '../src/shared/shape.ts';
+import { ELABORATION, STRUCK_AGAIN } from '../src/shared/shape.ts';
 import { PAD_MS } from '../src/shared/units.ts';
 import { emphasised } from '../src/worker/emphasis.ts';
 import { shapeOf } from '../src/shared/shape.ts';
@@ -108,15 +108,16 @@ describe('the picture of what is played', () => {
       for (const note of own) assert.equal(note.date, written.get(note.id ?? ''), note.id);
       assert.equal(picture.piano.length - named.length, 8);
       // struck again on a grid, a note is there once for each strike, each later than the one before
+      // (none while the piano strikes none: STRUCK_AGAIN)
       const again = named.filter((note) => note.again !== undefined);
-      assert.equal(again.length > 0, picture.elaboration < 0.9, `${picture.elaboration}`);
+      assert.equal(again.length > 0, STRUCK_AGAIN && picture.elaboration < 0.9, `${picture.elaboration}`);
       for (const note of again) {
         assert.ok(written.has(note.id ?? ''));
         assert.ok(note.date > (written.get(note.id ?? '') ?? Infinity));
       }
     }
     // every voice struck again on every eighth, but where an articulation lets a note sound no longer
-    assert.equal(pictures.get(0.57)?.piano.length, 1088);
+    assert.equal(pictures.get(0.57)?.piano.length, STRUCK_AGAIN ? 1088 : 484);
     assert.equal(pictures.get(0.86)?.piano.length, 484);
   });
 

@@ -13,6 +13,7 @@ import {
   pieceVersion,
   shapeAt,
   stepAt,
+  STRUCK_AGAIN,
   voiceDb,
   voiceFollows,
 } from '../src/shared/shape.ts';
@@ -41,7 +42,7 @@ describe('elaboration', () => {
       const plays = pianoPlays(e);
       if (plays !== 'none' && !isPiece(plays)) assert.equal(harmoniesStage(e), plays);
       if (isPiece(plays)) assert.equal(harmoniesStage(e), 'quarters');
-      assert.equal(pieceVersion(e), isPiece(plays) ? plays : 'piece');
+      assert.equal(pieceVersion(e), isPiece(plays) && STRUCK_AGAIN ? plays : 'piece');
     }
   });
 

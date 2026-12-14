@@ -135,10 +135,19 @@ export function harmoniesStage(elaboration: number): Reduced {
   );
 }
 
-/** The version of the piece the piano's piece part is at an elaboration: the one it plays, else the piece. */
+/**
+ * Whether the piano strikes the piece again where the table has it struck again (worker/repeats.ts):
+ * off for now, the piece played as written there too, an idea's passage among it.
+ */
+export const STRUCK_AGAIN = false as boolean;
+
+/**
+ * The version of the piece the piano's piece part is at an elaboration: the one it plays, else the
+ * piece; the piece also where it plays one struck again, while it strikes none (`STRUCK_AGAIN`).
+ */
 export function pieceVersion(elaboration: number): PieceVersion {
   const plays = pianoPlays(elaboration);
-  return isPiece(plays) ? plays : 'piece';
+  return isPiece(plays) && STRUCK_AGAIN ? plays : 'piece';
 }
 
 /** The table's numbers at an elaboration. */
