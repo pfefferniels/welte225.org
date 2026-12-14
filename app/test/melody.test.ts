@@ -131,7 +131,9 @@ describe('a note struck again, performed', () => {
 
   describe('in the piece on sixteenths, as Grünfeld plays it', () => {
     const at = ELABORATION.points[ELABORATION.piano.plays.indexOf('piece on sixteenths')];
-    const notes = performedParts(loadPianoScore(at), shapeAt(at)).piece().notes;
+    // struck again as the table has it, whether or not the piano strikes it so now (STRUCK_AGAIN)
+    const struck = { ...loadPianoScore(at), ...loadMaterials().piece('piece on sixteenths') };
+    const notes = performedParts(struck, shapeAt(at)).piece().notes;
     const strikesOf = (id: string): Note[] =>
       notes.filter((n) => n.id === id || n.id.startsWith(`${id}-r`)).sort((a, b) => a.onMs - b.onMs);
 

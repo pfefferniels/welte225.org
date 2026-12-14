@@ -45,7 +45,7 @@ import { elaborationOf, heldBack, SIXTEENTHS } from '../src/page/local.ts';
 import { readRemarks } from '../src/page/remarks.ts';
 import { median } from '../src/shared/math.ts';
 import type { Picture } from '../src/shared/played.ts';
-import { ELABORATION, pianoPlays, voiceDb } from '../src/shared/shape.ts';
+import { ELABORATION, pianoPlays, STRUCK_AGAIN, voiceDb } from '../src/shared/shape.ts';
 import { pictureOf, pictureTexts } from '../src/worker/played.ts';
 import { loadReduction, ROOT } from '../tools/node-support.ts';
 
@@ -886,7 +886,8 @@ describe('a level laid on the roll', () => {
     assert.ok(both.length >= score.size);
     for (const [a, b] of both) assert.equal(a.key, b.key);
     // what only the sixteenths have: the strikes again, and a few notes that are none of the score's
-    assert.ok(left.length > 100);
+    // (none struck again while the piano strikes none: STRUCK_AGAIN)
+    assert.ok(STRUCK_AGAIN ? left.length > 100 : left.length < 10, `${left.length}`);
     assert.ok(left.filter(({ key }) => !key.includes('+')).every(({ id }) => id === null));
     assert.ok(left.filter(({ id }) => id === null).length < 10 && right.length < 10);
     // a note of the score the roll does not play is still the same note from one to the other
