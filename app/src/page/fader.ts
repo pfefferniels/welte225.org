@@ -453,7 +453,7 @@ function fromStep(step: number): Way {
  * From the base text to the emulation: the choice between the takes is undone. Each note the takes
  * read alike turns the colour of both, each they read otherwise that of the copy whose take the
  * base text follows, and the reading set aside comes out of it in the other copy's colour, as long,
- * as late and as loud as that take has it; the choice's text and the copies' colours say why.
+ * as late and as loud as that take has it; a key gives the copies' colours.
  */
 const FROM_BASE: Way = {
   ...ACROSS,
@@ -479,7 +479,7 @@ const HOLES_IN = 1 - STILL;
 
 /**
  * From the emulation to the earliest version, R1.1: once the thumb has left the emulation a little,
- * the choice's text goes, and with it the other take's readings and the colour of both; every
+ * the copies' colour key goes, and with it the other take's readings and the colour of both; every
  * reading of the take that emulates R1.1 is drawn whole in its copy's colour. Then the emulation is
  * undone: those readings become the holes of its version, as long as the holes and none louder than
  * another, on the roll's tracks.

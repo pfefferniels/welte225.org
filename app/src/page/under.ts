@@ -7,7 +7,7 @@
 import { fetched } from '../shared/files.ts';
 import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
-import { choiceIdle, correctionIdle, type TextOf } from './base-said.ts';
+import { correctionIdle } from './base-said.ts';
 import { baseOf, callsOfSteps, heardOf, innermost, type Base, type Hulled, type Struck } from './base.ts';
 import { CORRECTED, STEPS, STOPS, VERSIONS, type Shows } from './fader.ts';
 import { layersOf } from './layers/layers.ts';
@@ -59,8 +59,6 @@ export class Under {
   /** The place on the line of versions whose changes are made, or being made, where the fader is (fader.ts, `changedAt`). */
   changed: number | null = null;
   #failed = false;
-  /** A correction's text, by its call. */
-  readonly #textOf: TextOf = (call) => this.#described?.corrections.get(call);
 
   /**
    * `changed` is told when what a stop shows may have changed; `labelOf` is a call's label, where the
@@ -213,18 +211,15 @@ export class Under {
   }
 
   /**
-   * What a stop's panel holds: at a correction's stop its buttons into MPM Desk, at the Base Text and
-   * the Emulation the choice of take's text and button; nothing elsewhere, nor where there is none.
+   * What a stop's panel holds: at a correction's stop its buttons into MPM Desk; nothing elsewhere,
+   * nor where it has none.
    */
   said(stop: number): Said | null {
     const layers = this.#layers;
-    const { the } = STOPS[stop].shows;
-    if (!layers) return null;
-    if (the === 'corrected')
-      return correctionIdle(layers.all, this.#steps[stop - CORRECTED] ?? [], {
-        bars: this.#described?.piece.bars ?? [],
-        labelOf: this.#labelOf,
-      });
-    return the === 'base' || the === 'emulated' ? choiceIdle(layers.all, this.#textOf) : null;
+    if (!layers || STOPS[stop].shows.the !== 'corrected') return null;
+    return correctionIdle(layers.all, this.#steps[stop - CORRECTED] ?? [], {
+      bars: this.#described?.piece.bars ?? [],
+      labelOf: this.#labelOf,
+    });
   }
 }

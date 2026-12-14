@@ -866,12 +866,12 @@ export class RollView {
   }
 
   /**
-   * The captions over the roll, each with how much of it shows: why every note is mapped, and why the
-   * base text follows the take it does and the colour of each copy.
+   * The captions over the roll, each with how much of it shows: why every note is mapped, and at the
+   * emulation the colour of each copy, which the base text follows.
    */
   #captions(base: Base, said: Rests['said']): [Caption, number][] {
     const { palette } = this.#sheet;
-    const { choice, preferred } = base.readings;
+    const { preferred } = base.readings;
     const text = (call: string | undefined): Remark | undefined =>
       call === undefined ? undefined : this.#texts.said.get(call);
     const all: [Caption, number][] = [];
@@ -892,11 +892,9 @@ export class RollView {
       ]);
     }
     if (said.choice > 0.01) {
-      const chosen = text(choice ?? undefined);
       all.push([
         {
-          said:
-            chosen?.text ?? `Where the takes differ, the base text follows ${TAKEN.at(preferred) ?? 'one'}`,
+          said: '',
           figures: [
             ...TAKEN.map((siglum, take) => ({
               colour: copyColour(this.#sheet, take),

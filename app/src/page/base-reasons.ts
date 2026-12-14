@@ -2,7 +2,7 @@
 // for changes on the roll: a shift's text over its hull, laid out as the ideas' words are at rest
 // (base-words.ts), dimmed beside the one pointed at, which stands in full; and a caption over the
 // roll in view, in the ideas' lettering with a line of figures under it, for what reaches every
-// note: the mapping, the choice of take with the colour of each copy, the emulation.
+// note: the mapping, and at the emulation the colour of each copy, without words over it.
 import { atRest, inView, litOver, unrepeated, type Hanging, type Hung as Laid } from './base-words.ts';
 import type { Hung } from './base-roll.ts';
 import type { Room } from './aside.ts';
@@ -116,8 +116,8 @@ export interface Keyed {
 }
 
 /**
- * A caption: its reason in the ideas' lettering, and under it a line of figures, each part after a
- * swatch where it names a colour.
+ * A caption: its reason in the ideas' lettering, if any, and under it a line of figures, each part
+ * after a swatch where it names a colour.
  */
 export interface Caption {
   readonly said: string;
@@ -187,11 +187,13 @@ export function paintCaption(
     return { words, keyed, w: c.measureText(words).width + (keyed ? SWATCH + 4 : 0) };
   });
   const figures = parts.reduce((sum, { w }) => sum + w, 0) + GAP * Math.max(0, parts.length - 1);
-  const tall = WORDS + (parts.length > 0 ? FIGURES + 8 : 0);
+  // without a reason the figures stand where it would
+  const words = said === '' ? 0 : WORDS;
+  const tall = words + (parts.length > 0 ? FIGURES + 8 : 0);
   const room = captionPlace(lettering.room, over, Math.max(measure(said), figures) + 16, tall);
-  const text = fitted(said, room.right - room.left - 16, measure);
+  const text = said === '' ? null : fitted(said, room.right - room.left - 16, measure);
   const cx = (room.left + room.right) / 2;
-  const cy = room.top + WORDS / 2 + 2;
+  const cy = room.top + words / 2 + 2;
   if (text !== null)
     label(sheet, lettering, text, font, cx, cy, { strength: amount, ground: 0.92 * amount, lit: 0 }, swell);
   if (parts.length === 0) return;
@@ -211,7 +213,7 @@ export function paintCaption(
         ]
       : parts;
   const width = Math.min(most, shown.reduce((sum, { w }) => sum + w, 0) + GAP * (shown.length - 1));
-  const y = cy + WORDS / 2 + 2 + FIGURES / 2 + 2;
+  const y = cy + words / 2 + 2 + FIGURES / 2 + 2;
   let x = clamp(cx - width / 2, room.left + 5, Math.max(room.left + 5, room.right - 5 - width));
   c.globalAlpha = 0.92 * amount;
   c.fillStyle = '#ffffff';

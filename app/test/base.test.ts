@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble } from '../src/page/assemble.ts';
 import { keptNear, significance, signedSteps } from '../src/page/base-roll.ts';
-import { choiceIdle, correctionIdle } from '../src/page/base-said.ts';
+import { correctionIdle } from '../src/page/base-said.ts';
 import {
   baseOf,
   basedPresses,
@@ -21,7 +21,6 @@ import { mapped } from '../src/page/layers/corrections.ts';
 import { layersOf } from '../src/page/layers/layers.ts';
 import type { LayerNote, Layers, Mapping, Shift } from '../src/page/layers/types.ts';
 import type { LevelNote } from '../src/page/levels.ts';
-import { readRemarks, type Remark } from '../src/page/remarks.ts';
 import type { Said } from '../src/page/said.ts';
 import { ROOT } from '../tools/node-support.ts';
 
@@ -465,7 +464,7 @@ describe('the stops’ panels', () => {
   const link = (call: string): string => `https://mpmdesk.welte225.org/#${call}`;
   const buttonsOf = (said: Said | null): (readonly [string, string])[] | null =>
     said?.buttons.map(({ label, href }) => [label, href] as const) ?? null;
-  it('link the mapping and a few shifts at each correction, and the choice of take at the base text and the emulation', () => {
+  it('link the mapping and a few shifts at each correction, with no words of their own', () => {
     assert.deepEqual(
       steps.map((calls) => buttonsOf(correctionIdle(layers, calls, { bars }))),
       [
@@ -475,44 +474,15 @@ describe('the stops’ panels', () => {
         null,
       ],
     );
+    assert.equal(correctionIdle(layers, steps[1])?.said, '');
     assert.deepEqual(buttonsOf(correctionIdle(remapped, [mapping.call])), [
       ['The mapping', link(mapping.call)],
     ]);
-    assert.deepEqual(buttonsOf(choiceIdle(layers)), [
-      ['The choice of take', link(layers.corrections.choice?.call ?? '')],
-    ]);
   });
-  it('hold the work file’s text for the choice of take, a correction’s only in the bubble, and no words of their own', () => {
-    const { choice } = layers.corrections;
-    const hull = base.corrected.shifts[0];
-    const step = (text: string, call: string): unknown => ({
-      id: `t-${call}`,
-      name: 'Describe',
-      options: {
-        text,
-        about: { kind: 'piece', from: 0, to: 0, notes: [] },
-        model: null,
-        date: null,
-        steps: [],
-        calls: [call],
-      },
-    });
-    const texts = new Map<string, Remark>(
-      readRemarks({
-        provenance: [
-          step('Dynamisch differenzierte Fassung (R4) als Grundlage', choice?.call ?? ''),
-          step('Differenzierung unterhalb der pp-Schwelle', hull.shift.call),
-        ],
-      }).map((remark) => [remark.calls[0], remark]),
-    );
-    const textOf = (call: string): Remark | undefined => texts.get(call);
-    assert.equal(correctionIdle(layers, steps[0]), null);
-    assert.equal(correctionIdle(layers, steps[1])?.said, '');
-    assert.equal(choiceIdle(layers, textOf)?.said, 'Dynamisch differenzierte Fassung (R4) als Grundlage');
-    assert.equal(choiceIdle(layers)?.said, '');
+  it('leave a correction’s text to its stop’s name', () => {
     // the corrections' texts the page reads: that of the notes below the pp threshold
     assert.equal(
-      described.corrections.get(hull.shift.call)?.text,
+      described.corrections.get(base.corrected.shifts[0].shift.call)?.text,
       'Differenzierung unterhalb der pp-Schwelle',
     );
   });
