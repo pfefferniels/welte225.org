@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mpm xmlns="http://www.cemfi.de/mpm/ns/1.0">
+  <metadata><comment>C major in eighths, up and down: a crescendo and an accelerando to the top, a diminuendo and a ritardando from it, the eighths unequal throughout (rubato over each quarter), überlegato up and staccato down.</comment></metadata>
+  <performance name="scale" pulsesPerQuarter="720">
+    <global>
+      <header>
+        <articulationStyles>
+          <styleDef name="scale">
+            <articulationDef name="ueberlegato" relativeDuration="1.6"/>
+            <articulationDef name="staccato" relativeDuration="0.3"/>
+          </styleDef>
+        </articulationStyles>
+      </header>
+      <dated>
+        <tempoMap>
+          <tempo date="0" bpm="60" transition.to="88" meanTempoAt="0.5" beatLength="0.25" xml:id="tempo_0"/>
+          <tempo date="2520" bpm="88" transition.to="44" meanTempoAt="0.4" beatLength="0.25" xml:id="tempo_2520"/>
+          <tempo date="5400" bpm="44" beatLength="0.25" xml:id="tempo_5400"/>
+        </tempoMap>
+        <rubatoMap>
+          <rubato date="0" frameLength="720" intensity="0.7" loop="true" xml:id="rubato_0"/>
+        </rubatoMap>
+        <dynamicsMap>
+          <dynamics date="0" volume="30" transition.to="96" curvature="0.5" protraction="0" xml:id="dynamics_0"/>
+          <dynamics date="2520" volume="96" transition.to="20" curvature="0.5" protraction="0" xml:id="dynamics_2520"/>
+          <dynamics date="5040" volume="20" xml:id="dynamics_5040"/>
+        </dynamicsMap>
+        <articulationMap>
+          <style date="0" name.ref="scale" xml:id="style_articulation"/>
+          <articulation date="0" name.ref="ueberlegato" xml:id="articulation_0"/>
+          <articulation date="360" name.ref="ueberlegato" xml:id="articulation_360"/>
+          <articulation date="720" name.ref="ueberlegato" xml:id="articulation_720"/>
+          <articulation date="1080" name.ref="ueberlegato" xml:id="articulation_1080"/>
+          <articulation date="1440" name.ref="ueberlegato" xml:id="articulation_1440"/>
+          <articulation date="1800" name.ref="ueberlegato" xml:id="articulation_1800"/>
+          <articulation date="2160" name.ref="ueberlegato" xml:id="articulation_2160"/>
+          <articulation date="2520" name.ref="ueberlegato" xml:id="articulation_2520"/>
+          <articulation date="2880" name.ref="staccato" xml:id="articulation_2880"/>
+          <articulation date="3240" name.ref="staccato" xml:id="articulation_3240"/>
+          <articulation date="3600" name.ref="staccato" xml:id="articulation_3600"/>
+          <articulation date="3960" name.ref="staccato" xml:id="articulation_3960"/>
+          <articulation date="4320" name.ref="staccato" xml:id="articulation_4320"/>
+          <articulation date="4680" name.ref="staccato" xml:id="articulation_4680"/>
+          <articulation date="5040" name.ref="staccato" xml:id="articulation_5040"/>
+        </articulationMap>
+      </dated>
+    </global>
+  </performance>
+</mpm>

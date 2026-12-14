@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="5.1">
+  <meiHead><fileDesc><titleStmt><title>C major in eighths, up and down (hummed an octave lower)</title></titleStmt><pubStmt/></fileDesc></meiHead>
+  <music><body><mdiv><score>
+    <scoreDef meter.count="4" meter.unit="4" keysig="0">
+      <staffGrp><staffDef n="1" lines="5" clef.shape="F" clef.line="4"/></staffGrp>
+    </scoreDef>
+    <section>
+      <measure n="1">
+        <staff n="1">
+          <layer n="1">
+            <beam>
+              <note xml:id="v1" pname="c" oct="3" dur="8" corresp="scale.mei#n1"/>
+              <note xml:id="v2" pname="d" oct="3" dur="8" corresp="scale.mei#n2"/>
+              <note xml:id="v3" pname="e" oct="3" dur="8" corresp="scale.mei#n3"/>
+              <note xml:id="v4" pname="f" oct="3" dur="8" corresp="scale.mei#n4"/>
+              <note xml:id="v5" pname="g" oct="3" dur="8" corresp="scale.mei#n5"/>
+              <note xml:id="v6" pname="a" oct="3" dur="8" corresp="scale.mei#n6"/>
+              <note xml:id="v7" pname="b" oct="3" dur="8" corresp="scale.mei#n7"/>
+              <note xml:id="v8" pname="c" oct="4" dur="8" corresp="scale.mei#n8"/>
+            </beam>
+          </layer>
+        </staff>
+      </measure>
+      <measure n="2">
+        <staff n="1">
+          <layer n="1">
+            <beam>
+              <note xml:id="v9" pname="b" oct="3" dur="8" corresp="scale.mei#n9"/>
+              <note xml:id="v10" pname="a" oct="3" dur="8" corresp="scale.mei#n10"/>
+              <note xml:id="v11" pname="g" oct="3" dur="8" corresp="scale.mei#n11"/>
+              <note xml:id="v12" pname="f" oct="3" dur="8" corresp="scale.mei#n12"/>
+              <note xml:id="v13" pname="e" oct="3" dur="8" corresp="scale.mei#n13"/>
+              <note xml:id="v14" pname="d" oct="3" dur="8" corresp="scale.mei#n14"/>
+              <note xml:id="v15" pname="c" oct="3" dur="8" corresp="scale.mei#n15"/>
+            </beam>
+            <rest dur="8"/>
+          </layer>
+        </staff>
+      </measure>
+    </section>
+  </score></mdiv></body></music>
+</mei>

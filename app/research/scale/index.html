@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scale, voice and piano</title>
+<meta name="claude:search" content="A listening demo: a C major scale in eighths, up and down, played by a sampled piano with a synthesized humming voice an octave below. A piano roll shows both parts; buttons switch the voice between less exaggerated dynamics and articulation and as exaggerated as the piano.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#111,#eee);--mute:light-dark(#5b6270,#9aa0aa);--rule:light-dark(#d4d4d4,#333);--voice:light-dark(#e0491f,#ff7a50)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Helvetica,Arial,sans-serif;overflow-x:clip}
+main{max-width:1100px;margin:0 auto;padding:clamp(20px,4vw,48px) max(16px,4vw)}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0 0 8px;font-weight:600}
+p{margin:0 0 16px;max-width:70ch;color:var(--mute)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:20px 0 12px}
+button{font:inherit;min-height:44px;padding:0 16px;border:1px solid var(--rule);border-radius:22px;background:var(--bg);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible{outline:2px solid var(--voice);outline-offset:2px}
+#play{width:44px;padding:0;font-size:18px}
+svg{display:block;width:100%;height:clamp(300px,48vw,460px);touch-action:none;cursor:pointer}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;margin-top:24px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 16px 8px 0;text-align:left;border-bottom:1px solid var(--rule)}
+th{font-weight:500;color:var(--mute)}
+small{display:block;margin-top:20px;color:var(--mute);font-size:13px;max-width:80ch}
+</style>
+</head>
+<body>
+<main>
+<h1>The voice swells less than the piano</h1>
+<p>C major in eighths, piano and humming together. The voice keeps the piano’s timing (tempo, rubato); its own gestures (dynamics, articulation) are exaggerated ×0.6.</p>
+<div class="bar">
+  <button id="play" aria-label="Play">▶</button>
+  <button id="x060" aria-pressed="true">voice ×0.6</button>
+  <button id="x100" aria-pressed="false">voice ×1, as the piano</button>
+</div>
+<svg id="roll" role="img" aria-label="Piano roll of the piano above and the voice below; bar height is velocity"></svg>
+<div class="scroll"><table id="facts"><thead><tr><th></th><th>velocity</th><th>held, up</th><th>held, down</th></tr></thead><tbody></tbody></table></div>
+<small>Held: how long a note sounds against the time to the next (over 1 overlaps, under 1 is detached). MPM: tempo 60 → 88 → 44 bpm, dynamics 30 → 96 → 20, rubato over each quarter at intensity 0.7 (eighths about 62 : 38), überlegato 1.6 up, staccato 0.3 down. Piano: the page’s samples; voice: VocalTractLab through the page’s hummer, an octave lower.</small>
+</main>
+<audio id="a060" src="scale-x060.mp3" preload="auto"></audio>
+<audio id="a100" src="scale-x100.mp3" preload="auto"></audio>
+<script>
+{
+const svg = document.getElementById('roll');
+const audios = { x060: document.getElementById('a060'), x100: document.getElementById('a100') };
+const play = document.getElementById('play');
+let take = 'x060', data = null, head = null;
+const NS = 'http://www.w3.org/2000/svg';
+const el = (name, attrs) => { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const held = notes => notes.slice(0, -1).map((n, i) => (n.off - n.on) / (notes[i + 1].on - n.on));
+const mean = xs => (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2);
+const range = notes => `${Math.min(...notes.map(n => n.velocity))}–${Math.max(...notes.map(n => n.velocity))}`;
+
+function facts() {
+  const rows = [['piano', data.piano], ...data.voices.map(v => [`voice ×${v.exaggeration}`, v.notes])];
+  document.querySelector('#facts tbody').innerHTML = rows.map(([who, notes]) => {
+    const h = held(notes);
+    return `<tr><td>${who}</td><td>${range(notes)}</td><td>${mean(h.slice(0, 7))}</td><td>${mean(h.slice(8))}</td></tr>`;
+  }).join('');
+}
+
+function draw() {
+  if (!data) return;
+  const w = svg.clientWidth, h = svg.clientHeight;
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  svg.replaceChildren();
+  const css = getComputedStyle(svg);
+  const end = Math.max(...data.piano.map(n => n.off)) + 300;
+  const left = 64, right = 12;
+  const x = ms => left + (ms / end) * (w - left - right);
+  const lane = (top, height, low, label) => {
+    const y = p => top + height - ((p - low + 1) / 14) * height;
+    svg.append(el('line', { x1: left, x2: w - right, y1: top + height, y2: top + height, stroke: 'var(--rule)' }));
+    const t = el('text', { x: 0, y: top + 14, fill: 'var(--mute)', 'font-size': 13 }); t.textContent = label; svg.append(t);
+    const c = el('text', { x: 0, y: y(low) + 4, fill: 'var(--mute)', 'font-size': 13 }); c.textContent = 'C' + (low / 12 - 1); svg.append(c);
+    return y;
+  };
+  const gap = 28, laneH = (h - gap - 34) / 2;
+  const unit = laneH / 14;
+  const bars = (notes, y, shift, attrs) => notes.forEach(n => {
+    const hh = Math.max(2, (n.velocity / 127) * unit * 2.6);
+    svg.append(el('rect', { x: x(n.on), y: y(n.pitch + shift) - hh / 2, width: Math.max(2, x(n.off) - x(n.on)), height: hh, rx: 2, ...attrs }));
+  });
+  const yp = lane(10, laneH, 60, 'piano');
+  bars(data.piano, yp, 0, { fill: 'var(--ink)', 'fill-opacity': 0.85 });
+  const yv = lane(10 + laneH + gap, laneH, 48, 'voice');
+  const other = data.voices.find(v => `x${String(Math.round(v.exaggeration * 100)).padStart(3, '0')}` !== take);
+  const own = data.voices.find(v => v !== other);
+  bars(other.notes, yv, -12, { fill: 'none', stroke: 'var(--mute)', 'stroke-dasharray': '3 3' });
+  bars(own.notes, yv, -12, { fill: 'var(--voice)', 'fill-opacity': 0.85 });
+  for (const s of [0, 1000, 2000, 3000, 4000, 5000, 6000]) {
+    const t = el('text', { x: x(s), y: h - 4, fill: 'var(--mute)', 'font-size': 13, 'text-anchor': 'middle' }); t.textContent = `${s / 1000} s`; svg.append(t);
+  }
+  head = el('line', { y1: 0, y2: h - 20, stroke: 'var(--voice)', 'stroke-width': 1.5, opacity: 0 });
+  head.dataset.left = left; head.dataset.end = end; head.dataset.w = w - left - right;
+  svg.append(head);
+}
+
+function tick() {
+  const a = audios[take];
+  if (head) {
+    const ms = a.currentTime * 1000 - data.padMs;
+    const px = +head.dataset.left + (ms / +head.dataset.end) * +head.dataset.w;
+    head.setAttribute('x1', px); head.setAttribute('x2', px);
+    head.setAttribute('opacity', a.paused && a.currentTime === 0 ? 0 : 1);
+  }
+  if (!a.paused) requestAnimationFrame(tick);
+}
+
+function choose(next) {
+  if (next === take) return;
+  const from = audios[take], to = audios[next], playing = !from.paused;
+  to.currentTime = from.currentTime; from.pause();
+  take = next;
+  for (const id of ['x060', 'x100']) document.getElementById(id).setAttribute('aria-pressed', id === take);
+  draw();
+  if (playing) to.play().catch(() => {});
+  tick();
+}
+
+play.addEventListener('click', () => {
+  const a = audios[take];
+  if (a.paused) { if (a.ended) a.currentTime = 0; a.play().then(tick).catch(() => {}); }
+  else a.pause();
+});
+for (const a of Object.values(audios)) {
+  a.addEventListener('play', () => { play.textContent = '❚❚'; play.setAttribute('aria-label', 'Pause'); });
+  a.addEventListener('pause', () => { play.textContent = '▶'; play.setAttribute('aria-label', 'Play'); tick(); });
+}
+document.getElementById('x060').addEventListener('click', () => choose('x060'));
+document.getElementById('x100').addEventListener('click', () => choose('x100'));
+svg.addEventListener('click', e => {
+  if (!head) return;
+  const r = svg.getBoundingClientRect();
+  const ms = ((e.clientX - r.left - +head.dataset.left) / +head.dataset.w) * +head.dataset.end;
+  audios[take].currentTime = Math.max(0, (ms + data.padMs) / 1000);
+  tick();
+});
+
+const ro = new ResizeObserver(draw);
+fetch('scale.json').then(r => r.json()).then(d => { data = d; facts(); draw(); ro.observe(svg); });
+}
+</script>
+</body>
+</html>
