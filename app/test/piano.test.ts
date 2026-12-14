@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fingerprint, heldNotes, midiEvents, type PianoPart } from '../src/shared/piano.ts';
+import type { Note } from '../src/hummer/performance.ts';
 import { shapeAt, voiceFollows } from '../src/shared/shape.ts';
 import { midiFile, readMidiFile, TICK_SECONDS } from '../tools/smf.ts';
 
@@ -163,6 +164,40 @@ describe('the piano at an elaboration', async () => {
       );
       for (const n of notes)
         assert.ok(strikes.has(`${n.pitch}@${Math.round(n.onMs + PAD_MS)}`), `${steps[i]} ${n.id}`);
+    }
+  });
+});
+
+describe('a note struck again', async () => {
+  const { performedParts } = await import('../src/worker/piano.ts');
+  const { loadPianoScore } = await import('../tools/node-support.ts');
+  const { ELABORATION, pianoPlays } = await import('../src/shared/shape.ts');
+
+  it('divides what a roll leaves of it as it divides the whole note', () => {
+    const at = ELABORATION.points.find((point) => pianoPlays(point) === 'piece on sixteenths') ?? 0;
+    const score = loadPianoScore(at);
+    // exaggerated as the ideas have it, where the rolls of bars 3 and 4 strike the melody late
+    const shape = { ...shapeAt(at), pianoExaggeration: 1.9 };
+    const strikes = (mpm: string): Map<string, Note[]> => {
+      const by = new Map<string, Note[]>();
+      for (const note of performedParts({ ...score, mpm }, shape).piece().notes) {
+        const id = note.id.replace(/-r\d+$/, '');
+        by.set(
+          id,
+          [...(by.get(id) ?? []), note].sort((a, b) => a.onMs - b.onMs),
+        );
+      }
+      return by;
+    };
+    const rolled = strikes(score.mpm);
+    const unrolled = strikes(score.mpm.replace(/<ornament date="(5760|6120|6480)"[^>]*\/>/g, ''));
+    for (const id of ['n1nv0ztz', 'n105patq', 'n1i66osm']) {
+      const [a, b] = rolled.get(id) ?? [];
+      const [c, d] = unrolled.get(id) ?? [];
+      assert.ok(a.onMs > c.onMs + 50, id);
+      const share = (first: Note, second: Note): number =>
+        (first.endMs - first.onMs) / (second.endMs - first.onMs);
+      assert.ok(Math.abs(share(a, b) - share(c, d)) < 1e-9, `${id}: ${share(a, b)} ${share(c, d)}`);
     }
   });
 });

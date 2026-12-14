@@ -3,6 +3,7 @@
 import { Msm } from 'espressivo';
 import type { Note } from '../hummer/performance.ts';
 import type { Reduction, ReductionEvent } from '../reduction/types.ts';
+import { groupBy } from '../shared/math.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { isGrace } from './harmonies.ts';
 import { notesOf, restruck } from './msm.ts';
@@ -42,13 +43,20 @@ export const SHORTEST_STRIKE: Ms = 60;
 /**
  * The strikes of each note struck again (`gridRepeat`), performed, as one key pressed again and
  * again: each sounds until the next is pressed, the last until the note ends, which is where its
- * first strike ends, performed as long as the whole note with what the MPM does to it. A strike
- * that comes sooner than `SHORTEST_STRIKE` after the one before it (a roll moves a strike, not its
- * note's other strikes, and exaggerated it moves one past the next), or later than that before its
- * note ends (an articulation that shortens the note ends it before its last strikes), is left out.
- * The ends are set in place; returned are the notes left.
+ * first strike ends, performed as long as the whole note with what the MPM does to it. Given where
+ * the first strikes come without the MPM's ornaments (`firstStrikes`, performed), the strikes again
+ * follow a first strike that an ornament moves (a roll, a grace note): they divide what is left of
+ * the note as they divided all of it, so that a late first strike is not cut short; but for a strike
+ * the score doubles (another note strikes its key at its date), which stays to be struck with that.
+ * A strike that comes sooner than `SHORTEST_STRIKE` after the one before it (a roll at its own date
+ * moves a strike again, or one moves a first strike past its note's end), or later than that before
+ * its note ends (an articulation that shortens the note ends it before its last strikes), is left
+ * out. Onsets and ends are set in place; returned are the notes left.
  */
-export function strikesInOrder(notes: readonly Note[]): Note[] {
+export function strikesInOrder(
+  notes: readonly Note[],
+  unornamented: ReadonlyMap<string, Pick<Note, 'onMs' | 'endMs'>> = new Map(),
+): Note[] {
   const strikes = new Map<string, { readonly k: number; readonly note: Note }[]>();
   for (const note of notes) {
     const again = AGAIN.exec(note.id);
@@ -57,13 +65,24 @@ export function strikesInOrder(notes: readonly Note[]): Note[] {
     list.push({ k: again ? Number(again[2]) : 0, note });
     strikes.set(id, list);
   }
+  // a strike again on a key that another note strikes at its date is struck with it, where it is
+  const keyOf = (note: Note): string => `${note.pitch} ${note.date}`;
+  const keys = groupBy(notes, keyOf);
+  const doubled = new Set([...keys].filter(([, same]) => same.length > 1).map(([key]) => key));
   const left = new Set<Note>();
   for (const list of strikes.values()) {
     const first = list.find(({ k }) => k === 0)?.note;
     if (list.length < 2 || !first) continue;
     const end = first.endMs;
+    const again = list.filter(({ k }) => k > 0).sort((a, b) => a.k - b.k);
+    const plain = unornamented.get(first.id);
+    if (plain && plain.endMs > plain.onMs) {
+      const scale = (end - first.onMs) / (plain.endMs - plain.onMs);
+      for (const { note } of again)
+        if (!doubled.has(keyOf(note))) note.onMs = first.onMs + (note.onMs - plain.onMs) * scale;
+    }
     const kept = [first];
-    for (const { note } of list.filter(({ k }) => k > 0).sort((a, b) => a.k - b.k)) {
+    for (const { note } of again) {
       const before = kept[kept.length - 1];
       if (note.onMs - before.onMs < SHORTEST_STRIKE || end - note.onMs < SHORTEST_STRIKE) left.add(note);
       else kept.push(note);
@@ -73,6 +92,25 @@ export function strikesInOrder(notes: readonly Note[]): Note[] {
     });
   }
   return notes.filter((note) => !left.has(note));
+}
+
+/**
+ * The score's first strikes of its notes struck again (`gridRepeat`) alone, and the MPM without its
+ * ornaments: performed, where those strikes come unmoved by a roll or a grace note, to be followed
+ * (`strikesInOrder`). Null where no note is struck again.
+ */
+export function firstStrikes(
+  msm: string,
+  mpm: string,
+): { readonly msm: string; readonly mpm: string } | null {
+  const struck = new Set([...msm.matchAll(/\sxml:id="([^"]*)-r\d+"/g)].map((m) => m[1]));
+  if (struck.size === 0) return null;
+  return {
+    msm: msm.replace(/<note\b[^>]*\/>/g, (tag) =>
+      struck.has(/\sxml:id="([^"]*)"/.exec(tag)?.[1] ?? '') ? tag : '',
+    ),
+    mpm: mpm.replace(ORNAMENT, ''),
+  };
 }
 
 /** A chord's roll as the MPM has it: the spread over its notes, and the velocities across them. */

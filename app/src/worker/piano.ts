@@ -2,13 +2,19 @@
 // and as fast as the shape has it, struck as inexactly (imprecision.ts). Each plan carries them, and
 // `npm run pianoteq` renders them.
 import { exaggerateMpm, performMsmToData } from 'espressivo';
-import { readPerformance, repair, type PedalPoint, type Performance } from '../hummer/performance.ts';
+import {
+  readPerformance,
+  repair,
+  type Note,
+  type PedalPoint,
+  type Performance,
+} from '../hummer/performance.ts';
 import type { PedalStep, PianoPart } from '../shared/piano.ts';
 import type { Shape } from '../shared/shape.ts';
 import { PAD_MS } from '../shared/units.ts';
 import { imprecise } from './imprecision.ts';
 import { atTempo, pianoFactors } from './levels.ts';
-import { strikesInOrder } from './repeats.ts';
+import { firstStrikes, strikesInOrder } from './repeats.ts';
 
 /**
  * What the piano plays from: the piece's score (MSM) and MPM, as it is or struck again (repeats.ts),
@@ -49,13 +55,26 @@ export function pianoMpm(mpm: string, shape: Shape): string {
 }
 
 /**
+ * Where the first strikes of the notes struck again (repeats.ts) come without the MPM's
+ * ornaments, by id; none where no note is.
+ */
+function unornamented(msm: string, mpm: string): Map<string, Note> {
+  const firsts = firstStrikes(msm, mpm);
+  if (!firsts) return new Map();
+  const { notes } = readPerformance(performMsmToData(firsts, { expandOrnaments: false }));
+  return new Map(notes.map((n) => [n.id, n]));
+}
+
+/**
  * A score performed with an MPM in a shape, struck as inexactly, its strays put right (`repair`),
- * the strikes of a note struck again (repeats.ts) one after the other.
+ * the strikes of a note struck again (repeats.ts) one after the other: where the ornaments are
+ * expanded, following a first strike that one moves.
  */
 function performedPart(msm: string, mpm: string, shape: Shape, expandOrnaments: boolean): Performance {
   const performance = readPerformance(imprecise(performMsmToData({ msm, mpm }, { expandOrnaments }), shape));
   repair(performance.notes);
-  return { ...performance, notes: strikesInOrder(performance.notes) };
+  const plain = expandOrnaments ? unornamented(msm, mpm) : undefined;
+  return { ...performance, notes: strikesInOrder(performance.notes, plain) };
 }
 
 /**
