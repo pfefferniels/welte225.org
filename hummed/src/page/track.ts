@@ -4,7 +4,8 @@
 //
 // Only the groups are named on the line, each over a bracket where it has more than one stop (a name
 // longer than its bracket runs on, and the next one moves aside), and a click on a name goes to its
-// first stop; a group of one stop is named over its tick. A group can be a region rather than a row
+// first stop; a group of one stop is named over its tick, and so is a stop that is to be named in its
+// group, a click on its name going to it. A group can be a region rather than a row
 // of stops: its bracket is as long as the stretch where the thumb is nearest one of its stops, and
 // they have no tick. Under the thumb a word the page gives can stand in a bubble that points at it,
 // and goes with it: the stops are named there, if at all.
@@ -16,6 +17,8 @@ export interface TrackStop {
   readonly group: string;
   /** Whether its group is a region, and it a place in it rather than a stop to be seen. */
   readonly region?: boolean;
+  /** Whether it is named over its tick, within its group's bracket. */
+  readonly named?: boolean;
 }
 
 export interface TrackListeners {
@@ -295,6 +298,26 @@ export class Track {
         xa: at,
         xb: lastGroup ? this.#width : alone ? at + wide : xb,
       });
+      // the stops of it named over their ticks, after its name
+      for (let k = alone ? i + 1 : from; k <= i; k++) {
+        if (this.#stops[k].named !== true) continue;
+        const own = make('text', svg, { class: 'group', y: BRACKET - 5 });
+        own.textContent = this.#stops[k].label;
+        own.addEventListener('pointerdown', (event) => {
+          event.stopPropagation();
+          svg.focus({ preventScroll: true });
+          this.go(k);
+        });
+        const its = own.getComputedTextLength();
+        const x = clamp(this.#x(k) - its / 2, 0, this.#width - its);
+        groups.push({
+          label: this.#stops[k].label,
+          name: own,
+          wide: its,
+          xa: x,
+          xb: k === this.#last ? this.#width : x + its,
+        });
+      }
     }
     // a name longer than its bracket runs on over the next group's, whose name then begins after it, as
     // far on as it still ends over its own bracket; a name is cut short where there is no more room

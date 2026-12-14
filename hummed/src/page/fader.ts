@@ -57,10 +57,15 @@ export interface Stop {
    * the other. Its stops are places in it, without a tick.
    */
   readonly region?: boolean;
+  /** Whether it is named on the track over its tick, within its group: the versions, by their sigla. */
+  readonly named?: boolean;
   readonly shows: Shows;
 }
 
-/** What the reconstruction rests on: the roll's text, as it was read and as each take emulates it. */
+/**
+ * What the reconstruction rests on: the roll's text, as it was read, as each take emulates it, and as
+ * each version of the roll has it, on to the right end of the track.
+ */
 const ROLL_TEXT = 'Roll Text';
 const MODIFICATIONS = 'Editorial Modifications';
 
@@ -133,10 +138,18 @@ export const STOPS: readonly Stop[] = [
   })),
   { key: 'base-text', label: 'Base Text', group: ROLL_TEXT, shows: { the: 'base' } },
   { key: 'emulation', label: 'Emulation', group: ROLL_TEXT, shows: { the: 'emulated' } },
-  // each take's version named on the track by its siglum
+  // each take's version, of the roll's text too, named on the track by its siglum
   ...VERSIONS.flatMap((siglum, place): Stop[] =>
     TAKEN.includes(siglum)
-      ? [{ key: keyOf(siglum), label: siglum, group: siglum, shows: { the: 'version', siglum, place } }]
+      ? [
+          {
+            key: keyOf(siglum),
+            label: siglum,
+            group: ROLL_TEXT,
+            named: true,
+            shows: { the: 'version', siglum, place },
+          },
+        ]
       : [],
   ),
 ];
@@ -170,14 +183,16 @@ export const stopNamed = (name: string): number => {
 /**
  * How much wider than the others the way between two groups is on the track; the way from the inner
  * voice, wider still for its region to have room for its name; the way from the ideas, wider still:
- * a quarter of the track and more; and the way on in time from the earliest version to the latest,
- * as wide as a way for each step of it.
+ * a quarter of the track and more; the way from the emulation to the paper, as wide as between two
+ * groups; and the way on in time from the earliest version to the latest, as wide as a way for each
+ * step of it.
  * The corrections stand closer together than other stops of a group: they are steps of one thing.
  */
 const APART = 1.35;
 const WIDE: Readonly<Partial<Record<Shows['the'], number>>> = {
   inner: 2.2,
   ideas: 4,
+  emulated: APART,
   version: VERSIONS.length - 1,
 };
 const STEPPED = 0.6;
@@ -216,9 +231,11 @@ interface Ramp {
  * (`alone`: only its readings, every one in its copy's colour, nothing of the other take's and nothing
  * of the choice between them), how far its readings have turned into the holes of its version
  * (`holes`), and where on the line of versions the holes are (`line`: 0 the earliest, R1.1, 1 the one
- * after it, and so on); and how much of each one's reason is shown meanwhile: each correction's (its
- * shifts' hulls and texts over their notes, or the mapping's caption) and the choice's with the
- * copies' colours.
+ * after it, and so on); how far the roll is narrowed to the places each correction changes, the rest
+ * of it hidden (`narrowed`, by the order of their stops: from one correction's stop to the next the
+ * one gives way to the other, so that the two add up to the whole); and how much of each one's reason
+ * is shown meanwhile: each correction's (its shifts' hulls and texts over their notes, or the
+ * mapping's caption) and the choice's with the copies' colours.
  */
 export interface Rests {
   readonly shown: number;
@@ -227,6 +244,7 @@ export interface Rests {
   readonly alone: number;
   readonly holes: number;
   readonly line: number;
+  readonly narrowed: readonly number[];
   readonly said: {
     readonly steps: readonly number[];
     readonly choice: number;
@@ -242,6 +260,7 @@ interface RestsWay {
   readonly holes: Ramp;
   /** The steps along the line, added up. */
   readonly line: readonly Ramp[];
+  readonly narrowed: readonly Ramp[];
   readonly said: {
     readonly steps: readonly Ramp[];
     readonly choice: Ramp;
@@ -280,6 +299,7 @@ const NOTHING_RESTS: RestsWay = {
   alone: held(0),
   holes: held(0),
   line: [held(0)],
+  narrowed: eachStep(() => held(0)),
   said: { steps: eachStep(() => held(0)), choice: held(0) },
 };
 /** Every correction undone, and nothing said of any. */
@@ -352,6 +372,7 @@ const FROM_IDEAS: Way = {
   rests: {
     ...NOTHING_RESTS,
     shown: { from: 0, to: 1, over: [IDEAS_GONE, ALONE_FROM] },
+    narrowed: eachStep((step) => (step === 0 ? { from: 0, to: 1, over: [IDEAS_GONE, ALONE_FROM] } : held(0))),
     said: {
       ...NOTHING_RESTS.said,
       steps: eachStep((step) => (step === 0 ? { from: 0, to: 1, over: [IDEAS_GONE, ALONE_FROM] } : held(0))),
@@ -387,11 +408,13 @@ const LAST_UNDONE = 1 - STILL - QUICK;
  * From a correction's stop to the next, once the thumb has left it a little: the correction is
  * undone under its reason, each note a shift of it softened growing back to as loud as it was
  * before it, or, the mapping, every note shrinking or growing to as loud as it was read; then its
- * reason goes and the next one's comes. From the last of them to the base text its reason goes at
- * the end: the base text shows the roll as read and says nothing over it.
+ * reason goes and the next one's comes, and the roll, narrowed to the places of the one, widens or
+ * narrows to those of the other. From the last of them to the base text its reason goes at the end,
+ * and the whole roll comes back: the base text shows the roll as read and says nothing over it.
  */
 function fromStep(step: number): Way {
   const last = step === STEPS.length - 1;
+  const handing = [UNDONE, UNDONE + 2 * QUICK] as const;
   return {
     ...ACROSS,
     rests: {
@@ -407,6 +430,13 @@ function fromStep(step: number): Way {
       alone: held(0),
       holes: held(0),
       line: [held(0)],
+      narrowed: eachStep((other) =>
+        other === step
+          ? { from: 1, to: 0, over: last ? [LAST_UNDONE, 1 - STILL] : handing }
+          : other === step + 1
+            ? { from: 0, to: 1, over: handing }
+            : held(0),
+      ),
       said: {
         steps: eachStep((other) =>
           other === step
@@ -436,6 +466,7 @@ const FROM_BASE: Way = {
     alone: held(0),
     holes: held(0),
     line: [held(0)],
+    narrowed: NOTHING_RESTS.narrowed,
     said: {
       steps: ALL_UNDONE.steps,
       choice: { from: 0, to: 1, over: [STILL, STILL + QUICK] },
@@ -464,6 +495,7 @@ const FROM_EMULATION: Way = {
     alone: { from: 0, to: 1, over: [STILL, ALONE_OUT] },
     holes: { from: 0, to: 1, over: [ALONE_OUT, HOLES_IN] },
     line: [held(0)],
+    narrowed: NOTHING_RESTS.narrowed,
     said: {
       steps: ALL_UNDONE.steps,
       choice: { from: 1, to: 0, over: [STILL, ALONE_OUT] },
@@ -501,6 +533,7 @@ const ON_IN_TIME: Way = {
       to: 1,
       over: [STILL + (step + MADE[0]) * PART, STILL + (step + MADE[1]) * PART] as const,
     })),
+    narrowed: NOTHING_RESTS.narrowed,
     said: { steps: ALL_UNDONE.steps, choice: held(0) },
   },
 };
@@ -631,6 +664,7 @@ export function stageAt(at: number): Stage {
       alone: along(way.rests.alone, gone),
       holes: along(way.rests.holes, gone),
       line: way.rests.line.reduce((sum, ramp) => sum + along(ramp, gone), 0),
+      narrowed: way.rests.narrowed.map((ramp) => along(ramp, gone)),
       said: {
         steps: way.rests.said.steps.map((ramp) => along(ramp, gone)),
         choice: along(way.rests.said.choice, gone),

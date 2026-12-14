@@ -130,10 +130,10 @@ describe('the fader’s table', () => {
         ],
         ['Base Text', 'base-text', 'Roll Text', 'base'],
         ['Emulation', 'emulation', 'Roll Text', 'emulated'],
-        // each take's version a group of its own, named by its siglum, the earliest first; those
-        // between have no stop
-        ['R1.1', 'r1-1', 'R1.1', 'version'],
-        ['R4', 'r4', 'R4', 'version'],
+        // each take's version on in the roll text, named by its siglum over its stop, the earliest
+        // first; those between have no stop
+        ['R1.1', 'r1-1', 'Roll Text', 'version'],
+        ['R4', 'r4', 'Roll Text', 'version'],
       ],
     );
     assert.equal(IDEAS, 1);
@@ -619,6 +619,13 @@ describe('what the roll shows along the fader, and what is played', () => {
         });
         if (!last && said.steps[step + 1] > 0) assert.equal(undone[step], 1, `at ${stop + gone}`);
         assert.equal(said.choice, 0, `at ${stop + gone}`);
+        // narrowed to its places, handing over to the next one's once it is undone; to none at the
+        // base text
+        const { narrowed } = stage.rests;
+        const narrowing = narrowed.reduce((sum, amount) => sum + amount, 0);
+        if (last) assert.ok(Math.abs(narrowing - narrowed[step]) < 1e-12, `at ${stop + gone}`);
+        else assert.ok(Math.abs(narrowing - 1) < 1e-9, `at ${stop + gone}`);
+        if (undone[step] < 1) assert.equal(narrowed[step], 1, `at ${stop + gone}`);
         before = stage;
       }
       assert.deepEqual(

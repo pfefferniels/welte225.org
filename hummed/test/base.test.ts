@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { assemble } from '../src/page/assemble.ts';
-import { significance, signedSteps } from '../src/page/base-roll.ts';
+import { keptNear, significance, signedSteps } from '../src/page/base-roll.ts';
 import {
   baseIdle,
   correctedShift,
@@ -767,12 +767,30 @@ describe('a correction’s change written beside its notes', () => {
   it('is signed, in whole steps of velocity', () => {
     assert.deepEqual([-4, -10, 3, -0.6, 2.4].map(signedSteps), ['−4', '−10', '+3', '−1', '+2']);
   });
-  it('is written the more strongly the more steps it is, faint at a step and whole at eight and past, as MPM Desk writes a difference', () => {
-    assert.equal(significance(-1), 0.15);
+  it('is written the more strongly the more steps it is, still to be read at a step and whole at eight and past, as MPM Desk writes a difference', () => {
+    assert.equal(significance(-1), 0.5);
+    assert.equal(significance(-2), 0.5);
     assert.equal(significance(-4), 0.5);
     assert.equal(significance(6), 0.75);
     assert.equal(significance(-8), 1);
     assert.equal(significance(-12), 1);
     for (let steps = 1; steps < 8; steps++) assert.ok(significance(steps + 1) >= significance(steps));
+  });
+});
+
+describe('the roll narrowed to a correction’s stretches', () => {
+  const spans = [[100, 200] as const, [600, 640] as const];
+  it('keeps whole what is in a stretch or near one', () => {
+    assert.equal(keptNear(spans, 120, 130), 1);
+    assert.equal(keptNear(spans, 190, 230), 1);
+    assert.equal(keptNear(spans, 210, 220), 1);
+    assert.equal(keptNear(spans, 580, 590), 1);
+  });
+  it('fades what lies away from them, the further the fainter, until it is gone', () => {
+    const along = [240, 280, 320, 360].map((x) => keptNear(spans, x, x + 10));
+    for (const [i, kept] of along.slice(1).entries()) assert.ok(kept < along[i]);
+    assert.ok(along[0] < 1 && along[0] > 0.5);
+    assert.equal(keptNear(spans, 360, 370), 0);
+    assert.equal(keptNear(spans, 380, 420), 0);
   });
 });

@@ -16,7 +16,7 @@
 import type { Hearing } from './audition.ts';
 import type { Base, BasedPress, Read, ReadNote } from './base.ts';
 import type { Rests } from './fader.ts';
-import { clamp, HULL, HULL_REACH, hullOf, lerp, type Point, type Rect } from './geometry.ts';
+import { clamp, HULL, HULL_REACH, hullOf, lerp, smoothstep, type Point, type Rect } from './geometry.ts';
 import { soft } from './marks.ts';
 import { paintBox, type Drawn } from './notes.ts';
 import type { ThingAt } from './pointer.ts';
@@ -43,8 +43,8 @@ const EDGED = 6;
 
 /** Steps of velocity at and past which a correction's change is written at full strength, as MPM Desk has it. */
 const CLEAR_STEPS = 8;
-/** The faintest a change is written: a step or two. */
-const FAINTEST = 0.15;
+/** The faintest a change is written: a step or two, still to be read. */
+const FAINTEST = 0.5;
 /**
  * How strongly a change of velocity is written beside a note: in proportion to how many steps it
  * is, from faint at a step to full at `CLEAR_STEPS` and past, so that the eye goes to the changes
@@ -58,6 +58,25 @@ export const signedSteps = (steps: number): string => {
 };
 /** From a note to what is written after it, in pixels. */
 const FIGURE_GAP = 3;
+/** How far toward the ink a figure is written from its note's colour, to be read against the roll. */
+const INKED = 0.45;
+
+/**
+ * Out from a stretch a correction changes, how far the roll stays whole, and over how much further
+ * it fades away, in pixels.
+ */
+const NEAR = 24;
+const FADING = 120;
+/** A stretch of the roll, from one x to another. */
+export type Span = readonly [number, number];
+/**
+ * How much of what lies from `xa` to `xb` is kept while the roll is narrowed to the stretches
+ * `spans`: whole within `NEAR` of the nearest, fading over `FADING` past that.
+ */
+export const keptNear = (spans: readonly Span[], xa: number, xb: number): number => {
+  const off = Math.min(...spans.map(([sa, sb]) => Math.max(0, sa - xb, xa - sb)));
+  return 1 - smoothstep(NEAR, NEAR + FADING, off);
+};
 
 /** What can be pointed at: the roll's notes, and other things (a grace note, a note no take plays, a hole, a hull). */
 export interface Found {
@@ -150,7 +169,12 @@ interface Pressed {
   readonly dashed: boolean;
 }
 
-function paintPresses(sheet: Sheet, pedals: PedalRows, sets: readonly Pressed[]): void {
+function paintPresses(
+  sheet: Sheet,
+  pedals: PedalRows,
+  sets: readonly Pressed[],
+  kept: (xa: number, xb: number) => number,
+): void {
   const { c, width, floor } = sheet;
   c.save();
   c.beginPath();
@@ -169,7 +193,9 @@ function paintPresses(sheet: Sheet, pedals: PedalRows, sets: readonly Pressed[])
         if (press.kind !== kind) continue;
         const [xa, xb] = [sheet.x(press.ms), sheet.x(press.msEnd)];
         if (!sheet.seen(xa, xb)) continue;
-        c.globalAlpha = alpha * (dashed ? 0.45 : 1);
+        const left = alpha * kept(xa, xb);
+        if (left <= 0.01) continue;
+        c.globalAlpha = left * (dashed ? 0.45 : 1);
         if (press.travel && !dashed) {
           c.beginPath();
           c.moveTo(xa, y + h);
@@ -181,7 +207,7 @@ function paintPresses(sheet: Sheet, pedals: PedalRows, sets: readonly Pressed[])
         }
         c.fillRect(xa, y, Math.max(1, xb - xa), h);
         if (!dashed) continue;
-        c.globalAlpha = alpha;
+        c.globalAlpha = left;
         c.strokeRect(xa + 0.5, y + 0.5, Math.max(1, xb - xa - 1), h - 1);
       }
     });
@@ -239,42 +265,45 @@ interface Placed {
    */
   readonly figure: { readonly steps: number; readonly amount: number } | null;
   readonly aside: readonly { readonly r: NoteRect; readonly colour: string }[];
+  /** How much of it is kept while the roll is narrowed to the stretches a correction changes. */
+  readonly kept: number;
 }
 
 /**
  * By how many steps of velocity the correction whose reason is said changes each note it reaches,
- * written after the note and level with it, in its colour and cleared of what it crosses by the
- * roll's ground, the fainter the fewer the steps (`significance`), as MPM Desk writes a difference
+ * written after the note and level with it, in its colour deepened toward the ink and cleared of
+ * what it crosses by the roll's ground, the fainter the fewer the steps (`significance`), as MPM Desk writes a difference
  * of velocity beside a note. After the dotted outline where the note was before it, where that
  * reaches further.
  */
 function paintFigures(sheet: Sheet, placed: readonly Placed[]): void {
   const { c, palette } = sheet;
-  const size = clamp(Math.round(sheet.rows.unit * 1.25), 8, 11);
+  const size = clamp(Math.round(sheet.rows.unit * 1.35), 9, 12);
   c.save();
-  c.font = `400 ${size}px ${palette.sans}`;
+  c.font = `600 ${size}px ${palette.sans}`;
   c.textAlign = 'left';
   c.textBaseline = 'middle';
   c.lineJoin = 'round';
-  c.lineWidth = 2.5;
+  c.lineWidth = 3;
   c.strokeStyle = palette.roll;
-  for (const { box, was, colour, figure } of placed) {
-    if (!box || !figure || figure.amount <= 0.01) continue;
+  for (const { box, was, colour, figure, kept } of placed) {
+    if (!box || !figure || figure.amount * kept <= 0.01) continue;
     const x = Math.max(box.x + box.w, was ? was.x + was.w : -Infinity) + FIGURE_GAP;
     if (!sheet.seen(x, x + 4 * size)) continue;
     const y = box.y + box.h / 2;
     const text = signedSteps(figure.steps);
-    c.globalAlpha = significance(figure.steps) * figure.amount;
+    c.globalAlpha = significance(figure.steps) * figure.amount * kept;
     c.strokeText(text, x, y);
-    c.fillStyle = colour;
+    c.fillStyle = sheet.mix(colour, palette.ink, INKED);
     c.fillText(text, x, y);
   }
   c.restore();
 }
 
 /**
- * The stops after the ideas as far as the frame has them. Returns what can be pointed at, and each
- * shift's notes as drawn, for its text.
+ * The stops after the ideas as far as the frame has them; at a correction's stop, the roll narrowed
+ * to the stretches its shifts change, what lies away from them faded out. Returns what can be
+ * pointed at, and each shift's notes as drawn, for its text.
  */
 export function paintRests(
   sheet: Sheet,
@@ -284,7 +313,7 @@ export function paintRests(
   signature: Signature,
 ): Found & { readonly hung: readonly Hung[] } {
   const { c, palette } = sheet;
-  const { shown, undone, apart, alone, said } = frame.rests;
+  const { shown, undone, apart, alone, said, narrowed } = frame.rests;
   const { readings, corrected } = base;
   const { steps, changes } = corrected;
   const whole = frame.whole ?? 1;
@@ -308,6 +337,26 @@ export function paintRests(
   // after the emulation, what is not the preferred take's: it gives way before that take comes forward alone
   const others = without >= 0 ? givenWay(alone) : 1;
   const forward = comeForward(alone);
+  // while the roll is narrowed to a correction's stretches, from the first of its shifts' notes to
+  // the last of each, what lies away from them fades
+  const gaveOf = new Map(readings.notes.map(({ id, gave }) => [id, gave]));
+  const stretches = steps.map(({ shifts }, step): readonly Span[] | null => {
+    if ((narrowed[step] ?? 0) <= 0.003) return null;
+    const spans = shifts.flatMap(({ notes }): Span[] => {
+      const gave = notes.flatMap(({ key }) => gaveOf.get(key) ?? []);
+      if (gave.length === 0) return [];
+      const first = Math.min(...gave.map(({ ms }) => ms));
+      const last = Math.max(...gave.map(({ msEnd }) => msEnd));
+      return [[sheet.x(first) - HULL, sheet.x(last) + HULL]];
+    });
+    return spans.length > 0 ? spans : null;
+  });
+  const kept = (xa: number, xb: number): number =>
+    1 -
+    stretches.reduce(
+      (sum, spans, step) => (spans ? sum + (narrowed[step] ?? 0) * (1 - keptNear(spans, xa, xb)) : sum),
+      0,
+    );
 
   const placed: Placed[] = [];
   for (const note of readings.notes) {
@@ -362,15 +411,17 @@ export function paintRests(
     const xb = Math.max(box.x + box.w, ...aside.map(({ r }) => r.x + r.w));
     if (!sheet.seen(xa - 14, xb)) continue;
     const shifted = outlined > 0.01 && Math.abs(unmade) > SAME && note.note !== null;
+    const left = kept(xa, xb);
     placed.push({
       note,
       box: papered ? null : box,
       colour: sheet.mix(rollColour(sheet, note), lookOf(sheet, note, note.base).colour, apart),
-      alpha: lerp(frame.boxed(note), lerp(1, BACK, back), shown) * whole * others,
+      alpha: lerp(frame.boxed(note), lerp(1, BACK, back), shown) * whole * others * left,
       was: shifted ? sheet.rect(written, { ...gave, velocity: velocity - unmade }, shown) : null,
       outlined,
       figure: figure && Math.round(figure.steps) !== 0 ? figure : null,
       aside,
+      kept: left,
     });
   }
 
@@ -428,9 +479,9 @@ export function paintRests(
   c.strokeStyle = palette.ink;
   c.lineWidth = 1;
   c.setLineDash([1.5, 2.5]);
-  for (const { was, box, outlined } of placed) {
-    if (!was || !box || outlined <= 0.01) continue;
-    c.globalAlpha = 0.75 * outlined;
+  for (const { was, box, outlined, kept: left } of placed) {
+    if (!was || !box || outlined * left <= 0.01) continue;
+    c.globalAlpha = 0.75 * outlined * left;
     sheet.rounded(was.x + 0.5, was.y + 0.5, Math.max(1, was.w - 1), Math.max(1, was.h - 1), 2.5);
     c.stroke();
   }
@@ -438,9 +489,9 @@ export function paintRests(
   paintFigures(sheet, placed);
   if (heard) {
     c.lineWidth = 1.5;
-    for (const { note, box } of placed) {
+    for (const { note, box, kept: left } of placed) {
       if (!box || !sounding.has(note.id)) continue;
-      c.globalAlpha = 0.9 * whole;
+      c.globalAlpha = 0.9 * whole * left;
       sheet.rounded(box.x - 1.5, box.y - 1.5, box.w + 3, box.h + 3, 3.5);
       c.stroke();
     }
@@ -449,10 +500,10 @@ export function paintRests(
   // the readings set aside over the ones taken, dashed in their copy's colour
   c.lineWidth = 1.3;
   c.setLineDash([3, 2]);
-  for (const { aside } of placed)
+  for (const { aside, kept: left } of placed)
     for (const { r, colour } of aside) {
       c.strokeStyle = colour;
-      c.globalAlpha = apart * whole * others;
+      c.globalAlpha = apart * whole * others * left;
       sheet.rounded(r.x + 0.65, r.y + 0.65, Math.max(1, r.w - 1.3), Math.max(1, r.h - 1.3), 2);
       c.stroke();
     }
@@ -478,35 +529,40 @@ export function paintRests(
   // the base text's pedals as the roll's, giving way to each take's in its copy's colour; after the
   // emulation, the preferred take's alone, over the whole of each row
   const { preferred } = readings;
-  paintPresses(sheet, pedals, [
-    {
-      presses: readings.based,
-      colour: palette.muted,
-      alpha: 0.8 * shown * whole * (1 - apart),
-      from: 0,
-      to: 1,
-      dashed: false,
-    },
-    ...readings.presses.map((presses, take): Pressed => {
-      const [from, to] = take === preferred ? [0, 0.45] : [0.55, 1];
-      const own = take === without;
-      return {
-        presses,
-        colour: copyColour(sheet, take),
-        alpha: 0.8 * apart * whole * (own ? 1 : others),
-        from: own ? lerp(from, 0, forward) : from,
-        to: own ? lerp(to, 1, forward) : to,
-        dashed: take !== preferred && !(own && forward >= 0.5),
-      };
-    }),
-  ]);
+  paintPresses(
+    sheet,
+    pedals,
+    [
+      {
+        presses: readings.based,
+        colour: palette.muted,
+        alpha: 0.8 * shown * whole * (1 - apart),
+        from: 0,
+        to: 1,
+        dashed: false,
+      },
+      ...readings.presses.map((presses, take): Pressed => {
+        const [from, to] = take === preferred ? [0, 0.45] : [0.55, 1];
+        const own = take === without;
+        return {
+          presses,
+          colour: copyColour(sheet, take),
+          alpha: 0.8 * apart * whole * (own ? 1 : others),
+          from: own ? lerp(from, 0, forward) : from,
+          to: own ? lerp(to, 1, forward) : to,
+          dashed: take !== preferred && !(own && forward >= 0.5),
+        };
+      }),
+    ],
+    kept,
+  );
   c.globalAlpha = 1;
 
   // pointed at by the note's box, or with its readings apart, by all of them, once the stops have
   // the notes and while the holes have not
   const rects: Drawn[] = [];
-  for (const { note, box, aside } of placed) {
-    if (shown * whole < 0.5) continue;
+  for (const { note, box, aside, kept: left } of placed) {
+    if (shown * whole < 0.5 || left < 0.5) continue;
     const all = [...(box ? [box] : []), ...(apart >= 0.5 ? aside.map(({ r }) => r) : [])];
     if (all.length === 0) continue;
     const xa = Math.min(...all.map((r) => r.x));

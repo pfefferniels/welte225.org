@@ -138,9 +138,10 @@ ideas how far each step of the chain is undone and how much of its reason is sho
 show. Only the groups are named on the line, a click on a name going to its first stop. The inner
 voice, the ideas and the corrections (Editorial Modifications) are regions of the track rather than
 rows of stops (`region`): each is named over a bracket as long as the stretch where the thumb is
-nearest one of its stops, and its stops have no tick. Base Text and Emulation are the group Roll
-Text. After it the takes' versions of the roll are each a group of its own, named over its tick by
-its siglum: R1.1, the earliest, then R4, the latest, on in time to the right; the versions between have no stop.
+nearest one of its stops, and its stops have no tick. Base Text, Emulation and the takes' versions
+of the roll are the group Roll Text, its bracket reaching to the right end; each version is named
+over its tick by its siglum (`named`): R1.1, the earliest, then R4, the latest, on in time to the
+right; the versions between have no stop.
 A bubble under the thumb says where it is: while the
 ideas last, what is played from the line (`melody and accompaniment`, or how much the piece is
 exaggerated, e.g. `1.37×`), and after them the correction the thumb is nearest, the base text or
@@ -171,9 +172,12 @@ cut or left out, and a text stands again only a view's width on from where it st
 dotted outline where it was before the shift, the notes no shift of it reaches standing back; or the
 mapping's text over the roll with its points. By how many steps of velocity the correction changes
 each note it reaches is written after the note and level with it, signed (`−4`), in the note's
-colour on a halo of the ground, as MPM Desk writes a difference of velocity: faint at a step and
-whole at eight and past (`base-roll.ts`, `significance`), so that the changes that can be heard
-stand out. On the way to the next stop it is undone
+colour deepened toward the ink on a halo of the ground, as MPM Desk writes a difference of velocity:
+at half strength up to four steps and whole at eight and past (`base-roll.ts`, `significance`), so
+that the changes that can be heard stand out. At a shifting correction's stop the roll is narrowed
+to the stretches its shifts change (`Rests.narrowed`): what lies further than a little from every
+one of them fades out, notes and pedals (`keptNear`), and on the way to the next stop the roll
+widens or narrows to the next one's stretches as its reason comes. On the way to the next stop it is undone
 under its reason, each note growing back into its outline, or, the mapping, every note shrinking or
 growing to as loud as it was read; then its reason goes and the next one's comes. On the way to
 Emulation the choice of take is undone under the choice's text and the copies'
