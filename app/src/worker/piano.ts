@@ -3,8 +3,10 @@
 // `npm run pianoteq` renders them.
 import { exaggerateMpm, performMsmToData } from 'espressivo';
 import {
+  readDynamics,
   readPerformance,
   repair,
+  type DynamicsCurve,
   type Note,
   type PedalPoint,
   type Performance,
@@ -13,7 +15,7 @@ import type { PedalStep, PianoPart } from '../shared/piano.ts';
 import type { Shape } from '../shared/shape.ts';
 import { PAD_MS } from '../shared/units.ts';
 import { imprecise } from './imprecision.ts';
-import { atTempo, pianoFactors } from './levels.ts';
+import { atTempo, pianoFactors, withSubNoteDynamics } from './levels.ts';
 import { firstStrikes, strikesInOrder } from './repeats.ts';
 
 /**
@@ -88,6 +90,15 @@ export const performedParts = (
   piece: () => performedPart(score.msm, pianoMpm(score.mpm, shape), shape, true),
   harmonies: () => performedPart(score.harmonies, pianoMpm(score.harmoniesMpm, shape), shape, false),
 });
+
+/** The dynamics the piano plays the piece at in a shape, over the time of its performance. */
+export const pianoDynamics = (score: PianoScore, shape: Shape): DynamicsCurve =>
+  readDynamics(
+    performMsmToData(
+      { msm: score.msm, mpm: withSubNoteDynamics(pianoMpm(score.mpm, shape)) },
+      { expandOrnaments: false },
+    ),
+  );
 
 /** The piano's two parts in a shape. */
 export function performPiano(

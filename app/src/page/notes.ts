@@ -167,13 +167,82 @@ export function paintBox(
   c.fillStyle = colour;
   sheet.rounded(r.x, r.y, r.w, r.h, 2.5);
   c.fill();
+  paintStrike(sheet, note, r, colour, alpha, signature);
+}
+
+/** A note's onset marked over its box `r` (as tall as it is struck), with its accidental. */
+function paintStrike(
+  sheet: Sheet,
+  note: Written,
+  r: NoteRect,
+  colour: string,
+  alpha: number,
+  signature: Signature,
+): void {
+  const { c } = sheet;
   c.globalAlpha = Math.min(1, r.ink + 0.25) * alpha;
+  c.fillStyle = colour;
   c.fillRect(r.x, r.y, Math.min(2, r.w), r.h);
   if (note.alter !== (signature.get(note.letter) ?? 0)) {
     c.strokeStyle = colour;
     c.lineWidth = 1;
     accidental(c, note.alter, r.x - 2.5, r.y + r.h / 2, sheet.rows.rowH);
   }
+}
+
+/** Below this a band's height (px) and ink hardly move, and it is drawn as a box. */
+const STILL: readonly [number, number] = [0.5, 0.02];
+
+/**
+ * A note drawn as its sound goes on after it is struck: at each of even steps over it as tall and
+ * as solid as it is loud there (`loudness`, moving from the velocity it is struck with in
+ * `sounded`); as a box where that hardly moves.
+ */
+export function paintBand(
+  sheet: Sheet,
+  note: Written,
+  sounded: Sounded,
+  loudness: readonly number[],
+  colour: string,
+  alpha: number,
+  signature: Signature,
+): void {
+  const r = sheet.rect(note, sounded);
+  const steps = loudness.map((v) =>
+    sheet.rect(note, { ...sounded, velocity: sounded.velocity + v - loudness[0] }),
+  );
+  if (
+    steps.length < 2 ||
+    steps.every((s) => Math.abs(s.h - r.h) < STILL[0] && Math.abs(s.ink - r.ink) < STILL[1])
+  ) {
+    paintBox(sheet, note, r, colour, alpha, signature);
+    return;
+  }
+  const { c } = sheet;
+  const middle = r.y + r.h / 2;
+  const last = steps.length - 1;
+  const xAt = (k: number): number => r.x + (r.w * k) / last;
+  const top = (k: number): number => middle - steps[k].h / 2;
+  const bottom = (k: number): number => middle + steps[k].h / 2;
+  // its corners rounded as a box's are
+  const round = Math.min(2.5, r.w / last / 2, ...steps.map((s) => s.h / 2));
+  c.beginPath();
+  c.moveTo(r.x, middle);
+  c.arcTo(r.x, top(0), xAt(1), top(1), round);
+  for (let k = 1; k < last; k++) c.lineTo(xAt(k), top(k));
+  c.arcTo(r.x + r.w, top(last), r.x + r.w, middle, round);
+  c.arcTo(r.x + r.w, bottom(last), xAt(last - 1), bottom(last - 1), round);
+  for (let k = last - 1; k > 0; k--) c.lineTo(xAt(k), bottom(k));
+  c.arcTo(r.x, bottom(0), r.x, middle, round);
+  c.closePath();
+  const ink = c.createLinearGradient(r.x, 0, r.x + r.w, 0);
+  steps.forEach((s, k) => {
+    ink.addColorStop(k / last, sheet.tint(colour, s.ink));
+  });
+  c.globalAlpha = alpha;
+  c.fillStyle = ink;
+  c.fill();
+  paintStrike(sheet, note, r, colour, alpha, signature);
 }
 
 /** A note as drawn, for the pointer. */

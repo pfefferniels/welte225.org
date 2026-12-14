@@ -24,7 +24,7 @@ import { shapeOf, threshold } from '../shared/shape.ts';
 import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
 import { emphasised, voiceEmphasised, voiceOwn } from './emphasis.ts';
 import { materials, type Materials, type Sources } from './materials.ts';
-import { performedParts, pianoMpm } from './piano.ts';
+import { performedParts, pianoDynamics, pianoMpm } from './piano.ts';
 import { performDynamics, performNotes, voiceMpm } from './prepare.ts';
 
 /** What pictures are made from. */
@@ -49,8 +49,17 @@ const CLOCK_STEP: Ticks = 60;
 /** Where it bends: where a straight line strays further than this from the tempo, down to points this close. */
 const CLOCK_WITHIN: Ms = 2;
 const CLOCK_CLOSEST: Ticks = 7.5;
-/** A note's effort is given about this often: how much of the voice is heard moves over seconds. */
+/**
+ * A note's effort, and a key's loudness, is given about this often: how much of the voice is heard,
+ * and the dynamics, move over seconds.
+ */
 const EFFORT_STEP: Ms = 100;
+
+/** `at` of a note's time from `on` to `off` at even steps about `EFFORT_STEP` apart, both ends included. */
+function stepsOver(on: Ms, off: Ms, at: (ms: Ms) => number): number[] {
+  const steps = Math.max(1, Math.round((off - on) / EFFORT_STEP));
+  return Array.from({ length: steps + 1 }, (_, j) => at(on + ((off - on) * j) / steps));
+}
 
 /**
  * Where an MPM's tempo map alone has a score date, in ms from the beginning, by espressivo's own
@@ -168,6 +177,9 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
   const sounding = (['piece', 'harmonies'] as const)
     .filter((part) => heard[part] > 0)
     .map((part) => ({ part, performance: performed[part]() }));
+  // how loud the piece's keys go on: their velocity moving with the dynamics after they are struck
+  const dynamics = heard.piece > 0 ? pianoDynamics(played, shape) : null;
+  const level = (ms: Ms): number => (dynamics ? interp(ms / 1000, dynamics.times, dynamics.values) : 0);
   const again = /^(.*)-r(\d+)$/;
   const piano = sounding.flatMap(({ part, performance }): PictureNote[] => {
     const { dates: where, spellings } = written(part === 'piece' ? played.msm : played.harmonies);
@@ -183,6 +195,12 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
         off: n.endMs,
         // as the piano strikes it (piano.ts)
         velocity: Math.max(1, n.velocity),
+        ...(part === 'piece' &&
+          dynamics && {
+            loudness: stepsOver(n.onMs, n.endMs, (ms) =>
+              Math.max(1, n.velocity + (level(ms) - level(n.onMs))),
+            ),
+          }),
         part,
         ...spellings.get(n.id),
       };
@@ -231,16 +249,13 @@ export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: E
       .map((event, k) => {
         const note = line.melody[k];
         const off = line.voice[k].off * 1000;
-        const steps = Math.max(1, Math.round((off - note.onsetMs) / EFFORT_STEP));
         return {
           pitch: note.pitch,
           date: event.start,
           end: event.end,
           on: note.onsetMs,
           off,
-          effort: Array.from({ length: steps + 1 }, (_, j) =>
-            effortAt(note, note.onsetMs + ((off - note.onsetMs) * j) / steps),
-          ),
+          effort: stepsOver(note.onsetMs, off, (ms) => effortAt(note, ms)),
         };
       });
   }

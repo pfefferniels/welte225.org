@@ -150,6 +150,26 @@ describe('the picture of what is played', () => {
     }
   });
 
+  it('has how loud each key of the piece goes on, as the dynamics move after it is struck', () => {
+    for (const picture of pictures.values()) {
+      const moved: number[] = [];
+      for (const { part, on, off, velocity, loudness } of picture.piano) {
+        if (part === 'harmonies') {
+          assert.equal(loudness, undefined);
+          continue;
+        }
+        assert.ok(loudness);
+        assert.equal(loudness.length, Math.max(1, Math.round((off - on) / 100)) + 1);
+        assert.equal(loudness[0], velocity);
+        assert.ok(loudness.every((one) => Number.isFinite(one) && one >= 1));
+        moved.push(loudness[loudness.length - 1] - loudness[0]);
+      }
+      // louder over a crescendo, softer over a diminuendo
+      if (moved.length > 0)
+        assert.ok(Math.max(...moved) > 3 && Math.min(...moved) < -3, `${picture.elaboration}`);
+    }
+  });
+
   it('has the pedals as the part that sounds is played with them, move by move as the plan has them', () => {
     for (const picture of pictures.values()) {
       const plan = planOf(picture);

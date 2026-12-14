@@ -37,6 +37,8 @@ export interface LevelNote extends Spelled {
   /** Whether it is the harmonies', the piano's under the voice, rather than the piece's. */
   readonly harmonies: boolean;
   readonly sounded: Sounded;
+  /** How loud it goes on after it is struck, at even steps over it (`PictureNote.loudness`). */
+  readonly loudness?: readonly number[];
 }
 
 /** A note of the line the voice hums. */
@@ -150,7 +152,13 @@ export function layLevel(
           ? note.id
           : `${note.id}+${note.again}`,
     );
-    const common = { key, id: note.id ?? null, date: note.date, sounded };
+    const common = {
+      key,
+      id: note.id ?? null,
+      date: note.date,
+      sounded,
+      ...(note.loudness && { loudness: note.loudness }),
+    };
     // a note the roll plays is written as the roll has it; another as the score it was performed
     // from spells it (the harmonies), and one that is spelled nowhere (a grace note an ornament
     // plays) as the roll spells that key nearest to it

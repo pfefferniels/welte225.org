@@ -793,6 +793,7 @@ export class RollView {
         byStanding(this.#standing),
         data.signature,
         { sounding: this.#local.sounding, now },
+        true,
       );
     const inner = this.#innerShown;
     if (inner) {

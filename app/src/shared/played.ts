@@ -21,6 +21,12 @@ export interface PictureNote {
   readonly on: Ms;
   readonly off: Ms;
   readonly velocity: number;
+  /**
+   * How loud the key goes on sounding after it is struck: its velocity moving with the dynamics of
+   * the MPM from its onset on (accents only where it is struck), at even steps from key down to key
+   * up, both included. The piece's keys only.
+   */
+  readonly loudness?: readonly number[];
   readonly part: 'piece' | 'harmonies';
   /**
    * How the score it was performed from spells it, where that score does: its letter, and its

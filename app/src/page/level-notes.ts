@@ -7,7 +7,7 @@ import { lerp } from './geometry.ts';
 import { guessOf } from './level-guess.ts';
 import { coverOf, GUESSED, KINDS, type Laid, type Sung } from './level-voice.ts';
 import { pair, type Level, type LevelNote, type LevelVoice, type Paired, type Standing } from './levels.ts';
-import { AROUND, ELSEWHERE, paintBox, paintPedalRows, type Stretch } from './notes.ts';
+import { AROUND, ELSEWHERE, paintBand, paintBox, paintPedalRows, type Stretch } from './notes.ts';
 import type { Sounded } from './rendering.ts';
 import type { PedalRows, Sheet } from './sheet.ts';
 import type { Signature } from './staff.ts';
@@ -66,8 +66,9 @@ export interface Voicing {
 
 /**
  * The levels of a transition: the piano's notes and the hummed voice, each note at the opacity
- * `strength` gives it. With a `voicing`, each laid voice is drawn as its sound on its level, over a
- * guess made from the level's line that gives way to it as it comes in.
+ * `strength` gives it, with `bands` each key as loud as it goes on after it is struck. With a
+ * `voicing`, each laid voice is drawn as its sound on its level, over a guess made from the level's
+ * line that gives way to it as it comes in.
  */
 export function paintLevels(
   sheet: Sheet,
@@ -76,18 +77,23 @@ export function paintLevels(
   strength: StrengthOf,
   signature: Signature,
   voicing: Voicing | null = null,
+  bands = false,
 ): void {
-  paintPiano(sheet, levels, amounts, strength, signature);
+  paintPiano(sheet, levels, amounts, strength, signature, bands);
   if (voicing) paintSound(sheet, levels, amounts, strength, signature, voicing);
 }
 
-/** The piano: what only one level plays, at that level's amount; what both play, once, on its way. */
+/**
+ * The piano: what only one level plays, at that level's amount; what both play, once, on its way;
+ * with `bands`, a key that goes on louder or softer as its sound does (notes.ts: `paintBand`).
+ */
 function paintPiano(
   sheet: Sheet,
   { left, right, notes }: Between,
   amounts: Amounts,
   strength: StrengthOf,
   signature: Signature,
+  bands: boolean,
 ): void {
   const { palette } = sheet;
   const drawn: { readonly note: LevelNote; readonly sounded: Sounded; readonly alpha: number }[] = [];
@@ -109,7 +115,9 @@ function paintPiano(
     if (alpha <= 0.01) continue;
     const r = sheet.rect(note, sounded);
     const ink = note.harmonies ? palette.piano : palette.note;
-    if (sheet.seen(r.x - 14, r.x + r.w)) paintBox(sheet, note, r, ink, alpha, signature);
+    if (!sheet.seen(r.x - 14, r.x + r.w)) continue;
+    if (bands && note.loudness) paintBand(sheet, note, sounded, note.loudness, ink, alpha, signature);
+    else paintBox(sheet, note, r, ink, alpha, signature);
   }
 }
 
