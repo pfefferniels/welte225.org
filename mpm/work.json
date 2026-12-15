@@ -3159,40 +3159,6 @@
       }
     },
     {
-      "id": "5874fd63-6b6a-4739-abe5-c41b2738f292",
-      "name": "InsertDynamics",
-      "options": {
-        "scope": "global",
-        "guides": {
-          "dataType": "Map",
-          "value": [
-            [
-              5760,
-              38.65384615384615
-            ],
-            [
-              7200,
-              37.19230769230769
-            ],
-            [
-              6480,
-              37.19230769230769
-            ]
-          ]
-        },
-        "from": 5760,
-        "to": 7200
-      },
-      "elements": [
-        "dynamics_5760",
-        "dynamics_7200"
-      ],
-      "range": {
-        "from": 5760,
-        "to": 7200
-      }
-    },
-    {
       "id": "5aea7c0e-2588-477f-b41b-b22aaa39102d",
       "name": "InsertMetricalAccentuation",
       "options": {
@@ -7349,32 +7315,6 @@
       }
     },
     {
-      "id": "ca94f33d-b75b-4a8c-81ef-87d00b4009a9",
-      "name": "InsertDynamics",
-      "options": {
-        "scope": "global",
-        "guides": {
-          "dataType": "Map",
-          "value": [
-            [
-              5760,
-              38.65384615384615
-            ]
-          ]
-        },
-        "from": 4320,
-        "to": 5760
-      },
-      "elements": [
-        "dynamics_4320",
-        "dynamics_5760"
-      ],
-      "range": {
-        "from": 4320,
-        "to": 5760
-      }
-    },
-    {
       "id": "ee707653-aeb2-4056-9eb9-b443c24b509f",
       "name": "InsertPedal",
       "options": {
@@ -9323,40 +9263,6 @@
       }
     },
     {
-      "id": "0085d53b-c2b2-4dda-8f6e-bcbae8a0edb4",
-      "name": "InsertDynamics",
-      "options": {
-        "scope": "global",
-        "guides": {
-          "dataType": "Map",
-          "value": [
-            [
-              5760,
-              38.65384615384615
-            ],
-            [
-              7200,
-              37.19230769230769
-            ],
-            [
-              6480,
-              37.19230769230769
-            ]
-          ]
-        },
-        "from": 7200,
-        "to": 10080
-      },
-      "elements": [
-        "dynamics_7200",
-        "dynamics_10080"
-      ],
-      "range": {
-        "from": 7200,
-        "to": 10080
-      }
-    },
-    {
       "id": "51dfdcbf-99df-42b7-acf4-4875082751a5",
       "name": "InsertDynamics",
       "options": {
@@ -10662,6 +10568,58 @@
       }
     },
     {
+      "id": "4451c92f-a36b-4319-9058-f6c7be88e6c4",
+      "name": "InsertDynamics",
+      "options": {
+        "from": 4320,
+        "to": 6480,
+        "guides": {
+          "dataType": "Map",
+          "value": [
+            [
+              6480,
+              36
+            ]
+          ]
+        },
+        "scope": "global"
+      },
+      "elements": [
+        "dynamics_4320",
+        "dynamics_6480"
+      ],
+      "range": {
+        "from": 4320,
+        "to": 6480
+      }
+    },
+    {
+      "id": "a101ac73-338d-4eaa-af7b-3f04dc34b169",
+      "name": "InsertDynamics",
+      "options": {
+        "from": 6480,
+        "to": 10080,
+        "guides": {
+          "dataType": "Map",
+          "value": [
+            [
+              6480,
+              36
+            ]
+          ]
+        },
+        "scope": "global"
+      },
+      "elements": [
+        "dynamics_6480",
+        "dynamics_10080"
+      ],
+      "range": {
+        "from": 6480,
+        "to": 10080
+      }
+    },
+    {
       "id": "821fda57-7ea5-4a05-ab4f-2b221a141996",
       "name": "Describe",
       "options": {
@@ -10804,7 +10762,7 @@
       "id": "d3889a97-57b7-4fd6-aaf5-926474bb7325",
       "name": "Describe",
       "options": {
-        "text": "\"Nachlauschen\"",
+        "text": "Anschließen",
         "about": {
           "kind": "span",
           "from": 3960,
@@ -10818,24 +10776,24 @@
         "pointsTo": [
           "182b412f-fe92-4a94-8229-85b292b1b65b",
           "dd376dfc-d46a-45e9-a06b-4c17ab7d06b6",
-          "ca94f33d-b75b-4a8c-81ef-87d00b4009a9",
-          "ee707653-aeb2-4056-9eb9-b443c24b509f"
+          "ee707653-aeb2-4056-9eb9-b443c24b509f",
+          "4451c92f-a36b-4319-9058-f6c7be88e6c4"
         ]
       },
       "range": {
         "from": 4019.2178,
-        "to": 5882.0285
+        "to": 6480
       }
     },
     {
-      "id": "9c2c5bca-d6f5-4f34-92af-1e590a1b02e6",
+      "id": "74d9d992-b73b-4388-8a39-1bab7a16a2a8",
       "name": "Describe",
       "options": {
-        "text": "Inegal",
+        "text": "leichte Akzente auf unbetonte Zeiten",
         "about": {
           "kind": "span",
           "from": 5760,
-          "to": 7200,
+          "to": 9360,
           "notes": []
         },
         "model": null,
@@ -10844,14 +10802,20 @@
         "calls": [],
         "pointsTo": [
           "3e42e998-d096-4108-9ee7-8812e54e8b06",
-          "5874fd63-6b6a-4739-abe5-c41b2738f292",
+          "75cad33d-fe79-42e7-8e9b-6fafaaeaf3b6",
           "5aea7c0e-2588-477f-b41b-b22aaa39102d",
-          "cdb39ae3-e1cc-4cc2-8685-b0db37d37d93"
+          "cdb39ae3-e1cc-4cc2-8685-b0db37d37d93",
+          "ba8df537-bb70-482a-95c8-e235a686fc3d",
+          "2041acd1-0485-4a62-b74c-d1a10444f2b9",
+          "17d00847-d2dc-4a27-9d80-2b0b7b22899b",
+          "1e86c694-c3d1-4255-a8f5-bde90ade3ba4",
+          "bdc38bcc-b172-42a4-a944-d1ff4bd64766",
+          "d8f39ca7-2efe-46f7-ade1-94b2e3b49fb1"
         ]
       },
       "range": {
         "from": 5760,
-        "to": 7200
+        "to": 9360
       }
     },
     {
@@ -10929,11 +10893,11 @@
         "steps": [],
         "calls": [],
         "pointsTo": [
-          "0085d53b-c2b2-4dda-8f6e-bcbae8a0edb4"
+          "a101ac73-338d-4eaa-af7b-3f04dc34b169"
         ]
       },
       "range": {
-        "from": 7200,
+        "from": 6480,
         "to": 10080
       }
     },
@@ -10962,8 +10926,6 @@
           "ddbdc2db-d2bf-45a3-9a79-5ad9f24df0ce",
           "ba8df537-bb70-482a-95c8-e235a686fc3d",
           "2041acd1-0485-4a62-b74c-d1a10444f2b9",
-          "17d00847-d2dc-4a27-9d80-2b0b7b22899b",
-          "1e86c694-c3d1-4255-a8f5-bde90ade3ba4",
           "bd72589e-ad4e-48e8-82f7-4184df5f13aa",
           "a4d488ee-a086-4b12-8681-54feaacccab8"
         ]
@@ -10996,7 +10958,6 @@
           "f20986ff-64ce-40d3-93e5-5a6ac8ad0392",
           "cda19c36-d323-4a9a-8643-d46710114292",
           "bdc38bcc-b172-42a4-a944-d1ff4bd64766",
-          "d8f39ca7-2efe-46f7-ade1-94b2e3b49fb1",
           "b3cb83a7-f9e2-41e4-a5cf-35ee62eb8daa",
           "26a3c15e-79a9-4643-be8f-8b3e175bc5d2",
           "e943d31f-ce33-4b98-a59e-639100332845",
