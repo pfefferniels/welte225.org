@@ -11326,28 +11326,27 @@
       "options": {
         "text": "Intensivieren",
         "about": {
-          "kind": "span",
+          "kind": "arrow",
           "from": 20880,
-          "to": 22680,
-          "notes": []
+          "to": 22320,
+          "notes": [
+            "nlnxt25",
+            "n1qoq9d6"
+          ]
         },
         "model": null,
         "date": null,
         "steps": [],
         "calls": [],
         "pointsTo": [
-          "4880c06b-a347-40b5-9c5a-91ec1c401d9a",
-          "790923cc-47a9-4086-9249-3b2d11da2331",
           "4fd59478-91ad-48ce-b718-8921da74547b",
           "553bdef5-9f53-49a4-adec-a0482d2dfebb",
-          "80ce3fc7-72fe-49d2-a9ec-e32195569f87",
-          "f75ae12d-5243-4f37-bf25-ac2cb6aa537a",
-          "2d9e75f0-599a-4929-ac0d-a5f91a36fc21"
+          "80ce3fc7-72fe-49d2-a9ec-e32195569f87"
         ]
       },
       "range": {
         "from": 20880,
-        "to": 22341.5649
+        "to": 21600
       }
     },
     {

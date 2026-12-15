@@ -196,8 +196,8 @@ describe('the ideas of the work file', () => {
       assert.ok(about.from >= 0 && about.to > about.from && about.to <= described.piece.end, text);
     }
     const kinds = remarks.map((remark) => remark.about.kind);
-    assert.equal(kinds.filter((kind) => kind === 'span').length, 76);
-    assert.equal(kinds.filter((kind) => kind === 'arrow').length, 34);
+    assert.equal(kinds.filter((kind) => kind === 'span').length, 75);
+    assert.equal(kinds.filter((kind) => kind === 'arrow').length, 35);
     assert.equal(kinds.filter((kind) => kind === 'notes').length, 6);
   });
   it('stand after every call, as MPM Desk writes remarks, each with the calls it owns right after it', () => {
@@ -225,7 +225,7 @@ describe('the ideas of the work file', () => {
     // the a'' of bar 6, of "verzögern" and "Nachlauschen" there too, and the fade-out after it, of
     // "Nachlauschen" and "abschattieren"
     const named = remarks.flatMap((remark) => remark.calls);
-    assert.equal(new Set(named).size, 403);
+    assert.equal(new Set(named).size, 399);
     const twice = [...new Set(named)].filter((id) => named.filter((other) => other === id).length > 1);
     assert.deepEqual(
       twice.map((id) => calls.get(id)?.name),
