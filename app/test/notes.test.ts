@@ -67,4 +67,18 @@ describe('the piece performed note by note', () => {
     assert.equal(notes.length, written.length);
     sound(notes);
   });
+
+  it('plays an arpeggio brought out, the loudness held back, with every note of it heard', () => {
+    // the chord of bar 2 rolls up a swell of 40 steps of velocity, from 35 to 75
+    const chord = ['nh71je6', 'ntu78d0', 'n162mama'];
+    const velocities = (mpm: string): number[] => {
+      const notes = new Map(performedNotes({ msm: score.msm, mpm }));
+      return chord.map((id) => notes.get(id)?.velocity ?? NaN);
+    };
+    assert.deepEqual(velocities(score.mpm).map(Math.round), [35, 55, 75]);
+    // held back to one loudness, so is the swell: had it been exaggerated, the first notes were gone
+    const held = velocities(emphasised(score.mpm, { ids: ['ornament_4320'], attenuation: 0, base: 1.9 }));
+    assert.ok(Math.max(...held) - Math.min(...held) < 1, held.join(' '));
+    assert.ok(Math.min(...held) > 30, held.join(' '));
+  });
 });

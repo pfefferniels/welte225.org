@@ -86,8 +86,16 @@ export function bringOut(mpm: string, asked: Emphasis | undefined, own = 1): Bro
   // espressivo exaggerates a dimension as a whole: what the named govern, all of it, and all else held
   // back; then everything held back. The named are taken from the first, the rest from the second.
   const separate = ownDefinitions(selected.mpm, present);
+  // an arpeggio's swell from its first note to its last is so many steps of velocity, not a share of
+  // the loudness: where that is held back, the swell is held back as far, lest its first notes be gone
+  const follows = (dimension: ExpressionDimension): boolean =>
+    dimension === 'ornamentDynamics' && !spared.includes('dynamics');
   const factors = factorsOf((dimension) =>
-    !spared.includes(dimension) ? held : EVERY.includes(dimension) ? baseOf(dimension) : 1,
+    !spared.includes(dimension) || follows(dimension)
+      ? held
+      : EVERY.includes(dimension)
+        ? baseOf(dimension)
+        : 1,
   );
   const brought = exaggerateMpm(separate, { factors, scope: 'global' }).mpm;
   const back = exaggerateMpm(separate, { factors: factorsOf(() => held), scope: 'global' }).mpm;
