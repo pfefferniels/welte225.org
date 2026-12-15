@@ -11244,7 +11244,7 @@
       "id": "b712355a-1ce3-473c-b5bd-4f58b5703174",
       "name": "Describe",
       "options": {
-        "text": "Hin zur Dominante (Dominante + Sexte)",
+        "text": "Hin zur Dominante (+ Sexte)",
         "about": {
           "kind": "arrow",
           "from": 19440,
@@ -11259,6 +11259,7 @@
         "steps": [],
         "calls": [],
         "pointsTo": [
+          "39710772-26e5-438e-b865-0581e72ba12a",
           "e243420c-5387-4edf-835d-2639dd5e6bea",
           "aaa889ac-3c38-47d7-859f-a5cb45cb2e4a"
         ]
@@ -11335,23 +11336,44 @@
         "steps": [],
         "calls": [],
         "pointsTo": [
-          "39710772-26e5-438e-b865-0581e72ba12a",
           "4880c06b-a347-40b5-9c5a-91ec1c401d9a",
-          "6f4a6d4d-c77c-49e2-a444-f01d4d22e19a",
           "790923cc-47a9-4086-9249-3b2d11da2331",
           "4fd59478-91ad-48ce-b718-8921da74547b",
-          "76e6dabe-5025-48ec-8e9d-c303baff2c2b",
           "553bdef5-9f53-49a4-adec-a0482d2dfebb",
-          "6c0d1495-ac24-4391-a277-1569ab03946f",
           "80ce3fc7-72fe-49d2-a9ec-e32195569f87",
           "f75ae12d-5243-4f37-bf25-ac2cb6aa537a",
-          "2d9e75f0-599a-4929-ac0d-a5f91a36fc21",
-          "aaa889ac-3c38-47d7-859f-a5cb45cb2e4a"
+          "2d9e75f0-599a-4929-ac0d-a5f91a36fc21"
         ]
       },
       "range": {
-        "from": 20520,
+        "from": 20880,
         "to": 22341.5649
+      }
+    },
+    {
+      "id": "4c16b395-045a-4c15-9e2d-6184ecbaa3be",
+      "name": "Describe",
+      "options": {
+        "text": "zurück",
+        "about": {
+          "kind": "span",
+          "from": 21600,
+          "to": 22680,
+          "notes": []
+        },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": [],
+        "pointsTo": [
+          "6f4a6d4d-c77c-49e2-a444-f01d4d22e19a",
+          "76e6dabe-5025-48ec-8e9d-c303baff2c2b",
+          "6c0d1495-ac24-4391-a277-1569ab03946f"
+        ]
+      },
+      "range": {
+        "from": 21600,
+        "to": 22320
       }
     },
     {

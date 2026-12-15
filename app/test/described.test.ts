@@ -172,10 +172,10 @@ describe('the ideas of the work file', () => {
   const calls = new Map(work.provenance.map((call) => [call.id, call]));
   const scoreIds = new Set([...msm.matchAll(/<note\b[^>]*\sxml:id="([^"]*)"/g)].map((m) => m[1]));
 
-  it('are 115, each with its words and its place', () => {
-    assert.equal(describing.length, 126);
-    assert.equal(remarks.length, 115);
-    assert.equal(new Set(remarks.map((remark) => remark.id)).size, 115);
+  it('are 116, each with its words and its place', () => {
+    assert.equal(describing.length, 127);
+    assert.equal(remarks.length, 116);
+    assert.equal(new Set(remarks.map((remark) => remark.id)).size, 116);
     // said of what was made by hand, but one, turned into a step of its own, whose call it owns (and
     // which points to two presses of the pedal as well)
     const owning = describing.filter((step) => step.options.calls.length > 0);
@@ -196,7 +196,7 @@ describe('the ideas of the work file', () => {
       assert.ok(about.from >= 0 && about.to > about.from && about.to <= described.piece.end, text);
     }
     const kinds = remarks.map((remark) => remark.about.kind);
-    assert.equal(kinds.filter((kind) => kind === 'span').length, 75);
+    assert.equal(kinds.filter((kind) => kind === 'span').length, 76);
     assert.equal(kinds.filter((kind) => kind === 'arrow').length, 34);
     assert.equal(kinds.filter((kind) => kind === 'notes').length, 6);
   });
@@ -223,8 +223,7 @@ describe('the ideas of the work file', () => {
     // 3, which "Eins dehnen" shares with the tenor's legato, and the rubati of bar 3, each with the
     // light accents on the eighths after the beat as well as with its own idea; and the arpeggio on
     // the a'' of bar 6, of "verzögern" and "Nachlauschen" there too, and the fade-out after it, of
-    // "Nachlauschen" and "abschattieren"; the crescendo into bar 8, of "Hin zur Dominante" and
-    // "Intensivieren"
+    // "Nachlauschen" and "abschattieren"
     const named = remarks.flatMap((remark) => remark.calls);
     assert.equal(new Set(named).size, 403);
     const twice = [...new Set(named)].filter((id) => named.filter((other) => other === id).length > 1);
@@ -239,7 +238,6 @@ describe('the ideas of the work file', () => {
         'InsertRubato',
         'InsertPedal',
         'InsertTemporalSpread',
-        'InsertDynamics',
         'InsertDynamics',
         'InsertPedal',
         'InsertPedal',
@@ -256,7 +254,7 @@ describe('the ideas of the work file', () => {
     }
   });
   it('are on the roll, each with notes it is about, an arrow between two of them', () => {
-    assert.equal(described.marked.length, 115);
+    assert.equal(described.marked.length, 116);
     for (const marked of described.marked) {
       assert.ok(marked.own.length > 0, marked.remark.text);
       if (marked.remark.about.kind !== 'arrow') continue;
@@ -485,6 +483,6 @@ describe('the corrections’ texts', () => {
     // none of them is an idea, and none of the ideas names a correction
     const ideas = new Set(described.marked.map(({ remark }) => remark.id));
     for (const { id } of texts) assert.ok(!ideas.has(id), id);
-    assert.equal(described.marked.length, 115);
+    assert.equal(described.marked.length, 116);
   });
 });
