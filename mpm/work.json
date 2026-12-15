@@ -11181,7 +11181,7 @@
       "id": "d472996d-738c-4dd1-9ee4-b8c0cc37cdc5",
       "name": "Describe",
       "options": {
-        "text": "Richtung zum Quartsextakkord, Vorwärts-„Lilt“",
+        "text": "Richtung zum Quartsextakkord",
         "about": {
           "kind": "arrow",
           "from": 17280,
@@ -11201,15 +11201,43 @@
           "eeac006f-2df6-4ece-b8fd-e89d9b802d6e",
           "a25adc91-1faa-48fa-9918-c180665df613",
           "25bd4f82-b551-4a22-95b7-fd39a07987c7",
-          "be6033a7-ef99-4694-88c7-b08638c83209",
-          "1356b1b7-836b-479b-a39b-2500c13a5521",
-          "4512ca88-19bf-4b09-9a1d-08882098a54d",
-          "632e597a-ec0d-4aa5-915c-698b3d9bf40b"
+          "be6033a7-ef99-4694-88c7-b08638c83209"
+        ]
+      },
+      "range": {
+        "from": 18000,
+        "to": 19440
+      }
+    },
+    {
+      "id": "42eb7f7c-0525-478f-94f7-178c63b0cf96",
+      "name": "Describe",
+      "options": {
+        "text": "Überlegato",
+        "about": {
+          "kind": "notes",
+          "from": 17280,
+          "to": 19440,
+          "notes": [
+            "nblqaln",
+            "ndk2f5a",
+            "nu68um5",
+            "n1wnssb3",
+            "n9bflex",
+            "n1szwl1m"
+          ]
+        },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": [],
+        "pointsTo": [
+          "1356b1b7-836b-479b-a39b-2500c13a5521"
         ]
       },
       "range": {
         "from": 17280,
-        "to": 19440
+        "to": 19080
       }
     },
     {
@@ -13859,7 +13887,7 @@
       "id": "r-13a8b7c3",
       "name": "Describe",
       "options": {
-        "text": "Finger früh lösen",
+        "text": "Pedalresonanz",
         "about": {
           "kind": "notes",
           "from": 18000,
@@ -13890,11 +13918,15 @@
         ],
         "calls": [
           "r-13a8b7c3.0.0"
+        ],
+        "pointsTo": [
+          "4512ca88-19bf-4b09-9a1d-08882098a54d",
+          "632e597a-ec0d-4aa5-915c-698b3d9bf40b"
         ]
       },
       "range": {
-        "from": 18000,
-        "to": 18360
+        "from": 17515.2536,
+        "to": 18983.4787
       }
     },
     {
