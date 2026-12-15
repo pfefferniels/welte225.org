@@ -11,6 +11,7 @@ import {
   callsOf,
   elementNames,
   notesOf,
+  placed,
   remarksOf,
   writtenBy,
   type Remark,
@@ -98,8 +99,10 @@ export function assemble({ msm, mei, mpm, work }: Texts): Described {
     ...piece.presses.map((press) => press.msEnd),
   );
 
-  const { ideas, corrections: said } = remarksOf(work, correctionsIn(work));
+  const remarked = remarksOf(work, correctionsIn(work));
+  const said = remarked.corrections;
   const calls = callsOf(work);
+  const ideas = remarked.ideas.map((remark) => placed(remark, calls, piece.dates, piece.end));
   const names = elementNames(mpm);
   const written = new Map(ideas.map((remark) => [remark.id, writtenBy(remark, calls, names)]));
   return {

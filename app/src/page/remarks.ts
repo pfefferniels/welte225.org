@@ -102,10 +102,37 @@ export function byCall(remarks: readonly Remark[]): Map<string, Remark> {
   return named;
 }
 
+/**
+ * Where an instruction stands in the score: at a moment (an arpeggio, the articulation of notes, from
+ * the first to the last it shapes), held from its date until its end, where the next begins (a tempo,
+ * a dynamics curve, a rubato, an accentuation), or a press of a pedal, its press and its release timed
+ * as played.
+ */
+export interface Stand {
+  readonly kind: 'moment' | 'held' | 'pedal';
+  readonly from: Ticks;
+  readonly to: Ticks;
+}
+
 /** A call of a work file, as far as a remark needs it. */
 export interface CallRead {
   /** The xml:ids of what it wrote into the MPM. */
   readonly elements: readonly string[];
+  /** Where it stands, for an instruction that says so. */
+  readonly stand?: Stand;
+}
+
+const MOMENTS: ReadonlySet<string> = new Set(['InsertTemporalSpread', 'InsertArticulation']);
+
+/** Where a call stands, from its name and its range; none for a call that is no instruction or says no place. */
+function standOf(name: unknown, range: unknown): Stand | undefined {
+  if (typeof name !== 'string' || !name.startsWith('Insert') || !isObject(range)) return undefined;
+  const { from, to } = range;
+  if (typeof from !== 'number' || !Number.isFinite(from)) return undefined;
+  const end = typeof to === 'number' && Number.isFinite(to) ? to : null;
+  if (name === 'InsertPedal') return end === null ? undefined : { kind: 'pedal', from, to: end };
+  if (MOMENTS.has(name) || end === null || end <= from) return { kind: 'moment', from, to: end ?? from };
+  return { kind: 'held', from, to: end };
 }
 
 /** The calls of a work file, by their ids. */
@@ -114,9 +141,50 @@ export function callsOf(work: unknown): Map<string, CallRead> {
   const calls = new Map<string, CallRead>();
   for (const step of steps) {
     if (!isObject(step) || typeof step['id'] !== 'string') continue;
-    calls.set(step['id'], { elements: strings(step['elements']) ?? [] });
+    const stand = standOf(step['name'], step['range']);
+    calls.set(step['id'], { elements: strings(step['elements']) ?? [], ...(stand && { stand }) });
   }
   return calls;
+}
+
+/**
+ * How long a pedal is held at most for it to say where a remark is: two bars. One held longer, the
+ * una corda of the first half, is the ground of what is played, not a place in it.
+ */
+const BACKGROUND: Ticks = 5760;
+
+/**
+ * A remark about a passage, or about a direction from a note to another, where its instructions put
+ * it: from the first of them to where the last ends, `to` exclusive, in the score's onsets (`dates`,
+ * sorted; `end` the piece's). One at a moment takes in the chord there, up to the next onset; a press
+ * of a pedal, timed as played, the chords from the onset nearest its press to the one nearest its
+ * release: a pedal goes down a little after the chord it catches, or just before, and changes just
+ * after the next. A remark about notes or the whole piece, or one none
+ * of whose calls says where it stands (but for a pedal held long), stays where the work file has it.
+ */
+export function placed(
+  remark: Remark,
+  calls: ReadonlyMap<string, CallRead>,
+  dates: readonly Ticks[],
+  end: Ticks,
+): Remark {
+  if (remark.about.kind !== 'span' && remark.about.kind !== 'arrow') return remark;
+  const stands = remark.calls
+    .flatMap((id) => calls.get(id)?.stand ?? [])
+    .filter(({ kind, from, to }) => kind !== 'pedal' || to - from <= BACKGROUND);
+  if (stands.length === 0) return remark;
+  const next = (date: Ticks): Ticks => dates.find((onset) => onset > date) ?? end;
+  const at = (date: Ticks): Ticks => dates.findLast((onset) => onset <= date) ?? date;
+  const nearest = (date: Ticks): Ticks =>
+    dates.reduce((best, onset) => (Math.abs(onset - date) < Math.abs(best - date) ? onset : best), at(date));
+  const stretches = stands.map(({ kind, from, to }): [Ticks, Ticks] => {
+    if (kind === 'moment') return [from, next(to)];
+    if (kind === 'pedal') return [nearest(from), Math.max(nearest(to), next(nearest(from)))];
+    return [from, to];
+  });
+  const from = Math.min(...stretches.map(([first]) => first));
+  const to = Math.max(...stretches.map(([, last]) => last));
+  return to > from ? { ...remark, about: { ...remark.about, from, to } } : remark;
 }
 
 /** The name of every element of an MPM that has an xml:id, by that id. */

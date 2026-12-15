@@ -11,6 +11,7 @@ import {
   callsOf,
   elementNames,
   notesOf,
+  placed,
   readRemarks,
   remarksOf,
   writtenBy,
@@ -404,6 +405,33 @@ describe('remarks in a work file', () => {
       notes[1],
       notes[2],
     ]);
+  });
+  it('are where their instructions put them: a passage, or the way of an arrow', () => {
+    const calls = callsOf({
+      provenance: [
+        { id: 'tempo', name: 'InsertTempo', range: { from: 360, to: 1080 } },
+        { id: 'arpeggio', name: 'InsertTemporalSpread', range: { from: 1080, to: null } },
+        { id: 'pedal', name: 'InsertPedal', range: { from: 380, to: 1100 } },
+        { id: 'una corda', name: 'InsertPedal', range: { from: 0, to: 9000 } },
+        { id: 'choice', name: 'MakeChoice' },
+      ],
+    });
+    const dates = [0, 360, 720, 1080, 1440];
+    const at = (kind: Remark['about']['kind'], ...named: string[]): [number, number] => {
+      const remark = { id: 'r', text: 'steady', about: { kind, from: 0, to: 360, notes: [] }, calls: named };
+      const { from, to } = placed(remark, calls, dates, 2880).about;
+      return [from, to];
+    };
+    // what holds, until it ends; a moment, with its chord
+    assert.deepEqual(at('span', 'tempo'), [360, 1080]);
+    assert.deepEqual(at('span', 'tempo', 'arpeggio'), [360, 1440]);
+    assert.deepEqual(at('arrow', 'arpeggio'), [1080, 1440]);
+    // a pedal, from the chord nearest its press to the one nearest its release
+    assert.deepEqual(at('span', 'pedal'), [360, 1080]);
+    // where nothing says where, or only a pedal held long, as the work file has it; notes as named
+    assert.deepEqual(at('span', 'una corda'), [0, 360]);
+    assert.deepEqual(at('span', 'choice'), [0, 360]);
+    assert.deepEqual(at('notes', 'tempo'), [0, 360]);
   });
 });
 
