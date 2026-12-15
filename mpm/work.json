@@ -11455,7 +11455,7 @@
       "id": "e7667c94-7c6d-4691-a796-d79e84865442",
       "name": "Describe",
       "options": {
-        "text": "Nachlauschen nur angedeutet: Nachschlag kurz und leise, ohne Dehnung in die Phrase weiterführen",
+        "text": "abschattieren",
         "about": {
           "kind": "span",
           "from": 23760,
@@ -11471,8 +11471,31 @@
           "7a1153de-13cb-4a3a-91f3-6ea342ccc024",
           "ddb6996a-4276-4f65-a181-6cfb6caaa811",
           "cb08d3e2-7aa2-4aa2-a527-cbea127a796b",
-          "eb0f4053-b674-435c-8bc0-b44712854fa9",
           "7b6ae727-44d6-46b3-8df7-129ba9830de9"
+        ]
+      },
+      "range": {
+        "from": 23760,
+        "to": 25920
+      }
+    },
+    {
+      "id": "fe1377fb-67ea-4cf1-807e-5e6166671992",
+      "name": "Describe",
+      "options": {
+        "text": "weiter",
+        "about": {
+          "kind": "span",
+          "from": 23760,
+          "to": 25920,
+          "notes": []
+        },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": [],
+        "pointsTo": [
+          "eb0f4053-b674-435c-8bc0-b44712854fa9"
         ]
       },
       "range": {
