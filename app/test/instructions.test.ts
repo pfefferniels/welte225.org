@@ -82,7 +82,8 @@ describe('the reconstruction’s instructions', () => {
       ]),
       [
         ['tempo', '48 → 61 bpm'],
-        ['dynamics', '28 → 21'],
+        // to where its own curve arrives, not the next one, which starts where it ends
+        ['dynamics', '28 → 27'],
         ['correction', 'Velocity −6'],
         ['spread', 'Spread before the beat'],
         ['pedal', 'Sustain down to 0.9'],

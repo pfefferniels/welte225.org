@@ -220,7 +220,8 @@ describe('the ideas of the work file', () => {
     // a press of a pedal is one call today, where it was two; four presses are of two remarks, and
     // so is the arpeggio of "verzögern", which "Anschließen" takes up, the press after the 1 of bar
     // 3, which "Eins dehnen" shares with the tenor's legato, and the rubati of bar 3, each with the
-    // light accents on the eighths after the beat as well as with its own idea
+    // light accents on the eighths after the beat as well as with its own idea; and the arpeggio on
+    // the a'' of bar 6, of "verzögern" and "Nachlauschen" there too
     const named = remarks.flatMap((remark) => remark.calls);
     assert.equal(new Set(named).size, 403);
     const twice = [...new Set(named)].filter((id) => named.filter((other) => other === id).length > 1);
@@ -234,6 +235,7 @@ describe('the ideas of the work file', () => {
         'InsertRubato',
         'InsertRubato',
         'InsertPedal',
+        'InsertTemporalSpread',
         'InsertPedal',
         'InsertPedal',
         'InsertPedal',

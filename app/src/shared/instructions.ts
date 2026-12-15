@@ -78,6 +78,7 @@ function describe(
   name: string,
   options: Json,
   elements: readonly (MpmAttributes | undefined)[],
+  until: Ticks | null,
 ): { readonly kind: InstructionKind; readonly label: string } | null {
   const first = elements[0];
   switch (name) {
@@ -90,8 +91,13 @@ function describe(
       return { kind: 'rubato', label: intensity === null ? 'Rubato' : `Rubato ${short(intensity, 2)}` };
     }
     case 'InsertDynamics': {
-      // the curve it fitted: from its first instruction's volume to where its last one arrives
-      const last = elements.at(-1);
+      // the curve it fitted: from its first instruction's volume to where the last one that starts
+      // before its end arrives; the instruction at its end starts the curve after it
+      const last =
+        elements.findLast((element) => {
+          const date = attribute(element, 'date');
+          return date === null || until === null || date < until;
+        }) ?? first;
       const text = transition(
         attribute(first, 'volume'),
         attribute(last, 'transition.to') ?? attribute(last, 'volume'),
@@ -210,7 +216,7 @@ export function readInstructions(
     const options = isObject(call['options']) ? call['options'] : {};
     const ids = Array.isArray(call['elements']) ? (call['elements'] as readonly unknown[]) : [];
     const written = ids.filter((x): x is string => typeof x === 'string');
-    const described = describe(name, options, written.map(element));
+    const described = describe(name, options, written.map(element), number(range['to']));
     if (!described) return;
     list.push({
       instruction: { id, ...described, from, to: Math.max(from, number(range['to']) ?? from), written },

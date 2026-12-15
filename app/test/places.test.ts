@@ -223,7 +223,7 @@ describe('the chosen idea’s panel line', () => {
     assert.ok(first);
     assert.deepEqual(
       remarkSaid(first, bars, instructions).buttons.map(({ under, label }) => `${under}: ${label}`),
-      ['Tempo: 76 → 48 bpm', 'Dynamics: 40 → 75', 'Accents: new-pattern × 6.7', 'Pedal: Sustain down'],
+      ['Tempo: 76 → 48 bpm', 'Dynamics: 40 → 36', 'Accents: new-pattern × 6.7', 'Pedal: Sustain down'],
     );
   });
 });

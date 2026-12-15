@@ -11063,7 +11063,7 @@
       "id": "24386f8c-4add-4da7-80fa-883902af44f5",
       "name": "Describe",
       "options": {
-        "text": "Stete Verlangsamung zum melodischen Höhepunkt (A-Dur)",
+        "text": "verzögern",
         "about": {
           "kind": "arrow",
           "from": 14040,
@@ -11078,6 +11078,7 @@
         "steps": [],
         "calls": [],
         "pointsTo": [
+          "e56c1c50-7702-46f9-9735-baa9cf38683b",
           "2c83e7d3-94dd-46da-8ee6-7895a9917c18",
           "042ad0a1-36a8-4bfc-a9cf-982fcdb716ca",
           "18a7a35f-a1ff-4268-960e-cc26883dcd60",
@@ -11122,7 +11123,7 @@
       "id": "b1300a25-c157-4941-8afe-3969e84f881d",
       "name": "Describe",
       "options": {
-        "text": "„Aufweichen“: Arpeggio und Decrescendo ab dem a″",
+        "text": "Nachlauschen",
         "about": {
           "kind": "arrow",
           "from": 15840,
