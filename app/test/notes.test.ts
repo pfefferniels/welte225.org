@@ -35,10 +35,20 @@ describe('the piece performed note by note', () => {
     sound([...brought]);
     const moved = plain.filter(([id, note]) => Math.abs((brought.get(id)?.on ?? NaN) - note.on) > 50);
     assert.ok(moved.length > plain.length / 2, `${moved.length} notes moved`);
-    // an exaggerated tempo slows down by more than it speeds up: the piece is longer
+    // the stretch of the tempo exaggerated slows down by more than it speeds up: it takes longer; the
+    // rest, held back toward one tempo, goes as fast as the piece does on the whole: it takes less
+    const dates = new Map(
+      [...score.msm.matchAll(/<note\b[^>]*?\sxml:id="([^"]+)"[^>]*?\sdate="([^"]+)"/g)].map((m) => [
+        m[1],
+        Number(m[2]),
+      ]),
+    );
+    const at = (notes: Iterable<readonly [string, { readonly on: number }]>, date: number): number =>
+      Math.min(...[...notes].filter(([id]) => dates.get(id) === date).map(([, note]) => note.on));
     const end = (notes: Iterable<readonly [string, { readonly off: number }]>): number =>
       Math.max(...[...notes].map(([, note]) => note.off));
-    assert.ok(end(brought) > end(plain) + 5000);
+    assert.ok(at(brought, 4320) - at(brought, 2880) > at(plain, 4320) - at(plain, 2880) + 200);
+    assert.ok(end(brought) < end(plain) - 5000);
   });
 
   it('keeps every note possible where much is brought out as far as it goes', () => {

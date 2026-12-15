@@ -201,7 +201,7 @@ const pedalBefore = (moves: readonly LevelPedal[], kind: PedalKind, date: Ticks)
 /**
  * A level with an idea brought out in it: over the stretch played for the idea, `brought` (laid
  * through the level's own clock); everywhere else the level as it is. The pedals likewise, joined
- * where the stretch begins and ends.
+ * where the stretch begins and ends, as late as either has its end.
  */
 export function broughtOut(
   plain: Level,
@@ -209,7 +209,11 @@ export function broughtOut(
   heard: { readonly from: Ticks; readonly to: Ticks },
 ): Level {
   const within = ({ date }: { readonly date: Ticks }): boolean => date >= heard.from && date < heard.to;
-  const [begins, ends] = [brought.headAt(heard.from), plain.headAt(heard.to)];
+  // the stretch ends where the later of the two has it: brought out, it may take longer
+  const [begins, ends] = [
+    brought.headAt(heard.from),
+    Math.max(plain.headAt(heard.to), brought.headAt(heard.to)),
+  ];
   const joined = (['sustain', 'soft'] as const).flatMap((kind): LevelPedal[] =>
     [...plain.pedals, ...brought.pedals].some((move) => move.kind === kind)
       ? [

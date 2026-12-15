@@ -1,9 +1,10 @@
-// The MPM with an emphasis brought out (shared/emphasis.ts), by contrast: the dimensions the named
-// instructions govern are exaggerated as far as everything is (the `base`), but for their shapes, and
-// every other dimension is held back toward its neutral, the tempo toward one tempo and the loudness
-// toward one loudness, around the performance's own (espressivo's `global` scope). With nothing
-// named, everything is exaggerated by the base but the shapes of transitions and the imprecision.
-// The voice follows an MPM of its own, timed as the piano's but far less exaggerated otherwise.
+// The MPM with an emphasis brought out (shared/emphasis.ts), by contrast: the named instructions are
+// exaggerated as far as everything is (the `base`), but for their shapes, and everything else is held
+// back toward its neutral, the tempo toward one tempo and the loudness toward one loudness, around the
+// performance's own (espressivo's `global` scope) - the other instructions of the dimensions they
+// govern too, an arpeggio of another idea beside the one brought out. With nothing named, everything
+// is exaggerated by the base but the shapes of transitions and the imprecision. The voice follows an
+// MPM of its own, timed as the piano's but far less exaggerated otherwise.
 import {
   EXPRESSION_DIMENSIONS,
   exaggerateMpm,
@@ -12,6 +13,7 @@ import {
   type ExpressionDimension,
 } from 'espressivo';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
+import { attribute } from '../shared/parse.ts';
 import { TIMING } from './levels.ts';
 
 /** What a base exaggerates: every dimension but the shapes of transitions and the imprecision. */
@@ -81,10 +83,64 @@ export function bringOut(mpm: string, asked: Emphasis | undefined, own = 1): Bro
   }
   const { spared } = selected;
   const held = Math.max(emphasis.attenuation, NOTHING);
+  // espressivo exaggerates a dimension as a whole: what the named govern, all of it, and all else held
+  // back; then everything held back. The named are taken from the first, the rest from the second.
+  const separate = ownDefinitions(selected.mpm, present);
   const factors = factorsOf((dimension) =>
     !spared.includes(dimension) ? held : EVERY.includes(dimension) ? baseOf(dimension) : 1,
   );
-  return { mpm: exaggerateMpm(selected.mpm, { factors, scope: 'global' }).mpm, present, spared };
+  const brought = exaggerateMpm(separate, { factors, scope: 'global' }).mpm;
+  const back = exaggerateMpm(separate, { factors: factorsOf(() => held), scope: 'global' }).mpm;
+  return { mpm: takenOver(back, brought, present), present, spared };
+}
+
+/** An element of an MPM by its xml:id, its start tag as written; null where it has none. */
+const tagOf = (mpm: string, id: string): string | null =>
+  new RegExp(`<[A-Za-z][\\w.-]*\\b[^>]*\\sxml:id="${escaped(id)}"[^>]*>`).exec(mpm)?.[0] ?? null;
+
+/** A definition in an MPM's header by its name, the whole of it as written; null where it has none. */
+const definitionOf = (mpm: string, name: string): string | null =>
+  new RegExp(`<(\\w+Def)\\b[^>]*\\sname="${escaped(name)}"[^>]*?(?:/>|>[\\s\\S]*?</\\1>)`).exec(mpm)?.[0] ??
+  null;
+
+/** Text as a pattern that matches it. */
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Replace the first `old` in `text` by `by`, as written: a `$` in it is no pattern. */
+const replaced = (text: string, old: string, by: string): string => text.replace(old, () => by);
+
+/**
+ * The MPM with a definition of its own for each named instruction that refers to one (an arpeggio's
+ * spread, an articulation's length, an accentuation's pattern), a copy beside the one it shares, so
+ * that what is exaggerated of the named is theirs alone.
+ */
+function ownDefinitions(mpm: string, ids: readonly string[]): string {
+  let text = mpm;
+  for (const id of ids) {
+    const tag = tagOf(text, id);
+    const name = tag === null ? null : attribute(tag, 'name.ref');
+    const definition = name === null ? null : definitionOf(text, name);
+    if (tag === null || name === null || definition === null) continue;
+    const own = `${name}.${id}`;
+    text = replaced(text, definition, definition + replaced(definition, `name="${name}"`, `name="${own}"`));
+    text = replaced(text, tag, replaced(tag, `name.ref="${name}"`, `name.ref="${own}"`));
+  }
+  return text;
+}
+
+/** `into` with the named instructions, and their own definitions, as `from` has them. */
+function takenOver(into: string, from: string, ids: readonly string[]): string {
+  let text = into;
+  for (const id of ids) {
+    const [tag, now] = [tagOf(from, id), tagOf(text, id)];
+    if (tag === null || now === null) continue;
+    text = replaced(text, now, tag);
+    const name = attribute(tag, 'name.ref');
+    const [definition, was] =
+      name === null ? [null, null] : [definitionOf(from, name), definitionOf(text, name)];
+    if (definition !== null && was !== null) text = replaced(text, was, definition);
+  }
+  return text;
 }
 
 /** The MPM with an emphasis brought out; as it is without one. */

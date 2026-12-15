@@ -187,6 +187,16 @@ export function placed(
   return to > from ? { ...remark, about: { ...remark.about, from, to } } : remark;
 }
 
+/** The date of every element of an MPM that has an xml:id and a date, by that id. */
+export function elementDates(mpm: string): Map<string, number> {
+  const dates = new Map<string, number>();
+  for (const [, attributes] of mpm.matchAll(/<[A-Za-z][\w.-]*\b([^>]*)>/g)) {
+    const [id, date] = [attribute(attributes, 'xml:id'), Number(attribute(attributes, 'date'))];
+    if (id !== null && Number.isFinite(date)) dates.set(id, date);
+  }
+  return dates;
+}
+
 /** The name of every element of an MPM that has an xml:id, by that id. */
 export function elementNames(mpm: string): Map<string, string> {
   const names = new Map<string, string>();
@@ -216,18 +226,23 @@ export interface Written {
 
 /**
  * What a remark wrote: the elements of its calls that the MPM has and that are instructions (a
- * definition in the header governs nothing by itself).
+ * definition in the header governs nothing by itself). Of an instruction held until its end, where
+ * the next begins (a dynamics curve), not what it wrote at its end, which begins the next: its date,
+ * in `dates`, at the end or later.
  */
 export function writtenBy(
   remark: Remark,
   calls: ReadonlyMap<string, CallRead>,
   names: ReadonlyMap<string, string>,
+  dates: ReadonlyMap<string, number> = new Map(),
 ): Written {
   const own = remark.calls.flatMap((id) => calls.get(id) ?? []);
+  const its = ({ elements, stand }: CallRead): string[] =>
+    stand?.kind === 'held'
+      ? elements.filter((id) => !((dates.get(id) ?? -Infinity) >= stand.to))
+      : [...elements];
   return {
-    ids: [...new Set(own.flatMap((call) => call.elements))].filter((id) =>
-      INSTRUCTIONS.has(names.get(id) ?? ''),
-    ),
+    ids: [...new Set(own.flatMap(its))].filter((id) => INSTRUCTIONS.has(names.get(id) ?? '')),
   };
 }
 

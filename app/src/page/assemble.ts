@@ -9,6 +9,7 @@ import { readPiece, type Piece, type WorkFile } from './piece.ts';
 import {
   byCall,
   callsOf,
+  elementDates,
   elementNames,
   notesOf,
   placed,
@@ -104,7 +105,8 @@ export function assemble({ msm, mei, mpm, work }: Texts): Described {
   const calls = callsOf(work);
   const ideas = remarked.ideas.map((remark) => placed(remark, calls, piece.dates, piece.end));
   const names = elementNames(mpm);
-  const written = new Map(ideas.map((remark) => [remark.id, writtenBy(remark, calls, names)]));
+  const dated = elementDates(mpm);
+  const written = new Map(ideas.map((remark) => [remark.id, writtenBy(remark, calls, names, dated)]));
   return {
     piece,
     laid,

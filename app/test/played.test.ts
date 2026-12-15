@@ -246,9 +246,10 @@ describe('the picture of what is played', () => {
         picture.voice.map((note) => [note.pitch, note.on]),
         sung.map((event) => [event.pitch, event.note.onMs]),
       );
-      // and it is another performance than the plain one: the piece takes longer
+      // and it is another performance than the plain one: held back toward one tempo but for the two
+      // brought out, the piece takes less time
       const plain = pictures.get(point);
-      assert.ok((picture.clock.at(-1)?.[1] ?? 0) > (plain?.clock.at(-1)?.[1] ?? Infinity) + 5000);
+      assert.ok((picture.clock.at(-1)?.[1] ?? Infinity) < (plain?.clock.at(-1)?.[1] ?? 0) - 5000);
     }
   });
 

@@ -122,27 +122,45 @@ describe('the MPM with instructions brought out', () => {
     assert.deepEqual(bringOut(mpm, { ids: TEMPI, attenuation: 1 }).spared, []);
   });
 
-  it('exaggerates the dimensions of the instructions named as far as everything, but for their shapes', () => {
+  /** Those of the tags that are of the ids, or that are not. */
+  const of = (all: readonly string[], ids: readonly string[], named = true): string[] =>
+    all.filter((tag) => ids.includes(attribute(tag, 'xml:id') ?? '') === named);
+
+  it('exaggerates the instructions named as far as everything, but for their shapes, and nothing else', () => {
     const out = bringOut(mpm, { ids: TEMPI, attenuation: 1, base: 1.8 });
     assert.deepEqual(out.present, TEMPI);
     assert.deepEqual(out.spared, ['tempo', 'tempoShape']);
     const before = tags(mpm, 'tempo');
     const after = tags(out.mpm, 'tempo');
     assert.equal(after.length, before.length);
-    // every tempo is as far again from the middle of them all, and where it is half way is as it was
-    assert.ok(Math.abs(spread(after) / spread(before) - 1.8) < 0.05, `${spread(after) / spread(before)}`);
+    // each tempo they begin and arrive at as far again from one middle, the performance's own
+    const middles = of(before, TEMPI).flatMap((tag) => {
+      const brought = of(after, [attribute(tag, 'xml:id') ?? '']);
+      return ['bpm', 'transition.to'].map(
+        (name) => (1.8 * Math.log(number(tag, name)) - Math.log(number(brought[0], name))) / 0.8,
+      );
+    });
+    assert.equal(middles.length, 4);
+    for (const middle of middles) assert.ok(Math.abs(middle - middles[0]) < 0.01, middles.join(' '));
     before.forEach((tag, i) => {
       assert.equal(number(after[i], 'date'), number(tag, 'date'));
       assert.equal(number(after[i], 'meanTempoAt'), number(tag, 'meanTempoAt'));
     });
-    // and nothing else is exaggerated
+    // and nothing else is exaggerated, the other tempi neither
+    assert.deepEqual(of(after, TEMPI, false), of(tags(canonicalMpm(mpm), 'tempo'), TEMPI, false));
     assert.deepEqual(tags(out.mpm, 'dynamics'), tags(canonicalMpm(mpm), 'dynamics'));
     assert.deepEqual(tags(out.mpm, 'rubato'), tags(canonicalMpm(mpm), 'rubato'));
   });
 
-  it('holds back every other dimension, toward one tempo and one loudness', () => {
+  it('holds back everything else, toward one tempo and one loudness: the other tempi too', () => {
     const out = bringOut(mpm, { ids: TEMPI, attenuation: 0.35 });
-    assert.deepEqual(tags(out.mpm, 'tempo'), tags(canonicalMpm(mpm), 'tempo'));
+    assert.deepEqual(of(tags(out.mpm, 'tempo'), TEMPI), of(tags(canonicalMpm(mpm), 'tempo'), TEMPI));
+    const others = (text: string): number[] =>
+      of(tags(text, 'tempo'), TEMPI, false).flatMap((tag) =>
+        [number(tag, 'bpm'), number(tag, 'transition.to')].filter(Number.isFinite),
+      );
+    const tempi = spreadOf(others(out.mpm)) / spreadOf(others(mpm));
+    assert.ok(Math.abs(tempi - 0.35) < 0.01, `${tempi}`);
     const before = tags(mpm, 'dynamics');
     const after = tags(out.mpm, 'dynamics');
     assert.ok(before.some((tag) => swing(tag) > 0));
@@ -161,16 +179,18 @@ describe('the MPM with instructions brought out', () => {
     });
   });
 
-  it('holds back to nothing: an inégalité exaggerated on one tempo and one loudness', () => {
+  it('holds back to nothing: an inégalité exaggerated on one tempo and one loudness, no other rubato', () => {
     const ids = ['rubato_28800', 'rubato_29520'];
     const out = bringOut(mpm, { ids, attenuation: 0, base: 1.9 });
     assert.deepEqual(out.present, ids);
     assert.deepEqual(out.spared, ['rubato']);
-    // the rubati as far again as everything is exaggerated
+    // the two rubati as far again as everything is exaggerated, every other bending its beat not at all
     const rubati = tags(mpm, 'rubato');
     tags(out.mpm, 'rubato').forEach((tag, i) => {
-      assert.ok(Math.abs(bend(tag) - 1.9 * bend(rubati[i])) < 1e-3, tag);
+      const named = ids.includes(attribute(tag, 'xml:id') ?? '');
+      assert.ok(Math.abs(bend(tag) - (named ? 1.9 : 1e-3) * bend(rubati[i])) < 1e-3, tag);
     });
+    assert.ok(rubati.length > 10);
     // every tempo and every loudness within half a percent of one
     for (const [name, level] of [
       ['tempo', 'bpm'],
@@ -183,6 +203,30 @@ describe('the MPM with instructions brought out', () => {
         `${name}: ${Math.min(...values)} to ${Math.max(...values)}`,
       );
     }
+  });
+
+  it('brings out an arpeggio of its own, not another that shares its definition', () => {
+    const ornaments = tags(mpm, 'ornament');
+    const shared = ornaments
+      .map((tag) => attribute(tag, 'name.ref'))
+      .find((name, i, all) => name !== null && all.indexOf(name) !== i);
+    assert.ok(shared, 'two arpeggios share a definition');
+    const [one, other] = ornaments.filter((tag) => attribute(tag, 'name.ref') === shared);
+    const id = attribute(one, 'xml:id') ?? '';
+    const out = bringOut(mpm, { ids: [id], attenuation: 0, base: 1.9 }).mpm;
+    const spreadOfTag = (text: string, tag: string): number => {
+      const name = attribute(tag, 'name.ref') ?? '';
+      const definition = text.slice(text.indexOf(`name="${name}"`));
+      return Number.parseFloat(
+        attribute(definition.slice(0, definition.indexOf('</ornamentDef>')), 'frameLength') ?? 'NaN',
+      );
+    };
+    const find = (text: string, tag: string): string =>
+      of(tags(text, 'ornament'), [attribute(tag, 'xml:id') ?? ''])[0];
+    const before = spreadOfTag(mpm, one);
+    assert.ok(before > 0);
+    assert.ok(Math.abs(spreadOfTag(out, find(out, one)) / before - 1.9) < 0.01);
+    assert.ok(spreadOfTag(out, find(out, other)) < 0.01 * spreadOfTag(mpm, other));
   });
 
   it('stays as it is where it has none of the instructions, or espressivo refuses one', () => {
