@@ -11151,7 +11151,7 @@
       "id": "f4a992c8-3216-4627-9057-9bce57714988",
       "name": "Describe",
       "options": {
-        "text": "Bewegung zum d-Moll hin stark zurücknehmen",
+        "text": "abschattieren",
         "about": {
           "kind": "arrow",
           "from": 16920,
@@ -11168,11 +11168,12 @@
         "pointsTo": [
           "2aac2b1a-7be2-4182-8503-7cc3d7a03229",
           "174bc0cf-15bb-41fc-be0e-5e1991be851b",
-          "5a24959b-3cc0-4ccd-8f58-186b81847f6c"
+          "5a24959b-3cc0-4ccd-8f58-186b81847f6c",
+          "3229b4c1-7f81-4217-8130-4b81866c84c3"
         ]
       },
       "range": {
-        "from": 16560,
+        "from": 15840,
         "to": 18360
       }
     },

@@ -221,7 +221,8 @@ describe('the ideas of the work file', () => {
     // so is the arpeggio of "verzögern", which "Anschließen" takes up, the press after the 1 of bar
     // 3, which "Eins dehnen" shares with the tenor's legato, and the rubati of bar 3, each with the
     // light accents on the eighths after the beat as well as with its own idea; and the arpeggio on
-    // the a'' of bar 6, of "verzögern" and "Nachlauschen" there too
+    // the a'' of bar 6, of "verzögern" and "Nachlauschen" there too, and the fade-out after it, of
+    // "Nachlauschen" and "abschattieren"
     const named = remarks.flatMap((remark) => remark.calls);
     assert.equal(new Set(named).size, 403);
     const twice = [...new Set(named)].filter((id) => named.filter((other) => other === id).length > 1);
@@ -236,6 +237,7 @@ describe('the ideas of the work file', () => {
         'InsertRubato',
         'InsertPedal',
         'InsertTemporalSpread',
+        'InsertDynamics',
         'InsertPedal',
         'InsertPedal',
         'InsertPedal',
