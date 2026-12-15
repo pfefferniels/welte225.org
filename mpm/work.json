@@ -11373,9 +11373,32 @@
           "7b94689a-6c11-4d85-8e5b-91e0138dc5f5",
           "e830a292-f1be-4472-933f-0e09e7b26ea9",
           "9576beb9-e83b-4018-8604-3cbece5cd1a9",
-          "19b9da4d-0879-4ce1-9896-8b65f9f8dc29",
-          "e9fa62ca-a9df-4f33-a3de-2b65c8c32be7",
           "b420b1d6-c47e-48b6-8465-4eb73df226dd"
+        ]
+      },
+      "range": {
+        "from": 22320,
+        "to": 23760
+      }
+    },
+    {
+      "id": "042357cc-e226-43d9-af55-a4e943b8ef39",
+      "name": "Describe",
+      "options": {
+        "text": "Inegalité",
+        "about": {
+          "kind": "span",
+          "from": 22320,
+          "to": 23760,
+          "notes": []
+        },
+        "model": null,
+        "date": null,
+        "steps": [],
+        "calls": [],
+        "pointsTo": [
+          "19b9da4d-0879-4ce1-9896-8b65f9f8dc29",
+          "e9fa62ca-a9df-4f33-a3de-2b65c8c32be7"
         ]
       },
       "range": {

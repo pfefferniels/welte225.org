@@ -172,10 +172,10 @@ describe('the ideas of the work file', () => {
   const calls = new Map(work.provenance.map((call) => [call.id, call]));
   const scoreIds = new Set([...msm.matchAll(/<note\b[^>]*\sxml:id="([^"]*)"/g)].map((m) => m[1]));
 
-  it('are 114, each with its words and its place', () => {
-    assert.equal(describing.length, 125);
-    assert.equal(remarks.length, 114);
-    assert.equal(new Set(remarks.map((remark) => remark.id)).size, 114);
+  it('are 115, each with its words and its place', () => {
+    assert.equal(describing.length, 126);
+    assert.equal(remarks.length, 115);
+    assert.equal(new Set(remarks.map((remark) => remark.id)).size, 115);
     // said of what was made by hand, but one, turned into a step of its own, whose call it owns (and
     // which points to two presses of the pedal as well)
     const owning = describing.filter((step) => step.options.calls.length > 0);
@@ -196,7 +196,7 @@ describe('the ideas of the work file', () => {
       assert.ok(about.from >= 0 && about.to > about.from && about.to <= described.piece.end, text);
     }
     const kinds = remarks.map((remark) => remark.about.kind);
-    assert.equal(kinds.filter((kind) => kind === 'span').length, 74);
+    assert.equal(kinds.filter((kind) => kind === 'span').length, 75);
     assert.equal(kinds.filter((kind) => kind === 'arrow').length, 34);
     assert.equal(kinds.filter((kind) => kind === 'notes').length, 6);
   });
@@ -256,7 +256,7 @@ describe('the ideas of the work file', () => {
     }
   });
   it('are on the roll, each with notes it is about, an arrow between two of them', () => {
-    assert.equal(described.marked.length, 114);
+    assert.equal(described.marked.length, 115);
     for (const marked of described.marked) {
       assert.ok(marked.own.length > 0, marked.remark.text);
       if (marked.remark.about.kind !== 'arrow') continue;
@@ -485,6 +485,6 @@ describe('the corrections’ texts', () => {
     // none of them is an idea, and none of the ideas names a correction
     const ideas = new Set(described.marked.map(({ remark }) => remark.id));
     for (const { id } of texts) assert.ok(!ideas.has(id), id);
-    assert.equal(described.marked.length, 114);
+    assert.equal(described.marked.length, 115);
   });
 });
