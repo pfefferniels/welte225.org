@@ -187,7 +187,7 @@ describe('the picture of what is played', () => {
         assert.ok(moves.every((move, k) => k === 0 || move.at >= moves[k - 1].at));
       }
       // where the piano plays the piece, the MPM's pedalling whole; under a reduction as it is, none
-      assert.equal(picture.pedals.sustain.length, part === 'piece' ? 1869 : 0, `${picture.elaboration}`);
+      assert.equal(picture.pedals.sustain.length, part === 'piece' ? 1835 : 0, `${picture.elaboration}`);
       // the una corda let up by degrees in bar 9 is many small moves
       assert.equal(picture.pedals.soft.length, part === 'piece' ? 63 : 0, `${picture.elaboration}`);
       // a move is where the tempo has its date: the pedals keep to the tempo clock
@@ -304,7 +304,7 @@ describe('the picture’s tempo clock', () => {
       assert.ok(ascending(clock));
       const dates = new Set(clock.map(([date]) => date));
       const tempi = [...mpm.matchAll(/<tempo\b[^>]*\sdate="([^"]*)"/g)].map((m) => Number(m[1]));
-      assert.equal(tempi.length, 60);
+      assert.equal(tempi.length, 59);
       assert.ok(tempi.filter((date) => !dates.has(date)).length <= 2);
       // as long as the piece is at the setting: the half notes gone through in 1:12, the piece in 2:44
       assert.ok(Math.abs((clock.at(-1)?.[1] ?? 0) / 1000 - (picture.elaboration === 0 ? 72.6 : 164.6)) < 0.1);

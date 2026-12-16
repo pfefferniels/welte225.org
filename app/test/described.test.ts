@@ -121,7 +121,7 @@ describe('the rendering laid on the recording’s clock', () => {
   });
   it('has the chord a tempo begins on where it was played', () => {
     const tempos = temposOf(mpm);
-    assert.equal(tempos.length, 60);
+    assert.equal(tempos.length, 59);
     const spans = placeTempos(tempos, piece.end, performance.notes, recorded);
     assert.equal(spans.length, tempos.length);
     let anchored = 0;
@@ -173,10 +173,10 @@ describe('the ideas of the work file', () => {
   const calls = new Map(work.provenance.map((call) => [call.id, call]));
   const scoreIds = new Set([...msm.matchAll(/<note\b[^>]*\sxml:id="([^"]*)"/g)].map((m) => m[1]));
 
-  it('are 117, each with its words and its place', () => {
-    assert.equal(describing.length, 128);
-    assert.equal(remarks.length, 117);
-    assert.equal(new Set(remarks.map((remark) => remark.id)).size, 117);
+  it('are 119, each with its words and its place', () => {
+    assert.equal(describing.length, 130);
+    assert.equal(remarks.length, 119);
+    assert.equal(new Set(remarks.map((remark) => remark.id)).size, 119);
     // said of what was made by hand, but one, turned into a step of its own, whose call it owns (and
     // which points to two presses of the pedal as well)
     const owning = describing.filter((step) => step.options.calls.length > 0);
@@ -197,8 +197,8 @@ describe('the ideas of the work file', () => {
       assert.ok(about.from >= 0 && about.to > about.from && about.to <= described.piece.end, text);
     }
     const kinds = remarks.map((remark) => remark.about.kind);
-    assert.equal(kinds.filter((kind) => kind === 'span').length, 76);
-    assert.equal(kinds.filter((kind) => kind === 'arrow').length, 35);
+    assert.equal(kinds.filter((kind) => kind === 'span').length, 79);
+    assert.equal(kinds.filter((kind) => kind === 'arrow').length, 34);
     assert.equal(kinds.filter((kind) => kind === 'notes').length, 6);
   });
   it('stand after every call, as MPM Desk writes remarks, each with the calls it owns right after it', () => {
@@ -219,19 +219,18 @@ describe('the ideas of the work file', () => {
       assert.equal(new Set(remark.calls).size, remark.calls.length, remark.text);
       for (const id of remark.calls) assert.ok(calls.has(id), `${remark.text}: ${id}`);
     }
-    // a press of a pedal is one call today, where it was two; four presses are of two remarks, and
+    // a press of a pedal is one call today, where it was two; three presses are of two remarks, and
     // so is the arpeggio of "verzögern", which "Anschließen" takes up, the press after the 1 of bar
     // 3, which "Eins dehnen" shares with the tenor's legato, and the rubati of bar 3, each with the
     // light accents on the eighths after the beat as well as with its own idea; and the arpeggio on
     // the a'' of bar 6, of "verzögern" and "Nachlauschen" there too, and the fade-out after it, of
     // "Nachlauschen" and "abschattieren"
     const named = remarks.flatMap((remark) => remark.calls);
-    assert.equal(new Set(named).size, 399);
+    assert.equal(new Set(named).size, 405);
     const twice = [...new Set(named)].filter((id) => named.filter((other) => other === id).length > 1);
     assert.deepEqual(
       twice.map((id) => calls.get(id)?.name),
       [
-        'InsertPedal',
         'InsertTemporalSpread',
         'InsertRubato',
         'InsertRubato',
@@ -255,7 +254,7 @@ describe('the ideas of the work file', () => {
     }
   });
   it('are on the roll, each with notes it is about, an arrow between two of them', () => {
-    assert.equal(described.marked.length, 117);
+    assert.equal(described.marked.length, 119);
     for (const marked of described.marked) {
       assert.ok(marked.own.length > 0, marked.remark.text);
       if (marked.remark.about.kind !== 'arrow') continue;
@@ -511,6 +510,6 @@ describe('the corrections’ texts', () => {
     // none of them is an idea, and none of the ideas names a correction
     const ideas = new Set(described.marked.map(({ remark }) => remark.id));
     for (const { id } of texts) assert.ok(!ideas.has(id), id);
-    assert.equal(described.marked.length, 117);
+    assert.equal(described.marked.length, 119);
   });
 });

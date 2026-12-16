@@ -900,7 +900,7 @@ describe('a level laid on the roll', () => {
 
 describe('an idea brought out', () => {
   // one that wrote articulations: played with the chord after its passage
-  const marked = described.marked.find(({ remark }) => remark.text === 'langsamer und deutlicher werden');
+  const marked = described.marked.find(({ remark }) => remark.text === 'Auftakt betonen');
   assert.ok(marked);
   const { heard } = marked;
   assert.ok(heard);
