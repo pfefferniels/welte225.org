@@ -32,7 +32,8 @@ export interface DescribeStep {
   readonly name: 'Describe';
   readonly options: {
     readonly text: string;
-    readonly about: About;
+    /** Where it is; none for one made of late, a passage as far as its calls reach (its `range`). */
+    readonly about?: About;
     /** Who turned the words into calls; null where the calls were made by hand. */
     readonly model: string | null;
     /** When the remark was made (ISO 8601); null where the file does not say. */
@@ -49,7 +50,7 @@ const KINDS: readonly string[] = ['piece', 'span', 'notes', 'box', 'arrow'] sati
 
 /**
  * The remarks of a work file: its `Describe` steps in order, leaving out those that say nothing or
- * are of no place.
+ * are of no place. One that says no place is about a passage, as far as its calls reach.
  */
 export function readRemarks(work: unknown): Remark[] {
   const steps = isObject(work) && Array.isArray(work['provenance']) ? (work['provenance'] as unknown[]) : [];
@@ -57,9 +58,13 @@ export function readRemarks(work: unknown): Remark[] {
     if (!isObject(step) || step['name'] !== 'Describe' || typeof step['id'] !== 'string') return [];
     const options = step['options'];
     if (!isObject(options) || typeof options['text'] !== 'string' || !options['text'].trim()) return [];
-    const about = options['about'];
+    // an idea made in MPM Desk of late says no place: a passage, as far as its calls reach
+    const range = step['range'];
+    const about =
+      options['about'] ?? (isObject(range) ? { kind: 'span', from: range['from'], to: range['to'] } : null);
     if (!isObject(about)) return [];
-    const { kind, from, to } = about;
+    const { kind, from } = about;
+    const to = about['to'] === null && typeof from === 'number' ? from + 1 : about['to'];
     if (typeof kind !== 'string' || !KINDS.includes(kind)) return [];
     if (typeof from !== 'number' || typeof to !== 'number' || !Number.isFinite(from) || !Number.isFinite(to))
       return [];

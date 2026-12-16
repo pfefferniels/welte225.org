@@ -54,11 +54,12 @@ export function laneOf(
   at: number,
   from: Seconds = stretch.begin,
 ): Lane {
-  const fadeIn = from < stretch.from ? stretch.from - from : from > stretch.begin ? RESUME_FADE : 0;
   // Rounding in `at - origin` can put the lane's beginning a hair before `from`, in the 10 ms slot
   // before the rendering's first; that slot never comes, and the passage would wait for it forever.
   let origin = at - from;
   while (at - origin < from) origin -= Math.abs(origin) * Number.EPSILON + Number.MIN_VALUE;
+  // up to the first tick as the lane has it, that rounding with it: there it is whole
+  const fadeIn = from < stretch.from ? origin + stretch.from - at : from > stretch.begin ? RESUME_FADE : 0;
   const lane = new Lane(
     graph,
     rendering,
