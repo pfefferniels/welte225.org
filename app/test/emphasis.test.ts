@@ -229,6 +229,27 @@ describe('the MPM with instructions brought out', () => {
     assert.ok(spreadOfTag(out, find(out, other)) < 0.01 * spreadOfTag(mpm, other));
   });
 
+  it('brings out an arpeggio with the grace note on its date, the first note of its roll', () => {
+    const out = bringOut(mpm, { ids: ['ornament_4320'], attenuation: 0, base: 1.9 });
+    assert.deepEqual(out.present, ['ornament_4320', 'grace_pxnvdff']);
+    /** How far before its date an ornament's frame begins, by the ornament's id. */
+    const offset = (text: string, id: string): number => {
+      const name = attribute(of(tags(text, 'ornament'), [id])[0], 'name.ref') ?? '';
+      const definition = text.slice(text.indexOf(`name="${name}"`));
+      return -Number.parseFloat(
+        attribute(definition.slice(0, definition.indexOf('</ornamentDef>')), 'frame.offset') ?? 'NaN',
+      );
+    };
+    // the grace note as far again as the arpeggio, still before it
+    for (const id of out.present) {
+      assert.ok(offset(mpm, id) > 0, id);
+      assert.ok(Math.abs(offset(out.mpm, id) / offset(mpm, id) - 1.9) < 0.01, id);
+    }
+    assert.ok(offset(out.mpm, 'grace_pxnvdff') > offset(out.mpm, 'ornament_4320'));
+    // and one on another arpeggio's date held back with it, to nothing
+    assert.ok(Math.abs(offset(out.mpm, 'grace_d1wfu74i')) < 0.01 * offset(mpm, 'grace_d1wfu74i'));
+  });
+
   it('stays as it is where it has none of the instructions, or espressivo refuses one', () => {
     const asked = { attenuation: 0.3 };
     assert.equal(emphasised(mpm, { ...asked, ids: ['tempo_of_another_mpm'] }), mpm);

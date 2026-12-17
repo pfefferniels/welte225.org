@@ -38,7 +38,10 @@ export const VOICE_SHARE = 0.25;
 
 export interface BroughtOut {
   readonly mpm: string;
-  /** The instructions named that the MPM has; none where it is left as it is. */
+  /**
+   * The instructions named that the MPM has, with the grace notes of the arpeggios among them; none
+   * where it is left as it is.
+   */
   readonly present: readonly string[];
   /** The dimensions they govern: exaggerated but for their shapes, and not held back. */
   readonly spared: readonly ExpressionDimension[];
@@ -57,7 +60,8 @@ const factorsOf = (factor: (dimension: ExpressionDimension) => number): Exaggera
 
 /**
  * Bring an emphasis out. The ids are left out where the MPM has none of them, and all of them where
- * espressivo refuses the selection (as it does an id of what governs no dimension, a style). The
+ * espressivo refuses the selection (as it does an id of what governs no dimension, a style). An
+ * arpeggio brings out the grace notes on its date with it (`withGraces`). The
  * dimensions that do not move notes in time are exaggerated by the base to the power `own` (the
  * voice's `VOICE_SHARE`; 1, as far as the rest, for the piano).
  */
@@ -67,7 +71,10 @@ export function bringOut(mpm: string, asked: Emphasis | undefined, own = 1): Bro
   const exaggerated = emphasis.base ?? 1;
   const baseOf = (dimension: ExpressionDimension): number =>
     TIMING.has(dimension) ? exaggerated : exaggerated ** own;
-  let present = emphasis.ids.filter((id) => mpm.includes(`xml:id="${id}"`));
+  let present = withGraces(
+    mpm,
+    emphasis.ids.filter((id) => mpm.includes(`xml:id="${id}"`)),
+  );
   let selected: ReturnType<typeof spotlightMpm> | null = null;
   if (present.length > 0)
     try {
@@ -100,6 +107,30 @@ export function bringOut(mpm: string, asked: Emphasis | undefined, own = 1): Bro
   const brought = exaggerateMpm(separate, { factors, scope: 'global' }).mpm;
   const back = exaggerateMpm(separate, { factors: factorsOf(() => held), scope: 'global' }).mpm;
   return { mpm: takenOver(back, brought, present), present, spared };
+}
+
+/**
+ * The ids with the grace notes of the arpeggios among them. A grace note before a rolled chord is
+ * the roll's first note, which the transcription sets apart as an ornament of its own on the chord's
+ * date: held back while the arpeggio is brought out, it would land on that date, after the roll.
+ */
+function withGraces(mpm: string, ids: readonly string[]): string[] {
+  const named = new Set(ids);
+  const graces: string[] = [];
+  for (const [, body] of mpm.matchAll(/<ornamentationMap\b[^>]*>([\s\S]*?)<\/ornamentationMap>/g)) {
+    const ornaments = [...body.matchAll(/<ornament\b[^>]*>/g)].map(([tag]) => ({
+      id: attribute(tag, 'xml:id'),
+      date: attribute(tag, 'date'),
+      // a grace note's ornament names the note it leads to
+      grace: attribute(tag, 'noteid') !== null,
+    }));
+    const rolled = new Set(
+      ornaments.filter(({ id }) => id !== null && named.has(id)).map(({ date }) => date),
+    );
+    for (const { id, date, grace } of ornaments)
+      if (grace && id !== null && !named.has(id) && rolled.has(date)) graces.push(id);
+  }
+  return [...ids, ...graces];
 }
 
 /** An element of an MPM by its xml:id, its start tag as written; null where it has none. */
