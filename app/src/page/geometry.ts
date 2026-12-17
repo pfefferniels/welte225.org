@@ -296,13 +296,27 @@ export const LEAST = 96;
 /** The least gap between words on one line, so two remarks do not read as one. */
 const APART = 14;
 
+/** Where words stand: their horizontal and vertical extent. */
+export interface Taken {
+  readonly xa: number;
+  readonly xb: number;
+  readonly ya: number;
+  readonly yb: number;
+}
+
 /**
- * Places words in order so that none overlap, earlier ones first. Each keeps its full width where
- * free, else is cut against its neighbours or moved by whole lines, whichever costs less, always
- * covering its passage's middle. Null where nothing fits between `top` and `bottom`.
+ * Places words in order so that none overlap, earlier ones first, nor overlap words already `kept`
+ * where they stand. Each keeps its full width where free, else is cut against its neighbours or
+ * moved by whole lines, whichever costs less, always covering its passage's middle. Null where
+ * nothing fits between `top` and `bottom`.
  */
-export function placeWords(words: readonly Words[], top: number, bottom: number): (Placed | null)[] {
-  const taken: { xa: number; xb: number; ya: number; yb: number }[] = [];
+export function placeWords(
+  words: readonly Words[],
+  top: number,
+  bottom: number,
+  kept: readonly Taken[] = [],
+): (Placed | null)[] {
+  const taken: Taken[] = [...kept];
   return words.map(({ cx, cy, w, h, lo, hi }) => {
     const line = h + 2;
     let best: (Placed & { cost: number; ya: number }) | null = null;

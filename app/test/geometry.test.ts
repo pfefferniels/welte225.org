@@ -344,6 +344,12 @@ describe('placeWords', () => {
     const [, under] = placeWords([words(250, 200, 300), words(300, 200, 100)], 0, 600);
     assert.deepEqual(under, { off: -22, left: 250, width: 100 });
   });
+  it('places words around those kept where they stand, as if placed first', () => {
+    const [, second] = placeWords([words(100, 200, 300), words(100, 205, 60)], 0, 600);
+    const kept = { xa: -50, xb: 250, ya: 190, yb: 210 };
+    assert.deepEqual(placeWords([words(100, 205, 60)], 0, 600, [kept]), [second]);
+    assert.deepEqual(placeWords([words(100, 205, 60)], 0, 600), [whole(words(100, 205, 60))]);
+  });
   it("cuts words against the roll's ends where no line has room", () => {
     assert.deepEqual(placeWords([words(150, 200, 500, 6, 306)], 0, 600), [{ off: 0, left: 6, width: 300 }]);
   });

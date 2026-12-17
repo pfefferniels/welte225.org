@@ -3,7 +3,8 @@
 // arrow, or a hull while lit). A remark shows by how wide its passage is on screen; a lit
 // remark has its place to itself, the others' words moving aside (aside.ts). While the piece plays
 // from the line with nothing chosen, only the remarks the line is in show, clear of the notes around
-// it. Everything glides; words-paint.ts draws the result.
+// it; the words the line brings in fade in where they go, and those it leaves fade where they are.
+// Everything else glides; words-paint.ts draws the result.
 import type { Ms } from '../shared/units.ts';
 import { aside, within, type Room } from './aside.ts';
 import {
@@ -17,6 +18,7 @@ import {
   smoothstep,
   standing,
   type Rect,
+  type Taken,
 } from './geometry.ts';
 import type { RangeMark } from './marks.ts';
 import { Eased } from './motion.ts';
@@ -59,7 +61,10 @@ interface Moving {
   readonly on: Eased;
   /** Where its words moved aside to while the piece plays from the line, for which layout: they stay there. */
   stay: { readonly dx: number; readonly dy: number; readonly key: string } | null;
-  /** Whether it showed at the last frame, and its words had a place: what newly appears does not glide. */
+  /**
+   * Whether it showed at the last frame, not hidden by the line, and its words had a place: what
+   * newly appears does not glide.
+   */
   there: boolean;
   placed: boolean;
   /** Where its words were last drawn, and where they were when it was lit, in roll coordinates. */
@@ -135,10 +140,13 @@ export interface Lanes {
 }
 
 /** A remark showing in a frame, before its words are placed. */
-type Present = Pick<Shown, 'marked' | 'xa' | 'xb' | 'lit' | 'there' | 'forward' | 'mark'> & {
+type Present = Pick<Shown, 'marked' | 'xa' | 'xb' | 'lit' | 'there' | 'forward' | 'hidden' | 'mark'> & {
   readonly on: number;
   readonly moving: Moving;
+  /** Whether its words take their place at once: it newly shows, or the line brings it in. */
   readonly come: boolean;
+  /** Whether the line has left its passage: its words stay where they are as they fade. */
+  readonly leaving: boolean;
   readonly lasts: Ms;
 };
 
@@ -338,7 +346,7 @@ export class Remarks {
     const present = this.#present(now, glide, sounded, follow);
     const words = this.#rest(present, now, glide, follow);
     this.#aside(now, glide, present, words, places, follow);
-    return present.map(({ marked, xa, xb, lit, there, forward, mark, on, moving }, index) => {
+    return present.map(({ marked, xa, xb, lit, there, forward, hidden, mark, moving }, index) => {
       const [dx, dy] = [moving.dx.at(now), moving.dy.at(now)];
       const at = words[index];
       return {
@@ -350,7 +358,7 @@ export class Remarks {
         forward,
         gone: moving.gone.at(now),
         yields: moving.yields.at(now),
-        hidden: follow.amount * (1 - on),
+        hidden,
         mark,
         words: {
           ...at,
@@ -380,8 +388,12 @@ export class Remarks {
       moving.on.aim(follow.head >= span.from && follow.head < span.to ? 1 : 0, now, glide);
       const on = moving.on.at(now);
       const there = Math.max(this.#presenceOf(marked, ppt, view), lit, on * follow.amount);
+      // what the line hides does not show: words it brings in fade in at their place, and those
+      // it leaves fade out at theirs
+      const hidden = follow.amount * (1 - on);
+      const leaving = follow.on && moving.on.target === 0;
       const come = !moving.there;
-      moving.there = there > 0;
+      moving.there = there * (1 - hidden) > 0;
       if (there <= 0) continue;
       // zoomed in, a long passage's remark steps back for the shorter ones within it
       const shorter = Math.max(
@@ -397,10 +409,12 @@ export class Remarks {
         lit,
         there,
         forward,
+        hidden,
         mark,
         on,
         moving,
         come,
+        leaving,
         lasts: span.to - span.from,
       });
     }
@@ -443,7 +457,11 @@ export class Remarks {
     };
   }
 
-  /** The words at rest: placed so none overlap, longer passages first, gliding to new places. */
+  /**
+   * The words at rest: placed so none overlap, longer passages first, gliding to new places. While
+   * the piece plays from the line, the words already there stay where they are, and those it brings
+   * in take room around them.
+   */
   #rest(present: readonly Present[], now: number, glide: Ms, follow: Follow): Resting[] {
     const sheet = this.#sheet;
     const text = this.#text;
@@ -458,12 +476,24 @@ export class Remarks {
       const cx = lerp(mid, lo <= hi ? clamp(mid, lo, hi) : mid, held);
       return { marked, index, font, w, cx, lasts, held: held > 0 };
     });
-    const order = [...worded].sort(
-      (a, b) =>
-        Number(a.held) - Number(b.held) ||
-        b.lasts - a.lasts ||
-        a.marked.remark.about.from - b.marked.remark.about.from,
-    );
+    const still = present.map(({ come }) => follow.on && !come);
+    // where the words that stay stand, as they show
+    const kept = worded.flatMap(({ marked, index, cx, w }): Taken[] => {
+      const { moving, on } = present[index];
+      if (!still[index] || on <= 0) return [];
+      const [left, right] = moving.placed ? [moving.left.target, moving.right.target] : [-w / 2, w / 2];
+      const cy = this.#extentOf(marked).cy + (moving.placed ? moving.off.target : 0) + moving.dy.target;
+      const x = cx + moving.dx.target;
+      return [{ xa: x + left, xb: x + right, ya: cy - WORDS / 2, yb: cy + WORDS / 2 }];
+    });
+    const order = worded
+      .filter(({ index }) => !still[index] && !present[index].leaving)
+      .sort(
+        (a, b) =>
+          Number(a.held) - Number(b.held) ||
+          b.lasts - a.lasts ||
+          a.marked.remark.about.from - b.marked.remark.about.from,
+      );
     const room = text.room;
     const placed = placeWords(
       order.map(({ marked, cx, w }) => ({
@@ -477,14 +507,23 @@ export class Remarks {
       })),
       room.top,
       room.bottom,
+      kept,
     );
-    const words = worded.map(({ font, cx }): Resting => ({
-      font,
-      cx,
-      cy: null,
-      left: cx - UNPLACED / 2,
-      right: cx + UNPLACED / 2,
-    }));
+    const words = worded.map(({ marked, index, font, w, cx }): Resting => {
+      const { moving, on } = present[index];
+      const cy = this.#extentOf(marked).cy;
+      if (still[index] && moving.placed)
+        return {
+          font,
+          cx,
+          cy: cy + moving.off.at(now),
+          left: cx + moving.left.at(now),
+          right: cx + moving.right.at(now),
+        };
+      if (still[index] && on * follow.amount > 0)
+        return { font, cx, cy, left: cx - w / 2, right: cx + w / 2 };
+      return { font, cx, cy: null, left: cx - UNPLACED / 2, right: cx + UNPLACED / 2 };
+    });
     order.forEach(({ marked, index, font, cx, w }, i) => {
       const place = placed[i];
       const { moving, come, on } = present[index];
@@ -578,7 +617,7 @@ export class Remarks {
     const room: Room = text.room;
     const order = present.map((_, index) => index).sort((a, b) => present[b].lasts - present[a].lasts);
     for (const index of order) {
-      const { marked, moving, come, mark } = present[index];
+      const { marked, moving, come, leaving, mark } = present[index];
       const box = boxes[index];
       const to =
         stays[index] ?? (box && within(box, clear) ? aside(box, clear, others, room) : { dx: 0, dy: 0 });
@@ -588,6 +627,7 @@ export class Remarks {
         others.push(moved);
         for (const mine of this.#cleared.values()) if (within(box, mine.slice(0, 1))) mine.push(moved);
       }
+      if (leaving) continue;
       const through =
         mark.kind === 'arrow' &&
         !held.has(marked) &&
