@@ -34871,7 +34871,7 @@
                     "delete": [
                         "symbol_297dd096-3ac9-4751-8242-a4c5068436c9"
                     ],
-                    "motivation": "https://w3id.org/reo/type/motivation/musical",
+                    "motivation": "vorgezogener-basston",
                     "@type": "edit",
                     "@id": "d78dce7c-b2c6-4d07-8b5e-ec7558fc4d9b"
                 },
@@ -34992,7 +34992,7 @@
                     "delete": [
                         "symbol_3d702726-b69b-4b5b-876a-13a5f6c9acdf"
                     ],
-                    "motivation": "https://w3id.org/reo/type/motivation/musical",
+                    "motivation": "vorgezogener-basston",
                     "@type": "edit",
                     "@id": "15f15f33-5b1a-4c9b-a6ec-08384923b66c"
                 },
@@ -111172,6 +111172,11 @@
             "note": "Verlängertes Pedal",
             "@type": "motivation",
             "@id": "verlaengertes-pedal"
+        },
+        {
+            "note": "Vorgezogener Basston",
+            "@type": "motivation",
+            "@id": "vorgezogener-basston"
         }
     ],
     "@included": [
