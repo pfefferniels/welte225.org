@@ -105,19 +105,14 @@ export function readPerformance(performed: MsmRecord): Performance {
 
 /** How long a note is given that ends before it starts. */
 const FALLBACK_LENGTH: Ms = 1793;
-/** A note this far from its chord's median onset is a stray; or this far, where its onset is its tick. */
+/** A note this far from its chord's median onset is a stray. */
 const STRAY_MS: Ms = 10000;
-const STRAY_AT_TICK_MS: Ms = 1000;
 
 /** A chord with its strays back at its head, as far before its first note as that before the second. */
 function gathered(chord: readonly Note[]): readonly Note[] {
   const onsets = chord.map((note) => note.onMs).toSorted((a, b) => a - b);
   const median = onsets[onsets.length >> 1];
-  const isStray = (note: Note): boolean => {
-    const off = Math.abs(note.onMs - median);
-    return off > STRAY_MS || (off > STRAY_AT_TICK_MS && Math.abs(note.onMs - note.date) < 1e-6);
-  };
-  const strays = new Set(chord.filter(isStray));
+  const strays = new Set(chord.filter((note) => Math.abs(note.onMs - median) > STRAY_MS));
   if (strays.size === 0) return chord;
   // the median is never a stray
   const [first, second] = chord
@@ -133,9 +128,9 @@ function gathered(chord: readonly Note[]): readonly Note[] {
  * The notes with espressivo's strays put right: a note seconds away from its chord is put back at the
  * chord's head, one that ends before it starts is given a length.
  */
-// [knowledge] Strongly exaggerated (from about ×1.8), espressivo leaves a few arpeggiated notes at
-// their tick value in ms, or seconds away, or ending before their onset. Reported to
-// espressivo#28.
+// [knowledge] Exaggerated from about ×1.5, espressivo (at a65f4d9) ends a few notes of a score struck
+// again before their onset, and at ×1.9 strikes one of the quarters on eighths 38 s off its chord.
+// Reported to espressivo#28.
 export function repaired(notes: readonly Note[]): readonly Note[] {
   const inPlace = new Map(
     [...groupBy(notes, (note) => note.date).values()].flatMap((chord) => {
