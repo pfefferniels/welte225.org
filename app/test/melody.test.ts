@@ -4,11 +4,21 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { performMsmToData } from 'espressivo';
-import { readPerformance, type Note } from '../src/hummer/performance.ts';
+import type { MsmRecord } from 'espressivo';
+import type { Score } from '../src/shared/documents.ts';
+import { performScore, readPerformance, type Note } from '../src/shared/performance.ts';
+import { scoreNotes, type ScoreNote } from '../src/shared/score.ts';
 import { ELABORATION, MELODY_OCTAVES, shapeAt } from '../src/shared/shape.ts';
 import { performedParts } from '../src/worker/piano.ts';
-import { melodyLine, SHORTEST_STRIKE, strikesInOrder, topVoiceIds } from '../src/worker/repeats.ts';
+import {
+  melodyLine,
+  SHORTEST_STRIKE,
+  strikeOf,
+  strikesInOrder,
+  topVoiceIds,
+  written,
+} from '../src/worker/repeats.ts';
+import { ofKind, ornamentDef } from './mpm.ts';
 import { loadMaterials, loadPianoScore, loadReduction, loadScore, ROOT } from '../tools/node-support.ts';
 
 const ids = JSON.parse(readFileSync(join(ROOT, 'data/melody.json'), 'utf8')) as string[];
@@ -21,12 +31,13 @@ describe('the melody', () => {
   it('is one note at a time, each in the score, by octaves where it is sung', () => {
     const { msm } = loadScore();
     const line = melodyLine(msm, new Set(ids), loadReduction().bars, MELODY_OCTAVES);
+    const inScore = new Set(scoreNotes(msm).map(({ id }) => id));
     const notes = line.events.flatMap((e) => (e.kind === 'note' ? [e] : []));
     assert.ok(notes.length > 150, String(notes.length));
     notes.forEach((n, i) => {
       assert.ok(n.end > n.start);
       if (i > 0) assert.ok(n.start >= (notes[i - 1]?.end ?? 0));
-      assert.ok(msm.includes(`xml:id="${n.ref}"`), n.ref);
+      assert.ok(inScore.has(n.ref), n.ref);
       // below where the piano plays it: Träumerei's melody lies above C4
       assert.ok(n.pitch < 60, String(n.pitch));
     });
@@ -49,35 +60,33 @@ describe('the melody', () => {
 });
 
 describe('the piece struck again', () => {
-  const count = (msm: string): number => (msm.match(/<note\b/g) ?? []).length;
+  const count = (msm: MsmRecord): number => scoreNotes(msm).length;
   const piece = loadScore();
 
   it('strikes every voice again on every eighth, the melody alone on every sixteenth', () => {
     const eighths = loadMaterials().piece('piece on eighths');
     const sixteenths = loadMaterials().piece('piece on sixteenths');
     assert.ok(count(eighths.msm) > 2 * count(piece.msm));
-    const again = [...sixteenths.msm.matchAll(/xml:id="([^"]+)-r\d+"/g)].map((m) =>
-      m[1].replace(/-rend2$/, ''),
-    );
+    const again = scoreNotes(sixteenths.msm)
+      .map(({ id }) => strikeOf(id))
+      .filter(({ k }) => k > 0)
+      .map(({ id }) => written(id));
     assert.ok(again.length > 300);
     assert.ok(again.every((id) => ids.includes(id)));
   });
 
   it('keeps a note whole in its first strike, so that its articulation is the whole note’s', () => {
-    const tags = (msm: string): Map<string, string> =>
-      new Map([...msm.matchAll(/<note\b[^>]*xml:id="([^"]+)"[^>]*>/g)].map((m) => [m[1], m[0]]));
-    const length = (tag: string | undefined): number => Number(/\sduration="([^"]+)"/.exec(tag ?? '')?.[1]);
-    const date = (tag: string | undefined): number => Number(/\sdate="([^"]+)"/.exec(tag ?? '')?.[1]);
-    const written = tags(piece.msm);
-    const struck = tags(loadMaterials().piece('piece on sixteenths').msm);
+    const byId = (msm: MsmRecord): Map<string, ScoreNote> =>
+      new Map(scoreNotes(msm).map((note) => [note.id, note]));
+    const whole = byId(piece.msm);
+    const struck = byId(loadMaterials().piece('piece on sixteenths').msm);
     // the b♭′ of bar 19 that a finger holds over (fingerpedal-3): as long as written, and struck
     // again once, a sixteenth from its end
-    assert.equal(length(struck.get('nel8wtc')), length(written.get('nel8wtc')));
-    assert.equal(length(struck.get('nel8wtc')), 360);
-    assert.equal(date(struck.get('nel8wtc-r1')), 52740);
-    assert.equal(length(struck.get('nel8wtc-r1')), 180);
-    for (const [id, tag] of struck)
-      if (!/-r\d+$/.test(id)) assert.equal(length(tag), length(written.get(id)), id);
+    assert.equal(struck.get('nel8wtc')?.duration, 360);
+    assert.equal(struck.get('nel8wtc-r1')?.date, 52740);
+    assert.equal(struck.get('nel8wtc-r1')?.duration, 180);
+    for (const [id, { duration }] of struck)
+      if (strikeOf(id).k === 0) assert.equal(duration, whole.get(id)?.duration, id);
   });
 });
 
@@ -132,7 +141,7 @@ describe('a note struck again, performed', () => {
   describe('in the piece on sixteenths, as Grünfeld plays it', () => {
     const at = ELABORATION.points[ELABORATION.piano.plays.indexOf('piece on sixteenths')];
     // struck again as the table has it, whether or not the piano strikes it so now (STRUCK_AGAIN)
-    const struck = { ...loadPianoScore(at), ...loadMaterials().piece('piece on sixteenths') };
+    const struck = { ...loadPianoScore(at), piece: loadMaterials().piece('piece on sixteenths') };
     const notes = performedParts(struck, shapeAt(at)).piece().notes;
     const strikesOf = (id: string): Note[] =>
       notes.filter((n) => n.id === id || n.id.startsWith(`${id}-r`)).sort((a, b) => a.onMs - b.onMs);
@@ -177,15 +186,15 @@ describe('a note struck again, performed', () => {
 
   it('rolls a chord struck again between the chords rolled before and after it', () => {
     const { mpm } = loadMaterials().piece('piece on eighths');
-    const morphs = [...mpm.matchAll(/<ornament date="(\d+)" name\.ref="(def_morph_\d+)"/g)];
+    const morphs = ofKind(mpm, 'ornament').filter(({ id }) => id?.startsWith('morph_'));
     assert.ok(morphs.length > 100);
-    // each has its definition, in the style the map's ornaments are found in
-    for (const [, , name] of morphs) assert.ok(mpm.includes(`<ornamentDef name="${name}">`), name);
+    // each has its definition
+    for (const { nameRef } of morphs) assert.ok(ornamentDef(mpm, nameRef), String(nameRef));
     // halfway between two rolls, halfway between their spreads: at 1080, between 720 and 1440
-    const spread = (name: string): number =>
-      Number(
-        new RegExp(`<ornamentDef name="${name}">[\\s\\S]*?frameLength="([-\\d.]+)ticks"`).exec(mpm)?.[1],
-      );
+    const spread = (name: string): number => {
+      const length = ornamentDef(mpm, name)?.temporalSpreads.at(0)?.frameLength;
+      return typeof length === 'object' && length !== null && 'value' in length ? length.value : NaN;
+    };
     assert.ok(
       Math.abs(
         spread('def_morph_1080') -
@@ -198,20 +207,18 @@ describe('a note struck again, performed', () => {
     const materials = loadMaterials();
     const { mpm } = materials.piece('piece on sixteenths');
     // each roll names its strikes, and no note struck there for the first time
-    for (const [, order] of mpm.matchAll(
-      /<ornament date="\d+" name\.ref="def_morph_\d+"[^>]*note\.order="([^"]*)"/g,
-    ))
-      for (const id of order.split(' ')) assert.match(id, /^#.+-r\d+$/, order);
+    const morphs = ofKind(mpm, 'ornament').filter(({ id }) => id?.startsWith('morph_'));
+    assert.ok(morphs.length > 30);
+    for (const { noteOrder } of morphs) {
+      assert.ok(Array.isArray(noteOrder));
+      for (const id of noteOrder) assert.ok(strikeOf(String(id)).k > 0, String(id));
+    }
     // the bass under a melody struck again, wherever the piece's MPM rolls nothing (bar 4: the
     // eighths under the held g' and e', 10440 to 11160), sounds as it does in the piece
     const piece = materials.piece('piece');
-    const rolled = new Set(
-      [...piece.mpm.matchAll(/<ornament date="([\d.]+)"/g)].map(([, date]) => Number(date)),
-    );
-    const performed = (score: { msm: string; mpm: string }): Map<string, Note> =>
-      new Map(
-        readPerformance(performMsmToData(score, { expandOrnaments: false })).notes.map((n) => [n.id, n]),
-      );
+    const rolled = new Set(ofKind(piece.mpm, 'ornament').map(({ date }) => date));
+    const performed = (score: Score): Map<string, Note> =>
+      new Map(readPerformance(performScore(score, { expandOrnaments: false })).notes.map((n) => [n.id, n]));
     const own = performed(piece);
     let compared = 0;
     for (const [id, note] of performed(materials.piece('piece on sixteenths'))) {

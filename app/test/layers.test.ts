@@ -24,10 +24,10 @@ import {
 import { EDITION_BASE, readTakes } from '../src/page/layers/takes.ts';
 import type { Copy, LayerNote, RollSymbol, Scan } from '../src/page/layers/types.ts';
 import { readChosen, readRoll, withCorrections, type Correction } from '../src/shared/transcription.ts';
-import { ROOT } from '../tools/node-support.ts';
+import { loadScore, ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
-const msm = file('mpm/score.msm');
+const { msm } = loadScore();
 const mei = file('mpm/transcription.mei');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: (Correction & { id: string })[] };
 const editionFile = JSON.parse(file('edition.jsonld')) as unknown;

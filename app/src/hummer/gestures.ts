@@ -6,7 +6,8 @@ import { TONGUE_A, TONGUE_TIP_CLOSURE, VELUM_SHUT, type ArticulatorMove } from '
 import type { Calibration, HumStyle } from './style.ts';
 import { runs, segment, splice, type Tier, type Tiers } from './tiers.ts';
 import type { Clock } from './clock.ts';
-import type { DynamicsCurve, Note } from './performance.ts';
+import type { Note } from '../shared/performance.ts';
+import type { DynamicsCurve } from './performance.ts';
 import { presenceAt } from './presence.ts';
 import { eventsOf, HUMS, OPEN_MAX, OPEN_SHAPE, type VocalEvent, type VocalEventOf } from './vocal-map.ts';
 

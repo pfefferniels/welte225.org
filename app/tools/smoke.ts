@@ -71,9 +71,7 @@ function watch(page: Page, what: string): string[] {
   const fetched: string[] = [];
   page.on('pageerror', (error) => errors.push(`${what}: ${error.message}`));
   page.on('console', (message) => {
-    // espressivo notes that the MSM's parts have no MPM parts of their own: this MPM's are global
-    if (message.type() === 'error' && !message.text().startsWith('No MPM part found'))
-      errors.push(`${what}: ${message.text()}`);
+    if (message.type() === 'error') errors.push(`${what}: ${message.text()}`);
   });
   page.on('response', (response) => {
     const path = new URL(response.url()).pathname;

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { DOMParser } from '@xmldom/xmldom';
 import { CORRECTIONS, INSTRUCTION_KINDS, mpmDeskUrl, readInstructions } from '../src/shared/instructions.ts';
-import { mpmElements } from '../src/shared/mpm.ts';
-import { ROOT } from '../tools/node-support.ts';
+import { instructionsOf } from '../src/shared/documents.ts';
+import { loadScore, ROOT } from '../tools/node-support.ts';
+import { mpmOf } from './mpm.ts';
 
 const work = {
   provenance: [
@@ -51,17 +51,16 @@ const work = {
     },
   ],
 };
-const mpm = new DOMParser().parseFromString(
-  `<mpm xmlns="http://www.cemfi.de/mpm/ns/1.0"><dynamicsMap>
+const mpm = mpmOf(
+  `<dynamicsMap>
      <dynamics date="0" volume="28.2" transition.to="26.8" xml:id="dynamics_0"/>
      <dynamics date="720" volume="26.8" transition.to="21.4" xml:id="dynamics_720"/>
-   </dynamicsMap></mpm>`,
-  'application/xml',
+   </dynamicsMap>`,
 );
 
 describe('the reconstruction’s instructions', () => {
-  const elements = mpmElements(mpm);
-  const list = readInstructions(work, (id) => elements.get(id));
+  const instructions = instructionsOf(mpm);
+  const list = readInstructions(work, instructions);
   const of = (id: string) => {
     const found = list.find((instruction) => instruction.id === id);
     assert.ok(found, `${id} is listed`);
@@ -114,16 +113,15 @@ describe('the reconstruction’s instructions', () => {
 });
 
 describe('a press traced along its line', () => {
-  const line = new DOMParser().parseFromString(
-    `<mpm xmlns="http://www.cemfi.de/mpm/ns/1.0"><movementMap>
+  const line = mpmOf(
+    `<movementMap>
        <movement date="100" position="0" transition.to="0.85" controller="sustain" xml:id="sustain-0_down"/>
        <movement date="300" position="0.85" controller="sustain" xml:id="sustain-0_held"/>
        <movement date="2000" position="0.85" transition.to="0" controller="sustain" xml:id="sustain-0_up"/>
        <movement date="2300" position="0" controller="sustain" xml:id="sustain-0_rest"/>
-     </movementMap></mpm>`,
-    'application/xml',
+     </movementMap>`,
   );
-  const elements = mpmElements(line);
+  const instructions = instructionsOf(line);
   const press = { from: 100, to: 2300 };
   const list = readInstructions(
     {
@@ -149,7 +147,7 @@ describe('a press traced along its line', () => {
         },
       ],
     },
-    (id) => elements.get(id),
+    instructions,
   );
   const of = (id: string) => list.find((instruction) => instruction.id === id);
 
@@ -267,13 +265,8 @@ describe('the published reconstruction’s instructions', () => {
   const published = JSON.parse(readFileSync(join(ROOT, '../mpm/work.json'), 'utf8')) as {
     provenance: { id: string; name: string; range?: unknown; elements?: string[] }[];
   };
-  const elements = mpmElements(
-    new DOMParser().parseFromString(
-      readFileSync(join(ROOT, '../mpm/performance.mpm'), 'utf8'),
-      'application/xml',
-    ),
-  );
-  const list = readInstructions(published, (id) => elements.get(id));
+  const instructions = instructionsOf(loadScore().mpm);
+  const list = readInstructions(published, instructions);
 
   it('are all of its calls that have a range, but those fitted again later and the remarks', () => {
     // a remark has the range of its place, and writes nothing
@@ -338,6 +331,6 @@ describe('the published reconstruction’s instructions', () => {
   it('find in the MPM what the calls wrote', () => {
     for (const call of published.provenance)
       if (call.range !== undefined)
-        for (const id of call.elements ?? []) assert.ok(elements.has(id), `${call.name} wrote ${id}`);
+        for (const id of call.elements ?? []) assert.ok(instructions.has(id), `${call.name} wrote ${id}`);
   });
 });

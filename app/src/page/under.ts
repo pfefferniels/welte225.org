@@ -4,6 +4,7 @@
 // the fader first goes past the corrections, or at once where the page opens past them, for the
 // names of the takes' versions and for the versions' holes (versions.ts). Nothing is waited for: a
 // stop shows what there is.
+import type { MsmRecord } from 'espressivo';
 import { fetched } from '../shared/files.ts';
 import type { Ms } from '../shared/units.ts';
 import type { Described } from './assemble.ts';
@@ -39,7 +40,7 @@ export class Under {
   readonly #changed: () => void;
   readonly #labelOf: (call: string) => string | undefined;
   #described: Described | null = null;
-  #texts: { readonly msm: string; readonly mei: string; readonly work: unknown } | null = null;
+  #texts: { readonly msm: MsmRecord; readonly mei: string; readonly work: unknown } | null = null;
   #layers: { readonly all: Layers; readonly notes: ReadonlyMap<string, LayerNote> } | null = null;
   #base: Base | null = null;
   /** The calls of each correction's step, in the order of their stops. */
@@ -77,7 +78,7 @@ export class Under {
   /** The page has loaded: the layers are made of its texts once it is idle. */
   given(
     described: Described,
-    texts: { readonly msm: string; readonly mei: string; readonly work: unknown },
+    texts: { readonly msm: MsmRecord; readonly mei: string; readonly work: unknown },
   ): void {
     this.#described = described;
     this.#steps = callsOfSteps(STEPS, described.corrections);

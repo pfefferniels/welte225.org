@@ -9,7 +9,6 @@ import { correctionsIn } from '../src/page/layers/corrections.ts';
 import {
   byCall,
   callsOf,
-  elementNames,
   notesOf,
   placed,
   readRemarks,
@@ -23,13 +22,15 @@ import { stretch, where } from '../src/page/piece.ts';
 import { stepOf } from '../src/page/staff.ts';
 import type { RollNote } from '../src/page/types.ts';
 import { median } from '../src/shared/math.ts';
-import { temposOf } from '../src/shared/mpm.ts';
-import { ROOT } from '../tools/node-support.ts';
+import { instructionsOf } from '../src/shared/documents.ts';
+import { scoreNotes } from '../src/shared/score.ts';
+import { temposOf } from '../src/shared/tempo.ts';
+import { loadScore, ROOT } from '../tools/node-support.ts';
+import { mpmOf } from './mpm.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
-const msm = file('mpm/score.msm');
+const { msm, mpm } = loadScore();
 const mei = file('mpm/transcription.mei');
-const mpm = file('mpm/performance.mpm');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] };
 /** The work file's remarks as it holds them. */
 const describing = work.provenance.filter((call) => call.name === 'Describe') as unknown as DescribeStep[];
@@ -94,7 +95,7 @@ describe('the piece as the roll shows it', () => {
 
 describe('the rendering laid on the recording’s clock', () => {
   const { roll, laid, piece } = described;
-  const performance = perform(msm, mpm);
+  const performance = perform({ msm, mpm });
   const recorded = piece.notes.map((note) => ({ id: note.id, date: note.date, ms: note.played.ms }));
 
   it('has every note the roll plays, and the pedals’ moves', () => {
@@ -126,19 +127,21 @@ describe('the rendering laid on the recording’s clock', () => {
     assert.equal(spans.length, tempos.length);
     let anchored = 0;
     for (const span of spans) {
-      const chord = roll.notes.filter((note) => note.date === span.tempo.date);
+      const chord = roll.notes.filter((note) => note.date === span.tempo.startDate);
       if (chord.length === 0) continue;
       anchored += 1;
       const mean = (of: (note: (typeof chord)[number]) => number): number =>
         chord.reduce((sum, note) => sum + of(note), 0) / chord.length;
       assert.ok(
         Math.abs(mean((note) => note.played.ms) - mean((note) => note.mpm.ms)) < 1e-6,
-        `the chord at ${span.tempo.date}`,
+        `the chord at ${span.tempo.startDate}`,
       );
     }
     assert.ok(anchored >= 50, `${anchored} tempos begin on a chord`);
     // one that begins on no chord goes on from the one before
-    const loose = spans.findIndex((span, i) => i > 0 && !roll.notes.some((n) => n.date === span.tempo.date));
+    const loose = spans.findIndex(
+      (span, i) => i > 0 && !roll.notes.some((n) => n.date === span.tempo.startDate),
+    );
     assert.ok(loose > 0);
     assert.equal(spans[loose].lead, spans[loose - 1].lead);
   });
@@ -148,7 +151,7 @@ describe('the rendering laid on the recording’s clock', () => {
       const rendered = performance.notes.get(note.id);
       const span = governing(spans, note.date);
       assert.ok(rendered && span);
-      assert.ok(span.tempo.date <= note.date && note.date < span.until, note.id);
+      assert.ok(span.tempo.startDate <= note.date && note.date < span.tempo.endDate, note.id);
       assert.ok(Math.abs(note.mpm.ms - (rendered.on + span.lead)) < 1e-9, note.id);
       assert.ok(Math.abs(note.mpm.msEnd - (rendered.off + span.lead)) < 1e-9, note.id);
     }
@@ -171,7 +174,7 @@ describe('the rendering laid on the recording’s clock', () => {
 describe('the ideas of the work file', () => {
   const remarks = remarksOf(work, correctionsIn(work)).ideas;
   const calls = new Map(work.provenance.map((call) => [call.id, call]));
-  const scoreIds = new Set([...msm.matchAll(/<note\b[^>]*\sxml:id="([^"]*)"/g)].map((m) => m[1]));
+  const scoreIds = new Set(scoreNotes(msm).map(({ id }) => id));
 
   it('are 119, each with its words and its place', () => {
     assert.equal(describing.length, 130);
@@ -264,7 +267,7 @@ describe('the ideas of the work file', () => {
   });
   it('are each played as their passage, with the chord after it where they wrote articulations', () => {
     const { piece } = described;
-    const names = elementNames(mpm);
+    const instructions = instructionsOf(mpm);
     let articulating = 0;
     for (const marked of described.marked) {
       const { about, text } = marked.remark;
@@ -273,7 +276,7 @@ describe('the ideas of the work file', () => {
       const inside = piece.dates.filter((date) => date >= about.from && date < about.to);
       const [first, last] = [inside[0], inside[inside.length - 1]];
       const articulates = (described.written.get(marked.remark.id)?.ids ?? []).some(
-        (id) => names.get(id) === 'articulation',
+        (id) => instructions.get(id)?.kind === 'articulation',
       );
       if (articulates) articulating += 1;
       // nothing before its first chord, and the chord after its last only to hear how it ends
@@ -296,12 +299,12 @@ describe('the ideas of the work file', () => {
     assert.ok(articulating > 20, `${articulating} ideas wrote articulations`);
   });
   it('wrote instructions the MPM has', () => {
-    const names = elementNames(mpm);
+    const instructions = instructionsOf(mpm);
     let bringsOut = 0;
     for (const marked of described.marked) {
       const written = described.written.get(marked.remark.id);
       assert.ok(written);
-      for (const id of written.ids) assert.ok(names.has(id), id);
+      for (const id of written.ids) assert.ok(instructions.has(id), id);
       if (written.ids.length > 0) bringsOut += 1;
     }
     // all but those that only correct the source or press a pedal the MPM has otherwise
@@ -335,6 +338,13 @@ describe('remarks in a work file', () => {
     ],
   };
   const remarks = readRemarks(file);
+  const instructions = instructionsOf(
+    mpmOf(
+      `<tempoMap><tempo date="0" bpm="60" beatLength="0.25" xml:id="tempo_0"/></tempoMap>
+       <articulationMap><articulation date="0" name.ref="d" xml:id="art_1"/></articulationMap>`,
+      '<articulationStyles><styleDef name="s"><articulationDef name="d" xml:id="def_1"/></styleDef></articulationStyles>',
+    ),
+  );
 
   it('are its Describe steps, in their order; one of no place, or that says nothing, is left out', () => {
     assert.deepEqual(
@@ -367,29 +377,15 @@ describe('remarks in a work file', () => {
       ],
     });
     assert.deepEqual(pointing.calls, ['c1', 'c3']);
-    assert.deepEqual(
-      writtenBy(pointing, callsOf(file), elementNames('<mpm><tempo xml:id="tempo_0"/></mpm>')),
-      {
-        ids: ['tempo_0'],
-      },
-    );
+    assert.deepEqual(writtenBy(pointing, callsOf(file), instructions), {
+      ids: ['tempo_0'],
+    });
   });
   it('wrote what the MPM has of their calls’ elements', () => {
-    const names = elementNames(
-      '<mpm><articulationDef name="d" xml:id="def_1"/><tempo date="0" bpm="60" xml:id="tempo_0" /><articulation date="0" xml:id="art_1"/></mpm>',
-    );
-    assert.deepEqual(
-      [...names],
-      [
-        ['def_1', 'articulationDef'],
-        ['tempo_0', 'tempo'],
-        ['art_1', 'articulation'],
-      ],
-    );
-    const written = writtenBy(remarks[0], callsOf(file), names);
+    const written = writtenBy(remarks[0], callsOf(file), instructions);
     // the definition is no instruction, and the correction wrote nothing
     assert.deepEqual(written.ids, ['tempo_0', 'art_1']);
-    assert.deepEqual(writtenBy(remarks[1], callsOf(file), names), { ids: [] });
+    assert.deepEqual(writtenBy(remarks[1], callsOf(file), instructions), { ids: [] });
   });
   it('are about the notes they name, or those that begin in their stretch', () => {
     const notes = [

@@ -2,8 +2,10 @@
 // (../mpm/transcription.mei) with the score positions of the notes they play (../mpm/score.msm),
 // its pedalling, chords and bars, and the reconstruction's choices between its takes and its
 // corrections of it.
+import type { MsmRecord } from 'espressivo';
 import { groupBy } from './math.ts';
 import { attribute, extData } from './parse.ts';
+import { scoreNotes, timeSignaturesOf } from './score.ts';
 import { QUARTER, type Midi, type Seconds, type Ticks } from './units.ts';
 
 export interface RollNote {
@@ -62,21 +64,13 @@ export class RollError extends Error {
 /** A chord whose first and last notes sound at least this far apart is spread. */
 export const SPREAD: Seconds = 0.03;
 
-/** An attribute as a number; NaN where it has none. */
-const numberOf = (tag: string, name: string): number => Number(attribute(tag, name) ?? NaN);
-
 /** The recording `source` of the roll (the first if it is not found), against the score. */
-export function readRoll(mei: string, msm: string, source?: string): Roll {
-  const written = new Map<string, { pitch: Midi; date: Ticks; duration: Ticks }>();
-  for (const [tag] of msm.matchAll(/<note\b[^>]*>/g)) {
-    const id = attribute(tag, 'xml:id');
-    if (id)
-      written.set(id, {
-        pitch: numberOf(tag, 'midi.pitch'),
-        date: numberOf(tag, 'date'),
-        duration: numberOf(tag, 'duration'),
-      });
-  }
+export function readRoll(mei: string, msm: MsmRecord, source?: string): Roll {
+  const written = new Map(
+    scoreNotes(msm)
+      .filter(({ id }) => id !== '')
+      .map(({ id, pitch, date, duration }) => [id, { pitch, date, duration }]),
+  );
   if (written.size === 0) throw new RollError('the score has no notes');
 
   const recordings = [...mei.matchAll(/<recording\b([^>]*)>([\s\S]*?)<\/recording>/g)];
@@ -111,26 +105,30 @@ export function readRoll(mei: string, msm: string, source?: string): Roll {
 
   const chords = chordsOf(notes);
 
-  // bars by the time signatures; a first bar shorter than the next is an upbeat, bar 0
-  const signatures = [...msm.matchAll(/<timeSignature\b[^>]*\/>/g)]
-    .map(([tag]) => ({
-      date: numberOf(tag, 'date'),
-      length: (numberOf(tag, 'numerator') * 4 * QUARTER) / numberOf(tag, 'denominator'),
-    }))
-    .filter((t) => t.length > 0)
-    .sort((x, y) => x.date - y.date);
-  if (signatures.length === 0) signatures.push({ date: 0, length: 4 * QUARTER });
   const end = Math.max(...[...written.values()].map((n) => n.date + n.duration));
+  return { notes, chords, presses, bars: barsOf(msm, end), end };
+}
+
+/**
+ * The bars by the score's time signatures, in 4/4 without any, up to `end`. A first bar shorter than
+ * the next is an upbeat, bar 0.
+ */
+function barsOf(msm: MsmRecord, end: Ticks): Bar[] {
+  const read = timeSignaturesOf(msm);
+  const signatures = (read.length > 0 ? read : [{ date: 0, numerator: 4, denominator: 4 }]).map(
+    ({ date, numerator, denominator }) => ({ date, length: (numerator * 4 * QUARTER) / denominator }),
+  );
+  const [first, second] = [signatures[0], signatures.at(1)];
+  const upbeat = second !== undefined && second.date - first.date < second.length;
   const bars: Bar[] = [];
-  const upbeat = signatures.length > 1 && signatures[1].date - signatures[0].date < signatures[1].length;
-  for (let date = signatures[0].date; date < end;) {
-    const signature = signatures.findLast((t) => t.date <= date) ?? signatures[0];
+  for (let { date } = first; date < end;) {
+    const signature = signatures.findLast((t) => t.date <= date) ?? first;
     const next = signatures.find((t) => t.date > date);
     const length = Math.min(signature.length, (next?.date ?? Infinity) - date);
     bars.push({ number: bars.length + (upbeat ? 0 : 1), date, length });
     date += length;
   }
-  return { notes, chords, presses, bars, end };
+  return bars;
 }
 
 /** The notes grouped by date into chords, in score order. */
@@ -267,7 +265,7 @@ export function chooserOf(
  * but where a choice over a stretch or of some notes takes a note's velocity or its timing from
  * another take, as that one does. Each take's times run from its own first note.
  */
-export function readChosen(mei: string, msm: string, calls: readonly Correction[]): Roll {
+export function readChosen(mei: string, msm: MsmRecord, calls: readonly Correction[]): Roll {
   const sources = [...mei.matchAll(/<recording\b([^>]*)>/g)].map(([, tag]) => attribute(tag, 'source') ?? '');
   const whole = wholeTake(calls);
   const own = sources.find((source) => bare(source) === whole) ?? sources.at(0);

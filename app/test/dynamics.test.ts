@@ -20,13 +20,13 @@ import { CURVE_TRACKS, curvesAt, KEYS } from '../src/page/holes.ts';
 import { layersOf } from '../src/page/layers/layers.ts';
 import { rollsFrom } from '../src/page/layers/read.ts';
 import { timelineOf } from '../src/page/versions.ts';
-import { ROOT } from '../tools/node-support.ts';
+import { loadScore, ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
-const msm = file('mpm/score.msm');
+const { msm, mpm } = loadScore();
 const mei = file('mpm/transcription.mei');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] };
-const described = assemble({ msm, mei, mpm: file('mpm/performance.mpm'), work });
+const described = assemble({ msm, mei, mpm, work });
 const layers = layersOf({ msm, mei, work });
 const rolls = rollsFrom(JSON.parse(file('app/data/rolls.json')));
 const made = timelineOf(rolls, layers, VERSIONS, described.laid.dateAt);

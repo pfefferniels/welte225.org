@@ -1,8 +1,7 @@
 // Where the voice is heard: where the MPM's maps move, and quiet where none of them does.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { Clock, readPerformance, renderVoice, repair, sungLine } from '../src/hummer/index.ts';
-import { readDynamics } from '../src/hummer/performance.ts';
+import { Clock, renderVoice, sungLine } from '../src/hummer/index.ts';
 import { movement, presence, SURFACING, surfacings } from '../src/hummer/presence.ts';
 import { TONGUE_A, VELUM_SHUT } from '../src/hummer/articulators.ts';
 import { eventsOf, MOUTH, OPEN_SHAPE } from '../src/hummer/vocal-map.ts';
@@ -13,10 +12,9 @@ const THRESHOLD = 0.6;
 
 const at = (elaboration?: number) => {
   const p = voicePerformance(elaboration);
-  const { notes, sustain } = readPerformance(p.performance);
-  repair(notes);
+  const { notes, sustain } = p.performance;
   const clock = new Clock(notes, sustain);
-  const dynamics = readDynamics(p.dynamics);
+  const dynamics = p.dynamics;
   const line = {
     reduction: voiceSource(elaboration).reduction,
     notes,

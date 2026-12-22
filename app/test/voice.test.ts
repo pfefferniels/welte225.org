@@ -4,16 +4,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
-import {
-  Clock,
-  dynamicsRange,
-  readDynamics,
-  readPerformance,
-  renderVoice,
-  repair,
-  sungLine,
-  type Voice,
-} from '../src/hummer/index.ts';
+import { Clock, dynamicsRange, renderVoice, sungLine, type Voice } from '../src/hummer/index.ts';
 import { TONGUE_A, VELUM_SHUT } from '../src/hummer/articulators.ts';
 import { BREATHING, findBreaths, type MelodyNote } from '../src/hummer/melody.ts';
 import { loadReduction, loadScore, loadStyle, voicePerformance, voiceSource } from '../tools/node-support.ts';
@@ -53,14 +44,13 @@ describe('the voice', () => {
 
   it('breathes at its rests, and in the line apart from other breaths and often enough', () => {
     const p = voicePerformance();
-    const { notes, sustain } = readPerformance(p.performance);
-    repair(notes);
+    const { notes, sustain } = p.performance;
     const { melody } = sungLine({
       reduction: loadReduction(),
       notes,
       sustain,
       clock: new Clock(notes, sustain),
-      dynamics: readDynamics(p.dynamics),
+      dynamics: p.dynamics,
       turns: p.turns,
       threshold: p.threshold,
     });

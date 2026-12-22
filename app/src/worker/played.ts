@@ -1,38 +1,31 @@
 // What is played at a setting, note by note (shared/played.ts), made as a worker prepares the setting
 // (the same scores, performances and sung line) but short of the voice's gestures and sound. It needs
 // no worker: a page may call `pictureOf` on its own thread.
-import { computeMillisecondsAt } from 'espressivo';
-import {
-  Clock,
-  effortOf,
-  presenceAt,
-  readDynamics,
-  readPerformance,
-  repair,
-  sungLine,
-  turningPoints,
-} from '../hummer/index.ts';
+import { pairwise, type MpmRead } from 'espressivo';
+import { Clock, effortOf, presenceAt, sungLine, turningPoints, type DynamicsCurve } from '../hummer/index.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
 import { interp } from '../shared/math.ts';
 import { mix, voiceElaboration } from '../shared/mix.ts';
-import { temposOf, type Tempo } from '../shared/mpm.ts';
-import { attribute } from '../shared/parse.ts';
+import type { Note, Performance } from '../shared/performance.ts';
 import type { Picture, PictureClock, PictureMove, PictureNote, PictureVoice } from '../shared/played.ts';
 import type { Setting } from '../shared/protocol.ts';
-import { shapeOf, threshold } from '../shared/shape.ts';
-import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
+import { scoreNotes, type ScoreNote } from '../shared/score.ts';
+import { shapeOf, threshold, type Shape } from '../shared/shape.ts';
+import { tempoAt, temposOf } from '../shared/tempo.ts';
+import type { Ms, Ticks } from '../shared/units.ts';
 import { emphasised, voiceEmphasised, voiceOwn } from './emphasis.ts';
 import { materials, type Materials, type Sources } from './materials.ts';
 import { performedParts, pianoDynamics, pianoMpm } from './piano.ts';
-import { performDynamics, performNotes, voiceMpm } from './prepare.ts';
+import { performDynamics, performNotes, voiceMpm, type VoicePerformance } from './prepare.ts';
+import { strikeOf } from './repeats.ts';
 
 /** What pictures are made from. */
 export interface PictureTexts {
   /** The materials of the MPM as it is. */
   readonly materials: Materials;
   /** The reconstruction's MPM as it is. */
-  readonly mpm: string;
+  readonly mpm: MpmRead;
   /** What is hummed (reduction/reduction.mei, read). */
   readonly melodic: Reduction;
 }
@@ -61,211 +54,199 @@ function stepsOver(on: Ms, off: Ms, at: (ms: Ms) => number): number[] {
   return Array.from({ length: steps + 1 }, (_, j) => at(on + ((off - on) * j) / steps));
 }
 
+/** A point of a clock: a score date, and when it comes. */
+type ClockPoint = PictureClock[number];
+
 /**
- * Where an MPM's tempo map alone has a score date, in ms from the beginning, by espressivo's own
- * arithmetic (`computeMillisecondsAt`, summed over the instructions).
+ * The points between two of them where the clock `at` strays from the straight line between them, in
+ * order, down to points `CLOCK_CLOSEST` apart.
  */
-export function tempoAt(mpm: string): (date: Ticks) => Ms {
-  const tempos = temposOf(mpm);
-  const ppq = Number(/\bpulsesPerQuarter="(\d+)"/.exec(mpm)?.[1] ?? QUARTER);
-  // without a tempo espressivo goes at 100 quarters a minute
-  if (tempos.length === 0) return (date) => (date * 60000) / (100 * ppq);
-  const span = (i: number): Tempo & { endDate: number } => ({
-    ...tempos[i],
-    endDate: tempos.at(i + 1)?.date ?? Number.MAX_VALUE,
-  });
-  const starts = [0];
-  for (let i = 0; i + 1 < tempos.length; i++)
-    starts.push(starts[i] + computeMillisecondsAt(tempos[i + 1].date, span(i), ppq));
-  return (date) => {
-    const i = Math.max(
-      0,
-      tempos.findLastIndex((tempo) => tempo.date <= date),
-    );
-    return starts[i] + computeMillisecondsAt(date, span(i), ppq);
-  };
+function bends(at: (date: Ticks) => Ms, from: ClockPoint, to: ClockPoint): ClockPoint[] {
+  const [a, startMs] = from;
+  const [b, endMs] = to;
+  if (b - a < 2 * CLOCK_CLOSEST) return [];
+  const strays = (share: number): boolean =>
+    Math.abs(at(a + share * (b - a)) - (startMs + share * (endMs - startMs))) > CLOCK_WITHIN;
+  if (![0.25, 0.5, 0.75].some(strays)) return [];
+  const date = (a + b) / 2;
+  const middle: ClockPoint = [date, at(date)];
+  return [...bends(at, from, middle), middle, ...bends(at, middle, to)];
 }
 
-/** An MPM's tempo clock (`Picture.clock`) from `first` to `last`, with a point on each of `dates`. */
-export function tempoClock(mpm: string, first: Ticks, last: Ticks, dates: Iterable<Ticks>): PictureClock {
+/**
+ * An MPM's tempo clock (`Picture.clock`) from `first` to `last`, with a point on each of `dates`, and
+ * no point that does not come after the one before it.
+ */
+export function tempoClock(mpm: MpmRead, first: Ticks, last: Ticks, dates: Iterable<Ticks>): PictureClock {
   const at = tempoAt(mpm);
-  const wanted = new Set<Ticks>([first, last]);
-  for (const tempo of temposOf(mpm)) wanted.add(tempo.date);
-  for (const date of dates) wanted.add(date);
-  for (let date = first; date < last; date += CLOCK_STEP) wanted.add(date);
-  const points: [Ticks, Ms][] = [];
-  /** The points between two where the tempo strays from the straight line between them. */
-  const between = (a: Ticks, ma: Ms, b: Ticks, mb: Ms): void => {
-    if (b - a < 2 * CLOCK_CLOSEST) return;
-    const strays = (share: number): boolean =>
-      Math.abs(at(a + share * (b - a)) - (ma + share * (mb - ma))) > CLOCK_WITHIN;
-    if (![0.25, 0.5, 0.75].some(strays)) return;
-    const middle = (a + b) / 2;
-    const ms = at(middle);
-    between(a, ma, middle, ms);
-    points.push([middle, ms]);
-    between(middle, ms, b, mb);
-  };
-  let before: readonly [Ticks, Ms] | null = null;
-  for (const date of [...wanted].filter((d) => d >= first && d <= last).sort((a, b) => a - b)) {
-    const ms = at(date);
-    if (before) between(before[0], before[1], date, ms);
-    points.push([date, ms]);
-    before = [date, ms];
-  }
-  // only points ascending from the last one kept, in both
-  const clock: [Ticks, Ms][] = [];
-  for (const point of points) {
+  const steps = Array.from(
+    { length: Math.ceil((last - first) / CLOCK_STEP) },
+    (_, k) => first + k * CLOCK_STEP,
+  );
+  const wanted = new Set([first, last, ...temposOf(mpm).map((tempo) => tempo.startDate), ...dates, ...steps]);
+  const points = [...wanted]
+    .filter((date) => date >= first && date <= last)
+    .sort((a, b) => a - b)
+    .map((date): ClockPoint => [date, at(date)]);
+  const clock: ClockPoint[] = [];
+  for (const point of [
+    ...points.slice(0, 1),
+    ...pairwise(points).flatMap(([from, to]) => [...bends(at, from, to), to]),
+  ]) {
     const kept = clock.at(-1);
     if (!kept || (point[0] > kept[0] && point[1] > kept[1])) clock.push(point);
   }
   return clock;
 }
 
-/** A note's spelling, as an MSM note carries it. */
-interface Spelling {
-  readonly letter: string;
-  readonly alter: number;
-}
+/** The notes of a score by their ids. */
+const byId = (notes: readonly ScoreNote[]): ReadonlyMap<string, ScoreNote> =>
+  new Map(notes.filter((note) => note.id !== '').map((note) => [note.id, note]));
+
+/** The keys of a reduction's chords: each where the reduction (`written`) has it. */
+const harmoniesNotes = (performance: Performance, written: ReadonlyMap<string, ScoreNote>): PictureNote[] =>
+  performance.notes.map((note) => keyOf(note, 'harmonies', written));
 
 /**
- * Where each note of a score is written, by its id, how it is spelled where the score says, and
- * the last date any of them sounds on.
+ * The keys of the piece, as it is or struck again (`written`): each with the note of the piece it is,
+ * and which strike again, and how loud it goes on, moving with the dynamics after it is struck.
  */
-function written(msm: string): {
-  readonly dates: ReadonlyMap<string, Ticks>;
-  readonly spellings: ReadonlyMap<string, Spelling>;
-  readonly end: Ticks;
-} {
-  const dates = new Map<string, Ticks>();
-  const spellings = new Map<string, Spelling>();
-  let end = 0;
-  for (const [tag] of msm.matchAll(/<note\b[^>]*>/g)) {
-    const id = attribute(tag, 'xml:id');
-    const date = Number(attribute(tag, 'date') ?? NaN);
-    const duration = Number(attribute(tag, 'duration') ?? NaN);
-    if (!Number.isFinite(date + duration)) continue;
-    if (id) dates.set(id, date);
-    const letter = attribute(tag, 'pitchname');
-    const alter = Number(attribute(tag, 'accidentals') ?? NaN);
-    if (id && letter !== null && Number.isFinite(alter)) spellings.set(id, { letter, alter });
-    end = Math.max(end, date + duration);
-  }
-  return { dates, spellings, end };
+function pieceNotes(
+  performance: Performance,
+  written: ReadonlyMap<string, ScoreNote>,
+  piece: ReadonlyMap<string, ScoreNote>,
+  dynamics: DynamicsCurve,
+): PictureNote[] {
+  const level = (ms: Ms): number => interp(ms / 1000, dynamics.times, dynamics.values);
+  const nameOf = (id: string): { readonly id?: string; readonly again?: number } => {
+    if (piece.has(id)) return { id };
+    const strike = strikeOf(id);
+    return strike.k > 0 && piece.has(strike.id) ? { id: strike.id, again: strike.k } : {};
+  };
+  return performance.notes.map((note) => ({
+    ...nameOf(note.id),
+    ...keyOf(note, 'piece', written),
+    loudness: stepsOver(note.onMs, note.endMs, (ms) =>
+      Math.max(1, note.velocity + (level(ms) - level(note.onMs))),
+    ),
+  }));
+}
+
+/** A key of the piano as it is pressed, where it is written, and how it is spelled where the score says. */
+// [knowledge] Where an ornament plays grace notes in a note's place, espressivo performs the note under
+// another date than the one it is written at.
+const keyOf = (
+  { id, pitch, date, onMs, endMs, velocity }: Note,
+  part: PictureNote['part'],
+  written: ReadonlyMap<string, ScoreNote>,
+): PictureNote => ({
+  pitch,
+  date: written.get(id)?.date ?? date,
+  on: onMs,
+  off: endMs,
+  velocity: Math.max(1, velocity),
+  part,
+  ...written.get(id)?.spelling,
+});
+
+/** The voice's notes over what it follows as it is performed: one for each the reduction writes. */
+function voiceNotes(
+  sung: Reduction,
+  { performance, dynamics }: VoicePerformance,
+  clock: Clock,
+  mpm: MpmRead,
+  shape: Shape,
+): PictureVoice[] {
+  const { melody, voice, heard } = sungLine({
+    reduction: sung,
+    notes: performance.notes,
+    sustain: performance.sustain,
+    clock,
+    dynamics,
+    turns: turningPoints(mpm),
+    threshold: threshold(shape),
+  });
+  const level = (ms: Ms): number => interp(ms / 1000, dynamics.times, dynamics.values);
+  return sung.events
+    .filter((event) => event.kind === 'note')
+    .map(({ start, end }, k) => {
+      const { pitch, velocity, onsetMs } = melody[k];
+      const off = voice[k].off * 1000;
+      return {
+        pitch,
+        date: start,
+        end,
+        on: onsetMs,
+        off,
+        effort: stepsOver(onsetMs, off, (ms) =>
+          effortOf(velocity + level(ms) - level(onsetMs), heard ? presenceAt(heard, ms) : 1),
+        ),
+      };
+    });
 }
 
 /**
  * What is played over the whole piece at an elaboration (taken to `voiceElaboration`'s), with an
- * emphasis (taken within its bounds) or none.
+ * emphasis (taken within its bounds) or none: the parts of the piano that sound, and the voice.
  */
-export function pictureOf(texts: PictureTexts, elaboration: number, emphasis?: Emphasis): Picture {
+export function pictureOf(
+  { materials: plain, mpm, melodic }: PictureTexts,
+  elaboration: number,
+  emphasis?: Emphasis,
+): Picture {
   const at = voiceElaboration(elaboration);
   const brought = emphasisOf(emphasis);
   const setting: Setting = brought ? { elaboration: at, emphasis: brought } : { elaboration: at };
   const shape = shapeOf(setting);
-  const made = brought ? texts.materials.withMpm(emphasised(texts.mpm, brought)) : texts.materials;
-  // the voice's own, timed as the piano's but far less exaggerated (worker/emphasis.ts)
-  const sings = voiceOwn(brought) ? texts.materials.withMpm(voiceEmphasised(texts.mpm, brought)) : made;
-  const piece = made.piece('piece');
-  const score = written(piece.msm);
+  const made = brought ? plain.withMpm(emphasised(mpm, brought)) : plain;
+  const sings = voiceOwn(brought) ? plain.withMpm(voiceEmphasised(mpm, brought)) : made;
   const heard = mix(at);
 
-  // the piano: the part that sounds, each key with the note it is and where that is written (where an
-  // ornament plays grace notes in a note's place, espressivo performs the note under another date)
-  const played = made.pianoScore(at).score;
-  const performed = performedParts(played, shape);
-  const sounding = (['piece', 'harmonies'] as const)
-    .filter((part) => heard[part] > 0)
-    .map((part) => ({ part, performance: performed[part]() }));
-  // how loud the piece's keys go on: their velocity moving with the dynamics after they are struck
-  const dynamics = heard.piece > 0 ? pianoDynamics(played, shape) : null;
-  const level = (ms: Ms): number => (dynamics ? interp(ms / 1000, dynamics.times, dynamics.values) : 0);
-  const again = /^(.*)-r(\d+)$/;
-  const piano = sounding.flatMap(({ part, performance }): PictureNote[] => {
-    const { dates: where, spellings } = written(part === 'piece' ? played.msm : played.harmonies);
-    return performance.notes.map((n): PictureNote => {
-      const struck = again.exec(n.id);
-      const id = score.dates.has(n.id) ? n.id : struck && score.dates.has(struck[1]) ? struck[1] : undefined;
-      return {
-        ...(part === 'piece' && id !== undefined && { id }),
-        ...(part === 'piece' && id !== undefined && id !== n.id && struck && { again: Number(struck[2]) }),
-        pitch: n.pitch,
-        date: where.get(n.id) ?? n.date,
-        on: n.onMs,
-        off: n.endMs,
-        // as the piano strikes it (piano.ts)
-        velocity: Math.max(1, n.velocity),
-        ...(part === 'piece' &&
-          dynamics && {
-            loudness: stepsOver(n.onMs, n.endMs, (ms) =>
-              Math.max(1, n.velocity + (level(ms) - level(n.onMs))),
-            ),
-          }),
-        part,
-        ...spellings.get(n.id),
-      };
-    });
-  });
-  piano.sort((a, b) => a.on - b.on);
-  // the pedals of the part that sounds
+  const piece = made.piece('piece');
+  const pieceScore = scoreNotes(piece.msm);
+  const { score } = made.pianoScore(at);
+  const performed = performedParts(score, shape);
+  const pieceKeys = heard.piece > 0 ? performed.piece() : null;
+  const harmoniesKeys = heard.harmonies > 0 ? performed.harmonies() : null;
+  const piano = [
+    ...(pieceKeys
+      ? pieceNotes(
+          pieceKeys,
+          byId(scoreNotes(score.piece.msm)),
+          byId(pieceScore),
+          pianoDynamics(score, shape),
+        )
+      : []),
+    ...(harmoniesKeys ? harmoniesNotes(harmoniesKeys, byId(scoreNotes(score.harmonies.msm))) : []),
+  ].sort((a, b) => a.on - b.on);
   const moves = (pedal: 'sustain' | 'soft'): PictureMove[] =>
-    sounding
-      .flatMap(({ performance }) =>
-        performance[pedal].map(({ date, ms, value }) => ({ date, at: ms, value })),
-      )
+    [pieceKeys, harmoniesKeys]
+      .flatMap((part) => part?.[pedal] ?? [])
+      .map(({ date, ms, value }) => ({ date, at: ms, value }))
       .sort((a, b) => a.at - b.at);
 
-  // the voice: what it follows performed as for the humming, and the line the hummer sings over it
   const followed = sings.voiceScore(at);
-  const mpm = voiceMpm(followed, shape);
-  const { notes, sustain } = readPerformance(performNotes(followed, mpm, shape));
-  repair(notes);
-  const playhead = new Clock(notes, sustain);
-  let voice: PictureVoice[] = [];
-  if (heard.hum > 0) {
-    const sung = sings.sung(at, texts.melodic);
-    const dynamics = readDynamics(performDynamics(followed, mpm));
-    const line = sungLine({
-      reduction: sung,
-      notes,
-      sustain,
-      clock: playhead,
-      dynamics,
-      turns: turningPoints(texts.mpm),
-      threshold: threshold(shape),
-    });
-    const presence = line.heard;
-    /** The dynamics at a time of the performance. */
-    const curve = (ms: Ms): number => interp(ms / 1000, dynamics.times, dynamics.values);
-    /**
-     * How hard a note is sung at a time: its velocity moving with the dynamics from its onset on,
-     * as the hummer has it, where so much of the voice is heard.
-     */
-    const effortAt = ({ velocity, onsetMs }: (typeof line.melody)[number], ms: Ms): number =>
-      effortOf(velocity + curve(ms) - curve(onsetMs), presence ? presenceAt(presence, ms) : 1);
-    // the line has a note for each the reduction writes, in its order
-    voice = sung.events
-      .filter((event) => event.kind === 'note')
-      .map((event, k) => {
-        const note = line.melody[k];
-        const off = line.voice[k].off * 1000;
-        return {
-          pitch: note.pitch,
-          date: event.start,
-          end: event.end,
-          on: note.onsetMs,
-          off,
-          effort: stepsOver(note.onsetMs, off, (ms) => effortAt(note, ms)),
-        };
-      });
-  }
+  const followedMpm = voiceMpm(followed, shape);
+  const performance = performNotes(followed, followedMpm, shape);
+  const playhead = new Clock(performance.notes, performance.sustain);
+  const voice =
+    heard.hum > 0
+      ? voiceNotes(
+          sings.sung(at, melodic),
+          { performance, dynamics: performDynamics(followed, followedMpm) },
+          playhead,
+          mpm,
+          shape,
+        )
+      : [];
 
+  const end = pieceScore.reduce((latest, note) => Math.max(latest, note.date + note.duration), 0);
   return {
     elaboration: at,
     piano,
     voice,
     pedals: { sustain: moves('sustain'), soft: moves('soft') },
-    clock: tempoClock(pianoMpm(piece.mpm, shape), 0, score.end, [
+    clock: tempoClock(pianoMpm(piece.mpm, shape), 0, end, [
       ...piano.map((note) => note.date),
       ...voice.flatMap((note) => [note.date, note.end]),
     ]),

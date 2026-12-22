@@ -1,82 +1,72 @@
 // The piano's two parts in a shape: the piece and its harmonies performed with the MPM exaggerated
-// and as fast as the shape has it, struck as inexactly (imprecision.ts). Each plan carries them, and
-// `npm run pianoteq` renders them.
-import { exaggerateMpm, performMsmToData } from 'espressivo';
+// and as fast as the shape has it, struck as inexactly. Each plan carries them, and `npm run
+// pianoteq` renders them.
+import type { MpmRead } from 'espressivo';
+import { readDynamics, type DynamicsCurve } from '../hummer/performance.ts';
+import type { Score } from '../shared/documents.ts';
 import {
-  readDynamics,
+  performScore,
   readPerformance,
-  repair,
-  type DynamicsCurve,
+  type ControlPoint,
   type Note,
-  type PedalPoint,
   type Performance,
-} from '../hummer/performance.ts';
+} from '../shared/performance.ts';
 import type { PedalStep, PianoPart } from '../shared/piano.ts';
 import type { Shape } from '../shared/shape.ts';
 import { PAD_MS } from '../shared/units.ts';
 import { imprecise } from './imprecision.ts';
-import { atTempo, pianoFactors, withSubNoteDynamics } from './levels.ts';
+import { atTempo, exaggerated, pianoFactors, withSubNoteDynamics } from './levels.ts';
 import { firstStrikes, strikesInOrder } from './repeats.ts';
 
-/**
- * What the piano plays from: the piece's score (MSM) and MPM, as it is or struck again (repeats.ts),
- * and a reduction's (reductions.ts).
- */
+/** What the piano plays from. */
 export interface PianoScore {
-  readonly msm: string;
-  readonly mpm: string;
-  readonly harmonies: string;
-  readonly harmoniesMpm: string;
+  /** The piece, as it is or struck again (repeats.ts). */
+  readonly piece: Score;
+  /** A reduction (reductions.ts). */
+  readonly harmonies: Score;
 }
 
 const PAD = PAD_MS / 1000;
-const steps = (points: readonly PedalPoint[]): PedalStep[] =>
+const steps = (points: readonly ControlPoint[]): PedalStep[] =>
   points.map((p) => ({ at: p.ms / 1000 + PAD, value: p.value }));
 
 /** A performed part in a rendering's time, its keys in the order they are pressed. */
-function pianoPart({ notes, sustain, soft }: Performance): PianoPart {
-  return {
-    keys: notes
-      .map((n) => ({
-        on: n.onMs / 1000 + PAD,
-        off: n.endMs / 1000 + PAD,
-        pitch: n.pitch,
-        // an exaggerated roll's gradient can take a quiet note below nothing
-        velocity: Math.max(1, n.velocity),
-      }))
-      .sort((a, b) => a.on - b.on),
-    sustain: steps(sustain),
-    soft: steps(soft),
-  };
-}
+const pianoPart = ({ notes, sustain, soft }: Performance): PianoPart => ({
+  keys: notes
+    .map((n) => ({
+      on: n.onMs / 1000 + PAD,
+      off: n.endMs / 1000 + PAD,
+      pitch: n.pitch,
+      // an exaggerated roll's gradient can take a quiet note below nothing
+      velocity: Math.max(1, n.velocity),
+    }))
+    .sort((a, b) => a.on - b.on),
+  sustain: steps(sustain),
+  soft: steps(soft),
+});
 
 /** The MPM as the piano performs it in a shape: exaggerated, then faster. */
-export function pianoMpm(mpm: string, shape: Shape): string {
-  const factors = pianoFactors(shape.pianoExaggeration);
-  return atTempo(factors ? exaggerateMpm(mpm, { factors }).mpm : mpm, shape.tempo);
+export const pianoMpm = (mpm: MpmRead, shape: Shape): MpmRead =>
+  atTempo(exaggerated(mpm, pianoFactors(shape.pianoExaggeration)), shape.tempo);
+
+/** The first strikes of the notes struck again, performed without ornaments, by id. */
+function unornamented(score: Score): Map<string, Note> {
+  const firsts = firstStrikes(score);
+  const notes = firsts ? readPerformance(performScore(firsts, { expandOrnaments: false })).notes : [];
+  return new Map(notes.map((note) => [note.id, note]));
 }
 
-/**
- * Where the first strikes of the notes struck again (repeats.ts) come without the MPM's
- * ornaments, by id; none where no note is.
- */
-function unornamented(msm: string, mpm: string): Map<string, Note> {
-  const firsts = firstStrikes(msm, mpm);
-  if (!firsts) return new Map();
-  const { notes } = readPerformance(performMsmToData(firsts, { expandOrnaments: false }));
-  return new Map(notes.map((n) => [n.id, n]));
-}
-
-/**
- * A score performed with an MPM in a shape, struck as inexactly, its strays put right (`repair`),
- * the strikes of a note struck again (repeats.ts) one after the other: where the ornaments are
- * expanded, following a first strike that one moves.
- */
-function performedPart(msm: string, mpm: string, shape: Shape, expandOrnaments: boolean): Performance {
-  const performance = readPerformance(imprecise(performMsmToData({ msm, mpm }, { expandOrnaments }), shape));
-  repair(performance.notes);
-  const plain = expandOrnaments ? unornamented(msm, mpm) : undefined;
-  return { ...performance, notes: strikesInOrder(performance.notes, plain) };
+/** A score performed in a shape, the strikes of a note struck again one after the other. */
+function performedPart({ msm, mpm }: Score, shape: Shape, expandOrnaments: boolean): Performance {
+  const score = { msm, mpm: pianoMpm(mpm, shape) };
+  const performance = readPerformance(performScore(score, { expandOrnaments }));
+  return {
+    ...performance,
+    notes: strikesInOrder(
+      imprecise(performance.notes, shape),
+      expandOrnaments ? unornamented(score) : undefined,
+    ),
+  };
 }
 
 /**
@@ -84,18 +74,18 @@ function performedPart(msm: string, mpm: string, shape: Shape, expandOrnaments: 
  * its MPM expands; a reduction's MPM has none, and its arpeggios are left as they are.
  */
 export const performedParts = (
-  score: PianoScore,
+  { piece, harmonies }: PianoScore,
   shape: Shape,
 ): { readonly piece: () => Performance; readonly harmonies: () => Performance } => ({
-  piece: () => performedPart(score.msm, pianoMpm(score.mpm, shape), shape, true),
-  harmonies: () => performedPart(score.harmonies, pianoMpm(score.harmoniesMpm, shape), shape, false),
+  piece: () => performedPart(piece, shape, true),
+  harmonies: () => performedPart(harmonies, shape, false),
 });
 
 /** The dynamics the piano plays the piece at in a shape, over the time of its performance. */
-export const pianoDynamics = (score: PianoScore, shape: Shape): DynamicsCurve =>
+export const pianoDynamics = ({ piece }: PianoScore, shape: Shape): DynamicsCurve =>
   readDynamics(
-    performMsmToData(
-      { msm: score.msm, mpm: withSubNoteDynamics(pianoMpm(score.mpm, shape)) },
+    performScore(
+      { msm: piece.msm, mpm: withSubNoteDynamics(pianoMpm(piece.mpm, shape)) },
       { expandOrnaments: false },
     ),
   );

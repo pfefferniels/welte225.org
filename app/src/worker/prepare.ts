@@ -2,17 +2,20 @@
 // gestural scores, VocalTractLab their tract states (voice-states.ts); with the piano's parts that is
 // a level, which chunks are rendered from. The steps are apart so that workers can share them out,
 // and the tools take the same steps.
-import { exaggerateMpm, performMsmToData, type PerformanceData } from 'espressivo';
+import type { MpmRead } from 'espressivo';
 import {
+  readDynamics,
   renderVoice,
   type Calibration,
+  type DynamicsCurve,
   type DynamicsRange,
   type HumStyle,
   type Turns,
   type Voice,
-  type VoiceInput,
 } from '../hummer/index.ts';
+import type { Score } from '../shared/documents.ts';
 import { interp } from '../shared/math.ts';
+import { performScore, readPerformance, type Performance } from '../shared/performance.ts';
 import type { PianoPart } from '../shared/piano.ts';
 import {
   SLOTS_PER_SECOND,
@@ -30,31 +33,29 @@ import type { Reduction } from '../reduction/types.ts';
 import type { StatePair } from '../vtl/engine.ts';
 import type { ChunkSource } from './chunk.ts';
 import { imprecise } from './imprecision.ts';
-import { atTempo, voiceFactors, withSubNoteDynamics } from './levels.ts';
-import type { Score } from './reductions.ts';
+import { atTempo, exaggerated, voiceFactors, withSubNoteDynamics } from './levels.ts';
 
-/** The voice's performance, and the same with sub-note dynamics, for the dynamics curve. */
+/** The voice's performance, and its dynamics. */
 export interface VoicePerformance {
-  readonly performance: PerformanceData;
-  readonly dynamics: PerformanceData;
+  readonly performance: Performance;
+  readonly dynamics: DynamicsCurve;
 }
 
 /** The MPM as the voice performs it: exaggerated as the piano's in timing, its own way otherwise, and as fast. */
-export const voiceMpm = (score: Score, shape: Shape): string =>
-  atTempo(
-    exaggerateMpm(score.mpm, { factors: voiceFactors(shape.pianoExaggeration, shape.voiceExaggeration) }).mpm,
-    shape.tempo,
-  );
+export const voiceMpm = ({ mpm }: Score, shape: Shape): MpmRead =>
+  atTempo(exaggerated(mpm, voiceFactors(shape.pianoExaggeration, shape.voiceExaggeration)), shape.tempo);
 
 /** The voice's performance of what it follows, struck as inexactly as the piano's. */
-export const performNotes = (score: Score, mpm: string, shape: Shape): PerformanceData =>
-  imprecise(performMsmToData({ msm: score.msm, mpm }), shape);
+export function performNotes({ msm }: Score, mpm: MpmRead, shape: Shape): Performance {
+  const performance = readPerformance(performScore({ msm, mpm }));
+  return { ...performance, notes: imprecise(performance.notes, shape) };
+}
 
-/** The same with sub-note dynamics: independent of `performNotes`, so another worker may make it. */
-export const performDynamics = (score: Score, mpm: string): PerformanceData =>
-  performMsmToData({ msm: score.msm, mpm: withSubNoteDynamics(mpm) });
+/** The dynamics of the same: independent of `performNotes`, so another worker may make them. */
+export const performDynamics = ({ msm }: Score, mpm: MpmRead): DynamicsCurve =>
+  readDynamics(performScore({ msm, mpm: withSubNoteDynamics(mpm) }));
 
-/** Both of the voice's performances. */
+/** Both, of what the voice follows in a shape. */
 export function performVoice(score: Score, shape: Shape): VoicePerformance {
   const mpm = voiceMpm(score, shape);
   return { performance: performNotes(score, mpm, shape), dynamics: performDynamics(score, mpm) };
@@ -70,13 +71,8 @@ export interface HumData {
   readonly calibration: Calibration;
 }
 
-/** The voice in a shape; the dynamics come performed, or as the curve another worker read of them. */
-export function hum(
-  performed: Pick<VoiceInput, 'performance' | 'dynamics'>,
-  reduction: Reduction,
-  data: HumData,
-  shape: Shape,
-): Voice {
+/** The voice in a shape. */
+export function hum(performed: VoicePerformance, reduction: Reduction, data: HumData, shape: Shape): Voice {
   return renderVoice({
     ...performed,
     reduction,

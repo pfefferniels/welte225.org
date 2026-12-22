@@ -1,31 +1,21 @@
 // The hummer: from a performance (espressivo) and the reduction to VocalTractLab's two gestural
 // scores, lips closed and lips open, and the opening that blends them: the line (melody.ts), where it
 // is heard (presence.ts), the decisions (vocal-map.ts), the tiers (gestures.ts), the scores.
-import type { PerformanceData } from 'espressivo';
 import type { Reduction } from '../reduction/types.ts';
+import type { ControlPoint, Note, Performance } from '../shared/performance.ts';
 import { PAD_MS, type Ms, type Seconds } from '../shared/units.ts';
 import type { ArticulatorMove } from './articulators.ts';
 import { Clock } from './clock.ts';
 import { gesturalScores } from './gestural-score.ts';
 import { gestures } from './gestures.ts';
 import { findBreaths, melodyOf, voiceNotes, type MelodyNote, type VoiceNote } from './melody.ts';
-import {
-  readDynamics,
-  readPerformance,
-  repair,
-  type DynamicsCurve,
-  type DynamicsRange,
-  type Note,
-  type PedalPoint,
-  type Turns,
-} from './performance.ts';
+import type { DynamicsCurve, DynamicsRange, Turns } from './performance.ts';
 import { movement, presence, presenceAt } from './presence.ts';
 import type { Calibration, HumStyle } from './style.ts';
 import { vocalMap, type VocalEvent } from './vocal-map.ts';
 
-export { dynamicsRange, readDynamics, repair, readPerformance, turningPoints } from './performance.ts';
+export { dynamicsRange, readDynamics, turningPoints } from './performance.ts';
 export type { DynamicsCurve, DynamicsRange, Turns } from './performance.ts';
-export type { Note } from './performance.ts';
 export type { Calibration, HumStyle } from './style.ts';
 export { Clock } from './clock.ts';
 export { moveArticulators, type ArticulatorMove } from './articulators.ts';
@@ -33,13 +23,10 @@ export { effortOf } from './gestures.ts';
 export { presenceAt } from './presence.ts';
 
 export interface VoiceInput {
-  /** The performance the voice follows. */
-  readonly performance: PerformanceData;
-  /**
-   * The same performance rendered with sub-note dynamics, for the dynamics curve, or that curve as
-   * `readDynamics` reads it (another worker may have performed it).
-   */
-  readonly dynamics: PerformanceData | DynamicsCurve;
+  /** The performance the voice follows, its strays put right (`repaired`). */
+  readonly performance: Performance;
+  /** The dynamics of the same performance (`readDynamics`). */
+  readonly dynamics: DynamicsCurve;
   readonly reduction: Reduction;
   readonly style: HumStyle;
   readonly calibration: Calibration;
@@ -84,7 +71,7 @@ export interface Line {
 export interface LineInput {
   readonly reduction: Reduction;
   readonly notes: readonly Note[];
-  readonly sustain: readonly PedalPoint[];
+  readonly sustain: readonly ControlPoint[];
   readonly clock: Clock;
   readonly dynamics: DynamicsCurve;
   readonly turns: Turns;
@@ -123,9 +110,8 @@ export function sungLine({
 }
 
 export function renderVoice(input: VoiceInput): Voice {
-  const { notes, sustain } = readPerformance(input.performance);
-  repair(notes);
-  const dynamics = 'times' in input.dynamics ? input.dynamics : readDynamics(input.dynamics);
+  const { dynamics } = input;
+  const { notes, sustain } = input.performance;
   const clock = new Clock(notes, sustain);
   const { melody, voice, heard } = sungLine({
     reduction: input.reduction,

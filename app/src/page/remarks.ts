@@ -3,7 +3,8 @@
 // Desk's `Describe`, which changes nothing and names its calls: those its steps resolved to, which
 // it owns, and those made by hand it points to. A remark that names corrections alone is no idea
 // but what is said of them: the corrections' texts.
-import { attribute, isObject, strings } from '../shared/parse.ts';
+import type { GoverningInstruction } from '../shared/documents.ts';
+import { isObject, number, strings } from '../shared/parse.ts';
 import type { Ticks } from '../shared/units.ts';
 
 /** What a remark is about: the whole piece, a passage, some notes, or a direction from a note to another. */
@@ -192,37 +193,6 @@ export function placed(
   return to > from ? { ...remark, about: { ...remark.about, from, to } } : remark;
 }
 
-/** The date of every element of an MPM that has an xml:id and a date, by that id. */
-export function elementDates(mpm: string): Map<string, number> {
-  const dates = new Map<string, number>();
-  for (const [, attributes] of mpm.matchAll(/<[A-Za-z][\w.-]*\b([^>]*)>/g)) {
-    const [id, date] = [attribute(attributes, 'xml:id'), Number(attribute(attributes, 'date'))];
-    if (id !== null && Number.isFinite(date)) dates.set(id, date);
-  }
-  return dates;
-}
-
-/** The name of every element of an MPM that has an xml:id, by that id. */
-export function elementNames(mpm: string): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const [, name, attributes] of mpm.matchAll(/<([A-Za-z][\w.-]*)\b([^>]*)>/g)) {
-    const id = attribute(attributes, 'xml:id');
-    if (id !== null) names.set(id, name);
-  }
-  return names;
-}
-
-/** The elements of the MPM that are instructions espressivo can bring out, each governing a dimension of the performance. */
-const INSTRUCTIONS: ReadonlySet<string> = new Set([
-  'tempo',
-  'rubato',
-  'dynamics',
-  'ornament',
-  'articulation',
-  'accentuationPattern',
-  'movement',
-]);
-
 /** What a remark wrote into the MPM. */
 export interface Written {
   /** The xml:ids of the instructions it wrote that the MPM has, each once. */
@@ -230,25 +200,24 @@ export interface Written {
 }
 
 /**
- * What a remark wrote: the elements of its calls that the MPM has and that are instructions (a
- * definition in the header governs nothing by itself). Of an instruction held until its end, where
- * the next begins (a dynamics curve), not what it wrote at its end, which begins the next: its date,
- * in `dates`, at the end or later.
+ * What a remark wrote: the instructions of its calls that the MPM has (`instructions`, by id). Of an
+ * instruction held until its end, where the next begins (a dynamics curve), not what it wrote at its
+ * end or later, which begins the next.
  */
 export function writtenBy(
   remark: Remark,
   calls: ReadonlyMap<string, CallRead>,
-  names: ReadonlyMap<string, string>,
-  dates: ReadonlyMap<string, number> = new Map(),
+  instructions: ReadonlyMap<string, GoverningInstruction>,
 ): Written {
-  const own = remark.calls.flatMap((id) => calls.get(id) ?? []);
-  const its = ({ elements, stand }: CallRead): string[] =>
-    stand?.kind === 'held'
-      ? elements.filter((id) => !((dates.get(id) ?? -Infinity) >= stand.to))
-      : [...elements];
-  return {
-    ids: [...new Set(own.flatMap(its))].filter((id) => INSTRUCTIONS.has(names.get(id) ?? '')),
+  const isOwn = (id: string, stand: Stand | undefined): boolean => {
+    const instruction = instructions.get(id);
+    if (!instruction) return false;
+    return stand?.kind !== 'held' || (number(instruction.date) ?? -Infinity) < stand.to;
   };
+  const ids = remark.calls
+    .flatMap((call) => calls.get(call) ?? [])
+    .flatMap(({ elements, stand }) => elements.filter((id) => isOwn(id, stand)));
+  return { ids: [...new Set(ids)] };
 }
 
 /** Whether a remark is about a stretch of the score rather than a set of notes it names. */

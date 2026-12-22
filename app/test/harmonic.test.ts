@@ -3,8 +3,18 @@
 // sings over them.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { performMsmToData } from 'espressivo';
-import { readPerformance } from '../src/hummer/performance.ts';
+import {
+  ARTICULATION_MAP,
+  DYNAMICS_MAP,
+  METRICAL_ACCENTUATION_MAP,
+  MOVEMENT_MAP,
+  RUBATO_MAP,
+  TEMPO_MAP,
+  withoutMaps,
+  type MpmRead,
+} from 'espressivo';
+import { revised, type Score } from '../src/shared/documents.ts';
+import { performScore, readPerformance, type Note } from '../src/shared/performance.ts';
 import { heldNotes } from '../src/shared/piano.ts';
 import { QUARTER } from '../src/shared/units.ts';
 import { emphasised } from '../src/worker/emphasis.ts';
@@ -12,9 +22,15 @@ import { shapeOf } from '../src/shared/shape.ts';
 import { PEDALLED } from '../src/worker/materials.ts';
 import { performPiano } from '../src/worker/piano.ts';
 import { chordsOf, reductionMpm, reductions } from '../src/worker/reductions.ts';
+import { mapNames, ofKind } from './mpm.ts';
 import { loadMaterials, loadReduction, loadReductions, loadScore } from '../tools/node-support.ts';
 
 const r = loadReductions();
+/** Every note of a score performed, its ornaments not expanded. */
+const performed = (score: Score): readonly Note[] =>
+  readPerformance(performScore(score, { expandOrnaments: false })).notes;
+const isPedalled = (mpm: MpmRead): boolean => mapNames(mpm).includes(MOVEMENT_MAP);
+const unpedalled = (mpm: MpmRead): MpmRead => revised(mpm, (record) => withoutMaps(record, [MOVEMENT_MAP]));
 const halves = chordsOf(r.reduced('halves').msm);
 const quarters = chordsOf(r.reduced('halves on quarters').msm);
 
@@ -35,25 +51,26 @@ describe('the harmonic reductions', () => {
 
   it('take the MPM’s tempo and dynamics alone', () => {
     for (const { mpm } of [r.reduced('halves'), r.reduced('halves on quarters')]) {
-      assert.match(mpm, /<tempoMap\b/);
-      assert.match(mpm, /<dynamicsMap\b/);
-      assert.doesNotMatch(mpm, /<(rubato|articulation|metricalAccentuation|movement)Map\b/);
+      const names = mapNames(mpm);
+      for (const name of [TEMPO_MAP, DYNAMICS_MAP]) assert.ok(names.includes(name), name);
+      for (const name of [RUBATO_MAP, ARTICULATION_MAP, METRICAL_ACCENTUATION_MAP, MOVEMENT_MAP])
+        assert.ok(!names.includes(name), name);
     }
   });
 
   it('keep the MPM’s pedalling only where they are played with it, and only the accompaniment', () => {
     const { mpm } = loadScore();
-    const pedalling = /<movementMap\b[\s\S]*?<\/movementMap>/.exec(mpm)?.[0] ?? '';
-    assert.ok(pedalling.includes('controller="sustain"') && pedalling.includes('controller="soft"'));
+    const pedalling = ofKind(mpm, 'movement');
+    assert.deepEqual(new Set(pedalling.map(({ controller }) => controller)), new Set(['sustain', 'soft']));
     // as it is, no reduction has the pedals' moves
     for (const name of ['halves', 'quarters', 'accompaniment'] as const)
-      assert.doesNotMatch(r.reduced(name).mpm, /<movementMap\b/, name);
+      assert.ok(!isPedalled(r.reduced(name).mpm), name);
     // played with the pedalling, the accompaniment has the MPM's own map, whole; the others none
     const strikes = new Map(
       chordsOf(r.reduced('accompaniment').msm).map((chord) => [chord.date, chord.date]),
     );
-    assert.ok(reductionMpm(mpm, strikes, true).mpm.includes(pedalling));
-    assert.doesNotMatch(reductionMpm(mpm, strikes).mpm, /<movementMap\b/);
+    assert.deepEqual(ofKind(reductionMpm(mpm, strikes, true).mpm, 'movement'), pedalling);
+    assert.ok(!isPedalled(reductionMpm(mpm, strikes).mpm));
     const pedalled = reductions(
       {
         halves: r.reduced('halves').msm,
@@ -63,14 +80,11 @@ describe('the harmonic reductions', () => {
       mpm,
       true,
     );
-    assert.ok(pedalled.reduced('accompaniment').mpm.includes(pedalling));
+    assert.deepEqual(ofKind(pedalled.reduced('accompaniment').mpm, 'movement'), pedalling);
     for (const name of ['halves', 'halves on quarters', 'quarters', 'quarters on eighths'] as const)
-      assert.doesNotMatch(pedalled.reduced(name).mpm, /<movementMap\b/, name);
+      assert.ok(!isPedalled(pedalled.reduced(name).mpm), name);
     // and nothing else of it is another's: its tempo, its dynamics and its rolls are as without
-    assert.equal(
-      pedalled.reduced('accompaniment').mpm.replace(pedalling, ''),
-      r.reduced('accompaniment').mpm,
-    );
+    assert.deepEqual(unpedalled(pedalled.reduced('accompaniment').mpm), r.reduced('accompaniment').mpm);
     assert.deepEqual(pedalled.reduced('accompaniment').rolls, r.reduced('accompaniment').rolls);
   });
 
@@ -107,19 +121,9 @@ describe('the harmonic reductions', () => {
             harmonies.soft.some((step) => step.value >= 64),
         );
         // and its keys are the same keys: the pedal moves none of them
-        const dry = readPerformance(
-          performMsmToData(
-            {
-              msm: score.harmonies,
-              mpm: score.harmoniesMpm.replace(/<movementMap\b[\s\S]*?<\/movementMap>/, ''),
-            },
-            { expandOrnaments: false },
-          ),
-        );
-        const wet = readPerformance(
-          performMsmToData({ msm: score.harmonies, mpm: score.harmoniesMpm }, { expandOrnaments: false }),
-        );
-        assert.deepEqual(wet.notes, dry.notes);
+        const { msm, mpm: pedalled } = score.harmonies;
+        const dry = performed({ msm, mpm: unpedalled(pedalled) });
+        assert.deepEqual(performed(score.harmonies), dry);
         // what the pedal does: chords ring on while it is down, as the piano that samples holds them
         const keys = [...harmonies.keys].sort((a, b) => a.on - b.on);
         const held = heldNotes(harmonies);
@@ -139,23 +143,17 @@ describe('the harmonic reductions', () => {
   });
 
   it('strike a chord in half notes and first in quarters alike, rolled alike', () => {
-    const performed = (s: { msm: string; mpm: string }) =>
-      performMsmToData(s, { expandOrnaments: false }).parts.flatMap((p) => p.notes);
-    const quartered = new Map(
-      performed(r.reduced('halves on quarters')).map((n) => [n.id, n.milliseconds.date]),
-    );
+    const quartered = new Map(performed(r.reduced('halves on quarters')).map((n) => [n.id, n.onMs]));
     const halved = performed(r.reduced('halves'));
-    const same = halved.filter((n) => Math.abs((quartered.get(n.id) ?? NaN) - n.milliseconds.date) < 0.01);
+    const same = halved.filter((n) => Math.abs((quartered.get(n.id) ?? NaN) - n.onMs) < 0.01);
     // all but where a quarter strikes a held note with the chord, which rolls with it
     assert.ok(same.length > 0.9 * halved.length, `${same.length} of ${halved.length}`);
   });
 
   it('roll a chord struck again on the quarter again, longer where the tempo slows', () => {
-    const notes = performMsmToData(r.reduced('halves on quarters'), { expandOrnaments: false }).parts.flatMap(
-      (p) => p.notes,
-    );
+    const notes = performed(r.reduced('halves on quarters'));
     const spread = (date: number): number => {
-      const ms = notes.filter((n) => n.date === date).map((n) => n.milliseconds.date);
+      const ms = notes.filter((n) => n.date === date).map((n) => n.onMs);
       return Math.max(...ms) - Math.min(...ms);
     };
     const rolled = quarters.filter((c) => c.notes.length > 1 && spread(c.date) > 5).length;
@@ -168,12 +166,10 @@ describe('the harmonic reductions', () => {
 
   it('say where they roll a chord, and as which of the piece’s ornaments', () => {
     for (const { mpm, rolls } of [r.reduced('halves'), r.reduced('halves on quarters')]) {
-      const moved = [...mpm.matchAll(/<ornament\b[^>]*\sxml:id="([^"]*)-at-(\d+)"/g)].map(
-        ([, ornament, date]) => `${ornament} ${date}`,
-      );
+      const moved = ofKind(mpm, 'ornament').map(({ id }) => id);
       assert.ok(rolls.length > 0);
       assert.deepEqual(
-        rolls.map(({ ornament, date }) => `${ornament} ${date}`),
+        rolls.map(({ ornament, date }) => `${ornament}-at-${date}`),
         moved,
       );
     }

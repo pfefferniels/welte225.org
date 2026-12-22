@@ -12,16 +12,16 @@ import { layersOf } from '../src/page/layers/layers.ts';
 import { isIn, lineTo, rollsFrom } from '../src/page/layers/read.ts';
 import { rollDeskUrl } from '../src/page/layers/scan.ts';
 import { movesOf, spanOf, takesAlong, timelineOf, type Hole } from '../src/page/versions.ts';
-import { ROOT } from '../tools/node-support.ts';
+import { loadScore, ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
-const msm = file('mpm/score.msm');
+const { msm, mpm } = loadScore();
 const mei = file('mpm/transcription.mei');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] };
 const described = assemble({
   msm,
   mei,
-  mpm: file('mpm/performance.mpm'),
+  mpm,
   work,
 });
 const layers = layersOf({ msm, mei, work });

@@ -1,38 +1,74 @@
 // The piece and the reductions struck again on a grid, the MPM that rolls the chords struck again,
 // how the strikes of a note sound as one key, and the melody the voice sings: the piece's top voice.
-import { Msm } from 'espressivo';
-import type { Note } from '../hummer/performance.ts';
-import type { Reduction, ReductionEvent } from '../reduction/types.ts';
-import { groupBy } from '../shared/math.ts';
+import {
+  filterMap,
+  mpmNode,
+  ORNAMENTATION_MAP,
+  ORNAMENTATION_STYLE,
+  ornamentDefinitionOf,
+  ornamentScaleOf,
+  pairwise,
+  type InstructionRecord,
+  type MpmRead,
+  type MsmRecord,
+  type OrnamentDefinition,
+  type OrnamentDefRecord,
+  type OrnamentRecord,
+} from 'espressivo';
+import { performanceOf, withDefs, withEntries, type Score } from '../shared/documents.ts';
+import { fixed, groupBy } from '../shared/math.ts';
+import { number } from '../shared/parse.ts';
+import type { Note } from '../shared/performance.ts';
+import { restruck, scoreNotes, withNotes, type ScoreNote } from '../shared/score.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
+import type { Reduction, ReductionEvent } from '../reduction/types.ts';
 import { isGrace } from './harmonies.ts';
-import { notesOf, restruck } from './msm.ts';
 
-/**
- * A score with every note struck again on the grid of `unit` while it sounds: at its own date, then
- * at every multiple of `unit` after it. Grace notes, notes no longer than `unit` and notes whose id
- * `only` turns down stay as they are. The first strike keeps the note's id and its whole length, so
- * that what the MPM does to the note as a whole, an articulation above all, is done to the note
- * and not to a sixteenth of it; the others are `<id>-r<k>`, each lasting to the next or to the
- * note's end. Performed, `strikesInOrder` lets each strike sound only until the next.
- */
-export function gridRepeat(text: string, unit: Ticks, only: (id: string) => boolean = () => true): string {
-  return restruck(text, (n) => {
-    if (isGrace(n) || n.duration <= unit || !only(n.id)) return [n];
-    const end = n.date + n.duration;
-    const at = [n.date];
-    for (let g = (Math.floor(n.date / unit) + 1) * unit; g < end; g += unit) at.push(g);
-    return at.map((date, k) => ({
-      id: k === 0 ? n.id : `${n.id}-r${k}`,
-      date,
-      duration: k === 0 ? n.duration : (at.at(k + 1) ?? end) - date,
-      pitch: n.pitch,
-    }));
-  });
+/** A strike of a note struck again: the note's id, and which strike of it this is, 0 the first. */
+export interface StrikeId {
+  readonly id: string;
+  readonly k: number;
 }
 
-/** A strike again: the note's id and which strike it is. */
-const AGAIN = /^(.*)-r(\d+)$/;
+const idOf = ({ id, k }: StrikeId): string => (k === 0 ? id : `${id}-r${k}`);
+
+/** Which strike of which note an id of a score struck again is of (`gridRepeat`). */
+export function strikeOf(id: string): StrikeId {
+  const again = /^(.*)-r(\d+)$/.exec(id);
+  return again ? { id: again[1], k: Number(again[2]) } : { id, k: 0 };
+}
+
+/** `from`, then every multiple of `unit` after it before `end`. */
+function gridFrom(from: Ticks, end: Ticks, unit: Ticks): Ticks[] {
+  const first = (Math.floor(from / unit) + 1) * unit;
+  const count = Math.max(0, Math.ceil((end - first) / unit));
+  return [from, ...Array.from({ length: count }, (_, k) => first + k * unit)];
+}
+
+/**
+ * A score with every note struck again on the grid of `unit` while it sounds. Grace notes, notes no
+ * longer than `unit` and notes whose id `only` turns down stay as they are. The first strike keeps
+ * the note's id and its whole length; the others are `<id>-r<k>`, each lasting to the next or to the
+ * note's end. Performed, `strikesInOrder` lets each strike sound only until the next.
+ */
+// [knowledge] The first strike keeps the whole length so that what the MPM does to the note as a
+// whole, an articulation above all, is done to the note and not to a sixteenth of it.
+export const gridRepeat = (
+  msm: MsmRecord,
+  unit: Ticks,
+  only: (id: string) => boolean = () => true,
+): MsmRecord =>
+  restruck(msm, (note) => {
+    if (isGrace(note) || note.duration <= unit || !only(note.id)) return [note];
+    const { id, date, duration, pitch } = note;
+    const end = date + duration;
+    return gridFrom(date, end, unit).map((at, k, dates) => ({
+      id: idOf({ id, k }),
+      date: at,
+      duration: k === 0 ? duration : (dates.at(k + 1) ?? end) - at,
+      pitch,
+    }));
+  });
 
 /**
  * The least time a strike sounds before the next strike of its key, or before its note ends:
@@ -40,188 +76,224 @@ const AGAIN = /^(.*)-r(\d+)$/;
  */
 export const SHORTEST_STRIKE: Ms = 60;
 
+/** When a strike is pressed and let go. */
+type Pressed = Pick<Note, 'onMs' | 'endMs'>;
+
+/** A performed note, and what it is played as; null where it is left out. */
+type Replaced = readonly [note: Note, by: Note | null];
+
 /**
- * The strikes of each note struck again (`gridRepeat`), performed, as one key pressed again and
- * again: each sounds until the next is pressed, the last until the note ends, which is where its
- * first strike ends, performed as long as the whole note with what the MPM does to it. Given where
- * the first strikes come without the MPM's ornaments (`firstStrikes`, performed), the strikes again
- * follow a first strike that an ornament moves (a roll, a grace note): they divide what is left of
- * the note as they divided all of it, so that a late first strike is not cut short; but for a strike
- * the score doubles (another note strikes its key at its date), which stays to be struck with that.
- * A strike that comes sooner than `SHORTEST_STRIKE` after the one before it (a roll at its own date
- * moves a strike again, or one moves a first strike past its note's end), or later than that before
- * its note ends (an articulation that shortens the note ends it before its last strikes), is left
- * out. Onsets and ends are set in place; returned are the notes left.
+ * The strikes of a note, in order, each pressed at its `onMs` and held up to the next, the last to
+ * `end`; those left out that sound too short.
+ */
+function pressedInTurn(strikes: readonly { readonly note: Note; readonly onMs: Ms }[], end: Ms): Replaced[] {
+  const kept: { readonly note: Note; readonly onMs: Ms }[] = [];
+  for (const strike of strikes) {
+    const before = kept.at(-1);
+    if (!before || Math.min(strike.onMs - before.onMs, end - strike.onMs) >= SHORTEST_STRIKE)
+      kept.push(strike);
+  }
+  const pressed = new Map(
+    kept.map(({ note, onMs }, i) => [note, { ...note, onMs, endMs: kept.at(i + 1)?.onMs ?? end }]),
+  );
+  return strikes.map(({ note }) => [note, pressed.get(note) ?? null]);
+}
+
+/**
+ * The performed strikes of each note struck again (`gridRepeat`) as one key pressed again and again,
+ * among the other notes, in their order: each sounds until the next is pressed, the last until its
+ * first strike ends, which is performed as long as the whole note. A strike closer than
+ * `SHORTEST_STRIKE` to the one before it, or to its note's end, is left out.
+ *
+ * Given when the first strikes come without the MPM's ornaments (`unornamented`, by id), the strikes
+ * again follow a first strike that an ornament moves: they divide what is left of the note as they
+ * divided all of it. A strike whose key another note strikes at its date stays with that.
  */
 export function strikesInOrder(
   notes: readonly Note[],
-  unornamented: ReadonlyMap<string, Pick<Note, 'onMs' | 'endMs'>> = new Map(),
-): Note[] {
-  const strikes = new Map<string, { readonly k: number; readonly note: Note }[]>();
-  for (const note of notes) {
-    const again = AGAIN.exec(note.id);
-    const id = again ? again[1] : note.id;
-    const list = strikes.get(id) ?? [];
-    list.push({ k: again ? Number(again[2]) : 0, note });
-    strikes.set(id, list);
-  }
-  // a strike again on a key that another note strikes at its date is struck with it, where it is
-  const keyOf = (note: Note): string => `${note.pitch} ${note.date}`;
-  const keys = groupBy(notes, keyOf);
-  const doubled = new Set([...keys].filter(([, same]) => same.length > 1).map(([key]) => key));
-  const left = new Set<Note>();
-  for (const list of strikes.values()) {
-    const first = list.find(({ k }) => k === 0)?.note;
-    if (list.length < 2 || !first) continue;
-    const end = first.endMs;
-    const again = list.filter(({ k }) => k > 0).sort((a, b) => a.k - b.k);
+  unornamented: ReadonlyMap<string, Pressed> = new Map(),
+): readonly Note[] {
+  const keyOf = ({ pitch, date }: Note): string => `${pitch} ${date}`;
+  const struckAt = groupBy(notes, keyOf);
+  const isDoubled = (note: Note): boolean => (struckAt.get(keyOf(note)) ?? []).length > 1;
+  const inTurn = (strikes: readonly Note[]): Replaced[] => {
+    const again = strikes
+      .filter((note) => strikeOf(note.id).k > 0)
+      .toSorted((a, b) => strikeOf(a.id).k - strikeOf(b.id).k);
+    const first = strikes.find((note) => strikeOf(note.id).k === 0);
+    if (!first || again.length === 0) return strikes.map((note) => [note, note]);
     const plain = unornamented.get(first.id);
-    if (plain && plain.endMs > plain.onMs) {
-      const scale = (end - first.onMs) / (plain.endMs - plain.onMs);
-      for (const { note } of again)
-        if (!doubled.has(keyOf(note))) note.onMs = first.onMs + (note.onMs - plain.onMs) * scale;
-    }
-    const kept = [first];
-    for (const { note } of again) {
-      const before = kept[kept.length - 1];
-      if (note.onMs - before.onMs < SHORTEST_STRIKE || end - note.onMs < SHORTEST_STRIKE) left.add(note);
-      else kept.push(note);
-    }
-    kept.forEach((note, i) => {
-      note.endMs = kept.at(i + 1)?.onMs ?? end;
-    });
-  }
-  return notes.filter((note) => !left.has(note));
+    const isMoved = (note: Note): boolean =>
+      plain !== undefined && plain.endMs > plain.onMs && !isDoubled(note);
+    const placed = again.map((note) => ({
+      note,
+      onMs: plain && isMoved(note) ? following(note.onMs, plain, first) : note.onMs,
+    }));
+    return pressedInTurn([{ note: first, onMs: first.onMs }, ...placed], first.endMs);
+  };
+  const replaced = new Map([...groupBy(notes, (note) => strikeOf(note.id).id).values()].flatMap(inTurn));
+  return filterMap(notes, (note) => replaced.get(note) ?? null);
 }
 
+/** A moment of a note that lasts as `from`, where that note lasts as `to`. */
+const following = (ms: Ms, from: Pressed, to: Pressed): Ms =>
+  to.onMs + (ms - from.onMs) * ((to.endMs - to.onMs) / (from.endMs - from.onMs));
+
+/** Whether an entry of a map is an ornament. */
+const isOrnament = (entry: InstructionRecord): entry is OrnamentRecord => entry.kind === 'ornament';
+
 /**
- * The score's first strikes of its notes struck again (`gridRepeat`) alone, and the MPM without its
- * ornaments: performed, where those strikes come unmoved by a roll or a grace note, to be followed
- * (`strikesInOrder`). Null where no note is struck again.
+ * The first strikes of a score's notes struck again (`gridRepeat`) alone, to be performed without the
+ * MPM's ornaments: when they come unmoved by a roll or a grace note (`strikesInOrder`). Null where no
+ * note is struck again.
  */
-export function firstStrikes(
-  msm: string,
-  mpm: string,
-): { readonly msm: string; readonly mpm: string } | null {
-  const struck = new Set([...msm.matchAll(/\sxml:id="([^"]*)-r\d+"/g)].map((m) => m[1]));
+export function firstStrikes({ msm, mpm }: Score): Score | null {
+  const struck = new Set(
+    scoreNotes(msm)
+      .map((note) => strikeOf(note.id))
+      .flatMap(({ id, k }) => (k > 0 ? [id] : [])),
+  );
   if (struck.size === 0) return null;
   return {
-    msm: msm.replace(/<note\b[^>]*\/>/g, (tag) =>
-      struck.has(/\sxml:id="([^"]*)"/.exec(tag)?.[1] ?? '') ? tag : '',
-    ),
-    mpm: mpm.replace(ORNAMENT, ''),
+    msm: withNotes(msm, (note) => struck.has(note.id)),
+    mpm: withEntries(mpm, ORNAMENTATION_MAP, (entries) => entries.filter((entry) => !isOrnament(entry))),
   };
 }
 
-/** A chord's roll as the MPM has it: the spread over its notes, and the velocities across them. */
+/** A chord's roll: the spread over its notes, and the velocities it adds to them. */
 interface Roll {
-  readonly date: Ticks;
-  /** The spread's frame, in ticks; with none, a frame of no length at the chord's date. */
-  readonly offset: number;
-  readonly length: number;
+  /** Where the spread begins, from the chord's date, and how long it is. */
+  readonly offset: Ticks;
+  readonly length: Ticks;
   readonly intensity: number;
-  readonly noteoff: string | null;
-  /** The velocities added to the first and the last note: the gradient's ends times the scale. */
+  readonly noteOffShift: string;
+  /** The velocity added to the first and to the last note. */
   readonly from: number;
   readonly to: number;
 }
 
-/** The number an attribute starts with (a time value carries its unit: `12ticks`); else `otherwise`. */
-const numberIn = (text: string, name: string, otherwise: number): number => {
-  const value = new RegExp(`\\s${name.replace('.', '\\.')}="(-?[\\d.eE+-]+)`).exec(text)?.[1];
-  return value === undefined ? otherwise : Number(value);
-};
+type RollAt = Roll & { readonly date: Ticks };
 
-/** The roll an ornament makes with its definition, read with espressivo's defaults. */
-function rollOf(ornament: string, def: string): Roll {
-  const spread = /<temporalSpread\b[^>]*>/.exec(def)?.[0] ?? '';
-  const gradient = /<dynamicsGradient\b[^>]*>/.exec(def)?.[0];
-  const scale = numberIn(ornament, 'scale', 1);
-  const from = gradient ? numberIn(gradient, 'transition.from', 0) : 0;
-  const to = gradient ? numberIn(gradient, 'transition.to', from) : 0;
+/** The roll an ornament of this `scale` makes. Precondition: its frame is in ticks. */
+function rollOf({ spread, gradient }: OrnamentDefinition, scale: number): Roll {
+  const frame = spread?.frame;
+  const [offset, length] =
+    frame === undefined
+      ? [0, 0]
+      : frame.format === 'v2'
+        ? [frame.start, frame.length]
+        : [frame.offset.value, frame.length.value];
   return {
-    date: numberIn(ornament, 'date', 0),
-    offset: numberIn(spread, 'frame.offset', 0),
-    length: numberIn(spread, 'frameLength', 0),
-    intensity: numberIn(spread, 'intensity', 1),
-    noteoff: /\snoteoff\.shift="([^"]*)"/.exec(spread)?.[1] ?? null,
-    from: from * scale,
-    to: to * scale,
+    offset,
+    length,
+    intensity: spread?.intensity ?? 1,
+    noteOffShift: spread?.noteOffShift ?? 'false',
+    from: (gradient?.from ?? 0) * scale,
+    to: (gradient?.to ?? 0) * scale,
   };
 }
 
-const ORNAMENT = /<ornament\b[^>]*\/>|<ornament\b[^>]*>[\s\S]*?<\/ornament>/g;
-const dateOf = (tag: string): Ticks => Number(/\sdate="([^"]+)"/.exec(tag)?.[1]);
+/** The rolls of the MPM's chords, by date; a grace note's ornament, which names its note, is none. */
+function rollsOf(mpm: MpmRead): RollAt[] {
+  const { maps, styleCollections } = performanceOf(mpm).global;
+  const defs = new Map(
+    (styleCollections.get(ORNAMENTATION_STYLE)?.styleDefs ?? [])
+      .flatMap((style) => style.defs)
+      .flatMap((def) => (def.kind === 'ornamentDef' && def.name !== null ? [[def.name, def] as const] : [])),
+  );
+  return (maps.get(ORNAMENTATION_MAP)?.entries ?? [])
+    .filter(isOrnament)
+    .filter((ornament) => ornament.noteid === null)
+    .flatMap((ornament): RollAt[] => {
+      const def = typeof ornament.nameRef === 'string' ? defs.get(ornament.nameRef) : undefined;
+      const definition = def && ornamentDefinitionOf(def);
+      const date = number(ornament.date);
+      if (!definition || (!definition.spread && !definition.gradient) || date === null) return [];
+      return [{ date, ...rollOf(definition, ornamentScaleOf(ornament)) }];
+    })
+    .toSorted((a, b) => a.date - b.date);
+}
+
+/** The roll `t` of the way from one to another. */
+function morphed(a: Roll, b: Roll, t: number): Roll {
+  const at = (of: (roll: Roll) => number): number => fixed(of(a) + (of(b) - of(a)) * t, 4);
+  return {
+    offset: at((roll) => roll.offset),
+    length: at((roll) => roll.length),
+    intensity: at((roll) => roll.intensity),
+    noteOffShift: (t < 0.5 ? a : b).noteOffShift,
+    from: at((roll) => roll.from),
+    to: at((roll) => roll.to),
+  };
+}
+
+/** The roll at a date between the chords rolled (`rolls`, by date); null before the first, or on one. */
+function rollAt(rolls: readonly RollAt[], date: Ticks): Roll | null {
+  const before = rolls.findLast((roll) => roll.date < date);
+  if (!before || rolls.some((roll) => roll.date === date)) return null;
+  const after = rolls.find((roll) => roll.date > date) ?? before;
+  const t = after === before ? 0 : (date - before.date) / (after.date - before.date);
+  return morphed(before, after, t);
+}
+
+const definitionOf = (name: string, roll: Roll): OrnamentDefRecord =>
+  mpmNode('ornamentDef', {
+    name,
+    dynamicsGradients: [mpmNode('dynamicsGradient', { transitionFrom: roll.from, transitionTo: roll.to })],
+    temporalSpreads: [
+      mpmNode('temporalSpread', {
+        frameOffset: { value: roll.offset, suffix: 'ticks' },
+        frameLength: { value: roll.length, suffix: 'ticks' },
+        intensity: roll.intensity,
+        noteoffShift: roll.noteOffShift,
+      }),
+    ],
+  });
+
+const byPitch = (a: ScoreNote, b: ScoreNote): number => a.pitch - b.pitch || (a.id < b.id ? -1 : 1);
+
+/** The entries of a map in order of their dates, those of a date in the order given. */
+export const byDate = (entries: readonly InstructionRecord[]): InstructionRecord[] =>
+  entries.toSorted((a, b) => (number(a.date) ?? 0) - (number(b.date) ?? 0));
 
 /**
  * The MPM for a piece struck again (`gridRepeat`): at every date where two or more notes are struck
- * again and the MPM rolls nothing, a roll of those strikes in ascending pitch whose spread and
- * velocities are morphed between the chords rolled before and after, by how far it stands from each;
- * after the last chord rolled, that chord's roll. A note struck there for the first time is not
- * rolled with them: it is played as the MPM has it, as a bass under a melody struck again is.
+ * again and the MPM rolls nothing, a roll of those strikes in ascending pitch, morphed between the
+ * chords rolled before and after by how far it stands from each; after the last chord rolled, that
+ * chord's roll. A note struck there for the first time is not rolled with them.
  */
-export function repeatedMpm(mpm: string, msm: string): string {
-  const defs = new Map(
-    [...mpm.matchAll(/<ornamentDef name="([^"]+)">([\s\S]*?)<\/ornamentDef>/g)].map((m) => [m[1], m[2]]),
+// [knowledge] The strikes are named, not "ascending pitch": that rolls every note at the date, and
+// where a part has none there, espressivo takes that part's next note into the roll.
+export function repeatedMpm(mpm: MpmRead, msm: MsmRecord): MpmRead {
+  const rolls = rollsOf(mpm);
+  const again = groupBy(
+    scoreNotes(msm).filter((note) => strikeOf(note.id).k > 0),
+    (note) => note.date,
   );
-  // the strikes again by date, each as its id and pitch
-  const again = new Map<Ticks, { readonly id: string; readonly pitch: number }[]>();
-  for (const [tag] of msm.matchAll(/<note\b[^>]*>/g)) {
-    const id = /\sxml:id="([^"]*-r\d+)"/.exec(tag)?.[1];
-    if (id === undefined) continue;
-    const date = dateOf(tag);
-    again.set(date, [...(again.get(date) ?? []), { id, pitch: numberIn(tag, 'midi.pitch', 0) }]);
-  }
-  const repeated = [...again.keys()]
-    .filter((date) => (again.get(date)?.length ?? 0) >= 2)
-    .sort((a, b) => a - b);
-  const made: string[] = [];
-  const out = mpm.replace(
-    /(<ornamentationMap\b[^>]*>)([\s\S]*?)(<\/ornamentationMap>)/,
-    (_, open: string, body: string, close: string) => {
-      const ornaments = [...body.matchAll(ORNAMENT)].map((m) => m[0]);
-      const rolls = ornaments
-        .filter((o) => !/\snoteid=/.test(o))
-        .map((o) => ({ o, def: defs.get(/name\.ref="([^"]+)"/.exec(o)?.[1] ?? '') ?? '' }))
-        .filter(({ def }) => /<temporalSpread\b|<dynamicsGradient\b/.test(def))
-        .map(({ o, def }) => rollOf(o, def))
-        .sort((a, b) => a.date - b.date);
-      const rolled = new Set(rolls.map((r) => r.date));
-      const added: string[] = [];
-      let k = -1;
-      for (const date of repeated) {
-        while (k + 1 < rolls.length && (rolls.at(k + 1)?.date ?? Infinity) < date) k++;
-        const a = rolls.at(k);
-        if (rolled.has(date) || k < 0 || !a) continue;
-        const b = rolls.at(k + 1) ?? a;
-        const t = b.date > a.date ? (date - a.date) / (b.date - a.date) : 0;
-        const at = (x: number, y: number): number => Number((x + (y - x) * t).toFixed(4));
-        const noteoff = (t < 0.5 ? a : b).noteoff;
-        const name = `def_morph_${date}`;
-        made.push(
-          `<ornamentDef name="${name}"><dynamicsGradient transition.from="${at(a.from, b.from)}" transition.to="${at(a.to, b.to)}" />` +
-            `<temporalSpread frame.offset="${at(a.offset, b.offset)}ticks" frameLength="${at(a.length, b.length)}ticks" intensity="${at(a.intensity, b.intensity)}"` +
-            `${noteoff ? ` noteoff.shift="${noteoff}"` : ''} /></ornamentDef>`,
-        );
-        // named, not "ascending pitch": that rolls every note at the date, and where a part has none
-        // there, espressivo takes that part's next note (a bass an eighth later) into the roll
-        const order = [...(again.get(date) ?? [])]
-          .sort((x, y) => x.pitch - y.pitch || (x.id < y.id ? -1 : 1))
-          .map(({ id }) => `#${id}`)
-          .join(' ');
-        added.push(
-          `<ornament date="${date}" name.ref="${name}" scale="1" note.order="${order}" xml:id="morph_${date}" />`,
-        );
-      }
-      // what is not an ornament (the style the ornaments' definitions are found in) stays first
-      const rest = body.replace(ORNAMENT, '');
-      return open + rest + [...ornaments, ...added].sort((x, y) => dateOf(x) - dateOf(y)).join('') + close;
-    },
-  );
-  // the morphed rolls' definitions, in the style the map's ornaments are found in
-  return out.replace(
-    /<ornamentationStyles>\s*<styleDef name="performance_style">/,
-    (open) => open + made.join(''),
+  const made = [...again]
+    .filter(([, notes]) => notes.length >= 2)
+    .toSorted(([a], [b]) => a - b)
+    .flatMap(([date, notes]) => {
+      const roll = rollAt(rolls, date);
+      if (!roll) return [];
+      const name = `def_morph_${date}`;
+      const ornament = mpmNode('ornament', {
+        date,
+        nameRef: name,
+        scale: 1,
+        noteOrder: notes.toSorted(byPitch).map((note) => note.id),
+        id: `morph_${date}`,
+      });
+      return [{ definition: definitionOf(name, roll), ornament }];
+    });
+  return withEntries(
+    withDefs(
+      mpm,
+      ORNAMENTATION_STYLE,
+      made.map(({ definition }) => definition),
+    ),
+    ORNAMENTATION_MAP,
+    (entries) => byDate([...entries, ...made.map(({ ornament }) => ornament)]),
   );
 }
 
@@ -246,33 +318,34 @@ export const written = (id: string): string => id.replace(/-rend2$/, '');
  * moved by `octaves`.
  */
 export function melodyLine(
-  msm: string,
+  msm: MsmRecord,
   top: ReadonlySet<string>,
   bars: Reduction['bars'],
   octaves: number,
 ): Reduction {
-  const byDate = new Map<Ticks, { id: string; date: Ticks; pitch: number; end: Ticks }>();
-  for (const part of new Msm(msm).getPartsArray())
-    for (const { id, date, duration, pitch } of notesOf(part)) {
-      if (!top.has(written(id))) continue;
-      const there = byDate.get(date);
-      if (!there || pitch > there.pitch) byDate.set(date, { id, date, pitch, end: date + duration });
-    }
-  const line = [...byDate.values()].sort((a, b) => a.date - b.date);
-  const events: ReductionEvent[] = [];
-  line.forEach((n, i) => {
-    const next = line.at(i + 1);
-    const end = next ? Math.min(n.end, next.date) : n.end;
-    events.push({
-      kind: 'note',
-      id: n.id,
-      ref: n.id,
-      pitch: n.pitch + 12 * octaves,
-      start: n.date,
-      end,
-      pedal: false,
-    });
-    if (next && end < next.date) events.push({ kind: 'rest', start: end, end: next.date });
+  const chords = groupBy(
+    scoreNotes(msm).filter((note) => top.has(written(note.id))),
+    (note) => note.date,
+  );
+  const line = [...chords.values()]
+    .map((chord) => chord.reduce((highest, note) => (note.pitch > highest.pitch ? note : highest)))
+    .toSorted((a, b) => a.date - b.date);
+  const sung = ({ id, pitch, date }: ScoreNote, end: Ticks): ReductionEvent => ({
+    kind: 'note',
+    id,
+    ref: id,
+    pitch: pitch + 12 * octaves,
+    start: date,
+    end,
+    pedal: false,
   });
-  return { events, bars };
+  const endOf = (note: ScoreNote): Ticks => note.date + note.duration;
+  const held = pairwise(line).flatMap(([note, next]): ReductionEvent[] => {
+    const end = Math.min(endOf(note), next.date);
+    return [
+      sung(note, end),
+      ...(end < next.date ? [{ kind: 'rest', start: end, end: next.date } as const] : []),
+    ];
+  });
+  return { events: [...held, ...line.slice(-1).map((note) => sung(note, endOf(note)))], bars };
 }

@@ -2,13 +2,15 @@
 // it is let go, and at other times with a tempo brought out.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { MpmRead } from 'espressivo';
+import { scoreNotes } from '../src/shared/score.ts';
 import { emphasised } from '../src/worker/emphasis.ts';
 import { performedNotes } from '../src/worker/notes.ts';
 import { loadScore } from '../tools/node-support.ts';
 
 describe('the piece performed note by note', () => {
   const score = loadScore();
-  const written = [...score.msm.matchAll(/<note\b[^>]*?\sxml:id="([^"]+)"/g)].map((m) => m[1]);
+  const written = scoreNotes(score.msm).map(({ id }) => id);
   const sound = (notes: ReturnType<typeof performedNotes>): void => {
     for (const [id, { on, off, velocity }] of notes) {
       assert.ok(Number.isFinite(on) && Number.isFinite(off) && Number.isFinite(velocity), id);
@@ -37,12 +39,7 @@ describe('the piece performed note by note', () => {
     assert.ok(moved.length > plain.length / 2, `${moved.length} notes moved`);
     // the stretch of the tempo exaggerated slows down by more than it speeds up: it takes longer; the
     // rest, held back toward one tempo, goes as fast as the piece does on the whole: it takes less
-    const dates = new Map(
-      [...score.msm.matchAll(/<note\b[^>]*?\sxml:id="([^"]+)"[^>]*?\sdate="([^"]+)"/g)].map((m) => [
-        m[1],
-        Number(m[2]),
-      ]),
-    );
+    const dates = new Map(scoreNotes(score.msm).map(({ id, date }) => [id, date]));
     const at = (notes: Iterable<readonly [string, { readonly on: number }]>, date: number): number =>
       Math.min(...[...notes].filter(([id]) => dates.get(id) === date).map(([, note]) => note.on));
     const end = (notes: Iterable<readonly [string, { readonly off: number }]>): number =>
@@ -71,7 +68,7 @@ describe('the piece performed note by note', () => {
   it('plays an arpeggio brought out, the loudness held back, with every note of it heard', () => {
     // the chord of bar 2 rolls up a swell of 40 steps of velocity, from 35 to 75
     const chord = ['nh71je6', 'ntu78d0', 'n162mama'];
-    const velocities = (mpm: string): number[] => {
+    const velocities = (mpm: MpmRead): number[] => {
       const notes = new Map(performedNotes({ msm: score.msm, mpm }));
       return chord.map((id) => notes.get(id)?.velocity ?? NaN);
     };

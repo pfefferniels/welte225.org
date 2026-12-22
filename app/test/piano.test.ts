@@ -2,8 +2,11 @@
 // recordings are rendered from; and as performed at an elaboration.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { ORNAMENTATION_MAP, type MpmRead } from 'espressivo';
 import { fingerprint, heldNotes, midiEvents, type PianoPart } from '../src/shared/piano.ts';
-import type { Note } from '../src/hummer/performance.ts';
+import type { Note } from '../src/shared/performance.ts';
+import { scoreNotes } from '../src/shared/score.ts';
+import { withEntries } from '../src/shared/documents.ts';
 import { shapeAt, voiceFollows } from '../src/shared/shape.ts';
 import { midiFile, readMidiFile, TICK_SECONDS } from '../tools/smf.ts';
 
@@ -114,9 +117,7 @@ describe('the roll on an instrument', () => {
     const distinct = new Set(piece.keys.map((k) => `${k.pitch}@${Math.round(k.on * 1000)}`)).size;
     assert.equal(struck, distinct);
     // the notes the score doubles (a pitch again at its date), arpeggiated or not, are those struck once
-    const keys = [...score.msm.matchAll(/<note\b[^>]*>/g)].map(
-      ([n]) => `${/\bmidi\.pitch="([^"]*)"/.exec(n)?.[1]}@${/\bdate="([^"]*)"/.exec(n)?.[1]}`,
-    );
+    const keys = scoreNotes(score.piece.msm).map(({ pitch, date }) => `${pitch}@${date}`);
     assert.equal(piece.keys.length - struck, keys.length - new Set(keys).size);
   });
 });
@@ -124,7 +125,6 @@ describe('the roll on an instrument', () => {
 describe('the piano at an elaboration', async () => {
   const { performPiano, pianoMpm } = await import('../src/worker/piano.ts');
   const { performVoice } = await import('../src/worker/prepare.ts');
-  const { readPerformance } = await import('../src/hummer/performance.ts');
   const { loadPianoScore, loadScore } = await import('../tools/node-support.ts');
   const { PAD_MS } = await import('../src/shared/units.ts');
   const { voiceSource } = await import('../tools/node-support.ts');
@@ -157,12 +157,10 @@ describe('the piano at an elaboration', async () => {
       const followed = voiceFollows(steps[i]);
       const follows =
         followed === 'piece' || followed === 'melody'
-          ? performPiano({ ...loadPianoScore(steps[i]), ...loadScore() }, shapeAt(steps[i])).piece
+          ? performPiano({ ...loadPianoScore(steps[i]), piece: loadScore() }, shapeAt(steps[i])).piece
           : harmonies;
       const strikes = new Set(follows.keys.map((k) => `${k.pitch}@${Math.round(k.on * 1000)}`));
-      const { notes } = readPerformance(
-        performVoice(voiceSource(steps[i]).score, shapeAt(steps[i])).performance,
-      );
+      const { notes } = performVoice(voiceSource(steps[i]).score, shapeAt(steps[i])).performance;
       for (const n of notes)
         assert.ok(strikes.has(`${n.pitch}@${Math.round(n.onMs + PAD_MS)}`), `${steps[i]} ${n.id}`);
     }
@@ -177,12 +175,13 @@ describe('a note struck again', async () => {
   it('divides what a roll leaves of it as it divides the whole note', () => {
     const at = ELABORATION.points.find((point) => pianoPlays(point) === 'piece on sixteenths') ?? 0;
     // struck again as the table has it, whether or not the piano strikes it so now (STRUCK_AGAIN)
-    const score = { ...loadPianoScore(at), ...loadMaterials().piece('piece on sixteenths') };
+    const harmonies = loadPianoScore(at).harmonies;
+    const { msm, mpm: whole } = loadMaterials().piece('piece on sixteenths');
     // exaggerated as the ideas have it, where the rolls of bars 3 and 4 strike the melody late
     const shape = { ...shapeAt(at), pianoExaggeration: 1.9 };
-    const strikes = (mpm: string): Map<string, Note[]> => {
+    const strikes = (mpm: MpmRead): Map<string, Note[]> => {
       const by = new Map<string, Note[]>();
-      for (const note of performedParts({ ...score, mpm }, shape).piece().notes) {
+      for (const note of performedParts({ piece: { msm, mpm }, harmonies }, shape).piece().notes) {
         const id = note.id.replace(/-r\d+$/, '');
         by.set(
           id,
@@ -191,8 +190,12 @@ describe('a note struck again', async () => {
       }
       return by;
     };
-    const rolled = strikes(score.mpm);
-    const unrolled = strikes(score.mpm.replace(/<ornament date="(5760|6120|6480)"[^>]*\/>/g, ''));
+    const rolled = strikes(whole);
+    const unrolled = strikes(
+      withEntries(whole, ORNAMENTATION_MAP, (entries) =>
+        entries.filter(({ date }) => date !== 5760 && date !== 6120 && date !== 6480),
+      ),
+    );
     for (const id of ['n1nv0ztz', 'n105patq', 'n1i66osm']) {
       const [a, b] = rolled.get(id) ?? [];
       const [c, d] = unrolled.get(id) ?? [];

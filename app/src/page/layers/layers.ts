@@ -3,8 +3,9 @@
 // takes with their pedals; the corrections. Making them takes some ten milliseconds, so the page
 // makes them itself and no file holds them. The MPM is not read: these layers are what it was
 // fitted to.
+import type { MsmRecord } from 'espressivo';
 import { fixed } from '../../shared/math.ts';
-import { attribute } from '../../shared/parse.ts';
+import { scoreNotes, type ScoreNote } from '../../shared/score.ts';
 import type { Midi, Ms, Ticks } from '../../shared/units.ts';
 import { readPiece, type WorkFile } from '../piece.ts';
 import { correctorOf, preferredAmong, readCorrections, takingOf } from './corrections.ts';
@@ -15,22 +16,17 @@ import type { Choice, Difference, LayerNote, Layers, PedalReading, Reading, Take
 /** The texts the layers are made of. */
 export interface Texts {
   /** ../mpm/score.msm and ../mpm/transcription.mei. */
-  readonly msm: string;
+  readonly msm: MsmRecord;
   readonly mei: string;
   /** ../mpm/work.json, parsed. */
   readonly work: unknown;
 }
 
-/** The notes of the score, in its order: by date, and within one from the lowest up. */
-function writtenIn(msm: string): { id: string; date: Ticks; pitch: Midi }[] {
-  return [...msm.matchAll(/<note\b[^>]*>/g)]
-    .flatMap(([tag]) => {
-      const id = attribute(tag, 'xml:id');
-      const [date, pitch] = [Number(attribute(tag, 'date')), Number(attribute(tag, 'midi.pitch'))];
-      return id !== null && Number.isFinite(date) && Number.isFinite(pitch) ? [{ id, date, pitch }] : [];
-    })
-    .sort((a, b) => a.date - b.date || a.pitch - b.pitch || (a.id < b.id ? -1 : 1));
-}
+/** The notes of the score that have an id, by date, and within one from the lowest up. */
+const writtenIn = (msm: MsmRecord): ScoreNote[] =>
+  scoreNotes(msm)
+    .filter(({ id }) => id !== '')
+    .toSorted((a, b) => a.date - b.date || a.pitch - b.pitch || (a.id < b.id ? -1 : 1));
 
 const readingOf = (when: When | undefined): Reading | null =>
   when

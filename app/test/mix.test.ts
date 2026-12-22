@@ -18,6 +18,7 @@ import {
   voiceFollows,
 } from '../src/shared/shape.ts';
 import { atTempo } from '../src/worker/levels.ts';
+import { mpmOf } from './mpm.ts';
 
 const positions = Array.from({ length: 101 }, (_, i) => i / 100);
 const close = (a: number, b: number, what = ''): void => {
@@ -121,15 +122,18 @@ describe('elaboration', () => {
   });
 
   it('sets a tempo faster where it starts and where it arrives, nothing else', () => {
-    const mpm =
+    const mpm = mpmOf(
       '<tempoMap><tempo date="0" bpm="60" transition.to="48.5" meanTempoAt="0.5" beatLength="0.25" />' +
-      '<tempo date="720" bpm="andante" beatLength="0.25" /></tempoMap>' +
-      '<dynamics date="0" volume="60" transition.to="48.5" />';
-    assert.equal(
-      atTempo(mpm, 1.5),
-      '<tempoMap><tempo date="0" bpm="90" transition.to="72.75" meanTempoAt="0.5" beatLength="0.25" />' +
         '<tempo date="720" bpm="andante" beatLength="0.25" /></tempoMap>' +
-        '<dynamics date="0" volume="60" transition.to="48.5" />',
+        '<dynamicsMap><dynamics date="0" volume="60" transition.to="48.5" /></dynamicsMap>',
+    );
+    assert.deepEqual(
+      atTempo(mpm, 1.5),
+      mpmOf(
+        '<tempoMap><tempo date="0" bpm="90" transition.to="72.75" meanTempoAt="0.5" beatLength="0.25" />' +
+          '<tempo date="720" bpm="andante" beatLength="0.25" /></tempoMap>' +
+          '<dynamicsMap><dynamics date="0" volume="60" transition.to="48.5" /></dynamicsMap>',
+      ),
     );
     assert.equal(atTempo(mpm, 1), mpm);
   });

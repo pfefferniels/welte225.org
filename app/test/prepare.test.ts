@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { readDynamics } from '../src/hummer/index.ts';
 import { chunkOrder } from '../src/shared/chunks.ts';
 import { interp } from '../src/shared/math.ts';
 import { SPECTROGRAM, SPECTROGRAM_STYLES } from '../src/shared/spectrogram.ts';
@@ -59,8 +58,8 @@ describe('a setting prepared', async () => {
 
   it('hums the same from the dynamics another worker performed', () => {
     const mpm = voiceMpm(score, shape);
-    // as it arrives from the other worker: read there, copied on the way
-    const curve = structuredClone(readDynamics(performDynamics(score, mpm)));
+    // as it arrives from the other worker: copied on the way
+    const curve = structuredClone(performDynamics(score, mpm));
     const other = hum(
       { performance: performNotes(score, mpm, shape), dynamics: curve },
       reduction,

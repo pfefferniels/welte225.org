@@ -1,5 +1,6 @@
 // The reconstruction's instructions: the calls of MPM Desk's work file (/mpm/work.json) that hold over
 // a stretch of the score, each labelled from what it wrote into the MPM, and its corrections of the source.
+import type { GoverningInstruction } from './documents.ts';
 import { isObject, number, string, type Json } from './parse.ts';
 import type { Ticks } from './units.ts';
 
@@ -33,19 +34,18 @@ export interface Instruction {
   readonly written: readonly string[];
 }
 
-/** An attribute of an MPM element, by its name; null where it has none. */
-export type MpmAttributes = (name: string) => string | null;
-
 /** A number as a label shows it: `digits` decimals at most, trailing zeros dropped, a true minus sign. */
 const short = (x: number, digits = 0): string => {
   const rounded = x.toFixed(digits);
   return (digits > 0 ? rounded.replace(/\.?0+$/, '') : rounded).replace('-', '−');
 };
 const signed = (x: number): string => (x > 0 ? `+${short(x)}` : short(x));
-const attribute = (attributes: MpmAttributes | undefined, name: string): number | null => {
-  const value = attributes?.(name);
-  return value === null || value === undefined || value === '' ? null : number(Number(value));
-};
+/** What an instruction says, where it is of this kind; undefined where it is not. */
+const ofKind = <K extends GoverningInstruction['kind']>(
+  instruction: GoverningInstruction | undefined,
+  kind: K,
+): Extract<GoverningInstruction, { kind: K }> | undefined =>
+  instruction?.kind === kind ? (instruction as Extract<GoverningInstruction, { kind: K }>) : undefined;
 /** A name someone gave, not one a program made up (a UUID, `pattern-034da7c8`). */
 const given = (name: string | null | undefined): string | null =>
   name && !/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(name) && !/^pattern-[0-9a-f]{8}$/.test(name) ? name : null;
@@ -77,31 +77,29 @@ const ONE_AT_A_TIME: ReadonlySet<string> = new Set([
 function describe(
   name: string,
   options: Json,
-  elements: readonly (MpmAttributes | undefined)[],
+  written: readonly (GoverningInstruction | undefined)[],
   until: Ticks | null,
 ): { readonly kind: InstructionKind; readonly label: string } | null {
-  const first = elements[0];
+  const first = written.at(0);
   switch (name) {
     case 'InsertTempo': {
       const text = transition(number(options['bpm']), number(options['transitionTo']));
       return { kind: 'tempo', label: text ? `${text} bpm` : 'Tempo' };
     }
     case 'InsertRubato': {
-      const intensity = attribute(first, 'intensity');
+      const intensity = number(ofKind(first, 'rubato')?.intensity);
       return { kind: 'rubato', label: intensity === null ? 'Rubato' : `Rubato ${short(intensity, 2)}` };
     }
     case 'InsertDynamics': {
       // the curve it fitted: from its first instruction's volume to where the last one that starts
       // before its end arrives; the instruction at its end starts the curve after it
       const last =
-        elements.findLast((element) => {
-          const date = attribute(element, 'date');
+        written.findLast((instruction) => {
+          const date = number(instruction?.date);
           return date === null || until === null || date < until;
         }) ?? first;
-      const text = transition(
-        attribute(first, 'volume'),
-        attribute(last, 'transition.to') ?? attribute(last, 'volume'),
-      );
+      const [from, to] = [ofKind(first, 'dynamics'), ofKind(last, 'dynamics')];
+      const text = transition(number(from?.volume), number(to?.transitionTo) ?? number(to?.volume));
       return { kind: 'dynamics', label: text || 'Dynamics' };
     }
     case 'Modify': {
@@ -141,14 +139,15 @@ function describe(
       return { kind: 'correction', label: `${pedal} ${what}` };
     }
     case 'InsertMetricalAccentuation': {
-      const scale = attribute(first, 'scale');
-      const pattern = given(first?.('name.ref'));
+      const accents = ofKind(first, 'accentuationPattern');
+      const scale = number(accents?.scale);
+      const pattern = given(accents?.accentuationPatternDefName);
       const parts = [pattern ?? 'Pattern', scale === null ? '' : `× ${short(scale, 1)}`];
       return { kind: 'accentuation', label: parts.filter(Boolean).join(' ') };
     }
     case 'InsertArticulation': {
-      const notes = Array.isArray(options['noteIDs']) ? options['noteIDs'].length : elements.length;
-      const style = given(first?.('name.ref'));
+      const notes = Array.isArray(options['noteIDs']) ? options['noteIDs'].length : written.length;
+      const style = given(ofKind(first, 'articulation')?.nameRef);
       const count = notes === 1 ? '1 note' : `${notes} notes`;
       return { kind: 'articulation', label: style ? `${style}, ${count}` : count };
     }
@@ -165,7 +164,10 @@ function describe(
       const direction = string(options['direction']);
       if (direction === null) {
         // the press traced along its line, which the corrections draw: down as deep as it goes
-        const positions = elements.flatMap((e) => [attribute(e, 'position'), attribute(e, 'transition.to')]);
+        const positions = written.flatMap((instruction) => {
+          const movement = ofKind(instruction, 'movement');
+          return [number(movement?.position), number(movement?.transitionTo)];
+        });
         const depth = Math.max(...positions.filter((x): x is number => x !== null));
         const how = depth > 0 && depth < 1 ? ` to ${short(depth, 2)}` : '';
         return { kind: 'pedal', label: `${pedal} down${how}` };
@@ -181,8 +183,8 @@ function describe(
 }
 
 /**
- * The calls of a work file that hold over a stretch of the score, in the order they begin. `element`
- * finds what a call wrote by its xml:id in the MPM; without it, calls are labelled from their options.
+ * The calls of a work file that hold over a stretch of the score, in the order they begin,
+ * labelled from their options and from the MPM's instructions they wrote (`instructions`, by id).
  *
  * A call holds over its range; a pedal pressed down holds until the call that lets it up; of
  * `ONE_AT_A_TIME`, a call holds up to where the next of its name begins (nowhere where that begins at
@@ -190,7 +192,7 @@ function describe(
  */
 export function readInstructions(
   work: unknown,
-  element: (id: string) => MpmAttributes | undefined = () => undefined,
+  instructions: ReadonlyMap<string, GoverningInstruction> = new Map(),
 ): Instruction[] {
   const calls = isObject(work) && Array.isArray(work['provenance']) ? work['provenance'] : [];
   /** A call as read: the instruction, and what the reading goes by. */
@@ -216,7 +218,12 @@ export function readInstructions(
     const options = isObject(call['options']) ? call['options'] : {};
     const ids = Array.isArray(call['elements']) ? (call['elements'] as readonly unknown[]) : [];
     const written = ids.filter((x): x is string => typeof x === 'string');
-    const described = describe(name, options, written.map(element), number(range['to']));
+    const described = describe(
+      name,
+      options,
+      written.map((id) => instructions.get(id)),
+      number(range['to']),
+    );
     if (!described) return;
     list.push({
       instruction: { id, ...described, from, to: Math.max(from, number(range['to']) ?? from), written },

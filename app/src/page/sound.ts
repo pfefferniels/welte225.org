@@ -2,17 +2,20 @@
 // page's own thread and keeps a passage's time by that performance, reporting where it is for as
 // long as the passage lasts; what is played at a setting it pictures as the workers do
 // (worker/played.ts). No worker is started.
+import type { MsmRecord } from 'espressivo';
 import { readReduction } from '../reduction/mei.ts';
+import type { Score } from '../shared/documents.ts';
 import { emphasisKey, type Emphasis } from '../shared/emphasis.ts';
 import { fetchedText } from '../shared/files.ts';
-import { attribute } from '../shared/parse.ts';
+import { groupBy } from '../shared/math.ts';
+import { scoreNotes } from '../shared/score.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { emphasised } from '../worker/emphasis.ts';
 import { pictureOf, pictureTexts, type PictureTexts } from '../worker/played.ts';
 import { along } from './geometry.ts';
 import { keptOr, type Kept } from './kept.ts';
 import type { PassageListeners, PassagePlayer, PerformedNote, Picture } from './passage.ts';
-import { perform, quietly } from './rendering.ts';
+import { perform } from './rendering.ts';
 
 /** How many performances and pictures with something brought out are kept. */
 const KEPT = 12;
@@ -21,30 +24,27 @@ const TICK: Ms = 30;
 
 const keyOf = (emphasis?: Emphasis): string => (emphasis ? emphasisKey(emphasis) : '');
 
-/** When the first note of each date of the score is struck in a performance. */
-function clockOf(msm: string, performed: ReadonlyMap<string, PerformedNote>): { ticks: Ticks[]; ms: Ms[] } {
-  const struck = new Map<Ticks, Ms>();
-  for (const [tag] of msm.matchAll(/<note\b[^>]*>/g)) {
-    const id = attribute(tag, 'xml:id');
-    const date = Number(attribute(tag, 'date') ?? NaN);
-    const note = id === null ? undefined : performed.get(id);
-    if (note && Number.isFinite(date)) struck.set(date, Math.min(struck.get(date) ?? Infinity, note.on));
-  }
-  const ticks: Ticks[] = [];
-  const ms: Ms[] = [];
-  for (const [date, on] of [...struck].sort((a, b) => a[0] - b[0])) {
-    // a chord rolled ahead of its beat can begin before the one before it: time only goes on
-    if (ms.length > 0 && on <= ms[ms.length - 1]) continue;
-    ticks.push(date);
-    ms.push(on);
-  }
-  return { ticks, ms };
+/** When the first note of each date of the score is struck in a performance, as time goes on. */
+// [knowledge] A chord rolled ahead of its beat can begin before the one before it, so not every date
+// has a point.
+function clockOf(
+  msm: MsmRecord,
+  performed: ReadonlyMap<string, PerformedNote>,
+): { readonly ticks: readonly Ticks[]; readonly ms: readonly Ms[] } {
+  const struck = scoreNotes(msm).flatMap(({ id, date }) => {
+    const note = performed.get(id);
+    return note ? [{ date, on: note.on }] : [];
+  });
+  const firsts = [...groupBy(struck, ({ date }) => date)]
+    .map(([date, chord]) => ({ date, on: Math.min(...chord.map(({ on }) => on)) }))
+    .sort((a, b) => a.date - b.date);
+  const kept: { readonly date: Ticks; readonly on: Ms }[] = [];
+  for (const first of firsts) if (first.on > (kept.at(-1)?.on ?? -Infinity)) kept.push(first);
+  return { ticks: kept.map(({ date }) => date), ms: kept.map(({ on }) => on) };
 }
 
 /** The player; `sources` are the score and the MPM, once the page has loaded them. */
-export function silentPlayer(
-  sources: Promise<{ readonly msm: string; readonly mpm: string }>,
-): PassagePlayer {
+export function silentPlayer(sources: Promise<Score>): PassagePlayer {
   const performances: Kept<ReadonlyMap<string, PerformedNote>> = new Map();
   const pictures: Kept<Picture> = new Map();
   let texts: Promise<PictureTexts> | null = null;
@@ -55,10 +55,7 @@ export function silentPlayer(
   const notes = (emphasis?: Emphasis): Promise<ReadonlyMap<string, PerformedNote>> =>
     keptOr(performances, keyOf(emphasis), !emphasis, KEPT, async () => {
       const { msm, mpm } = await sources;
-      return perform(
-        msm,
-        quietly(() => emphasised(mpm, emphasis)),
-      ).notes;
+      return perform({ msm, mpm: emphasised(mpm, emphasis) }).notes;
     });
 
   /** What the pictures are made from: the score and the MPM, the reductions, what is hummed. */
@@ -80,7 +77,7 @@ export function silentPlayer(
   const picture = (elaboration: number, emphasis?: Emphasis): Promise<Picture> =>
     keptOr(pictures, `${elaboration} ${keyOf(emphasis)}`, !emphasis, KEPT, async () => {
       const made = await (texts ??= load());
-      return quietly(() => pictureOf(made, elaboration, emphasis));
+      return pictureOf(made, elaboration, emphasis);
     });
 
   const stop = (): void => {

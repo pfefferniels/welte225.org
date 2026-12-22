@@ -4,15 +4,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { DOMParser } from '@xmldom/xmldom';
-import { convertMeiToMsm, performMsmToData } from 'espressivo';
-import { readPerformance, type Note } from '../src/hummer/performance.ts';
+import { convertMei, Mei, type MsmRecord } from 'espressivo';
+import { performScore, readPerformance, type Note } from '../src/shared/performance.ts';
+import { scoreNotes } from '../src/shared/score.ts';
 import { harmoniesScore } from '../src/worker/harmonies.ts';
 import { loadScore, ROOT } from '../tools/node-support.ts';
 
 /** The grace notes espressivo reports the conversion left out: id, pitch and the note led to. */
 const graces = (mei: string) =>
-  (convertMeiToMsm(mei).at(0)?.graces ?? []).flatMap((group) =>
+  (convertMei(Mei.fromXml(mei)).at(0)?.graces ?? []).flatMap((group) =>
     group.notes.map((note) => ({ id: note.id, pitch: note.pitch, before: group.principal })),
   );
 
@@ -21,9 +21,9 @@ describe('the harmonies', () => {
   const { msm, mpm } = loadScore();
   // as the page plays them: without the piece's grace figures, whose notes the harmonies lack
   const harmonies = readPerformance(
-    performMsmToData({ msm: harmoniesScore(mei), mpm }, { expandOrnaments: false }),
+    performScore({ msm: harmoniesScore(mei), mpm }, { expandOrnaments: false }),
   ).notes;
-  const piece = readPerformance(performMsmToData({ msm, mpm })).notes;
+  const piece = readPerformance(performScore({ msm, mpm })).notes;
 
   it('plays every note, its appoggiaturas written out rather than as grace notes', () => {
     assert.equal(harmonies.length, 219);
@@ -58,8 +58,8 @@ describe('the harmonies', () => {
   });
 
   it('is pedalled as the piece is', () => {
-    const pedal = (data: string): number =>
-      readPerformance(performMsmToData({ msm: data, mpm })).sustain.length;
+    const pedal = (played: MsmRecord): number =>
+      readPerformance(performScore({ msm: played, mpm })).sustain.length;
     assert.equal(pedal(harmoniesScore(mei)), pedal(msm));
   });
 });
@@ -81,19 +81,10 @@ describe('grace notes in the harmonies', () => {
   });
 
   it('are put back, a thirty-second before the note they lead to', () => {
-    const doc = new DOMParser().parseFromString(harmoniesScore(mei), 'application/xml');
-    const notes = new Map(
-      Array.from(doc.getElementsByTagName('note')).map((n) => [
-        n.getAttribute('xml:id'),
-        {
-          date: Number(n.getAttribute('date')),
-          duration: Number(n.getAttribute('duration')),
-          pitch: n.getAttribute('midi.pitch'),
-        },
-      ]),
-    );
+    const notes = new Map(scoreNotes(harmoniesScore(mei)).map((note) => [note.id, note]));
     assert.equal(notes.size, 3);
-    assert.deepEqual(notes.get('g'), { date: 1440 - 90, duration: 90, pitch: '75' });
+    const { date, duration, pitch } = notes.get('g') ?? {};
+    assert.deepEqual({ date, duration, pitch }, { date: 1440 - 90, duration: 90, pitch: 75 });
     assert.equal(notes.get('d')?.date, 1440);
   });
 });
