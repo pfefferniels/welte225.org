@@ -134,7 +134,8 @@ function gathered(chord: readonly Note[]): readonly Note[] {
  * chord's head, one that ends before it starts is given a length.
  */
 // [knowledge] Strongly exaggerated (from about ×1.8), espressivo leaves a few arpeggiated notes at
-// their tick value in ms, or seconds away, or ending before their onset. No upstream issue yet.
+// their tick value in ms, or seconds away, or ending before their onset. Reported to
+// espressivo#28.
 export function repaired(notes: readonly Note[]): readonly Note[] {
   const inPlace = new Map(
     [...groupBy(notes, (note) => note.date).values()].flatMap((chord) => {

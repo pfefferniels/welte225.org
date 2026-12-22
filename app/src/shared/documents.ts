@@ -31,20 +31,8 @@ export function must<T>(result: Result<T, unknown>): T {
   throw new DocumentError(JSON.stringify(result.error));
 }
 
-/** A record that belongs to no text: every node's `ref` null. O(nodes). */
-function unplaced<T>(value: T): T {
-  if (Array.isArray(value)) return value.map(unplaced) as T;
-  if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(
-    Object.entries(value).map(([key, held]) => [key, key === 'ref' ? null : unplaced(held)]),
-  ) as T;
-}
-
-/** The document an MPM text is, to be written anew; a DocumentError where it is none. */
-// [knowledge] `writeMpm` refuses a record read from a text without that text's layout. espressivo reads
-// one without refs itself (`readMpmRecord`) but does not export that; `unplaced` can go once it does.
-// No upstream issue yet.
-export const mpmFrom = (text: string): MpmRecord => unplaced(must(readMpm(text)).record);
+/** The document an MPM text is; a DocumentError where it is none. */
+export const mpmFrom = (text: string): MpmRecord => must(readMpm(text)).record;
 
 /** The document an MSM text is; a DocumentError where it is none. */
 export const msmFrom = (text: string): MsmRecord => must(readMsm(text)).record;

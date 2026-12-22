@@ -47,8 +47,9 @@ export const voiceFactors = (timing: number, level: number): ExaggerationFactors
  * The MPM exaggerated by the factors, each gesture around its own middle, or with the scope `global`
  * the performance's; itself without a factor.
  */
-// [knowledge] Written and read again because espressivo 0.14 exaggerates and spotlights texts only;
-// both can go once it takes records. No upstream issue yet.
+// [knowledge] Written and read again although espressivo exaggerates and spotlights records too: at
+// 0d98267 that throws on a record with nodes added to it, such as the definitions of `bringOut`.
+// Reported to espressivo#28; the record forms can take over once it is fixed.
 export const exaggerated = (mpm: MpmRecord, factors: ExaggerationFactors, scope?: 'global'): MpmRecord =>
   Object.keys(factors).length === 0
     ? mpm
