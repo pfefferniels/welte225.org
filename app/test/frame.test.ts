@@ -10,13 +10,13 @@ import { STEPS, STOPS, TAKEN } from '../src/page/fader.ts';
 import { EDGE, frameKeyOf, frameOf, placesAt } from '../src/page/frame.ts';
 import { FARTHEST } from '../src/page/geometry.ts';
 import { layersOf } from '../src/page/layers/layers.ts';
-import { ROOT } from '../tools/node-support.ts';
+import { loadScore, ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
-const msm = file('mpm/score.msm');
+const { msm, mpm } = loadScore();
 const mei = file('mpm/transcription.mei');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] };
-const described = assemble({ msm, mei, mpm: file('mpm/performance.mpm'), work });
+const described = assemble({ msm, mei, mpm, work });
 const layers = layersOf({ msm, mei, work });
 const base = baseOf(
   described.roll,

@@ -47,12 +47,11 @@ import { median } from '../src/shared/math.ts';
 import type { Picture } from '../src/shared/played.ts';
 import { ELABORATION, pianoPlays, STRUCK_AGAIN, voiceDb } from '../src/shared/shape.ts';
 import { pictureOf, pictureTexts } from '../src/worker/played.ts';
-import { loadReduction, ROOT } from '../tools/node-support.ts';
+import { loadReduction, loadScore, ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
 const here = (path: string): string => readFileSync(join(ROOT, path), 'utf8');
-const msm = file('mpm/score.msm');
-const mpm = file('mpm/performance.mpm');
+const { msm, mpm } = loadScore();
 const described = assemble({
   msm,
   mei: file('mpm/transcription.mei'),

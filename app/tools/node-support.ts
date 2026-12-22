@@ -7,7 +7,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileFunction } from 'node:vm';
 import { DOMParser } from '@xmldom/xmldom';
-import type { PerformanceData } from 'espressivo';
 import { parseCalibration, parseHumStyle } from '../src/hummer/data.ts';
 import { dynamicsRange, turningPoints, type DynamicsRange, type Turns } from '../src/hummer/performance.ts';
 import { voiceStyle, type Calibration, type HumStyle } from '../src/hummer/style.ts';
@@ -15,6 +14,8 @@ import { readReduction, type XmlElement } from '../src/reduction/mei.ts';
 import type { Voice } from '../src/hummer/index.ts';
 import type { Reduction } from '../src/reduction/types.ts';
 import { chunkOrder, type Chunk } from '../src/shared/chunks.ts';
+import { mpmFrom, msmFrom, type Score } from '../src/shared/documents.ts';
+import { lazy } from '../src/shared/memo.ts';
 import type { Setting } from '../src/shared/protocol.ts';
 import { DEFAULT_ELABORATION, shapeAt, shapeOf, threshold } from '../src/shared/shape.ts';
 import { SPECTROGRAM_STYLES } from '../src/shared/spectrogram.ts';
@@ -23,18 +24,16 @@ import { VtlEngine } from '../src/vtl/engine.ts';
 import type { CreateVtl, VtlModule } from '../src/vtl/module.ts';
 import { renderChunk } from '../src/worker/chunk.ts';
 import { materials, type Materials } from '../src/worker/materials.ts';
-import type { Reductions, Score } from '../src/worker/reductions.ts';
+import type { Reductions } from '../src/worker/reductions.ts';
 import { performPiano, type PianoScore } from '../src/worker/piano.ts';
 import {
   hum,
   makeLevel,
-  performDynamics,
-  performNotes,
   performVoice,
   planOf,
-  voiceMpm,
   type HumData,
   type Level,
+  type VoicePerformance,
 } from '../src/worker/prepare.ts';
 import { maxStatesOf, scoreStates } from '../src/worker/voice-states.ts';
 
@@ -52,21 +51,21 @@ export const loadStyle = (): HumStyle => voiceStyle(parseHumStyle(JSON.parse(rea
 export const loadCalibration = (): Calibration => parseCalibration(JSON.parse(read('data/calibration.json')));
 
 /** The reconstruction the site publishes (../mpm/). */
-export const loadScore = (): { msm: string; mpm: string } => ({
-  msm: read('../mpm/score.msm'),
-  mpm: read('../mpm/performance.mpm'),
-});
+export const loadScore = lazy((): Score => ({
+  msm: msmFrom(read('../mpm/score.msm')),
+  mpm: mpmFrom(read('../mpm/performance.mpm')),
+}));
 
-let made: Materials | null = null;
 /** What the piano plays and the voice follows, as the worker makes them (materials.ts). */
-export const loadMaterials = (): Materials =>
-  (made ??= materials({
+export const loadMaterials = lazy((): Materials =>
+  materials({
     ...loadScore(),
     halves: read('reduction/halves.mei'),
     quarters: read('reduction/quarters.mei'),
     accompaniment: read('reduction/harmonies.mei'),
     melody: JSON.parse(read('data/melody.json')) as string[],
-  }));
+  }),
+);
 
 /** The harmonic reductions, their MPM and the lines over them, as the worker makes them. */
 export const loadReductions = (): Reductions => loadMaterials().reductions();
@@ -90,13 +89,11 @@ export function voiceSource(elaboration = DEFAULT_ELABORATION): {
  * The voice's performance at an elaboration, as the worker renders it, how loosely it sings, and
  * the MPM's own range of dynamics and turning points.
  */
-export function voicePerformance(elaboration = DEFAULT_ELABORATION): {
-  performance: PerformanceData;
-  dynamics: PerformanceData;
-  approximateness: number;
-  range: DynamicsRange;
-  turns: Turns;
-  threshold: number;
+export function voicePerformance(elaboration = DEFAULT_ELABORATION): VoicePerformance & {
+  readonly approximateness: number;
+  readonly range: DynamicsRange;
+  readonly turns: Turns;
+  readonly threshold: number;
 } {
   const score = loadScore();
   return {
@@ -156,11 +153,8 @@ export function humAt(elaboration: number): Voice {
   const setting: Setting = { elaboration };
   const shape = shapeOf(setting);
   const score = loadMaterials().voiceScore(elaboration);
-  const mpm = voiceMpm(score, shape);
-  const performance = performNotes(score, mpm, shape);
-  const dynamics = performDynamics(score, mpm);
   return hum(
-    { performance, dynamics },
+    performVoice(score, shape),
     loadMaterials().sung(elaboration, loadReduction()),
     loadHumData(),
     shape,

@@ -22,16 +22,16 @@ import { layersOf } from '../src/page/layers/layers.ts';
 import type { LayerNote, Layers, Mapping, Shift } from '../src/page/layers/types.ts';
 import type { LevelNote } from '../src/page/levels.ts';
 import type { Said } from '../src/page/said.ts';
-import { ROOT } from '../tools/node-support.ts';
+import { loadScore, ROOT } from '../tools/node-support.ts';
 
 const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
-const msm = file('mpm/score.msm');
+const { msm, mpm } = loadScore();
 const mei = file('mpm/transcription.mei');
 const work = JSON.parse(file('mpm/work.json')) as { provenance: { id: string; name: string }[] };
 const described = assemble({
   msm,
   mei,
-  mpm: file('mpm/performance.mpm'),
+  mpm,
   work,
 });
 const { roll } = described;

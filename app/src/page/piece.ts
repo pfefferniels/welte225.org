@@ -2,7 +2,9 @@
 // (../mpm/score.msm) and as recorded (../mpm/transcription.mei, read by shared/transcription.ts
 // with the work file's choices of take and its corrections); the grace notes, which only the
 // recording has; the pedals; the bars.
-import { attribute } from '../shared/parse.ts';
+import type { MsmRecord } from 'espressivo';
+import { attribute, number } from '../shared/parse.ts';
+import { notesOf, timeSignaturesOf, type Spelling } from '../shared/score.ts';
 import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
 import {
   readChosen,
@@ -69,34 +71,20 @@ export interface WorkFile {
   readonly provenance: readonly (Correction & { readonly id?: string })[];
 }
 
-/** How each note of the score is written: its letter and accidentals, and the part it is in. */
-function writtenIn(msm: string): Map<string, { letter: string; alter: number; part: number }> {
-  const written = new Map<string, { letter: string; alter: number; part: number }>();
-  for (const [, head, body] of msm.matchAll(/<part\b([^>]*)>([\s\S]*?)<\/part>/g)) {
-    const part = Number(attribute(head, 'number'));
-    for (const [tag] of body.matchAll(/<note\b[^>]*>/g)) {
-      const id = attribute(tag, 'xml:id');
-      if (id === null) continue;
-      written.set(id, {
-        letter: attribute(tag, 'pitchname') ?? '',
-        alter: Number(attribute(tag, 'accidentals') ?? 0),
-        part,
-      });
-    }
-  }
-  return written;
-}
+/** How each note of the score is written, and the part it is in, by its id. */
+const writtenIn = (msm: MsmRecord): ReadonlyMap<string, { spelling: Spelling | null; part: number }> =>
+  new Map(
+    msm.parts.flatMap((part) =>
+      notesOf(part).map(({ id, spelling }) => [id, { spelling, part: number(part.number) ?? 0 }] as const),
+    ),
+  );
 
-/** The beat of each time signature: a quarter in 4/4. */
-function beatsIn(msm: string): { date: Ticks; beat: Ticks }[] {
-  const signatures = [...msm.matchAll(/<timeSignature\b[^>]*\/>/g)]
-    .map(([tag]) => ({
-      date: Number(attribute(tag, 'date')),
-      beat: (4 * QUARTER) / Number(attribute(tag, 'denominator')),
-    }))
-    .filter((signature) => signature.beat > 0 && Number.isFinite(signature.beat))
-    .sort((a, b) => a.date - b.date);
-  return signatures.length > 0 ? signatures : [{ date: 0, beat: QUARTER }];
+/** The beat of each time signature: a quarter in 4/4, which it is without any. */
+function beatsIn(msm: MsmRecord): { readonly date: Ticks; readonly beat: Ticks }[] {
+  const signatures = timeSignaturesOf(msm);
+  return signatures.length > 0
+    ? signatures.map(({ date, denominator }) => ({ date, beat: (4 * QUARTER) / denominator }))
+    : [{ date: 0, beat: QUARTER }];
 }
 
 const ALTERS: Readonly<Record<string, number>> = { s: 1, f: -1, n: 0, ss: 2, x: 2, ff: -2 };
@@ -155,7 +143,7 @@ function unwritten(
 }
 
 /** The piece, from the reconstruction's published texts. */
-export function readPiece(msm: string, mei: string, work: WorkFile): Piece {
+export function readPiece(msm: MsmRecord, mei: string, work: WorkFile): Piece {
   // the take the whole piece is read from, which the grace notes are read from too
   const take = wholeTake(work.provenance);
   const roll = withCorrections(readChosen(mei, msm, work.provenance), work.provenance);
@@ -163,15 +151,15 @@ export function readPiece(msm: string, mei: string, work: WorkFile): Piece {
 
   const notes = roll.notes
     .flatMap((note): PieceNote[] => {
-      const spelled = written.get(note.id);
-      if (!spelled || !isLetter(spelled.letter)) return [];
-      const spelling: Spelled = { letter: spelled.letter, alter: spelled.alter, pitch: note.pitch };
+      const { spelling: said, part } = written.get(note.id) ?? {};
+      if (!said || part === undefined || !isLetter(said.letter)) return [];
+      const spelling: Spelled = { letter: said.letter, alter: said.alter, pitch: note.pitch };
       return [
         {
           id: note.id,
           date: note.date,
           duration: note.duration,
-          part: spelled.part,
+          part,
           ...spelling,
           step: stepOf(spelling),
           played: { ms: note.onset * 1000, msEnd: note.end * 1000, velocity: note.velocity },

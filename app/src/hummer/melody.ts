@@ -5,7 +5,8 @@ import { clip } from '../shared/math.ts';
 import { PEDAL_DOWN } from '../shared/piano.ts';
 import type { Midi, Ms, Seconds, Ticks } from '../shared/units.ts';
 import type { Clock } from './clock.ts';
-import type { Note, PedalPoint, Turns } from './performance.ts';
+import type { ControlPoint, Note } from '../shared/performance.ts';
+import type { Turns } from './performance.ts';
 
 /** A sung note, timed and voiced by the piano note it follows. */
 export interface MelodyNote {
@@ -82,7 +83,7 @@ export function melodyOf(reduction: Reduction, notes: readonly Note[], clock: Cl
 
 /** What makes a moment of the line a place to breathe. */
 export interface BreathCues {
-  readonly sustain: readonly PedalPoint[];
+  readonly sustain: readonly ControlPoint[];
   /** Where the MPM turns back up (`turningPoints`). */
   readonly turns: Turns;
   /** How far the voice is inward anyway at a moment of the performance, 0 (heard) to 1. */

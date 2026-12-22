@@ -1,7 +1,8 @@
 // The roll's material, made of the texts the site publishes: the piece as the roll plays it, the
 // MPM's rendering laid on the recording's clock, the ideas, each with the notes it is about and
 // what it wrote, and what is said of the corrections.
-import { temposOf } from '../shared/mpm.ts';
+import { instructionsOf, type GoverningInstruction, type Score } from '../shared/documents.ts';
+import { temposOf } from '../shared/tempo.ts';
 import type { Ms, Ticks } from '../shared/units.ts';
 import { contextOf } from './context.ts';
 import { correctionsIn } from './layers/corrections.ts';
@@ -9,8 +10,6 @@ import { readPiece, type Piece, type WorkFile } from './piece.ts';
 import {
   byCall,
   callsOf,
-  elementDates,
-  elementNames,
   notesOf,
   placed,
   remarksOf,
@@ -22,11 +21,10 @@ import { lay, perform, type Laid } from './rendering.ts';
 import { spellerOf } from './staff.ts';
 import type { Marked, RollData, RollNote } from './types.ts';
 
-export interface Texts {
-  /** ../mpm/score.msm, transcription.mei and performance.mpm. */
-  readonly msm: string;
+/** The score and the MPM, and what goes with them. */
+export interface Texts extends Score {
+  /** ../mpm/transcription.mei. */
   readonly mei: string;
-  readonly mpm: string;
   /** ../mpm/work.json, parsed. */
   readonly work: unknown;
 }
@@ -52,8 +50,10 @@ function heardFor(remark: Remark, piece: Piece, following: boolean): { from: Tic
 }
 
 /** Whether a remark wrote articulations into the MPM. */
-const articulates = (written: Written | undefined, names: ReadonlyMap<string, string>): boolean =>
-  written?.ids.some((id) => names.get(id) === 'articulation') ?? false;
+const articulates = (
+  written: Written | undefined,
+  instructions: ReadonlyMap<string, GoverningInstruction>,
+): boolean => written?.ids.some((id) => instructions.get(id)?.kind === 'articulation') ?? false;
 
 /**
  * A remark with the notes of the roll it is about, and those played around them. An arrow goes from
@@ -82,7 +82,7 @@ function mark(
 export function assemble({ msm, mei, mpm, work }: Texts): Described {
   const piece = readPiece(msm, mei, work as WorkFile);
   const laid = lay(
-    perform(msm, mpm),
+    perform({ msm, mpm }),
     temposOf(mpm),
     piece.notes.map((note) => ({ id: note.id, date: note.date, ms: note.played.ms })),
     [...piece.dates, ...piece.beats],
@@ -104,9 +104,8 @@ export function assemble({ msm, mei, mpm, work }: Texts): Described {
   const said = remarked.corrections;
   const calls = callsOf(work);
   const ideas = remarked.ideas.map((remark) => placed(remark, calls, piece.dates, piece.end));
-  const names = elementNames(mpm);
-  const dated = elementDates(mpm);
-  const written = new Map(ideas.map((remark) => [remark.id, writtenBy(remark, calls, names, dated)]));
+  const instructions = instructionsOf(mpm);
+  const written = new Map(ideas.map((remark) => [remark.id, writtenBy(remark, calls, instructions)]));
   return {
     piece,
     laid,
@@ -134,7 +133,7 @@ export function assemble({ msm, mei, mpm, work }: Texts): Described {
         byId,
         remark.about.kind === 'piece'
           ? null
-          : heardFor(remark, piece, articulates(written.get(remark.id), names)),
+          : heardFor(remark, piece, articulates(written.get(remark.id), instructions)),
       ),
     ),
     written,

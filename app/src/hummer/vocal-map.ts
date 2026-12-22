@@ -7,7 +7,8 @@ import { PEDAL_DOWN } from '../shared/piano.ts';
 import type { Ms, Seconds, Ticks } from '../shared/units.ts';
 import type { Clock } from './clock.ts';
 import type { MelodyNote, VoiceNote } from './melody.ts';
-import type { DynamicsCurve, DynamicsRange, Note, PedalPoint } from './performance.ts';
+import type { ControlPoint, Note } from '../shared/performance.ts';
+import type { DynamicsCurve, DynamicsRange } from './performance.ts';
 import { presenceAt, surfacings } from './presence.ts';
 import type { HumStyle } from './style.ts';
 
@@ -175,7 +176,7 @@ function macroDynamics(dyn: DynamicsCurve): { times: Seconds[]; values: number[]
 
 export interface VocalMapInput {
   readonly notes: readonly Note[];
-  readonly sustain: readonly PedalPoint[];
+  readonly sustain: readonly ControlPoint[];
   readonly melody: readonly MelodyNote[];
   readonly voice: readonly VoiceNote[];
   readonly air: readonly Air[];

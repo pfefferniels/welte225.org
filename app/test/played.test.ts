@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { performMsmToData } from 'espressivo';
+import { TEMPO_MAP, type EnvironmentRecord, type MpmRecord } from 'espressivo';
+import { performScore, readPerformance } from '../src/shared/performance.ts';
+import { scoreNotes } from '../src/shared/score.ts';
+import { temposOf, tempoAt } from '../src/shared/tempo.ts';
 import { mix, RENDERED, voiceElaboration } from '../src/shared/mix.ts';
 import type { Emphasis } from '../src/shared/emphasis.ts';
 import { interp } from '../src/shared/math.ts';
@@ -17,7 +20,7 @@ import { PAD_MS } from '../src/shared/units.ts';
 import { emphasised } from '../src/worker/emphasis.ts';
 import { shapeOf } from '../src/shared/shape.ts';
 import { performPiano, pianoMpm } from '../src/worker/piano.ts';
-import { pictureOf, pictureTexts, tempoAt, tempoClock } from '../src/worker/played.ts';
+import { pictureOf, pictureTexts, tempoClock } from '../src/worker/played.ts';
 import { hum, performDynamics, performNotes, voiceMpm } from '../src/worker/prepare.ts';
 import { humAt, loadHumData, loadMaterials, loadReduction, loadScore, ROOT } from '../tools/node-support.ts';
 
@@ -61,12 +64,7 @@ function assertKeys(piano: readonly PictureNote[], keys: readonly Key[], what: s
 }
 
 describe('the picture of what is played', () => {
-  const written = new Map(
-    [...loadScore().msm.matchAll(/<note\b[^>]*>/g)].map(([tag]) => [
-      /\sxml:id="([^"]*)"/.exec(tag)?.[1] ?? '',
-      Number(/\sdate="([^"]*)"/.exec(tag)?.[1]),
-    ]),
-  );
+  const written = new Map(scoreNotes(loadScore().msm).map(({ id, date }) => [id, date]));
   const pictures = new Map<number, Picture>(
     ELABORATION.points.map((point) => [point, pictureOf(texts, point)]),
   );
@@ -264,12 +262,24 @@ describe('the picture of what is played', () => {
 describe('the picture’s tempo clock', () => {
   const { msm, mpm } = loadScore();
   const END = 92880;
-  /** An MPM with its tempo map and nothing else that moves a note. */
-  const tempoAlone = (text: string): string =>
-    text.replace(
-      /<(rubatoMap|asynchronyMap|articulationMap|ornamentationMap|metricalAccentuationMap|dynamicsMap|movementMap|imprecisionMap\.\w+)\b[^>]*(?:\/>|>[\s\S]*?<\/\1>)/g,
-      '',
-    );
+  /** An MPM with its tempo map and nothing else. */
+  const tempoAlone = (whole: MpmRecord): MpmRecord => {
+    const alone = <E extends EnvironmentRecord>(environment: E): E => ({
+      ...environment,
+      dated: environment.dated && {
+        ...environment.dated,
+        maps: environment.dated.maps.filter(({ localName }) => localName === TEMPO_MAP),
+      },
+    });
+    return {
+      ...whole,
+      performances: whole.performances.map((performance) => ({
+        ...performance,
+        global: performance.global && alone(performance.global),
+        parts: performance.parts.map(alone),
+      })),
+    };
+  };
 
   it('is espressivo’s own reckoning of the tempo: a score performed with it alone lies on it', () => {
     for (const [elaboration, emphasis] of [
@@ -279,14 +289,12 @@ describe('the picture’s tempo clock', () => {
     ] as const) {
       const picture = pictureOf(texts, elaboration, emphasis);
       const performed = pianoMpm(emphasised(mpm, emphasis), shapeOf({ elaboration }));
-      const alone = tempoAlone(performed);
-      assert.ok(!alone.includes('<rubato ') && alone.includes('<tempo '));
-      const notes = performMsmToData({ msm, mpm: alone }, { expandOrnaments: false }).parts.flatMap(
-        (part) => part.notes,
+      const { notes } = readPerformance(
+        performScore({ msm, mpm: tempoAlone(performed) }, { expandOrnaments: false }),
       );
       assert.equal(notes.length, 476);
       const at = tempoAt(performed);
-      for (const note of notes) assert.ok(Math.abs(note.milliseconds.date - at(note.date)) < 1e-6);
+      for (const note of notes) assert.ok(Math.abs(note.onMs - at(note.date)) < 1e-6);
       // and the clock has a point on every date a note of the picture is written on
       const dates = new Set(picture.clock.map(([date]) => date));
       const missing = picture.piano.filter((note) => !dates.has(note.date));
@@ -303,7 +311,7 @@ describe('the picture’s tempo clock', () => {
       assert.equal(clock.at(-1)?.[0], END);
       assert.ok(ascending(clock));
       const dates = new Set(clock.map(([date]) => date));
-      const tempi = [...mpm.matchAll(/<tempo\b[^>]*\sdate="([^"]*)"/g)].map((m) => Number(m[1]));
+      const tempi = temposOf(mpm).map(({ startDate }) => startDate);
       assert.equal(tempi.length, 59);
       assert.ok(tempi.filter((date) => !dates.has(date)).length <= 2);
       // as long as the piece is at the setting: the half notes gone through in 1:12, the piece in 2:44

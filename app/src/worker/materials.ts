@@ -1,6 +1,9 @@
 // What the piano plays and the voice follows at an elaboration (shared/shape.ts), made from the texts
 // once and when first needed: the reductions, the piece and its versions struck again, the melody.
+import type { MpmRecord, MsmRecord } from 'espressivo';
 import type { Reduction } from '../reduction/types.ts';
+import type { Score } from '../shared/documents.ts';
+import { lazy, memo } from '../shared/memo.ts';
 import {
   harmoniesStage,
   MELODY_OCTAVES,
@@ -11,18 +14,10 @@ import {
 import type { Ticks } from '../shared/units.ts';
 import { harmoniesScore } from './harmonies.ts';
 import type { PianoScore } from './piano.ts';
-import {
-  reductions,
-  sungReduction,
-  voiceScore,
-  type Reduced,
-  type ReductionScores,
-  type Reductions,
-  type Score,
-} from './reductions.ts';
+import { reductions, sungReduction, voiceScore, type Reduced, type Reductions } from './reductions.ts';
 import { gridRepeat, melodyLine, repeatedMpm, written } from './repeats.ts';
 
-/** The texts the materials are made from. */
+/** What the materials are made from: the piece and its MPM, and what goes with them. */
 export interface Sources extends Score {
   /** The reductions as written (MEI): in half notes, in quarter notes, the accompaniment. */
   readonly halves: string;
@@ -63,65 +58,41 @@ export interface Materials {
    * The same with another MPM (one with an emphasis brought out); what does not depend on the MPM
    * (the reductions' scores, the piece struck again, the melody) is shared.
    */
-  readonly withMpm: (mpm: string) => Materials;
+  readonly withMpm: (mpm: MpmRecord) => Materials;
 }
 
 /** The materials, each made when first asked for (converting the MEI and striking again take a while). */
 export function materials(sources: Sources): Materials {
-  let scores: ReductionScores | null = null;
-  const scoresOf = (): ReductionScores =>
-    (scores ??= {
-      halves: harmoniesScore(sources.halves),
-      quarters: harmoniesScore(sources.quarters),
-      accompaniment: harmoniesScore(sources.accompaniment),
-    });
+  const scores = lazy(() => ({
+    halves: harmoniesScore(sources.halves),
+    quarters: harmoniesScore(sources.quarters),
+    accompaniment: harmoniesScore(sources.accompaniment),
+  }));
   const top = new Set(sources.melody);
-  const struck = new Map<PieceVersion, string>();
-  const struckAgain = (version: Exclude<PieceVersion, 'piece'>): string => {
-    let msm = struck.get(version);
-    if (msm === undefined) {
-      const { unit, melody } = GRIDS[version];
-      msm = gridRepeat(sources.msm, unit, melody ? (id) => top.has(written(id)) : undefined);
-      struck.set(version, msm);
-    }
-    return msm;
-  };
-  let melody: { readonly bars: Reduction['bars']; readonly line: Reduction } | null = null;
-  const melodyOf = (bars: Reduction['bars']): Reduction => {
-    if (melody?.bars !== bars) melody = { bars, line: melodyLine(sources.msm, top, bars, MELODY_OCTAVES) };
-    return melody.line;
-  };
-  const withMpm = (mpm: string): Materials => {
-    let made: Reductions | null = null;
+  const struckAgain = memo((version: Exclude<PieceVersion, 'piece'>): MsmRecord => {
+    const { unit, melody } = GRIDS[version];
+    return gridRepeat(sources.msm, unit, melody ? (id) => top.has(written(id)) : undefined);
+  });
+  const melodyOver = memo((bars: Reduction['bars']) => melodyLine(sources.msm, top, bars, MELODY_OCTAVES));
+  const withMpm = (mpm: MpmRecord): Materials => {
     // an MPM other than the piece's own is one with instructions brought out
     const pedalled = mpm === sources.mpm ? PEDALLED.asItIs : PEDALLED.broughtOut;
-    const reductionsOf = (): Reductions => (made ??= reductions(scoresOf(), mpm, pedalled));
-    const whole: Score = mpm === sources.mpm ? sources : { msm: sources.msm, mpm };
-    const versions = new Map<PieceVersion, Score>();
-    const piece = (version: PieceVersion): Score => {
-      if (version === 'piece') return whole;
-      let score = versions.get(version);
-      if (!score) {
-        const msm = struckAgain(version);
-        score = { msm, mpm: repeatedMpm(mpm, msm) };
-        versions.set(version, score);
-      }
-      return score;
-    };
+    const reductionsOf = lazy(() => reductions(scores(), mpm, pedalled));
+    const piece = memo((version: PieceVersion): Score => {
+      if (version === 'piece') return { msm: sources.msm, mpm };
+      const msm = struckAgain(version);
+      return { msm, mpm: repeatedMpm(mpm, msm) };
+    });
     return {
       reductions: reductionsOf,
       piece,
       pianoScore: (elaboration) => {
-        const harmonies = reductionsOf().reduced(harmoniesStage(elaboration));
-        const played = piece(pieceVersion(elaboration));
-        return {
-          score: { msm: played.msm, mpm: played.mpm, harmonies: harmonies.msm, harmoniesMpm: harmonies.mpm },
-          rolls: harmonies.rolls,
-        };
+        const { rolls, ...harmonies } = reductionsOf().reduced(harmoniesStage(elaboration));
+        return { score: { piece: piece(pieceVersion(elaboration)), harmonies }, rolls };
       },
-      voiceScore: (elaboration) => voiceScore(voiceFollows(elaboration), whole, reductionsOf),
+      voiceScore: (elaboration) => voiceScore(voiceFollows(elaboration), piece('piece'), reductionsOf),
       sung: (elaboration, melodic) =>
-        sungReduction(voiceFollows(elaboration), melodic, reductionsOf, () => melodyOf(melodic.bars)),
+        sungReduction(voiceFollows(elaboration), melodic, reductionsOf, () => melodyOver(melodic.bars)),
       withMpm,
     };
   };

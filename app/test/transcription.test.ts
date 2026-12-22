@@ -13,10 +13,11 @@ import {
   type Correction,
   type Roll,
 } from '../src/shared/transcription.ts';
-import { ROOT } from '../tools/node-support.ts';
+import { loadScore, ROOT } from '../tools/node-support.ts';
 
 const file = (name: string): string => readFileSync(join(ROOT, '../mpm', name), 'utf8');
-const [mei, msm] = [file('transcription.mei'), file('score.msm')];
+const mei = file('transcription.mei');
+const { msm } = loadScore();
 const work = JSON.parse(file('work.json')) as { provenance: Correction[] };
 
 describe('roll', () => {

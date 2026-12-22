@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { DOMParser } from '@xmldom/xmldom';
 import { assemble } from '../src/page/assemble.ts';
 import { aside, within } from '../src/page/aside.ts';
 import { panelBeside } from '../src/page/places.ts';
@@ -15,8 +14,8 @@ import type { Marked } from '../src/page/types.ts';
 import type { Place } from '../src/page/words.ts';
 import { SWELL, swellAt, WORDS } from '../src/page/words-text.ts';
 import { INSTRUCTION_KINDS, readInstructions } from '../src/shared/instructions.ts';
-import { mpmElements } from '../src/shared/mpm.ts';
-import { ROOT } from '../tools/node-support.ts';
+import { instructionsOf } from '../src/shared/documents.ts';
+import { loadScore, ROOT } from '../tools/node-support.ts';
 
 describe('a reach', () => {
   const right = { ms: 1000, msEnd: 1400 };
@@ -174,19 +173,19 @@ describe('the ideas’ words as the piece is played exaggerated', () => {
 
 describe('the chosen idea’s panel line', () => {
   const file = (path: string): string => readFileSync(join(ROOT, '..', path), 'utf8');
-  const mpm = file('mpm/performance.mpm');
+  const { msm, mpm } = loadScore();
   const work = JSON.parse(file('mpm/work.json')) as { provenance: unknown[] };
   const described = assemble({
-    msm: file('mpm/score.msm'),
+    msm,
     mei: file('mpm/transcription.mei'),
     mpm,
     work,
   });
-  const elements = mpmElements(new DOMParser().parseFromString(mpm, 'application/xml'));
+  const written = instructionsOf(mpm);
   // each call read by itself, as main.ts does
   const instructions = new Map(
     work.provenance
-      .flatMap((call) => readInstructions({ provenance: [call] }, (id) => elements.get(id)))
+      .flatMap((call) => readInstructions({ provenance: [call] }, written))
       .map((instruction) => [instruction.id, instruction]),
   );
   const { bars } = described.piece;

@@ -1,10 +1,13 @@
 // The MPM's rendering laid on the recording's clock. espressivo performs the MPM on its own clock,
-// starting at zero; the rendering is re-anchored at every <tempo> on the chord where that tempo
+// starting at zero; the rendering is re-anchored at every tempo on the chord where that tempo
 // starts, as MPM Desk's chain does, so one stretch's timing error does not carry into the next.
-import { computeMillisecondsAt, performMsmToData } from 'espressivo';
+import { millisecondsAt, scanl, type Tempo } from 'espressivo';
+import type { Score } from '../shared/documents.ts';
 import { groupBy } from '../shared/math.ts';
-import type { Tempo } from '../shared/mpm.ts';
+import { performScore, readPerformance } from '../shared/performance.ts';
+import { startsOf } from '../shared/tempo.ts';
 import { QUARTER, type Ms, type Ticks } from '../shared/units.ts';
+import { along } from './geometry.ts';
 
 /** A note as it sounds: struck, released, and how loud. */
 export interface Sounded {
@@ -36,51 +39,34 @@ export interface Performance {
 }
 
 /**
- * Runs `work` with the console silenced: espressivo logs every score part without an MPM part, and
- * the reconstruction's MPM is global, with no part for either hand.
- */
-export function quietly<T>(work: () => T): T {
-  const { log, warn, error } = console;
-  console.log = console.warn = console.error = (): void => undefined;
-  try {
-    return work();
-  } finally {
-    Object.assign(console, { log, warn, error });
-  }
-}
-
-/**
  * The MPM performed on the score, every note on its date. Grace notes, which the MPM holds as
  * ornaments, are not expanded: the roll draws them as recorded.
  */
-export function perform(msm: string, mpm: string): Performance {
-  const data = quietly(() => performMsmToData({ msm, mpm }, { expandOrnaments: false }));
-  const notes = new Map<string, Performed>();
-  // the renderer repeats each pedal move in every part, some several times
-  const pedals = new Map<string, PedalMove>();
-  for (const part of data.parts) {
-    for (const note of part.notes) {
-      if (note.id === null) continue;
-      notes.set(note.id, { on: note.milliseconds.date, off: note.milliseconds.end, velocity: note.velocity });
-    }
-    for (const stream of part.controlChanges) {
-      const kind = stream.controller;
-      if (kind !== 'sustain' && kind !== 'soft') continue;
-      for (const { date, milliseconds: ms, value } of stream.points)
-        pedals.set(`${kind} ${ms} ${value}`, { kind, date, ms, value });
-    }
-  }
-  return { notes, pedals: [...pedals.values()].sort((a, b) => a.ms - b.ms) };
+export function perform(score: Score): Performance {
+  const { notes, sustain, soft } = readPerformance(performScore(score, { expandOrnaments: false }));
+  const moves = [
+    ...sustain.map((move): PedalMove => ({ kind: 'sustain', ...move })),
+    ...soft.map((move): PedalMove => ({ kind: 'soft', ...move })),
+  ];
+  // espressivo repeats some moves
+  const once = new Map(moves.map((move) => [`${move.kind} ${move.ms} ${move.value}`, move]));
+  return {
+    notes: new Map(
+      notes
+        .filter(({ id }) => id !== '')
+        .map(({ id, onMs, endMs, velocity }) => [id, { on: onMs, off: endMs, velocity }]),
+    ),
+    pedals: [...once.values()].sort((a, b) => a.ms - b.ms),
+  };
 }
 
-/** The stretch a tempo governs, and where it lies on both clocks. */
+/** A tempo, and where the stretch it governs lies on both clocks. */
 export interface TempoSpan {
+  /** Up to where the next begins; the last, to the score's end. */
   readonly tempo: Tempo;
-  /** Where the next tempo starts; the score's end for the last. */
-  readonly until: Ticks;
-  /** Where the tempo map alone starts the segment, in rendering time. */
+  /** Where the tempo map alone starts the stretch, in rendering time. */
   readonly rendered: Ms;
-  /** The offset from rendering time to the recording's clock for the segment. */
+  /** The offset from rendering time to the recording's clock for the stretch. */
   readonly lead: Ms;
 }
 
@@ -111,25 +97,22 @@ export function placeTempos(
     });
   const chords = groupBy(recorded, (note) => note.date);
   const opening = Math.min(...recorded.map((note) => note.date));
-  let lead = mean(late(chords.get(opening) ?? [])) || 0;
-  let rendered = 0;
-  return tempos.map((tempo, i) => {
-    const until = tempos.at(i + 1)?.date ?? end;
-    const chord = late(chords.get(tempo.date) ?? []);
-    if (chord.length > 0) lead = mean(chord);
-    const segment = { tempo, until, rendered, lead };
-    rendered += computeMillisecondsAt(until, { ...tempo, endDate: until }, QUARTER);
-    return segment;
+  const closed = tempos.map((tempo, i) => (i === tempos.length - 1 ? { ...tempo, endDate: end } : tempo));
+  const starts = startsOf(closed, QUARTER);
+  const leads = scanl(closed, mean(late(chords.get(opening) ?? [])) || 0, (lead, { startDate }) => {
+    const chord = late(chords.get(startDate) ?? []);
+    return chord.length > 0 ? mean(chord) : lead;
   });
+  // the first lead is the one before any tempo
+  return closed.map((tempo, i) => ({ tempo, rendered: starts[i], lead: leads[i + 1] }));
 }
 
-/** The segment governing a date: the last starting at or before it; before all, the first. */
-export const governing = (segments: readonly TempoSpan[], date: Ticks): TempoSpan | undefined =>
-  segments.findLast((segment) => segment.tempo.date <= date) ?? segments.at(0);
+/** The span governing a date: the last starting at or before it; before all, the first. */
+export const governing = (spans: readonly TempoSpan[], date: Ticks): TempoSpan | undefined =>
+  spans.findLast((span) => span.tempo.startDate <= date) ?? spans.at(0);
 
 /** The rendering on the recording's clock. */
 export interface Laid {
-  readonly segments: readonly TempoSpan[];
   /** Every rendered note, by id. */
   readonly notes: ReadonlyMap<string, Sounded>;
   readonly pedals: readonly { readonly kind: PedalKind; readonly ms: Ms; readonly value: number }[];
@@ -151,8 +134,8 @@ export function lay(
   dates: readonly Ticks[],
   end: Ticks,
 ): Laid {
-  const segments = placeTempos(tempos, end, performance.notes, recorded);
-  const leadAt = (date: Ticks): Ms => governing(segments, date)?.lead ?? 0;
+  const spans = placeTempos(tempos, end, performance.notes, recorded);
+  const leadAt = (date: Ticks): Ms => governing(spans, date)?.lead ?? 0;
   const dateOf = new Map(recorded.map((note) => [note.id, note.date]));
   const notes = new Map<string, Sounded>();
   for (const [id, { on, off, velocity }] of performance.notes) {
@@ -165,39 +148,18 @@ export function lay(
     .map(({ kind, date, ms, value }) => ({ kind, ms: ms + leadAt(date), value }))
     .sort((a, b) => a.ms - b.ms);
 
-  const exact = (date: Ticks): Ms => {
-    const segment = governing(segments, date);
-    if (!segment) return date;
-    const { tempo, until, rendered, lead } = segment;
-    return lead + rendered + computeMillisecondsAt(date, { ...tempo, endDate: until }, QUARTER);
+  const msAt = (date: Ticks): Ms => {
+    const span = governing(spans, date);
+    return span ? span.lead + span.rendered + millisecondsAt(date, span.tempo, QUARTER) : date;
   };
   // the clock jumps where a tempo is re-anchored; the inverse keeps only forward steps, so a time
   // inside a jump maps to the tempo's own date
-  const grid = [...new Set([0, ...dates, ...tempos.map((tempo) => tempo.date), end])].sort((a, b) => a - b);
-  const table: { date: Ticks; ms: Ms }[] = [];
-  for (const date of grid) {
-    const ms = exact(date);
-    const last = table.at(-1);
-    if (!last || ms > last.ms) table.push({ date, ms });
+  const grid = [...new Set([0, ...dates, ...tempos.map((tempo) => tempo.startDate), end])];
+  const forward: { readonly date: Ticks; readonly ms: Ms }[] = [];
+  for (const date of grid.sort((a, b) => a - b)) {
+    const ms = msAt(date);
+    if (ms > (forward.at(-1)?.ms ?? -Infinity)) forward.push({ date, ms });
   }
-  const dateAt = (ms: Ms): Ticks => {
-    const first = table.at(0);
-    const last = table.at(-1);
-    if (!first || !last) return ms;
-    if (table.length === 1) return first.date;
-    let lo = 0;
-    let hi = table.length - 1;
-    if (ms <= first.ms) hi = 1;
-    else if (ms >= last.ms) lo = hi - 1;
-    else
-      while (hi - lo > 1) {
-        const mid = (lo + hi) >> 1;
-        if (table[mid].ms <= ms) lo = mid;
-        else hi = mid;
-      }
-    const a = table[lo];
-    const b = table[hi];
-    return a.date + ((ms - a.ms) / (b.ms - a.ms)) * (b.date - a.date);
-  };
-  return { segments, notes, pedals, msAt: exact, dateAt };
+  const [times, places] = [forward.map(({ ms }) => ms), forward.map(({ date }) => date)];
+  return { notes, pedals, msAt, dateAt: (ms) => along(times, places, ms) };
 }

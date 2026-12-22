@@ -4,11 +4,11 @@
 // line (line-levels.ts) and for the chosen idea (local.ts), a correction heard (audition.ts), the
 // panels (panels.ts), the pointer and the keys (input.ts), the fader (fader.ts, track.ts) and the
 // loading. It starts once the work file is read (start.ts).
+import { instructionsOf, mpmFrom, msmFrom, titleOf, type Score } from '../shared/documents.ts';
 import { element } from '../shared/dom.ts';
 import type { Emphasis } from '../shared/emphasis.ts';
 import { fetchedText } from '../shared/files.ts';
 import { readInstructions, type Instruction } from '../shared/instructions.ts';
-import { mpmElements, mpmTitle } from '../shared/mpm.ts';
 import { parseManifest } from '../shared/recordings.ts';
 import type { Ms } from '../shared/units.ts';
 import { assemble, type Described } from './assemble.ts';
@@ -86,7 +86,7 @@ wantMusicFont(() => {
 });
 let described: Described | null = null;
 /** Hands the score and the MPM to the player without sound once they are loaded. */
-let performable: (texts: { msm: string; mpm: string }) => void = () => undefined;
+let performable: (score: Score) => void = () => undefined;
 // with `?silent` nothing sounds and no worker is started (sound.ts)
 const player: PassagePlayer = new URLSearchParams(location.search).has('silent')
   ? silentPlayer(
@@ -489,9 +489,9 @@ window.addEventListener('hashchange', () => {
 
 async function load(): Promise<void> {
   const [msm, mei, mpm] = await Promise.all([
-    fetchedText('../mpm/score.msm'),
+    fetchedText('../mpm/score.msm').then(msmFrom),
     fetchedText('../mpm/transcription.mei'),
-    fetchedText('../mpm/performance.mpm'),
+    fetchedText('../mpm/performance.mpm').then(mpmFrom),
   ]);
   // read before the page started (start.ts)
   const work = workFile();
@@ -501,18 +501,17 @@ async function load(): Promise<void> {
   beneath.want(STOPS[stop].shows);
   performable({ msm, mpm });
 
-  const parsed = new DOMParser().parseFromString(mpm, 'application/xml');
-  const elements = mpmElements(parsed);
+  const written = instructionsOf(mpm);
   // each call read by itself: read together, of calls that replace one another only the last is kept
   const calls = (work as { provenance?: unknown }).provenance;
   instructions = new Map(
     (Array.isArray(calls) ? (calls as unknown[]) : [])
-      .flatMap((call) => readInstructions({ provenance: [call] }, (id) => elements.get(id)))
+      .flatMap((call) => readInstructions({ provenance: [call] }, written))
       .map((instruction) => [instruction.id, instruction]),
   );
 
   // the tab and the info card take the reconstruction's own title, from the MPM
-  const title = mpmTitle(parsed);
+  const title = titleOf(mpm);
   if (title) {
     document.title = title;
     ui.infoTitle.textContent = title;

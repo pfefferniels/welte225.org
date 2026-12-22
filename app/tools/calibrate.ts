@@ -16,7 +16,6 @@ import {
   ROOT,
   voicePerformance,
 } from './node-support.ts';
-import { readDynamics, readPerformance, repair } from '../src/hummer/performance.ts';
 import { Clock } from '../src/hummer/clock.ts';
 import { voiceStates } from '../src/worker/voice-states.ts';
 
@@ -33,26 +32,24 @@ const quantile = (values: readonly number[], q: number): number => {
 const engine = await loadEngine();
 const reduction = loadReduction();
 const style = loadStyle();
-const { performance: voiceData, dynamics, approximateness, range, turns } = voicePerformance();
+const { performance: performed, dynamics, approximateness, range, turns } = voicePerformance();
 let calibration: Calibration = loadCalibration();
 
 // the sung notes as the voice holds them, and the dynamics they should follow
-const { notes, sustain } = readPerformance(voiceData);
-repair(notes);
-const curve = readDynamics(dynamics);
+const { notes, sustain } = performed;
 const { melody, voice } = sungLine({
   reduction,
   notes,
   sustain,
   clock: new Clock(notes, sustain),
-  dynamics: curve,
+  dynamics,
   turns,
 });
 const pad = PAD_MS / 1000;
 
 for (let round = 1; round <= ROUNDS; round++) {
   const v = renderVoice({
-    performance: voiceData,
+    performance: performed,
     dynamics,
     reduction,
     style,
@@ -87,10 +84,10 @@ for (let round = 1; round <= ROUNDS; round++) {
     if (b - a < 0.01) return;
     const segment = Array.from(envelope.subarray(Math.floor(a * SAMPLE_RATE), Math.floor(b * SAMPLE_RATE)));
     const m = melody[k];
-    const offset = m.velocity - interp(m.onsetMs / 1000, curve.times, curve.values);
+    const offset = m.velocity - interp(m.onsetMs / 1000, dynamics.times, dynamics.values);
     const want: number[] = [];
     for (let t = note.on + 0.3 * d; t < note.off - 0.15 * d; t += d / 20)
-      want.push(40 * Math.log10(Math.max(1, interp(t, curve.times, curve.values) + offset) / 127));
+      want.push(40 * Math.log10(Math.max(1, interp(t, dynamics.times, dynamics.values) + offset) / 127));
     errors.set(m.id, quantile(want, 0.8) - 20 * Math.log10(quantile(segment, 0.8)));
   });
   const all = [...errors.values()];

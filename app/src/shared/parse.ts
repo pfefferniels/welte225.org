@@ -5,12 +5,6 @@
 export const attribute = (tag: string, name: string): string | null =>
   new RegExp(`(?:^|\\s)${name.replace('.', '\\.')}="([^"]*)"`).exec(tag)?.[1] ?? null;
 
-/** An attribute of an XML start tag as a number; undefined where it has none or it is no number. */
-export function numberAttribute(tag: string, name: string): number | undefined {
-  const value = attribute(tag, name);
-  return value === null || value === '' || !Number.isFinite(Number(value)) ? undefined : Number(value);
-}
-
 /** The number in an MEI element's `<extData type="…">`; NaN where it has none. */
 export const extData = (body: string, type: string): number =>
   parseFloat(new RegExp(`<extData type="${type}">([^<]*)<`).exec(body)?.[1] ?? 'NaN');

@@ -1,10 +1,12 @@
 // The worker (worker.js): a voice worker prepares settings and renders them chunk by chunk with
 // VocalTractLab, beside others (shared/protocol.ts). Any worker also performs the notes, makes pictures
 // of what is played and draws spectrograms of sound it is handed, loading only what each needs.
+import type { MpmRecord } from 'espressivo';
 import { parseCalibration, parseHumStyle } from '../hummer/data.ts';
 import { voiceStyle } from '../hummer/style.ts';
-import { dynamicsRange, readDynamics, turningPoints } from '../hummer/index.ts';
+import { dynamicsRange, turningPoints } from '../hummer/index.ts';
 import { chunkOrder } from '../shared/chunks.ts';
+import { mpmFrom, msmFrom, type Score } from '../shared/documents.ts';
 import { emphasisKey } from '../shared/emphasis.ts';
 import { fetched, fetchedText, messageOf } from '../shared/files.ts';
 import {
@@ -53,7 +55,6 @@ import {
   type Piano,
 } from './prepare.ts';
 import { makeSpectrogram, type SpectrogramColumns } from './spectrogram.ts';
-import type { Score } from './reductions.ts';
 import { maxStatesOf, scoreStates } from './voice-states.ts';
 
 interface WorkerScope {
@@ -75,18 +76,10 @@ const post = (message: FromWorker, transfer: Transferable[] = []): void => {
 const now = (): number => performance.now();
 const nothing = (): void => undefined;
 
-// espressivo reports each part of the score that has no MPM part of its own, at every performance;
-// the reconstruction's MPM is global, so that is both hands, every time
-const report = console.error.bind(console);
-console.error = (...said: unknown[]): void => {
-  if (typeof said[0] === 'string' && said[0].startsWith('No MPM part found')) return;
-  report(...said);
-};
-
 /** The scores and the data: what the performances and the hummer are made from. */
 interface Texts extends HumData {
   /** The reconstruction's MPM as it is: what a setting's instructions are brought out of. */
-  readonly mpm: string;
+  readonly mpm: MpmRecord;
   /** What the piano plays and the voice follows, of the MPM as it is. */
   readonly materials: Materials;
 }
@@ -141,7 +134,7 @@ let score: Promise<Score> | null = null;
 /** The piece and the reconstruction's MPM, loaded once. */
 function loadScore(): Promise<Score> {
   score ??= Promise.all([fetchedText('../mpm/score.msm'), fetchedText('../mpm/performance.mpm')]).then(
-    ([msm, mpm]) => ({ msm, mpm }),
+    ([msm, mpm]) => ({ msm: msmFrom(msm), mpm: mpmFrom(mpm) }),
   );
   return score;
 }
@@ -381,7 +374,7 @@ async function work(message: Task, box: Help, reply: MessagePort | undefined): P
       } else {
         const score = voiceScoreAt(texts, message.setting);
         const mpm = voiceMpm(score, shapeOf(message.setting));
-        const curve = readDynamics(performDynamics(score, mpm));
+        const curve = performDynamics(score, mpm);
         reply?.postMessage({ type: 'dynamics', id, curve, ms: now() - t } satisfies BetweenWorkers);
       }
       return;
