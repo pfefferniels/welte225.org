@@ -2,7 +2,7 @@
 // gestural scores, VocalTractLab their tract states (voice-states.ts); with the piano's parts that is
 // a level, which chunks are rendered from. The steps are apart so that workers can share them out,
 // and the tools take the same steps.
-import type { MpmRecord } from 'espressivo';
+import type { MpmRead } from 'espressivo';
 import {
   readDynamics,
   renderVoice,
@@ -42,17 +42,17 @@ export interface VoicePerformance {
 }
 
 /** The MPM as the voice performs it: exaggerated as the piano's in timing, its own way otherwise, and as fast. */
-export const voiceMpm = ({ mpm }: Score, shape: Shape): MpmRecord =>
+export const voiceMpm = ({ mpm }: Score, shape: Shape): MpmRead =>
   atTempo(exaggerated(mpm, voiceFactors(shape.pianoExaggeration, shape.voiceExaggeration)), shape.tempo);
 
 /** The voice's performance of what it follows, struck as inexactly as the piano's. */
-export function performNotes({ msm }: Score, mpm: MpmRecord, shape: Shape): Performance {
+export function performNotes({ msm }: Score, mpm: MpmRead, shape: Shape): Performance {
   const performance = readPerformance(performScore({ msm, mpm }));
   return { ...performance, notes: imprecise(performance.notes, shape) };
 }
 
 /** The dynamics of the same: independent of `performNotes`, so another worker may make them. */
-export const performDynamics = ({ msm }: Score, mpm: MpmRecord): DynamicsCurve =>
+export const performDynamics = ({ msm }: Score, mpm: MpmRead): DynamicsCurve =>
   readDynamics(performScore({ msm, mpm: withSubNoteDynamics(mpm) }));
 
 /** Both, of what the voice follows in a shape. */

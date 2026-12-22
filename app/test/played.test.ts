@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { TEMPO_MAP, type EnvironmentRecord, type MpmRecord } from 'espressivo';
+import { TEMPO_MAP, type EnvironmentRecord, type MpmRead } from 'espressivo';
+import { revised } from '../src/shared/documents.ts';
 import { performScore, readPerformance } from '../src/shared/performance.ts';
 import { scoreNotes } from '../src/shared/score.ts';
 import { temposOf, tempoAt } from '../src/shared/tempo.ts';
@@ -263,7 +264,7 @@ describe('the picture’s tempo clock', () => {
   const { msm, mpm } = loadScore();
   const END = 92880;
   /** An MPM with its tempo map and nothing else. */
-  const tempoAlone = (whole: MpmRecord): MpmRecord => {
+  const tempoAlone = (whole: MpmRead): MpmRead => {
     const alone = <E extends EnvironmentRecord>(environment: E): E => ({
       ...environment,
       dated: environment.dated && {
@@ -271,14 +272,14 @@ describe('the picture’s tempo clock', () => {
         maps: environment.dated.maps.filter(({ localName }) => localName === TEMPO_MAP),
       },
     });
-    return {
-      ...whole,
-      performances: whole.performances.map((performance) => ({
+    return revised(whole, (record) => ({
+      ...record,
+      performances: record.performances.map((performance) => ({
         ...performance,
         global: performance.global && alone(performance.global),
         parts: performance.parts.map(alone),
       })),
-    };
+    }));
   };
 
   it('is espressivo’s own reckoning of the tempo: a score performed with it alone lies on it', () => {

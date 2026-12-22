@@ -7,6 +7,7 @@ import {
   renderedPerformancesOf,
   type EnvironmentRecord,
   type InstructionRecord,
+  type MpmRead,
   type MpmRecord,
   type MsmRecord,
   type NamedDefRecord,
@@ -18,7 +19,7 @@ import {
 /** A score and the MPM it is performed with. */
 export interface Score {
   readonly msm: MsmRecord;
-  readonly mpm: MpmRecord;
+  readonly mpm: MpmRead;
 }
 
 export class DocumentError extends Error {
@@ -31,22 +32,32 @@ export function must<T>(result: Result<T, unknown>): T {
   throw new DocumentError(JSON.stringify(result.error));
 }
 
-/** The document an MPM text is; a DocumentError where it is none. */
-export const mpmFrom = (text: string): MpmRecord => must(readMpm(text)).record;
+/** The document an MPM text is, with the layout espressivo transforms it through; a DocumentError where it is none. */
+export const mpmFrom = (text: string): MpmRead => must(readMpm(text));
+
+/**
+ * The MPM with its record as `change` makes it.
+ *
+ * Precondition: no `ref` occurs twice in what `change` makes; a node it adds or copies has none.
+ */
+export const revised = ({ record, layout }: MpmRead, change: (record: MpmRecord) => MpmRecord): MpmRead => ({
+  record: change(record),
+  layout,
+});
 
 /** The document an MSM text is; a DocumentError where it is none. */
 export const msmFrom = (text: string): MsmRecord => must(readMsm(text)).record;
 
 /** The performance an MPM is performed by: its first. A DocumentError where it has none. */
-export function performanceOf(mpm: MpmRecord): PerformanceView {
-  const first = renderedPerformancesOf(mpm).at(0);
+export function performanceOf({ record }: MpmRead): PerformanceView {
+  const first = renderedPerformancesOf(record).at(0);
   if (!first) throw new DocumentError('the MPM has no performance');
   return first;
 }
 
 /** The MPM's title: the first of its metadata's comments that says something; null for none. */
-export const titleOf = ({ metadata }: MpmRecord): string | null =>
-  metadata?.children
+export const titleOf = ({ record }: MpmRead): string | null =>
+  record.metadata?.children
     .flatMap((child) => (child.kind === 'comment' ? [child.text.replace(/\s+/g, ' ').trim()] : []))
     .find((text) => text !== '') ?? null;
 
@@ -77,13 +88,13 @@ const idsWithin = (value: unknown): string[] =>
       );
 
 /** Every `xml:id` in the global instructions and definitions of an MPM's performance. */
-export function idsOf(mpm: MpmRecord): ReadonlySet<string> {
+export function idsOf(mpm: MpmRead): ReadonlySet<string> {
   const { maps, styleCollections } = performanceOf(mpm).global;
   return new Set(idsWithin([...maps.values(), ...styleCollections.values()]));
 }
 
 /** The global instructions of an MPM's performance that govern a dimension, by their `xml:id`. */
-export function instructionsOf(mpm: MpmRecord): ReadonlyMap<string, GoverningInstruction> {
+export function instructionsOf(mpm: MpmRead): ReadonlyMap<string, GoverningInstruction> {
   const entries = [...performanceOf(mpm).global.maps.values()].flatMap((map) => map.entries);
   return new Map(
     entries.filter(governs).flatMap((entry) => (entry.id === null ? [] : [[entry.id, entry] as const])),
@@ -94,11 +105,13 @@ export function instructionsOf(mpm: MpmRecord): ReadonlyMap<string, GoverningIns
 export const GLOBAL: Place = { performance: 0, environment: 'global' };
 
 /** The MPM with the definitions added to the first global style of this collection, which must be there. */
-export function withDefs(mpm: MpmRecord, collection: string, defs: readonly NamedDefRecord[]): MpmRecord {
+export function withDefs(mpm: MpmRead, collection: string, defs: readonly NamedDefRecord[]): MpmRead {
   if (defs.length === 0) return mpm;
   const style = performanceOf(mpm).global.styleCollections.get(collection)?.styleDefs.at(0)?.name;
   if (typeof style !== 'string') throw new DocumentError(`the MPM has no style in its ${collection}`);
-  return defs.reduce((made, def) => must(insertDef(made, GLOBAL, collection, style, def)), mpm);
+  return revised(mpm, (record) =>
+    defs.reduce((made, def) => must(insertDef(made, GLOBAL, collection, style, def)), record),
+  );
 }
 
 /**
@@ -107,10 +120,10 @@ export function withDefs(mpm: MpmRecord, collection: string, defs: readonly Name
  * Precondition: `change` keeps the entries in order of their dates.
  */
 export function withEntries(
-  mpm: MpmRecord,
+  mpm: MpmRead,
   mapName: string,
   change: (entries: readonly InstructionRecord[]) => readonly InstructionRecord[],
-): MpmRecord {
+): MpmRead {
   const changed = <E extends EnvironmentRecord>(environment: E): E =>
     environment.dated === null
       ? environment
@@ -123,12 +136,12 @@ export function withEntries(
             ),
           },
         };
-  return {
-    ...mpm,
-    performances: mpm.performances.map((performance) => ({
+  return revised(mpm, (record) => ({
+    ...record,
+    performances: record.performances.map((performance) => ({
       ...performance,
       global: performance.global && changed(performance.global),
       parts: performance.parts.map(changed),
     })),
-  };
+  }));
 }

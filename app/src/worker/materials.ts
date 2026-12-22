@@ -1,6 +1,6 @@
 // What the piano plays and the voice follows at an elaboration (shared/shape.ts), made from the texts
 // once and when first needed: the reductions, the piece and its versions struck again, the melody.
-import type { MpmRecord, MsmRecord } from 'espressivo';
+import type { MpmRead, MsmRecord } from 'espressivo';
 import type { Reduction } from '../reduction/types.ts';
 import type { Score } from '../shared/documents.ts';
 import { lazy, memo } from '../shared/memo.ts';
@@ -58,7 +58,7 @@ export interface Materials {
    * The same with another MPM (one with an emphasis brought out); what does not depend on the MPM
    * (the reductions' scores, the piece struck again, the melody) is shared.
    */
-  readonly withMpm: (mpm: MpmRecord) => Materials;
+  readonly withMpm: (mpm: MpmRead) => Materials;
 }
 
 /** The materials, each made when first asked for (converting the MEI and striking again take a while). */
@@ -74,7 +74,7 @@ export function materials(sources: Sources): Materials {
     return gridRepeat(sources.msm, unit, melody ? (id) => top.has(written(id)) : undefined);
   });
   const melodyOver = memo((bars: Reduction['bars']) => melodyLine(sources.msm, top, bars, MELODY_OCTAVES));
-  const withMpm = (mpm: MpmRecord): Materials => {
+  const withMpm = (mpm: MpmRead): Materials => {
     // an MPM other than the piece's own is one with instructions brought out
     const pedalled = mpm === sources.mpm ? PEDALLED.asItIs : PEDALLED.broughtOut;
     const reductionsOf = lazy(() => reductions(scores(), mpm, pedalled));

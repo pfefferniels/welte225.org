@@ -1,7 +1,7 @@
 // The worker (worker.js): a voice worker prepares settings and renders them chunk by chunk with
 // VocalTractLab, beside others (shared/protocol.ts). Any worker also performs the notes, makes pictures
 // of what is played and draws spectrograms of sound it is handed, loading only what each needs.
-import type { MpmRecord } from 'espressivo';
+import type { MpmRead } from 'espressivo';
 import { parseCalibration, parseHumStyle } from '../hummer/data.ts';
 import { voiceStyle } from '../hummer/style.ts';
 import { dynamicsRange, turningPoints } from '../hummer/index.ts';
@@ -79,7 +79,7 @@ const nothing = (): void => undefined;
 /** The scores and the data: what the performances and the hummer are made from. */
 interface Texts extends HumData {
   /** The reconstruction's MPM as it is: what a setting's instructions are brought out of. */
-  readonly mpm: MpmRecord;
+  readonly mpm: MpmRead;
   /** What the piano plays and the voice follows, of the MPM as it is. */
   readonly materials: Materials;
 }

@@ -5,14 +5,14 @@ import {
   scanl,
   TEMPO_MAP,
   tempoReadingsOf,
-  type MpmRecord,
+  type MpmRead,
   type Tempo,
 } from 'espressivo';
 import { performanceOf } from './documents.ts';
 import type { Ms, Ticks } from './units.ts';
 
 /** The MPM's global tempos in score order, each up to where the next begins. */
-export function temposOf(mpm: MpmRecord): Tempo[] {
+export function temposOf(mpm: MpmRead): Tempo[] {
   const { global } = performanceOf(mpm);
   const map = global.maps.get(TEMPO_MAP);
   return map ? tempoReadingsOf(map, global, global).filter((tempo) => tempo !== null) : [];
@@ -28,7 +28,7 @@ export function startsOf(tempos: readonly Tempo[], pulsesPerQuarter: number): re
 const DEFAULT_BPM = 100;
 
 /** When a score date comes by the MPM's tempo map alone, in ms from the beginning. */
-export function tempoAt(mpm: MpmRecord): (date: Ticks) => Ms {
+export function tempoAt(mpm: MpmRead): (date: Ticks) => Ms {
   const tempos = temposOf(mpm);
   const pulsesPerQuarter = pulsesPerQuarterOf(performanceOf(mpm).performance);
   if (tempos.length === 0) return (date) => (date * 60000) / (DEFAULT_BPM * pulsesPerQuarter);

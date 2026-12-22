@@ -3,18 +3,17 @@
 import {
   DYNAMICS_MAP,
   EXPRESSION_DIMENSIONS,
-  exaggerateMpm,
+  exaggerateMpmRecord,
   SelectionNotFoundError,
-  spotlightMpm,
+  spotlightMpmRecord,
   TEMPO_MAP,
   weightedFactors,
-  writeMpm,
   type ExaggerationFactors,
   type ExpressionDimension,
-  type MpmRecord,
+  type MpmRead,
   type TempoRecord,
 } from 'espressivo';
-import { mpmFrom, withEntries } from '../shared/documents.ts';
+import { withEntries } from '../shared/documents.ts';
 
 /** The dimensions that move notes in time, which the voice takes as far as the piano. */
 export const TIMING: ReadonlySet<ExpressionDimension> = new Set<ExpressionDimension>([
@@ -47,21 +46,18 @@ export const voiceFactors = (timing: number, level: number): ExaggerationFactors
  * The MPM exaggerated by the factors, each gesture around its own middle, or with the scope `global`
  * the performance's; itself without a factor.
  */
-// [knowledge] Written and read again although espressivo exaggerates and spotlights records too: at
-// 0d98267 that throws on a record with nodes added to it, such as the definitions of `bringOut`.
-// Reported to espressivo#28; the record forms can take over once it is fixed.
-export const exaggerated = (mpm: MpmRecord, factors: ExaggerationFactors, scope?: 'global'): MpmRecord =>
+export const exaggerated = (mpm: MpmRead, factors: ExaggerationFactors, scope?: 'global'): MpmRead =>
   Object.keys(factors).length === 0
     ? mpm
-    : mpmFrom(exaggerateMpm(writeMpm(mpm), { factors, ...(scope && { scope }) }).mpm);
+    : exaggerateMpmRecord(mpm, { factors, ...(scope && { scope }) }).mpm;
 
 /**
  * The dimensions the instructions of these ids govern; null where espressivo can bring out none of
  * them because one governs nothing, as a definition does.
  */
-export function governedBy(mpm: MpmRecord, ids: readonly string[]): readonly ExpressionDimension[] | null {
+export function governedBy(mpm: MpmRead, ids: readonly string[]): readonly ExpressionDimension[] | null {
   try {
-    return spotlightMpm(writeMpm(mpm), { ids, attenuation: 1 }).spared;
+    return spotlightMpmRecord(mpm, { ids, attenuation: 1 }).spared;
   } catch (error) {
     if (error instanceof SelectionNotFoundError) return null;
     throw error;
@@ -75,7 +71,7 @@ const scaled = (level: TempoRecord['bpm'], factor: number): TempoRecord['bpm'] =
  * The MPM with every tempo ×`factor`. What is counted in ticks goes by as much sooner; what the MPM
  * gives in milliseconds stays as long.
  */
-export const atTempo = (mpm: MpmRecord, factor: number): MpmRecord =>
+export const atTempo = (mpm: MpmRead, factor: number): MpmRead =>
   factor === 1
     ? mpm
     : withEntries(mpm, TEMPO_MAP, (entries) =>
@@ -91,7 +87,7 @@ export const atTempo = (mpm: MpmRecord, factor: number): MpmRecord =>
       );
 
 /** The MPM with its dynamics rendered within notes too, for the voice's effort curve. */
-export const withSubNoteDynamics = (mpm: MpmRecord): MpmRecord =>
+export const withSubNoteDynamics = (mpm: MpmRead): MpmRead =>
   withEntries(mpm, DYNAMICS_MAP, (entries) =>
     entries.map((entry) => (entry.kind === 'dynamics' ? { ...entry, subNoteDynamics: true } : entry)),
   );

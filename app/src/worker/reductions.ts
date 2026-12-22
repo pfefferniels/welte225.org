@@ -10,12 +10,12 @@ import {
   withNext,
   withoutMaps,
   type InstructionRecord,
-  type MpmRecord,
+  type MpmRead,
   type MsmRecord,
   type OrnamentRecord,
 } from 'espressivo';
 import type { Reduction, SungNote } from '../reduction/types.ts';
-import { performanceOf, withEntries, type Score } from '../shared/documents.ts';
+import { performanceOf, revised, withEntries, type Score } from '../shared/documents.ts';
 import { groupBy } from '../shared/math.ts';
 import { memo } from '../shared/memo.ts';
 import type { Roll } from '../shared/protocol.ts';
@@ -134,6 +134,7 @@ function arpeggiosIn(entries: readonly InstructionRecord[]): Map<Ticks, Ornament
 const movedTo = (arpeggio: OrnamentRecord, date: Ticks): OrnamentRecord => ({
   ...arpeggio,
   ref: null,
+  notes: arpeggio.notes.map((note) => ({ ...note, ref: null })),
   date,
   id: arpeggio.id === null ? null : `${arpeggio.id}-at-${date}`,
   noteOrder:
@@ -148,10 +149,10 @@ const movedTo = (arpeggio: OrnamentRecord, date: Ticks): OrnamentRecord => ({
  * place in the piece). With it, where each chord is rolled and as which arpeggio.
  */
 export function reductionMpm(
-  mpm: MpmRecord,
+  mpm: MpmRead,
   strikes: ReadonlyMap<Ticks, Ticks>,
   pedalled = false,
-): { readonly mpm: MpmRecord; readonly rolls: readonly Roll[] } {
+): { readonly mpm: MpmRead; readonly rolls: readonly Roll[] } {
   const arpeggios = arpeggiosIn(performanceOf(mpm).global.maps.get(ORNAMENTATION_MAP)?.entries ?? []);
   const moved = [...strikes]
     .toSorted(([a], [b]) => a - b)
@@ -161,7 +162,7 @@ export function reductionMpm(
     });
   return {
     mpm: withEntries(
-      withoutMaps(mpm, pedalled ? LEFT_OUT : [...LEFT_OUT, MOVEMENT_MAP]),
+      revised(mpm, (record) => withoutMaps(record, pedalled ? LEFT_OUT : [...LEFT_OUT, MOVEMENT_MAP])),
       ORNAMENTATION_MAP,
       (entries) =>
         byDate([
@@ -256,7 +257,7 @@ interface Written {
  * `pedalled`: the accompaniment keeps the MPM's pedalling (the half notes and the quarters never do:
  * their chords are not where the piece's pedal changes).
  */
-export function reductions(scores: ReductionScores, mpm: MpmRecord, pedalled = false): Reductions {
+export function reductions(scores: ReductionScores, mpm: MpmRead, pedalled = false): Reductions {
   const chordsIn = memo((name: WrittenName) => chordsOf(scores[name]));
   const written = memo((name: WrittenName): Written => {
     const chords = chordsIn(name);

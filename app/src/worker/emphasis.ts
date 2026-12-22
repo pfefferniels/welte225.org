@@ -13,12 +13,13 @@ import {
   replaceInstruction,
   RUBATO_STYLE,
   insertDef,
+  writeMpm,
   type ExpressionDimension,
   type InstructionRecord,
-  type MpmRecord,
+  type MpmRead,
   type NamedDefRecord,
 } from 'espressivo';
-import { GLOBAL, idsOf, must, performanceOf } from '../shared/documents.ts';
+import { GLOBAL, idsOf, mpmFrom, must, performanceOf, revised } from '../shared/documents.ts';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
 import { exaggerated, factorsOf, governedBy, TIMING } from './levels.ts';
 
@@ -40,7 +41,7 @@ const NOTHING = 1e-3;
 export const VOICE_SHARE = 0.25;
 
 export interface BroughtOut {
-  readonly mpm: MpmRecord;
+  readonly mpm: MpmRead;
   /**
    * The instructions named that the MPM has, with the grace notes of the arpeggios among them; none
    * where it is left as it is.
@@ -55,7 +56,7 @@ export interface BroughtOut {
  * does not have are left out, and all of them where one governs nothing (`governedBy`). The
  * dimensions that do not move notes in time are exaggerated by the base to the power `own`.
  */
-export function bringOut(mpm: MpmRecord, asked: Emphasis | undefined, own = 1): BroughtOut {
+export function bringOut(mpm: MpmRead, asked: Emphasis | undefined, own = 1): BroughtOut {
   const emphasis = emphasisOf(asked);
   if (!emphasis) return { mpm, present: [], spared: [] };
   const { base = 1, attenuation } = emphasis;
@@ -77,7 +78,9 @@ export function bringOut(mpm: MpmRecord, asked: Emphasis | undefined, own = 1): 
   const held = Math.max(attenuation, NOTHING);
   const isHeld = (dimension: ExpressionDimension): boolean =>
     !spared.includes(dimension) || (dimension === 'ornamentDynamics' && !spared.includes('dynamics'));
-  const separate = withOwnDefinitions(mpm, present);
+  // Written and read once here, the definitions added are not laid out anew by each exaggeration.
+  const { record, layout } = withOwnDefinitions(mpm, present);
+  const separate = mpmFrom(writeMpm(record, layout));
   const brought = exaggerated(
     separate,
     factorsOf((dimension) => (isHeld(dimension) ? held : baseOf(dimension))),
@@ -98,7 +101,7 @@ export function bringOut(mpm: MpmRecord, asked: Emphasis | undefined, own = 1): 
 // [knowledge] A grace note before a rolled chord is the roll's first note, which the transcription
 // sets apart on the chord's date: held back while the arpeggio is brought out, it would land on that
 // date, after the roll.
-function withGraces(mpm: MpmRecord, ids: readonly string[]): readonly string[] {
+function withGraces(mpm: MpmRead, ids: readonly string[]): readonly string[] {
   const named = new Set(ids);
   const ornaments = (performanceOf(mpm).global.maps.get(ORNAMENTATION_MAP)?.entries ?? []).flatMap((entry) =>
     entry.kind === 'ornament' && entry.id !== null
@@ -146,21 +149,21 @@ function referringTo(instruction: InstructionRecord, name: string): InstructionR
   }
 }
 
-/** A copy of a definition under another name, without the ids that are the definition's alone. */
+/** A copy of a definition under another name, a node of its own: without the original's ids and refs. */
 function copyOf(def: NamedDefRecord, name: string): NamedDefRecord {
-  const unnamed = <T extends object>(node: T): T => ({ ...node, id: null });
+  const anew = <T extends object>(node: T): T => ({ ...node, ref: null, id: null });
   switch (def.kind) {
     case 'accentuationPatternDef':
-      return { ...unnamed(def), name, accentuations: def.accentuations.map(unnamed) };
+      return { ...anew(def), name, accentuations: def.accentuations.map(anew) };
     case 'ornamentDef':
       return {
-        ...unnamed(def),
+        ...anew(def),
         name,
-        temporalSpreads: def.temporalSpreads.map(unnamed),
-        dynamicsGradients: def.dynamicsGradients.map(unnamed),
+        temporalSpreads: def.temporalSpreads.map(anew),
+        dynamicsGradients: def.dynamicsGradients.map(anew),
       };
     default:
-      return { ...def, name };
+      return { ...def, ref: null, name };
   }
 }
 
@@ -175,7 +178,7 @@ const isNamed = (def: { readonly kind: string }, name: string): def is Definitio
   def.kind !== 'unmodelled' && 'name' in def && def.name === name;
 
 /** The definition an instruction refers to; null where it refers to none the MPM has. */
-function definitionOf(mpm: MpmRecord, instruction: InstructionRecord): Definition | null {
+function definitionOf(mpm: MpmRead, instruction: InstructionRecord): Definition | null {
   const reference = referenceOf(instruction);
   if (reference === null) return null;
   const { collection, name } = reference;
@@ -193,32 +196,36 @@ function definitionOf(mpm: MpmRecord, instruction: InstructionRecord): Definitio
  * The MPM with a definition of its own for each instruction named that refers to one, a copy beside
  * the one it shares, so that what is exaggerated of it is its alone. O(ids × MPM).
  */
-const withOwnDefinitions = (mpm: MpmRecord, ids: readonly string[]): MpmRecord =>
+const withOwnDefinitions = (mpm: MpmRead, ids: readonly string[]): MpmRead =>
   ids.reduce((made, id) => {
-    const { instruction } = must(findInstruction(made, id));
+    const { instruction } = must(findInstruction(made.record, id));
     const shared = definitionOf(made, instruction);
     if (shared === null) return made;
     const own = `${shared.def.name}.${id}`;
-    const added = must(insertDef(made, GLOBAL, shared.collection, shared.style, copyOf(shared.def, own)));
-    return must(replaceInstruction(added, id, referringTo(instruction, own)));
+    return revised(made, (record) => {
+      const added = must(insertDef(record, GLOBAL, shared.collection, shared.style, copyOf(shared.def, own)));
+      return must(replaceInstruction(added, id, referringTo(instruction, own)));
+    });
   }, mpm);
 
 /**
  * `into` with the named instructions, and the definitions of their own, as `from` has them. Both are
  * of one MPM `withOwnDefinitions`. O(ids × MPM).
  */
-const withInstructionsOf = (into: MpmRecord, from: MpmRecord, ids: readonly string[]): MpmRecord =>
+const withInstructionsOf = (into: MpmRead, from: MpmRead, ids: readonly string[]): MpmRead =>
   ids.reduce((made, id) => {
-    const { instruction } = must(findInstruction(from, id));
-    const replaced = must(replaceInstruction(made, id, instruction));
+    const { instruction } = must(findInstruction(from.record, id));
     const own = definitionOf(from, instruction);
-    return own === null
-      ? replaced
-      : must(replaceDef(replaced, GLOBAL, own.collection, own.style, own.def.name, own.def));
+    return revised(made, (record) => {
+      const replaced = must(replaceInstruction(record, id, instruction));
+      return own === null
+        ? replaced
+        : must(replaceDef(replaced, GLOBAL, own.collection, own.style, own.def.name, own.def));
+    });
   }, into);
 
 /** The MPM with an emphasis brought out; itself without one. */
-export const emphasised = (mpm: MpmRecord, emphasis: Emphasis | undefined): MpmRecord =>
+export const emphasised = (mpm: MpmRead, emphasis: Emphasis | undefined): MpmRead =>
   bringOut(mpm, emphasis).mpm;
 
 /**
@@ -228,5 +235,5 @@ export const emphasised = (mpm: MpmRecord, emphasis: Emphasis | undefined): MpmR
 export const voiceOwn = (emphasis: Emphasis | undefined): boolean => (emphasisOf(emphasis)?.base ?? 1) > 1;
 
 /** The MPM the voice follows with an emphasis brought out: timed as the piano's, exaggerated only `VOICE_SHARE` as far otherwise. */
-export const voiceEmphasised = (mpm: MpmRecord, emphasis: Emphasis | undefined): MpmRecord =>
+export const voiceEmphasised = (mpm: MpmRead, emphasis: Emphasis | undefined): MpmRead =>
   bringOut(mpm, emphasis, voiceOwn(emphasis) ? VOICE_SHARE : 1).mpm;

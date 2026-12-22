@@ -1,7 +1,7 @@
 // What is played at a setting, note by note (shared/played.ts), made as a worker prepares the setting
 // (the same scores, performances and sung line) but short of the voice's gestures and sound. It needs
 // no worker: a page may call `pictureOf` on its own thread.
-import { pairwise, type MpmRecord } from 'espressivo';
+import { pairwise, type MpmRead } from 'espressivo';
 import { Clock, effortOf, presenceAt, sungLine, turningPoints, type DynamicsCurve } from '../hummer/index.ts';
 import type { Reduction } from '../reduction/types.ts';
 import { emphasisOf, type Emphasis } from '../shared/emphasis.ts';
@@ -25,7 +25,7 @@ export interface PictureTexts {
   /** The materials of the MPM as it is. */
   readonly materials: Materials;
   /** The reconstruction's MPM as it is. */
-  readonly mpm: MpmRecord;
+  readonly mpm: MpmRead;
   /** What is hummed (reduction/reduction.mei, read). */
   readonly melodic: Reduction;
 }
@@ -77,7 +77,7 @@ function bends(at: (date: Ticks) => Ms, from: ClockPoint, to: ClockPoint): Clock
  * An MPM's tempo clock (`Picture.clock`) from `first` to `last`, with a point on each of `dates`, and
  * no point that does not come after the one before it.
  */
-export function tempoClock(mpm: MpmRecord, first: Ticks, last: Ticks, dates: Iterable<Ticks>): PictureClock {
+export function tempoClock(mpm: MpmRead, first: Ticks, last: Ticks, dates: Iterable<Ticks>): PictureClock {
   const at = tempoAt(mpm);
   const steps = Array.from(
     { length: Math.ceil((last - first) / CLOCK_STEP) },
@@ -154,7 +154,7 @@ function voiceNotes(
   sung: Reduction,
   { performance, dynamics }: VoicePerformance,
   clock: Clock,
-  mpm: MpmRecord,
+  mpm: MpmRead,
   shape: Shape,
 ): PictureVoice[] {
   const { melody, voice, heard } = sungLine({

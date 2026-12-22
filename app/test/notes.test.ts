@@ -2,7 +2,7 @@
 // it is let go, and at other times with a tempo brought out.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { MpmRecord } from 'espressivo';
+import type { MpmRead } from 'espressivo';
 import { scoreNotes } from '../src/shared/score.ts';
 import { emphasised } from '../src/worker/emphasis.ts';
 import { performedNotes } from '../src/worker/notes.ts';
@@ -68,7 +68,7 @@ describe('the piece performed note by note', () => {
   it('plays an arpeggio brought out, the loudness held back, with every note of it heard', () => {
     // the chord of bar 2 rolls up a swell of 40 steps of velocity, from 35 to 75
     const chord = ['nh71je6', 'ntu78d0', 'n162mama'];
-    const velocities = (mpm: MpmRecord): number[] => {
+    const velocities = (mpm: MpmRead): number[] => {
       const notes = new Map(performedNotes({ msm: score.msm, mpm }));
       return chord.map((id) => notes.get(id)?.velocity ?? NaN);
     };

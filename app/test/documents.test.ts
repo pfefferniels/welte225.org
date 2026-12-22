@@ -32,7 +32,7 @@ describe('a document', () => {
   });
   it('is read again as it was written', () => {
     const { mpm } = loadScore();
-    assert.deepEqual(mpmFrom(writeMpm(mpm)), mpm);
+    assert.deepEqual(mpmFrom(writeMpm(mpm.record, mpm.layout)), mpm);
   });
   it('has a performance, or is refused', () => {
     assert.equal(performanceOf(small).global.maps.size, 2);

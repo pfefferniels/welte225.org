@@ -2,7 +2,7 @@
 // recordings are rendered from; and as performed at an elaboration.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ORNAMENTATION_MAP, type MpmRecord } from 'espressivo';
+import { ORNAMENTATION_MAP, type MpmRead } from 'espressivo';
 import { fingerprint, heldNotes, midiEvents, type PianoPart } from '../src/shared/piano.ts';
 import type { Note } from '../src/shared/performance.ts';
 import { scoreNotes } from '../src/shared/score.ts';
@@ -179,7 +179,7 @@ describe('a note struck again', async () => {
     const { msm, mpm: whole } = loadMaterials().piece('piece on sixteenths');
     // exaggerated as the ideas have it, where the rolls of bars 3 and 4 strike the melody late
     const shape = { ...shapeAt(at), pianoExaggeration: 1.9 };
-    const strikes = (mpm: MpmRecord): Map<string, Note[]> => {
+    const strikes = (mpm: MpmRead): Map<string, Note[]> => {
       const by = new Map<string, Note[]>();
       for (const note of performedParts({ piece: { msm, mpm }, harmonies }, shape).piece().notes) {
         const id = note.id.replace(/-r\d+$/, '');

@@ -5,7 +5,7 @@ import {
   dynamicsReadingsOf,
   isConstantDynamics,
   type Dynamics,
-  type MpmRecord,
+  type MpmRead,
   type MsmRecord,
 } from 'espressivo';
 import { DocumentError, performanceOf } from '../shared/documents.ts';
@@ -37,7 +37,7 @@ export function readDynamics(performed: MsmRecord): DynamicsCurve {
   return { times: points.map(({ at }) => at), values: points.map(({ value }) => value) };
 }
 
-function dynamicsOf(mpm: MpmRecord): Dynamics[] {
+function dynamicsOf(mpm: MpmRead): Dynamics[] {
   const { global } = performanceOf(mpm);
   const map = global.maps.get(DYNAMICS_MAP);
   return map ? dynamicsReadingsOf(map, global, global).filter((dynamics) => dynamics !== null) : [];
@@ -50,14 +50,14 @@ interface Step {
   readonly to: number;
 }
 
-const dynamicsSteps = (mpm: MpmRecord): Step[] =>
+const dynamicsSteps = (mpm: MpmRead): Step[] =>
   dynamicsOf(mpm).map(({ startDate, volume, transitionTo }) => ({
     date: startDate,
     from: volume,
     to: transitionTo,
   }));
 
-const tempoSteps = (mpm: MpmRecord): Step[] =>
+const tempoSteps = (mpm: MpmRead): Step[] =>
   temposOf(mpm).map((tempo) => ({
     date: tempo.startDate,
     from: tempo.bpm,
@@ -74,7 +74,7 @@ export interface DynamicsRange {
 }
 
 /** A DocumentError where the MPM has no dynamics. */
-export function dynamicsRange(mpm: MpmRecord): DynamicsRange {
+export function dynamicsRange(mpm: MpmRead): DynamicsRange {
   const levels = dynamicsOf(mpm)
     .flatMap((dynamics) =>
       isConstantDynamics(dynamics) ? [dynamics.volume] : [dynamics.volume, dynamics.transitionTo],
@@ -103,7 +103,7 @@ const valleys = (steps: readonly Step[]): Ticks[] =>
  * Where the MPM turns back up: a diminuendo or a ritardando giving way to a phrase that grows or
  * moves on again. Exaggerating an MPM moves none of these places.
  */
-export const turningPoints = (mpm: MpmRecord): Turns => ({
+export const turningPoints = (mpm: MpmRead): Turns => ({
   dynamics: valleys(dynamicsSteps(mpm)),
   tempo: valleys(tempoSteps(mpm)),
 });

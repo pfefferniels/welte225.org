@@ -9,7 +9,7 @@ import {
   ornamentScaleOf,
   pairwise,
   type InstructionRecord,
-  type MpmRecord,
+  type MpmRead,
   type MsmRecord,
   type OrnamentDefinition,
   type OrnamentDefRecord,
@@ -194,7 +194,7 @@ function rollOf({ spread, gradient }: OrnamentDefinition, scale: number): Roll {
 }
 
 /** The rolls of the MPM's chords, by date; a grace note's ornament, which names its note, is none. */
-function rollsOf(mpm: MpmRecord): RollAt[] {
+function rollsOf(mpm: MpmRead): RollAt[] {
   const { maps, styleCollections } = performanceOf(mpm).global;
   const defs = new Map(
     (styleCollections.get(ORNAMENTATION_STYLE)?.styleDefs ?? [])
@@ -264,7 +264,7 @@ export const byDate = (entries: readonly InstructionRecord[]): InstructionRecord
  */
 // [knowledge] The strikes are named, not "ascending pitch": that rolls every note at the date, and
 // where a part has none there, espressivo takes that part's next note into the roll.
-export function repeatedMpm(mpm: MpmRecord, msm: MsmRecord): MpmRecord {
+export function repeatedMpm(mpm: MpmRead, msm: MsmRecord): MpmRead {
   const rolls = rollsOf(mpm);
   const again = groupBy(
     scoreNotes(msm).filter((note) => strikeOf(note.id).k > 0),

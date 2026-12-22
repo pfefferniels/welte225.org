@@ -1,7 +1,7 @@
 // The piano's two parts in a shape: the piece and its harmonies performed with the MPM exaggerated
 // and as fast as the shape has it, struck as inexactly. Each plan carries them, and `npm run
 // pianoteq` renders them.
-import type { MpmRecord } from 'espressivo';
+import type { MpmRead } from 'espressivo';
 import { readDynamics, type DynamicsCurve } from '../hummer/performance.ts';
 import type { Score } from '../shared/documents.ts';
 import {
@@ -46,7 +46,7 @@ const pianoPart = ({ notes, sustain, soft }: Performance): PianoPart => ({
 });
 
 /** The MPM as the piano performs it in a shape: exaggerated, then faster. */
-export const pianoMpm = (mpm: MpmRecord, shape: Shape): MpmRecord =>
+export const pianoMpm = (mpm: MpmRead, shape: Shape): MpmRead =>
   atTempo(exaggerated(mpm, pianoFactors(shape.pianoExaggeration)), shape.tempo);
 
 /** The first strikes of the notes struck again, performed without ornaments, by id. */

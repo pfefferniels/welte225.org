@@ -11,9 +11,9 @@ import {
   RUBATO_MAP,
   TEMPO_MAP,
   withoutMaps,
-  type MpmRecord,
+  type MpmRead,
 } from 'espressivo';
-import { type Score } from '../src/shared/documents.ts';
+import { revised, type Score } from '../src/shared/documents.ts';
 import { performScore, readPerformance, type Note } from '../src/shared/performance.ts';
 import { heldNotes } from '../src/shared/piano.ts';
 import { QUARTER } from '../src/shared/units.ts';
@@ -29,7 +29,8 @@ const r = loadReductions();
 /** Every note of a score performed, its ornaments not expanded. */
 const performed = (score: Score): readonly Note[] =>
   readPerformance(performScore(score, { expandOrnaments: false })).notes;
-const isPedalled = (mpm: MpmRecord): boolean => mapNames(mpm).includes(MOVEMENT_MAP);
+const isPedalled = (mpm: MpmRead): boolean => mapNames(mpm).includes(MOVEMENT_MAP);
+const unpedalled = (mpm: MpmRead): MpmRead => revised(mpm, (record) => withoutMaps(record, [MOVEMENT_MAP]));
 const halves = chordsOf(r.reduced('halves').msm);
 const quarters = chordsOf(r.reduced('halves on quarters').msm);
 
@@ -83,10 +84,7 @@ describe('the harmonic reductions', () => {
     for (const name of ['halves', 'halves on quarters', 'quarters', 'quarters on eighths'] as const)
       assert.ok(!isPedalled(pedalled.reduced(name).mpm), name);
     // and nothing else of it is another's: its tempo, its dynamics and its rolls are as without
-    assert.deepEqual(
-      withoutMaps(pedalled.reduced('accompaniment').mpm, [MOVEMENT_MAP]),
-      r.reduced('accompaniment').mpm,
-    );
+    assert.deepEqual(unpedalled(pedalled.reduced('accompaniment').mpm), r.reduced('accompaniment').mpm);
     assert.deepEqual(pedalled.reduced('accompaniment').rolls, r.reduced('accompaniment').rolls);
   });
 
@@ -124,7 +122,7 @@ describe('the harmonic reductions', () => {
         );
         // and its keys are the same keys: the pedal moves none of them
         const { msm, mpm: pedalled } = score.harmonies;
-        const dry = performed({ msm, mpm: withoutMaps(pedalled, [MOVEMENT_MAP]) });
+        const dry = performed({ msm, mpm: unpedalled(pedalled) });
         assert.deepEqual(performed(score.harmonies), dry);
         // what the pedal does: chords ring on while it is down, as the piano that samples holds them
         const keys = [...harmonies.keys].sort((a, b) => a.on - b.on);

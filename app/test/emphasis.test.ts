@@ -2,7 +2,7 @@
 // and the MPM espressivo makes of it (worker/emphasis.ts).
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { DynamicsRecord, MpmRecord, OrnamentRecord, RubatoRecord, TempoRecord } from 'espressivo';
+import type { DynamicsRecord, MpmRead, OrnamentRecord, RubatoRecord, TempoRecord } from 'espressivo';
 import { EMPHASIS, emphasisKey, emphasisOf, type Emphasis } from '../src/shared/emphasis.ts';
 import { idsOf, instructionsOf } from '../src/shared/documents.ts';
 import { number } from '../src/shared/parse.ts';
@@ -105,11 +105,11 @@ describe('the MPM with instructions brought out', () => {
     return Math.sqrt(logs.reduce((sum, x) => sum + (x - mean) ** 2, 0) / logs.length);
   };
   /** How far apart the tempi are that the instructions begin at. */
-  const spread = (of: MpmRecord): number => spreadOf(ofKind(of, 'tempo').map(({ bpm }) => said(bpm)));
+  const spread = (of: MpmRead): number => spreadOf(ofKind(of, 'tempo').map(({ bpm }) => said(bpm)));
   /** Every value the instructions begin and arrive at. */
   const tempiOf = (tempi: readonly TempoRecord[]): number[] =>
     tempi.flatMap(({ bpm, transitionTo }) => [said(bpm), said(transitionTo)]).filter(Number.isFinite);
-  const loudnessesOf = (of: MpmRecord): number[] =>
+  const loudnessesOf = (of: MpmRead): number[] =>
     ofKind(of, 'dynamics')
       .flatMap(({ volume, transitionTo }) => [said(volume), said(transitionTo)])
       .filter(Number.isFinite);
@@ -122,7 +122,7 @@ describe('the MPM with instructions brought out', () => {
     are = true,
   ): T[] => all.filter(({ id }) => ids.includes(id ?? '') === are);
   /** The frame an ornament's notes are spread over, in ticks from its date. */
-  const frame = (of: MpmRecord, id: string): { readonly offset: number; readonly length: number } => {
+  const frame = (of: MpmRead, id: string): { readonly offset: number; readonly length: number } => {
     const [ornament] = named(ofKind(of, 'ornament'), [id]);
     const spread = ornamentDef(of, ornament.nameRef)?.temporalSpreads.at(0);
     const ticks = (value: unknown): number =>
@@ -163,7 +163,7 @@ describe('the MPM with instructions brought out', () => {
   it('holds back everything else, toward one tempo and one loudness: the other tempi too', () => {
     const out = bringOut(mpm, { ids: TEMPI, attenuation: 0.35 });
     assert.deepEqual(named(ofKind(out.mpm, 'tempo'), TEMPI), named(ofKind(mpm, 'tempo'), TEMPI));
-    const others = (of: MpmRecord): number[] => tempiOf(named(ofKind(of, 'tempo'), TEMPI, false));
+    const others = (of: MpmRead): number[] => tempiOf(named(ofKind(of, 'tempo'), TEMPI, false));
     const tempi = spreadOf(others(out.mpm)) / spreadOf(others(mpm));
     assert.ok(Math.abs(tempi - 0.35) < 0.01, `${tempi}`);
     const before = ofKind(mpm, 'dynamics');
@@ -227,7 +227,7 @@ describe('the MPM with instructions brought out', () => {
     const out = bringOut(mpm, { ids: ['ornament_4320'], attenuation: 0, base: 1.9 });
     assert.deepEqual(out.present, ['ornament_4320', 'grace_pxnvdff']);
     /** How far before its date an ornament's frame begins, by the ornament's id. */
-    const offset = (of: MpmRecord, id: string): number => -frame(of, id).offset;
+    const offset = (of: MpmRead, id: string): number => -frame(of, id).offset;
     // the grace note as far again as the arpeggio, still before it
     for (const id of out.present) {
       assert.ok(offset(mpm, id) > 0, id);
