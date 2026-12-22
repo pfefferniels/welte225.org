@@ -25,7 +25,7 @@
     "layers": "node tools/layers.ts"
   },
   "dependencies": {
-    "espressivo": "file:vendor/espressivo-0.14.0-a65f4d9.tgz",
+    "espressivo": "file:vendor/espressivo-0.14.0-0f3f1c4.tgz",
     "welte-mignon-emulator": "1.2.0"
   },
   "devDependencies": {

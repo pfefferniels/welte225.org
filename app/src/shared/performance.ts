@@ -128,9 +128,10 @@ function gathered(chord: readonly Note[]): readonly Note[] {
  * The notes with espressivo's strays put right: a note seconds away from its chord is put back at the
  * chord's head, one that ends before it starts is given a length.
  */
-// [knowledge] Exaggerated from about ×1.5, espressivo (at a65f4d9) ends a few notes of a score struck
-// again before their onset, and at ×1.9 strikes one of the quarters on eighths 38 s off its chord.
-// Reported to espressivo#28.
+// [knowledge] Exaggerated from about ×1.2, espressivo (at 0f3f1c4) ends a few notes of a score struck
+// again before their onset, and at ×1.9 strikes one of the quarters on eighths 38 s off its chord:
+// it keeps meico's timing past the end of a tempo curve on purpose (espressivo#28), since MPMs are
+// fitted against it.
 export function repaired(notes: readonly Note[]): readonly Note[] {
   const inPlace = new Map(
     [...groupBy(notes, (note) => note.date).values()].flatMap((chord) => {

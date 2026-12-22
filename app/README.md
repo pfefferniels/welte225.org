@@ -78,8 +78,8 @@ and `data/hummer.speaker.xml` (`vendor/vocaltractlab/`): carry changes over.
 
 ## espressivo
 
-`vendor/espressivo-0.14.0-a65f4d9.tgz` is 0.14.0 before its release, packed from pfefferniels/espressivo#28
-at `a65f4d9`. Once 0.14.0 is on npm: `npm install espressivo@0.14.0`, delete `vendor/`, run `check` and
+`vendor/espressivo-0.14.0-0f3f1c4.tgz` is 0.14.0 before its release, packed from pfefferniels/espressivo#28
+at `0f3f1c4`. Once 0.14.0 is on npm: `npm install espressivo@0.14.0`, delete `vendor/`, run `check` and
 `build`.
 
 ## Licences
