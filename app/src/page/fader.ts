@@ -318,8 +318,8 @@ const ALONE = 0.02;
 const QUICK = 0.055;
 
 /**
- * How much of the inner voice's sound shows at the ideas: it is still sung there, as loud as at the
- * inner voice, and goes as the humming does.
+ * How much of the inner voice's sound shows at the ideas: it is still sung there, a little quieter
+ * than at the inner voice, and goes as the humming does.
  */
 const VOICE_AT_IDEAS = 0.4;
 
@@ -581,8 +581,10 @@ export interface Played {
 /** The table's settings of the accompaniment with the melody sung over it, and of the piece. */
 export const INNER = ELABORATION.points[ELABORATION.piano.plays.indexOf('accompaniment')];
 export const PIECE = ELABORATION.points[ELABORATION.piano.plays.indexOf('piece')];
-/** How loud the voice sings at the inner voice: at the ideas it hums over the piece as loud. */
-const SUNG = 10 ** (voiceDb(INNER) / 20);
+/** How much quieter the voice hums over the piece at the ideas than it sings at the inner voice, in dB. */
+export const QUIETER_AT_IDEAS = 3;
+/** How loud the voice hums over the piece at the ideas. */
+const HUMMED = 10 ** ((voiceDb(INNER) - QUIETER_AT_IDEAS) / 20);
 /** The piece as Grünfeld plays it, nothing exaggerated and the humming as the table has it. */
 const HIS: Played = { elaboration: PIECE, factor: 1, hum: null };
 
@@ -598,8 +600,8 @@ function exaggerationLeft(way: number, gone: number): number {
 
 /**
  * What is played at a place: the inner voice up to half way from it; from there to `GIVING_WAY`
- * the piece, exaggerated from ×1.9 down to ×1 and hummed over from as loud as the inner voice sings
- * down to nothing; after that, his.
+ * the piece, exaggerated from ×1.9 down to ×1 and hummed over from a little quieter than the inner
+ * voice sings down to nothing; after that, his.
  */
 function playedAt(way: number, gone: number): Played {
   if (STOPS[way].shows.the === 'inner' && gone < TURNS[way])
@@ -607,7 +609,7 @@ function playedAt(way: number, gone: number): Played {
   const left = exaggerationLeft(way, gone);
   const factor = Math.round((1 + (EMPHASIS.base[1] - 1) * left) * 100) / 100;
   if (factor <= 1) return HIS;
-  return { elaboration: PIECE, factor, hum: Math.round(SUNG * left * 1000) / 1000 };
+  return { elaboration: PIECE, factor, hum: Math.round(HUMMED * left * 1000) / 1000 };
 }
 
 /** What tells one `Played` from another, as the player takes it. */

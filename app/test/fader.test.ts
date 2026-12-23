@@ -18,6 +18,7 @@ import {
   pedalsOf,
   PIECE as PLAYED_PIECE,
   placesOf,
+  QUIETER_AT_IDEAS,
   stageAt,
   STEPS,
   stepsOf,
@@ -373,7 +374,7 @@ describe('what the roll shows along the fader, and what is played', () => {
     // the words come as exaggerated as they are at the ideas, and none of the roll's notes unlit
     for (const stage of [early, half, late]) assert.deepEqual([stage.exaggerated, stage.notes], [1, 0]);
   });
-  it('is the page as it is at the ideas: the words and the roll’s own notes, the piece as exaggerated as it goes, hummed over as the inner voice sings', () => {
+  it('is the page as it is at the ideas: the words and the roll’s own notes, the piece as exaggerated as it goes, hummed over a little quieter than the inner voice sings', () => {
     const stage = stageAt(IDEAS);
     assert.deepEqual([stage.words, stage.roll, stage.right.amount], [1, 1, 0]);
     // the words drawn as exaggerated as the piece is played; of the roll's notes only those lit
@@ -383,7 +384,7 @@ describe('what the roll shows along the fader, and what is played', () => {
     assert.equal(PLAYED_PIECE, PIECE);
     assert.equal(pianoPlays(PLAYED_PIECE), 'piece');
     assert.equal(stage.played.factor, 1.9);
-    assert.ok(Math.abs((stage.played.hum ?? 0) - 10 ** (voiceDb(INNER) / 20)) < 1e-3);
+    assert.ok(Math.abs((stage.played.hum ?? 0) - 10 ** ((voiceDb(INNER) - QUIETER_AT_IDEAS) / 20)) < 1e-3);
     assert.deepEqual(restsAt(stage), NOTHING);
   });
   it('is what a stop shows, whole, at that stop, from whichever side it is come to', () => {
