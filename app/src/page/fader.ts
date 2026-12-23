@@ -582,7 +582,7 @@ export interface Played {
 export const INNER = ELABORATION.points[ELABORATION.piano.plays.indexOf('accompaniment')];
 export const PIECE = ELABORATION.points[ELABORATION.piano.plays.indexOf('piece')];
 /** How much quieter the voice hums over the piece at the ideas than it sings at the inner voice, in dB. */
-export const QUIETER_AT_IDEAS = 3;
+export const QUIETER_AT_IDEAS = 5;
 /** How loud the voice hums over the piece at the ideas. */
 const HUMMED = 10 ** ((voiceDb(INNER) - QUIETER_AT_IDEAS) / 20);
 /** The piece as Grünfeld plays it, nothing exaggerated and the humming as the table has it. */
