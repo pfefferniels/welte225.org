@@ -76,12 +76,6 @@ The tests say what is stale. Run in order:
 The check of `piano/pianoteq/` is off until it is rendered again. MPM Desk carries copies of `vtl.js`
 and `data/hummer.speaker.xml` (`vendor/vocaltractlab/`): carry changes over.
 
-## espressivo
-
-`vendor/espressivo-0.14.0-0f3f1c4.tgz` is 0.14.0 before its release, packed from pfefferniels/espressivo#28
-at `0f3f1c4`. Once 0.14.0 is on npm: `npm install espressivo@0.14.0`, delete `vendor/`, run `check` and
-`build`.
-
 ## Licences
 
 - Code: GPL-3.0-only (`LICENSE`). The bundles include espressivo (GPL-3.0-only) and
